@@ -1224,6 +1224,10 @@ configuración de Linux compila el código.
 
 ## Revisados y no aplicables
 
+- **8154 `fa3978d5ec`** [M159] [OTP] (590972494, 590484044; main `c2f571dce8`, #1755821): punteros obsoletos y
+  reentrada por `GetParent()` en `GmailOtpSource` (`continuous_subscriptions_per_origin_`). **No existe en la 156:**
+  ni `GmailOtpSource` ni `ProlongSubscriptionForOrigin()` están en el árbol de la 8078 (solo la fábrica del backend y
+  la burbuja de alta); no hay nada que parchear.
 - **8154 `e8ed7f27a7`** [M159] [bluetooth] (590483836, 591281473; main `64c594e1d5`, #1756108): uso tras liberar en
   `FlossAdminClient` y `FlossLEScanClient` cuando `on_ready_` destruye el cliente (política que prohíbe Bluetooth).
   **Solo ChromeOS:** Floss se compila en Linux (`device/bluetooth/BUILD.gn`), pero `floss::features::IsFlossEnabled()`
