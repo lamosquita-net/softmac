@@ -11,7 +11,7 @@ La 3.2.2 = la 3.2.1 más `seguridad/siguiente-2` entera (PR #1210, parches en `0
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| brave-core | árbol **`7b51fc45f9`** de la 3.2.2 (`local/321-final` `f204a99733` + `siguiente-2/brave-core/0001`–`0006`) | `brave-core/0001`–`0016` | **`84fcd5f8cf`** (hasta `0015`: `8597ffbfe0`; hasta `0014`: `5c4feeb327`; hasta `0013`: `2e2ad230d2`; hasta `0012`: `1a7e31cd26`; hasta `0011`: `fdee71cc91`; hasta `0010`: `8dc666451e`; hasta `0009`: `8ad838f115`; hasta `0008`: `277835ca26`; hasta `0007`: `51fa7840a8`; hasta `0006`: `4576659642`; hasta `0005`: `84c41ddbec`; hasta `0004`: `90d7c52725`; hasta `0003`: `905e7b72c3`; hasta `0002`: `07a6c5e899`; solo `0001`: `3861451d5b`) |
+| brave-core | árbol **`7b51fc45f9`** de la 3.2.2 (`local/321-final` `f204a99733` + `siguiente-2/brave-core/0001`–`0006`) | `brave-core/0001`–`0018` | **`800373777e`** (hasta `0017`: `8f1fbd39d5`; hasta `0016`: `84fcd5f8cf`; hasta `0015`: `8597ffbfe0`; hasta `0014`: `5c4feeb327`; hasta `0013`: `2e2ad230d2`; hasta `0012`: `1a7e31cd26`; hasta `0011`: `fdee71cc91`; hasta `0010`: `8dc666451e`; hasta `0009`: `8ad838f115`; hasta `0008`: `277835ca26`; hasta `0007`: `51fa7840a8`; hasta `0006`: `4576659642`; hasta `0005`: `84c41ddbec`; hasta `0004`: `90d7c52725`; hasta `0003`: `905e7b72c3`; hasta `0002`: `07a6c5e899`; solo `0001`: `3861451d5b`) |
 | chromium | árbol **`a8a41143c0`** (resultado de `siguiente-2/chromium/0001`–`0005` tras la corrección de pruebas del 24-11; antes `7e6c74e256`) | `chromium/0001`–`0036` | **`0282994b73`** (hasta `0035`: `3f1df9726f`; hasta `0034`: `aaf815b98f`; hasta `0033`: `68c1946f4c`; hasta `0032`: `d11aeeddb0`; hasta `0031`: `7462abed8a`; hasta `0030`: `8e3f45e0fa`; hasta `0029`: `397104853a`; hasta `0028`: `9333257cbd`; hasta `0027`: `b1aa075097`; hasta `0026`: `f3c3d7fba8`; hasta `0025`: `0d484117f6`; hasta `0024`: `683ac43b54`; hasta `0023`: `79a89d9a44`; hasta `0022`: `3608da3c2f`; hasta `0021`: `325e5a221b`; hasta `0020`: `388dff3e93`; hasta `0019`: `2ffe7d5d87`; hasta `0018`: `e0d888ebec`; hasta `0017`: `aed1f81b7d`; hasta `0016`: `f5d5a97329`; hasta `0015`: `86c8e4b537`; hasta `0014`: `5d44536b7f`; hasta `0013`: `92487cbf3b`; hasta `0012`: `cd61904b3b`; hasta `0011`: `8ccd92e18d`; hasta `0010`: `a0d5962f4b`; hasta `0009`: `8db178bac4`; hasta `0008`: `d774af4e36`; hasta `0007`: `87485ee224`; hasta `0006`: `fa42a88980`; hasta `0005`: `285d207b50`; solo `0001`: `f0b2710da1`) |
 | Skia | árbol **`1ef25455d7`** (fork `lamosquita-net/skia` `d361a1e371`, árbol `a934afed14`, + `pendiente/skia/0001`–`0003`, que entraron en la 3.2.0) | `skia/0001` | **`bc0519fc6a`** |
 
@@ -21,7 +21,7 @@ Comprobado: `git am` de `chromium/0001`–`0008` sobre `a8a41143c0` da, uno a un
 daban `f43b3399c7` (`0001`), `13d5ed72d4` (`0005`), `5c5893384f` (`0006`), `e70ea1f2a9` (`0007`) y `c5a2b373aa` (`0008`).
 Los parches son los mismos: la base solo cambia dos líneas de pruebas de `siguiente-2/chromium/0002`. Y de
 `brave-core/0001` sobre `7b51fc45f9`, `3861451d5b`; con `0002`, `07a6c5e899`; con `0003`, `905e7b72c3`; con `0004`,
-`90d7c52725`; con `0005`, `84c41ddbec`; con `0006`, `4576659642`; con `0007`, `51fa7840a8`; con `0008`, `277835ca26`; con `0009`, `8ad838f115`; con `0010`, `8dc666451e`; con `0011`, `fdee71cc91`; con `0012`, `1a7e31cd26`; con `0013`, `2e2ad230d2`; con `0014`, `5c4feeb327`; con `0015`, `8597ffbfe0`; y con `0016`, `84fcd5f8cf`; `git diff --diff-filter=D` vacío en todos. El árbol `7b51fc45f9` se
+`90d7c52725`; con `0005`, `84c41ddbec`; con `0006`, `4576659642`; con `0007`, `51fa7840a8`; con `0008`, `277835ca26`; con `0009`, `8ad838f115`; con `0010`, `8dc666451e`; con `0011`, `fdee71cc91`; con `0012`, `1a7e31cd26`; con `0013`, `2e2ad230d2`; con `0014`, `5c4feeb327`; con `0015`, `8597ffbfe0`; con `0016`, `84fcd5f8cf`; con `0017`, `8f1fbd39d5`; y con `0018`, `800373777e`; `git diff --diff-filter=D` vacío en todos. El árbol `7b51fc45f9` se
 rehízo aquí: `siguiente-2/brave-core/0001`–`0006` sobre `f204a99733` (que lleva además #1171 y el commit de versión).
 Antes se había comprobado sobre `3667349f16` (los mismos parches sobre `de0b6a69c9`, sin #1171 ni versión), que da
 `a52e854758`; el parche aplica igual en los dos.
@@ -1132,6 +1132,36 @@ merge a la 15.6.** Fallo de *sandbox*. **Gravedad no publicada.**
   prueba nueva `debugger/evaluate-on-call-frame-module-tdz`. **Solo afecta a las pruebas;** no entra en FlyWeb.
 - Aplicado tal cual. Con él, `git apply -R --check` del merge entero pasa en `v8t` (árbol `ff63d787a1`).
 - **Para D8-LINUX:** inspector `debugger/evaluate-on-call-frame-module-tdz` y `debugger/*`.
+
+## `brave-core/0017`: [M156] V8, `StringWrapperElementsAccessor::AddImpl` devuelve el fallo del almacén (crbug 586978794)
+
+**`b1f20fbcab`** de V8 **15.6** (15.6.75.92, 29-11 02:08 UTC; bugs 591216615 y 586978794; *cherry-pick* de main
+`4730342d69`). Es el propio merge M156: **aplicado tal cual** sobre 15.6.75.66 con `0001`–`0016`.
+- `StringWrapperElementsAccessor::AddImpl` (los elementos de un `new String(...)`) llamaba al `AddImpl` del almacén y
+  devolvía siempre `Just(true)`. Si el diccionario no podía crecer (desbordamiento de capacidad), la excepción quedaba
+  pendiente en un retorno normal. Ahora devuelve el resultado tal cual. Prueba nueva
+  `mjsunit/lower_limits_mode/regress/regress-586978794.js`.
+- Gravedad sin publicar. Sin cambio de bytecode: la época de caché la cubre la subida a 41 de `0001`. Nota en
+  `patches/v8/FLYWEB-SECURITY.md`.
+- **Para D8-LINUX:** mjsunit `lower_limits_mode/regress/regress-586978794` (en la variante `lower_limits_mode`),
+  `es6/string-*` y `elements-*`.
+
+## `brave-core/0018`: [M156] V8, TurboFan solo atraviesa `JSToObject` en `for..in` si el receptor es un objeto (crbug 585624823)
+
+**`5d8ebf07bf`** de V8 **15.6** (15.6.75.92, 29-11 02:09 UTC; bugs 590699549 y 585624823; *cherry-pick* de main
+`b2343687a3`; el gemelo M159 es `6b69ba6e26`, 15.9.128.47). Es el propio merge M156: **aplicado tal cual** sobre
+15.6.75.66 con `0001`–`0017`.
+- En los atajos de `for..in` (`hasOwnProperty` en `JSCallReducer` y `JSForInNext`/cargas por clave en
+  `JSNativeContextSpecialization`), TurboFan miraba a través de `JSToObject(receptor)` y usaba la caché de enumeración
+  del receptor. Solo vale si el receptor es un `JSReceiver`: con un primitivo, `JSToObject` crea un envoltorio aparte
+  que puede tener propiedades enumerables propias.
+- `JSToObject` lleva ahora un `ToObjectMode` (`kExplicit` o `kForInOrWith`) y el constructor del grafo marca el
+  `ToObject` implícito de `for..in`/`with`. Solo se atraviesa si el receptor no puede ser primitivo, o si es el
+  implícito, y entonces detrás de un `CheckReceiver` nuevo. Prueba nueva `mjsunit/compiler/regress-585624823.js`.
+- Gravedad sin publicar. Solo el compilador optimizador, sin cambio de bytecode: la época de caché la cubre la subida a
+  41 de `0001`. Nota en `patches/v8/FLYWEB-SECURITY.md`.
+- **Para D8-LINUX:** mjsunit `compiler/regress-585624823`, `compiler/for-in-*`, `for-in*` y `compiler/regress-*`, con
+  `--turbofan` y en las variantes por defecto.
 
 ## Pruebas para LOCAL y D8-LINUX
 
