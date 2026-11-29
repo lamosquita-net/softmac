@@ -38,6 +38,7 @@ cc68e828c7bda9e4e6b801b53261042f7891c19855b950b7298c0e0db5fa8c22  brave-core/001
 4c5f135330dd106910bcac42b4bed24b6a389b6d6bb31bd5a4ce3a15de9651fb  brave-core/0016-v8-inspector-harness-change-from-the-M156-TDZ-merge-.patch
 55423b4cf019bba44bc52b73c9307384eabca577dc04818de6d4d436a32d1399  brave-core/0017-v8-propagate-AddImpl-failure-in-StringWrapperElement.patch
 ea62ba13ebe4140d30b074884d9791bac2f9a98d33665ee9c9f86b9d0c25af09  brave-core/0018-v8-guard-the-JSToObject-unwrap-in-fast-for.in-optimi.patch
+5aa24273f2046bf29ed2116746398f1b30fa6b8d00c7c051ef8b6de7a26875d9  brave-core/0019-v8-skip-building-error-messages-on-termination-4e013.patch
 5b8c12b33ee379cb35861145e352f38e47171d49af398720d467bbb5072958ec  chromium/0020-M159-editing-Skip-pseudo-elements-in-AbstractLineBox.patch
 ef8176b6a4363aba654401ea8858b7ee5b7bfeca046ff4979e10864ab2ea4c65  chromium/0021-M159-Use-WeakPtr-in-MirroringActivity-session-startu.patch
 abca565dde28d6c83502ce1798d94000dfb94483975049f215b23d342359738e  chromium/0022-M159-Extensions-Validate-context-and-target-event-in.patch
