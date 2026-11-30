@@ -66,3 +66,6 @@ c73e0badd08028421cceb16d23eb6ab6794f4227fa1cd15e7e97dceb0e30d481  chromium/0037-
 b9396337d14814f88b6563987997dd3edc5d51f32e2fbe24939da6914cec6143  chromium/0041-M159-EncodedTransform-Bind-disconnect-callbacks-dire.patch
 13917b07775470ffc84544d1b78b20955c7b58a8162eec29a1ef4b185189d6fa  chromium/0042-M156-css-Snapshot-cross-fade-clients-before-notifyin.patch
 966e384c72da505231c7aae772828d78a2df68bfe4fd746e79c4ee701cdf8be0  chromium/0043-M159-Ignore-BeginNavigation-and-other-events-on-spec.patch
+25c3e67fb17942f0c1822a7c875b45f97a78a64be97c2746039265ad2c6fe50d  chromium/0044-M156-Don-t-paint-selection-for-replaced-elements-in-.patch
+7274823a7a916fab0cc92bd4414b540b065d061dc41c4ea34f60513f4f125014  chromium/0045-M159-a11y-Validate-new-root-node-state-in-AXTree-Uns.patch
+6c0dd0c868cc09622e483d9d8242e0d7777ed02b6dfd74939406076d50adc192  chromium/0046-M159-Reject-opaque-origins-in-Direct-Sockets-and-Bin.patch

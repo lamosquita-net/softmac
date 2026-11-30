@@ -1,0 +1,242 @@
+From d5c9d9f9f8e73d7fca7e1ac04aa91a6c34f15e89 Mon Sep 17 00:00:00 2001
+From: Ryan Kalla <ryankalla@google.com>
+Date: Mon, 30 Nov 2026 08:54:36 -0800
+Subject: [PATCH] [M159] Reject opaque origins in Direct Sockets and
+ BindCacheStorage
+
+Original change's description:
+> Reject opaque origins in Direct Sockets and BindCacheStorage
+>
+> This CL fixes opaque-origin handling gaps that affect data URL workers.
+> This serves as a prerequisite before transitioning CSP-sandboxed workers
+> (without the 'allow-same-origin' flag) to opaque browser-side
+> StorageKeys.
+>
+> In particular, this CL updates the following:
+>
+> 1. In Socket::CheckContextAndPermissions(), explicitly reject opaque
+>    origins with NotAllowedError. Previously, when IsIsolatedContext()
+>    returned false for an opaque-origin worker (such as a data: URL
+>    SharedWorker in an Isolated Web App), CheckContextAndPermissions()
+>    fell through its `if (IsIsolatedContext())` branch and allowed socket
+>    construction to reach the browser binder, triggering a bad-message
+>    renderer kill instead of throwing a DOMException.
+> 2. Update ServiceWorkerGlobalScope::IsIsolatedContext() to exclude
+>    opaque origins (matching
+>    SharedWorkerGlobalScope::IsIsolatedContext()).
+> 3. In RenderProcessHostImpl::BindCacheStorage(), drop receivers for
+>    opaque StorageKeys (matching BindIndexedDB()) instead of forwarding
+>    them to CacheStorageControl and hitting StorageKey::Serialize()'s
+>    DCHECK.
+>
+> Bug: 576714376
+> Change-Id: I8e101ff544ca0746ba95f7bacdbba74c70d6571a
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8825576
+> Reviewed-by: Rakina Zata Amni <rakina@chromium.org>
+> Reviewed-by: Yoshisato Yanagisawa <yyanagisawa@chromium.org>
+> Commit-Queue: Ryan Kalla <ryankalla@google.com>
+> Cr-Commit-Position: refs/heads/main@{#1750514}
+
+(cherry picked from commit f2bbae83eb2d31c46543b7b04865537cc45457eb)
+
+Bug: 590348573,576714376
+Change-Id: I8e101ff544ca0746ba95f7bacdbba74c70d6571a
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8857446
+Reviewed-by: Bo Liu <boliu@chromium.org>
+Reviewed-by: Ryan Kalla <ryankalla@google.com>
+Reviewed-by: Yoshisato Yanagisawa <yyanagisawa@chromium.org>
+Commit-Queue: Ryan Kalla <ryankalla@google.com>
+Cr-Commit-Position: refs/branch-heads/8154@{#2267}
+Cr-Branched-From: 5abc82b75a12aba2070f008c93349d463e81dc10-refs/heads/main@{#1739869}
+
+[FlyWeb 156] Applies to the 156 tree with offsets. The new test in
+render_process_host_browsertest.cc applied with fuzz after the closing of
+namespace content and was moved back inside it by hand, as in M159. Code
+unchanged.
+---
+ .../direct_sockets_open_browsertest.cc        | 52 +++++++++++++++++++
+ .../render_process_host_browsertest.cc        | 30 +++++++++++
+ .../renderer_host/render_process_host_impl.cc |  6 +++
+ .../renderer/modules/direct_sockets/socket.cc |  8 +++
+ .../service_worker_global_scope.cc            |  3 +-
+ 5 files changed, 98 insertions(+), 1 deletion(-)
+
+diff --git a/content/browser/direct_sockets/direct_sockets_open_browsertest.cc b/content/browser/direct_sockets/direct_sockets_open_browsertest.cc
+index 8daf7fa22a..042f4197bb 100644
+--- a/content/browser/direct_sockets/direct_sockets_open_browsertest.cc
++++ b/content/browser/direct_sockets/direct_sockets_open_browsertest.cc
+@@ -725,6 +725,58 @@ IN_PROC_BROWSER_TEST_P(DirectSocketsSharedWorkerExposureBrowserTest, Exposure) {
+                 .Set("TCPServerSocket", expected_typeof));
+ }
+ 
++IN_PROC_BROWSER_TEST_P(DirectSocketsSharedWorkerExposureBrowserTest,
++                       DataUrlSharedWorkerThrowsNotAllowedError) {
++  if (!ShouldBeExposed()) {
++    return;
++  }
++
++  // Spawns a data URL SharedWorker from an isolated secure context (so the
++  // worker inherits a secure context and exposes the Direct Sockets
++  // constructors on `self`, despite having an opaque origin) and verifies that
++  // constructing `TCPSocket`, `UDPSocket`, and `TCPServerSocket` synchronously
++  // throws `NotAllowedError` rather than binding `DirectSocketsService` and
++  // triggering a `mojo::ReportBadMessage` renderer kill.
++  static constexpr char kDataSharedWorkerScript[] = R"(
++    new Promise((resolve, reject) => {
++      const code = `
++        onconnect = e => {
++          const port = e.ports[0];
++          port.start();
++          const check = fn => {
++            try {
++              fn();
++              return 'unexpected-success';
++            } catch (err) {
++              return err.name;
++            }
++          };
++          port.postMessage({
++            typeofTcp: typeof TCPSocket,
++            tcpResult: check(() => new TCPSocket('127.0.0.1', 80)),
++            udpResult: check(() => new UDPSocket({
++              remoteAddress: '127.0.0.1',
++              remotePort: 80,
++            })),
++            serverResult: check(() => new TCPServerSocket('127.0.0.1')),
++          });
++        };
++      `;
++      const worker = new SharedWorker(
++          'data:text/javascript,' + encodeURIComponent(code));
++      worker.onerror = () => reject('worker-error');
++      worker.port.onmessage = e => resolve(e.data);
++    });
++  )";
++
++  EXPECT_EQ(EvalJs(shell(), kDataSharedWorkerScript),
++            base::DictValue()
++                .Set("typeofTcp", "function")
++                .Set("tcpResult", "NotAllowedError")
++                .Set("udpResult", "NotAllowedError")
++                .Set("serverResult", "NotAllowedError"));
++}
++
+ using DirectSocketsServiceWorkerExposureBrowserTest =
+     DirectSocketsWorkerExposureBrowserTest<WorkerType::kService>;
+ 
+diff --git a/content/browser/renderer_host/render_process_host_browsertest.cc b/content/browser/renderer_host/render_process_host_browsertest.cc
+index 8d16e2c909..e88e461bb0 100644
+--- a/content/browser/renderer_host/render_process_host_browsertest.cc
++++ b/content/browser/renderer_host/render_process_host_browsertest.cc
+@@ -31,6 +31,7 @@
+ #include "base/threading/hang_watcher.h"
+ #include "base/timer/elapsed_timer.h"
+ #include "build/build_config.h"
++#include "components/services/storage/public/cpp/buckets/bucket_locator.h"
+ #include "components/viz/host/gpu_client.h"
+ #include "content/browser/renderer_host/render_frame_host_impl.h"
+ #include "content/browser/renderer_host/render_frame_proxy_host.h"
+@@ -82,9 +83,14 @@
+ #include "net/test/embedded_test_server/embedded_test_server.h"
+ #include "net/test/embedded_test_server/http_request.h"
+ #include "net/test/embedded_test_server/http_response.h"
++#include "services/network/public/cpp/cross_origin_embedder_policy.h"
++#include "services/network/public/cpp/document_isolation_policy.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "third_party/blink/public/common/chrome_debug_urls.h"
+ #include "third_party/blink/public/common/features.h"
++#include "third_party/blink/public/common/storage_key/storage_key.h"
++#include "third_party/blink/public/mojom/cache_storage/cache_storage.mojom.h"
++#include "url/origin.h"
+ 
+ #if BUILDFLAG(IS_WIN)
+ #include "base/features.h"
+@@ -3065,4 +3071,28 @@ IN_PROC_BROWSER_TEST_P(RenderProcessHostTest, RendererCheckIsTest) {
+   EXPECT_TRUE(future.Get());
+ }
+ 
++IN_PROC_BROWSER_TEST_F(RenderProcessHostTestBase,
++                       BindCacheStorageOpaqueStorageKeyDropped) {
++  ASSERT_TRUE(embedded_test_server()->Start());
++  ASSERT_TRUE(NavigateToURL(
++      shell(), embedded_test_server()->GetURL("/simple_page.html")));
++
++  RenderProcessHost* rph =
++      shell()->web_contents()->GetPrimaryMainFrame()->GetProcess();
++  ASSERT_TRUE(rph);
++
++  mojo::Remote<blink::mojom::CacheStorage> cache_storage;
++  const storage::BucketLocator opaque_bucket =
++      storage::BucketLocator::ForDefaultBucket(
++          blink::StorageKey::CreateFirstParty(url::Origin()));
++  rph->BindCacheStorage(network::CrossOriginEmbedderPolicy(),
++                        /*coep_reporter_remote=*/mojo::NullRemote(),
++                        network::DocumentIsolationPolicy(),
++                        /*dip_reporter_remote=*/mojo::NullRemote(),
++                        opaque_bucket,
++                        cache_storage.BindNewPipeAndPassReceiver());
++  cache_storage.FlushForTesting();
++  EXPECT_FALSE(cache_storage.is_connected());
++}
++
+ }  // namespace content
+diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
+index 22bf8ff115..f7d94cfd08 100644
+--- a/content/browser/renderer_host/render_process_host_impl.cc
++++ b/content/browser/renderer_host/render_process_host_impl.cc
+@@ -2339,6 +2339,12 @@ void RenderProcessHostImpl::BindCacheStorage(
+     const storage::BucketLocator& bucket_locator,
+     mojo::PendingReceiver<blink::mojom::CacheStorage> receiver) {
+   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M152);
++  if (bucket_locator.storage_key.origin().opaque()) {
++    // Opaque origins aren't valid for CacheStorage access (and serializing an
++    // opaque StorageKey in QuotaDatabase hits a DCHECK), so drop the receiver
++    // matching BindIndexedDB() below.
++    return;
++  }
+ 
+   storage_partition_impl_->GetCacheStorageControl()->AddReceiver(
+       cross_origin_embedder_policy, std::move(coep_reporter_remote),
+diff --git a/third_party/blink/renderer/modules/direct_sockets/socket.cc b/third_party/blink/renderer/modules/direct_sockets/socket.cc
+index 17727db067..83e0542a5f 100644
+--- a/third_party/blink/renderer/modules/direct_sockets/socket.cc
++++ b/third_party/blink/renderer/modules/direct_sockets/socket.cc
+@@ -19,6 +19,7 @@
+ #include "third_party/blink/renderer/platform/bindings/exception_code.h"
+ #include "third_party/blink/renderer/platform/bindings/exception_state.h"
+ #include "third_party/blink/renderer/platform/scheduler/public/scheduling_policy.h"
++#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
+ 
+ namespace blink {
+@@ -99,6 +100,13 @@ bool Socket::CheckContextAndPermissions(ScriptState* script_state,
+   }
+ 
+   ExecutionContext* execution_context = ExecutionContext::From(script_state);
++  if (!execution_context->GetSecurityOrigin() ||
++      execution_context->GetSecurityOrigin()->IsOpaque()) {
++    exception_state.ThrowDOMException(
++        DOMExceptionCode::kNotAllowedError,
++        "Direct Sockets are not allowed in opaque-origin contexts.");
++    return false;
++  }
+   if (execution_context->IsIsolatedContext()) {
+     if (!execution_context->CrossOriginIsolatedCapability()) {
+       exception_state.ThrowDOMException(
+diff --git a/third_party/blink/renderer/modules/service_worker/service_worker_global_scope.cc b/third_party/blink/renderer/modules/service_worker/service_worker_global_scope.cc
+index e4586db283..dfd205fe01 100644
+--- a/third_party/blink/renderer/modules/service_worker/service_worker_global_scope.cc
++++ b/third_party/blink/renderer/modules/service_worker/service_worker_global_scope.cc
+@@ -812,7 +812,8 @@ bool ServiceWorkerGlobalScope::CrossOriginIsolatedCapability() const {
+ }
+ 
+ bool ServiceWorkerGlobalScope::IsIsolatedContext() const {
+-  return Agent::IsIsolatedContext();
++  const SecurityOrigin* origin = GetSecurityOrigin();
++  return Agent::IsIsolatedContext() && origin && !origin->IsOpaque();
+ }
+ 
+ void ServiceWorkerGlobalScope::importScripts(
+-- 
+2.43.0
+
