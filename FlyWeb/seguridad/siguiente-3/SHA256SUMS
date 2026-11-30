@@ -63,3 +63,5 @@ c73e0badd08028421cceb16d23eb6ab6794f4227fa1cd15e7e97dceb0e30d481  chromium/0037-
 245ff320e8a3d0227665dcaf3cd42f6a8a125ca44db4f9173b5ce6ba59804b5c  chromium/0039-M159-fonts-Retrieve-text-intercepts-in-a-single-pass.patch
 0ca60caa61d6e65822ad0ac5de2b55f5d2da7a4dc040130146dfbd3bcc25e9c8  chromium/0040-M156-Protect-in-flight-BFCache-restores-from-cache-s.patch
 b9396337d14814f88b6563987997dd3edc5d51f32e2fbe24939da6914cec6143  chromium/0041-M159-EncodedTransform-Bind-disconnect-callbacks-dire.patch
+13917b07775470ffc84544d1b78b20955c7b58a8162eec29a1ef4b185189d6fa  chromium/0042-M156-css-Snapshot-cross-fade-clients-before-notifyin.patch
+966e384c72da505231c7aae772828d78a2df68bfe4fd746e79c4ee701cdf8be0  chromium/0043-M159-Ignore-BeginNavigation-and-other-events-on-spec.patch

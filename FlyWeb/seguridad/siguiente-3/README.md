@@ -12,12 +12,12 @@ La 3.2.2 = la 3.2.1 más `seguridad/siguiente-2` entera (PR #1210, parches en `0
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
 | brave-core | árbol **`7b51fc45f9`** de la 3.2.2 (`local/321-final` `f204a99733` + `siguiente-2/brave-core/0001`–`0006`) | `brave-core/0001`–`0021` | **`3a632e2277`** (hasta `0020`: `16ac703aa6`; hasta `0019`: `d229c682dc`; hasta `0018`: `800373777e`; hasta `0017`: `8f1fbd39d5`; hasta `0016`: `84fcd5f8cf`; hasta `0015`: `8597ffbfe0`; hasta `0014`: `5c4feeb327`; hasta `0013`: `2e2ad230d2`; hasta `0012`: `1a7e31cd26`; hasta `0011`: `fdee71cc91`; hasta `0010`: `8dc666451e`; hasta `0009`: `8ad838f115`; hasta `0008`: `277835ca26`; hasta `0007`: `51fa7840a8`; hasta `0006`: `4576659642`; hasta `0005`: `84c41ddbec`; hasta `0004`: `90d7c52725`; hasta `0003`: `905e7b72c3`; hasta `0002`: `07a6c5e899`; solo `0001`: `3861451d5b`) |
-| chromium | árbol **`a8a41143c0`** (resultado de `siguiente-2/chromium/0001`–`0005` tras la corrección de pruebas del 24-11; antes `7e6c74e256`) | `chromium/0001`–`0041` | **`edcd5a2dc9`** (hasta `0040`: `5489fd468b`; hasta `0039`: `22f5427699`; hasta `0038`: `699ead0792`; hasta `0037`: `5dceb68fca`; hasta `0036`: `f6bafd5297`; con la versión M159 de `0036`, que ya no se usa, eran `bb23fd06ce`, `df812cc534`, `44f71316d9` y `0282994b73`; hasta `0035`: `3f1df9726f`; hasta `0034`: `aaf815b98f`; hasta `0033`: `68c1946f4c`; hasta `0032`: `d11aeeddb0`; hasta `0031`: `7462abed8a`; hasta `0030`: `8e3f45e0fa`; hasta `0029`: `397104853a`; hasta `0028`: `9333257cbd`; hasta `0027`: `b1aa075097`; hasta `0026`: `f3c3d7fba8`; hasta `0025`: `0d484117f6`; hasta `0024`: `683ac43b54`; hasta `0023`: `79a89d9a44`; hasta `0022`: `3608da3c2f`; hasta `0021`: `325e5a221b`; hasta `0020`: `388dff3e93`; hasta `0019`: `2ffe7d5d87`; hasta `0018`: `e0d888ebec`; hasta `0017`: `aed1f81b7d`; hasta `0016`: `f5d5a97329`; hasta `0015`: `86c8e4b537`; hasta `0014`: `5d44536b7f`; hasta `0013`: `92487cbf3b`; hasta `0012`: `cd61904b3b`; hasta `0011`: `8ccd92e18d`; hasta `0010`: `a0d5962f4b`; hasta `0009`: `8db178bac4`; hasta `0008`: `d774af4e36`; hasta `0007`: `87485ee224`; hasta `0006`: `fa42a88980`; hasta `0005`: `285d207b50`; solo `0001`: `f0b2710da1`) |
+| chromium | árbol **`a8a41143c0`** (resultado de `siguiente-2/chromium/0001`–`0005` tras la corrección de pruebas del 24-11; antes `7e6c74e256`) | `chromium/0001`–`0043` | **`f11d394058`** (hasta `0042`: `471ba78d9a`; hasta `0041`: `edcd5a2dc9`; hasta `0040`: `5489fd468b`; hasta `0039`: `22f5427699`; hasta `0038`: `699ead0792`; hasta `0037`: `5dceb68fca`; hasta `0036`: `f6bafd5297`; con la versión M159 de `0036`, que ya no se usa, eran `bb23fd06ce`, `df812cc534`, `44f71316d9` y `0282994b73`; hasta `0035`: `3f1df9726f`; hasta `0034`: `aaf815b98f`; hasta `0033`: `68c1946f4c`; hasta `0032`: `d11aeeddb0`; hasta `0031`: `7462abed8a`; hasta `0030`: `8e3f45e0fa`; hasta `0029`: `397104853a`; hasta `0028`: `9333257cbd`; hasta `0027`: `b1aa075097`; hasta `0026`: `f3c3d7fba8`; hasta `0025`: `0d484117f6`; hasta `0024`: `683ac43b54`; hasta `0023`: `79a89d9a44`; hasta `0022`: `3608da3c2f`; hasta `0021`: `325e5a221b`; hasta `0020`: `388dff3e93`; hasta `0019`: `2ffe7d5d87`; hasta `0018`: `e0d888ebec`; hasta `0017`: `aed1f81b7d`; hasta `0016`: `f5d5a97329`; hasta `0015`: `86c8e4b537`; hasta `0014`: `5d44536b7f`; hasta `0013`: `92487cbf3b`; hasta `0012`: `cd61904b3b`; hasta `0011`: `8ccd92e18d`; hasta `0010`: `a0d5962f4b`; hasta `0009`: `8db178bac4`; hasta `0008`: `d774af4e36`; hasta `0007`: `87485ee224`; hasta `0006`: `fa42a88980`; hasta `0005`: `285d207b50`; solo `0001`: `f0b2710da1`) |
 | Skia | árbol **`1ef25455d7`** (fork `lamosquita-net/skia` `d361a1e371`, árbol `a934afed14`, + `pendiente/skia/0001`–`0003`, que entraron en la 3.2.0) | `skia/0001` | **`bc0519fc6a`** |
 
 Comprobado: `git am` de `chromium/0001`–`0008` sobre `a8a41143c0` da, uno a uno, `f0b2710da1`, `da1b6bad0b`,
 `a036036b92`, `1f9fb49f2f`, `285d207b50`, `fa42a88980`, `87485ee224`, `d774af4e36`, con `0009`, `8db178bac4`, con
-`0010`, `a0d5962f4b`, con `0011`, `8ccd92e18d`, con `0012`, `cd61904b3b`, con `0013`, `92487cbf3b`, con `0014`, `5d44536b7f`, con `0015`, `86c8e4b537`, con `0016`, `f5d5a97329`, con `0017`, `aed1f81b7d`, con `0018`, `e0d888ebec`, con `0019`, `2ffe7d5d87`, con `0020`, `388dff3e93`, con `0021`, `325e5a221b`, con `0022`, `3608da3c2f`, con `0023`, `79a89d9a44`, con `0024`, `683ac43b54`, con `0025`, `0d484117f6`, con `0026`, `f3c3d7fba8`, con `0027`, `b1aa075097`, con `0028`, `9333257cbd`, con `0029`, `397104853a` (con la versión M159 de `0029`, que ya no se usa, daba `73c4b20769`) con `0030`, `8e3f45e0fa`, con `0031`, `7462abed8a`, con `0032`, `d11aeeddb0`, con `0033`, `68c1946f4c`, con `0034`, `aaf815b98f`, con `0035`, `3f1df9726f` y, con `0036`, `f6bafd5297`, con `0037`, `5dceb68fca`, con `0038`, `699ead0792`, con `0039`, `22f5427699`, con `0040`, `5489fd468b`, con `0041`, `edcd5a2dc9` (con la versión M159 de `0036`, que ya no se usa, daban `0282994b73`, `44f71316d9`, `df812cc534` y `bb23fd06ce`). Sobre la base anterior, `7e6c74e256`,
+`0010`, `a0d5962f4b`, con `0011`, `8ccd92e18d`, con `0012`, `cd61904b3b`, con `0013`, `92487cbf3b`, con `0014`, `5d44536b7f`, con `0015`, `86c8e4b537`, con `0016`, `f5d5a97329`, con `0017`, `aed1f81b7d`, con `0018`, `e0d888ebec`, con `0019`, `2ffe7d5d87`, con `0020`, `388dff3e93`, con `0021`, `325e5a221b`, con `0022`, `3608da3c2f`, con `0023`, `79a89d9a44`, con `0024`, `683ac43b54`, con `0025`, `0d484117f6`, con `0026`, `f3c3d7fba8`, con `0027`, `b1aa075097`, con `0028`, `9333257cbd`, con `0029`, `397104853a` (con la versión M159 de `0029`, que ya no se usa, daba `73c4b20769`) con `0030`, `8e3f45e0fa`, con `0031`, `7462abed8a`, con `0032`, `d11aeeddb0`, con `0033`, `68c1946f4c`, con `0034`, `aaf815b98f`, con `0035`, `3f1df9726f` y, con `0036`, `f6bafd5297`, con `0037`, `5dceb68fca`, con `0038`, `699ead0792`, con `0039`, `22f5427699`, con `0040`, `5489fd468b`, con `0041`, `edcd5a2dc9`, con `0042`, `471ba78d9a`, con `0043`, `f11d394058` (con la versión M159 de `0036`, que ya no se usa, daban `0282994b73`, `44f71316d9`, `df812cc534` y `bb23fd06ce`). Sobre la base anterior, `7e6c74e256`,
 daban `f43b3399c7` (`0001`), `13d5ed72d4` (`0005`), `5c5893384f` (`0006`), `e70ea1f2a9` (`0007`) y `c5a2b373aa` (`0008`).
 Los parches son los mismos: la base solo cambia dos líneas de pruebas de `siguiente-2/chromium/0002`. Y de
 `brave-core/0001` sobre `7b51fc45f9`, `3861451d5b`; con `0002`, `07a6c5e899`; con `0003`, `905e7b72c3`; con `0004`,
@@ -935,6 +935,40 @@ El merge **`61b1805a97`** de la **8154** (30-11 12:32 UTC; bugs 590972163 y 5898
   Si la prueba nueva del *sender* falla por algo propio de la 156, se puede quitar sin tocar el arreglo. Si llega el
   merge M156 a la 8078, se compara con este.
 
+## `chromium/0042`: [M156] CSS, `cross-fade()` recorre una copia de sus clientes al avisar de un cambio (crbug 588924709)
+
+El merge **`ce6daa6d6a`** de la **8078** (30-11 13:45 UTC; bugs 591422146 y 588924709; main `ef49c6daa9`, #1756841;
+gemelo M159 `58f1c65cc6`). **Gravedad no publicada.** **Aplica tal cual.**
+- **El fallo (renderer):** cuando falla la imagen de debajo de un `cross-fade()` (por ejemplo, con `window.stop()`),
+  `CSSCrossfadeValue::ObserverProxy` avisa con `ImageChanged` a todos sus clientes. Un `<img>` que usa ese
+  `cross-fade()` como contenido generado pasa entonces a su contenido alternativo, crea su raíz *shadow* y suelta en el
+  acto los objetos de diseño de sus hijos, que también son clientes del mismo `cross-fade()`: se modificaba
+  `CSSImageGeneratorValue::clients_` mientras se recorría. Lo controla la página.
+- **El arreglo:** se recorre una copia de los clientes y se saltan los que se han quitado durante el aviso. Pruebas
+  nuevas de WPT `css/css-images/cross-fade-target-detach-{movebefore,slot}-crash.html`. Brave no toca este fichero.
+- **Aplica a Mac.** **Para LOCAL:** las dos WPT nuevas con `run_web_tests.py` (no deben colgarse ni fallar).
+
+## `chromium/0043`: [M159] Navegación, un `RenderFrameHost` especulativo no puede empezar navegaciones (crbug 584025998)
+
+El merge **`b800c14e9d`** de la **8154** (30-11 14:32 UTC; bugs 590700022 y 584025998; main `55f0d19876`, #1754776). **Aún
+sin merge a la 8078.** **Gravedad no publicada**; el commit de main lleva `Fixed: 584025998`. La réplica de gitiles aún
+no servía el *cherry-pick*, así que el diff es el de main (el merge está marcado como *cherry-pick* puro).
+- **El fallo (proceso del navegador):** `IsInactiveAndDisallowActivation()` mataba el renderer con
+  `ReceivedBadMessage()` si la llamada llegaba por un `RenderFrameHost` especulativo o pendiente de confirmar, pero
+  devolvía `false`, y quien la llama entiende `false` como «activo» y sigue (la muerte del proceso es asíncrona). Así,
+  un renderer comprometido podía mandar `BeginNavigation` por el `FrameHost` de un RFH especulativo y empezar una
+  navegación en ese marco atribuida a su documento actual.
+- **El arreglo:** en esos dos casos devuelve `true`, para que se ignore el evento además de matar el renderer, tras un
+  interruptor activado por defecto (`kDisallowActivationForSpeculativeAndPendingCommitRFH`). Prueba nueva en
+  `security_exploit_browsertest.cc`.
+- **Adaptación a la 156:** ninguna en el código (solo desplazamientos); el `#include` de la prueba aplicó con contexto
+  difuso y lo he revisado. Las API de la prueba existen en la 156 (`BeginNavigation` con los mismos ocho argumentos,
+  `DidStartNavigationObserver`, `WaitForSpeculativeRenderFrameHostCreation()`, `IsolateOrigin()`). El parche de Brave
+  de `render_frame_host_impl.cc` sigue aplicando encima (comprobado con `git apply --check`).
+- **Aplica a Mac.** **Para LOCAL:**
+  `content_browsertests --gtest_filter='SecurityExploitBrowserTest.BeginNavigationFromSpeculativeFrameIgnored'`. Si
+  llega el merge M156 a la 8078, se compara con este.
+
 ## `brave-core/0001`: [M159] V8, la etiqueta de `Intl.Locale` pasa por `ToStdString` (crbug 585869521)
 
 Puerto del merge **`1faf157db2`** de V8 15.9.128.34. **Gravedad no publicada; es una salida del sandbox de V8.**
@@ -1408,6 +1442,14 @@ configuración de Linux compila el código.
 
 ## Revisados y no aplicables
 
+- **8154 `f6211dc2ad`** [M159] [DomStorage] (591090203, 590232030; main `da0331302d`): `IsNamespaceIdValid()` acepta
+  también identificadores de sesión en mayúsculas (los que se generaban hasta 2016). Es el complemento funcional de la
+  validación que ya llevamos en `3.1.5/chromium/0014`, que solo acepta minúsculas. **No hace falta:** no es de
+  seguridad, y un perfil de FlyWeb no puede tener sesiones guardadas de 2016 (perfil propio en
+  `~/Library/Application Support/LaMosquita/FlyWeb`, sin migración desde Chrome ni Brave). Se recoge con el siguiente
+  cambio de base.
+- **8154 `2b127d47e4`** [M159]: revierte «[UIA] Fix selection lookup for focused iframes» (bucle infinito con Narrator).
+  **Solo Windows** (UI Automation), y el cambio revertido (main #1710611) es posterior a la rama de la 156 (#1706539).
 - **V8 15.9 `7aec127f52`** [M159] (590971966, 589815794; main `eaa0cfd34d`): revierte «[snapshot] Coalesce adjacent RO
   references into raw data runs» (`140567fe0f`), que abría una carrera entre la serialización de la caché de código y
   `BackgroundMergeTask`. **No existe en la 15.6:** el código revertido (`IsRawCopyable` en
