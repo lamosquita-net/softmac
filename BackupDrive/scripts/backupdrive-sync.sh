@@ -325,16 +325,41 @@ sync_profile() { # local remote días % nº
   [ -f "$FILTERS" ] && set -- "$@" --filters-file "$FILTERS"
   # Basura de macOS, de la red y de Office («~$…», bloqueos de Word/Excel) que nunca se sincroniza (como hacía FreeFileSync en MacTrash). «.smbdelete*» lo deja
   # el servidor SMB al borrar un fichero abierto desde otro equipo. BACKUPDRIVE_DEFAULT_EXCLUDES=0 lo desactiva.
+  # Los repositorios de git («.git/», a cualquier profundidad) tampoco van (decisión de Titín, 30-11): miles de ficheros
+  # internos que llenaban Actividad y Versiones. Al activarlo en un perfil ya sincronizado, bisync los ve «borrados» en los
+  # dos lados y solo los quita de sus listados: no se borra nada, y lo que ya subió se queda en Drive. Si son más de la
+  # mitad de los ficheros del perfil, el freno de borrados de bisync para esa pasada: se revisa la simulación y se fuerza una vez.
+  excl=""
   if [ "${BACKUPDRIVE_DEFAULT_EXCLUDES:-1}" = 1 ]; then
     for x in .DS_Store '._*' '.smbdelete*' '~$*' '.TemporaryItems/**' '.Trashes/**' '.fseventsd/**' '.Spotlight-V100/**' \
-             '.DocumentRevisions-V100/**'; do
-      set -- "$@" --exclude "$x"
+             '.DocumentRevisions-V100/**' '.git/**'; do
+      set -- "$@" --exclude "$x"; excl="$excl $x"
     done
   fi
+  # Exclusiones con las que se hizo la última pasada buena: si cambian, lo que pasa a excluirse sale «borrado» de los dos
+  # listados. bisync no toca esos ficheros (borrados en ambos lados = nada que hacer), pero cuentan para el freno de
+  # borrados y pararían el perfil (con miles de ficheros en .git, seguro). En esa pasada se mira la simulación: si ningún
+  # fichero se borra en un solo lado, no hay borrado real y se fuerza; si hay alguno, el freno actúa como siempre.
+  exfile="$STATE_DIR/$id.excludes"
+  exchg=0; exforce=0
+  [ "$(cat "$exfile" 2>/dev/null)" = "$excl" ] || exchg=1
   # Freno de modificaciones masivas: pasada en seco antes de la real (una más por hora).
   if [ "$RESYNC" = 0 ] && [ "$DRY" = 0 ] && [ "$FORCE" = 0 ] && [ -f "$init" ]; then
     pre="$WORK/pre.log"; : > "$pre"
-    if pre_dry_run "$pre" "$@"; then
+    # Con exclusiones nuevas, en seco con --force para que el freno de borrados no corte antes de los recuentos.
+    if [ "$exchg" = 1 ]; then pre_ok=0; pre_dry_run "$pre" "$@" --force || pre_ok=$?; else pre_ok=0; pre_dry_run "$pre" "$@" || pre_ok=$?; fi
+    if [ "$exchg" = 1 ] && grep -q 'Applying changes' "$pre"; then
+      for side in Path1 Path2; do
+        sed -n "s/.*- $side  *File was deleted  *- //p" "$pre" | sort > "$WORK/del.$side"
+      done
+      onesided=$(comm -3 "$WORK/del.Path1" "$WORK/del.Path2" | wc -l | tr -d ' ')
+      both=$(comm -12 "$WORK/del.Path1" "$WORK/del.Path2" | wc -l | tr -d ' ')
+      if [ "$onesided" = 0 ]; then
+        exforce=1
+        [ "$both" = 0 ] || log "Exclusiones nuevas en $ldir: $both entradas dejan de sincronizarse (no se borra nada)"
+      fi
+    fi
+    if [ "$pre_ok" = 0 ]; then
       for side in Path1 Path2; do
         mods=$(mod_count "$side" "$pre"); mods=${mods:-0}
         [ "$mods" -gt "$mn" ] || continue
@@ -348,6 +373,7 @@ sync_profile() { # local remote días % nº
       done
     fi
   fi
+  [ "$exforce" = 1 ] && set -- "$@" --force
   set -- "$@" --log-file "$RUN_LOG"
   # En simulación se pasa --force: no cambia nada y así el freno de borrados de bisync no corta el plan que se quiere ver.
   [ "$DRY" = 1 ] && set -- "$@" --dry-run --force
@@ -380,6 +406,7 @@ sync_profile() { # local remote días % nº
   fi
   [ "$DRY" = 1 ] && return 0
   [ "$RESYNC" = 0 ] || : > "$init"
+  printf '%s' "$excl" > "$exfile"
 
   expire_versions "$vm" "$days" || return 1
   expire_versions "$vr" "$days" || return 1

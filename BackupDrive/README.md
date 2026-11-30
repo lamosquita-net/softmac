@@ -46,7 +46,8 @@ copia en las carpetas de versiones (o espera 90 días). Lo borrado en Drive va a
 
 **Qué no hace:** no copia los documentos nativos de Google (Docs, Hojas, Presentaciones): no son ficheros, y
 exportarlos a .docx/.xlsx crearía duplicados que luego se subirían de nuevo. Esos documentos viven solo en Drive; para
-tener copia hay que descargarlos desde Drive («Descargar como…»). Tampoco sincroniza `.DS_Store` ni lo que pongas en `filters.txt`.
+tener copia hay que descargarlos desde Drive («Descargar como…»). Tampoco sincroniza `.DS_Store`, las carpetas `.git` de los repositorios de git ni lo que pongas en `filters.txt`.
+Si un `.git` ya estaba en Drive, se queda allí tal cual: no se borra ni se actualiza.
 
 **Enlaces simbólicos:** se guardan como enlaces, no se siguen (en Drive aparecen como `nombre.rclonelink`, un fichero de
 texto con la ruta a la que apuntan; al bajar vuelven a ser enlaces). Lo que hay al otro lado del enlace no se copia: si

@@ -195,11 +195,13 @@ rm -f "$BACKUPDRIVE_DIR/sin-enlaces"
 MAC4="$T/mac4"; DRIVE4="$T/drive4"; mkdir -p "$MAC4"
 i=1; while [ $i -le 20 ]; do echo "g$i" > "$MAC4/g$i.txt"; i=$((i + 1)); done
 echo ds > "$MAC4/.DS_Store"; echo rf > "$MAC4/._g1.txt"
+mkdir -p "$MAC4/proyecto/.git/objects"; echo ref > "$MAC4/proyecto/.git/HEAD"; echo o1 > "$MAC4/proyecto/.git/objects/o1"
 printf '%s\n' "$MAC4|fake:$DRIVE4|90|20|5" >> "$BACKUPDRIVE_DIR/profiles"
 # En un subshell: con /bin/sh de macOS (bash POSIX), «VAR=x función» deja VAR puesta después de la llamada.
 (BACKUPDRIVE_DEFAULT_EXCLUDES=0; export BACKUPDRIVE_DEFAULT_EXCLUDES; run --profile "$MAC4" --resync)
 has "$DRIVE4/._g1.txt" "sin exclusiones por defecto, ._g1.txt sube (preparación)"
-echo sd > "$MAC4/.smbdeleteAAA1"; echo lk > "$MAC4/~\$g2.docx"
+has "$DRIVE4/proyecto/.git/HEAD" "sin exclusiones por defecto, .git sube (preparación)"
+echo sd > "$MAC4/.smbdeleteAAA1"; echo lk > "$MAC4/~\$g2.docx"; echo o2 > "$MAC4/proyecto/.git/objects/o2"
 run --profile "$MAC4"
 [ "$(result)" = ok ] && ok "al activar las exclusiones, pasada ok" || fail "al activar las exclusiones ($(result))"
 has "$MAC4/._g1.txt" "al activar las exclusiones, ._g1.txt sigue en el Mac"
@@ -207,6 +209,19 @@ has "$DRIVE4/._g1.txt" "al activar las exclusiones, ._g1.txt sigue en Drive (no 
 hasnt "$DRIVE4/.smbdeleteAAA1" ".smbdelete no sube"
 has "$MAC4/.smbdeleteAAA1" ".smbdelete sigue en el Mac"
 hasnt "$DRIVE4/~\$g2.docx" "el bloqueo de Word (~\$…) no sube"
+hasnt "$DRIVE4/proyecto/.git/objects/o2" "un fichero nuevo de .git no sube"
+has "$DRIVE4/proyecto/.git/HEAD" "el .git que ya había subido sigue en Drive (no se borra)"
+has "$MAC4/proyecto/.git/objects/o1" "el .git sigue entero en el Mac"
+run --profile "$MAC4"
+[ "$(result)" = ok ] && ok "con .git excluido, la pasada siguiente: ok" || fail "con .git excluido, pasada siguiente ($(result))"
+# Exclusiones cambiadas y además borrados reales en el Mac: el freno de borrados sigue actuando.
+rm -f "$BACKUPDRIVE_DIR"/state/*.excludes; mkdir -p "$T/aparte"; mv "$MAC4"/g1[0-9].txt "$T/aparte/"
+run --profile "$MAC4"
+[ "$(result)" = blocked ] && ok "exclusiones cambiadas con borrados reales: frenado" || fail "exclusiones cambiadas con borrados reales ($(result))"
+has "$DRIVE4/g15.txt" "frenado: Drive no pierde nada"
+mv "$T/aparte"/g1[0-9].txt "$MAC4/"
+run --profile "$MAC4"
+[ "$(result)" = ok ] && ok "tras devolver los ficheros, pasada ok" || fail "tras devolver los ficheros ($(result))"
 
 # --- 15. Primera sincronización «path1»: gana el Mac y sus fechas pasan a Drive; lo de Drive queda en versiones ---
 MAC5="$T/mac5"; DRIVE5="$T/drive5"; mkdir -p "$MAC5/sub" "$DRIVE5/sub"
