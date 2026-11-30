@@ -6,6 +6,10 @@ lectura, una por paso y nunca a la vez (ns2, ns1 y otra vez ns2); comprobaciones
 `--resolve …:443:127.0.0.1`. Cambios aplicados, uno a uno: [`CAMBIOS.md`](CAMBIOS.md). Lo que no se ha vuelto a mirar
 hoy va marcado «(05-10)».
 
+## Aviso
+
+**Ojo, FilesMatch global (30-11):** el `apache2.conf` de ns2 niega en todos los sitios, entre otros, `.csv`, `phpp`, `.conf`, `.log`, `.tmp`, `.old` y los nombres con «.php.». `cifras.csv` se sirve por una excepción `<Files "cifras.csv">` en el vhost de `flyweb.` (`e0/apache/flyweb-vhosts.conf`); cualquier otro fichero público con uno de esos nombres necesita la suya, o dará 403. Además, un `conf-enabled/wordpress-security.conf` global añade `X-Frame-Options` y `Referrer-Policy`, deja `Server: Apache` y páginas de error sin firma.
+
 ## Servicios
 
 | Servicio | En producción | Qué falta |
