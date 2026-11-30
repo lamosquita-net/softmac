@@ -77,3 +77,5 @@ bdfa89b7387726941c693dca87a0c3a1a627eb3728aed3f786446c0d0b12b92f  chromium/0048-
 ceec8ba16b473580ec31d9b9cd504140cae41b27fb5cd2be07e003b04af34ef3  chromium/0049-M159-input-Guard-InputRouterImpl-and-queues-against-.patch
 96e92764491c16a477d5b135b8e3cd4d752361be76213f219527e6a05d5bff93  chromium/0050-M159-Defer-direct-launch-scheme-navigation-in-Handle.patch
 a75f477cf4c0915e8d50858cfe7ad20695e55980fabb2a432aaf9d4c3b07c673  chromium/0051-M159-Guard-PaymentRequest-re-entrant-teardown-and-te.patch
+b9fb3a6a95d46d2bfb634d5077a57dad78e4e78ec0e30a8ee7eb1ec63569d1fb  chromium/0052-M156-Make-it-harder-for-page-popups-to-have-a-dangli.patch
+19ddcd02470e5c6722c9297629bc54f7ed731b1512a45fc4a0643e0d45a734ae  chromium/0053-M156-Reading-mode-Validate-link-nodes-in-OnLinkClick.patch
