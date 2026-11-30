@@ -71,3 +71,4 @@ b9396337d14814f88b6563987997dd3edc5d51f32e2fbe24939da6914cec6143  chromium/0041-
 7274823a7a916fab0cc92bd4414b540b065d061dc41c4ea34f60513f4f125014  chromium/0045-M159-a11y-Validate-new-root-node-state-in-AXTree-Uns.patch
 6c0dd0c868cc09622e483d9d8242e0d7777ed02b6dfd74939406076d50adc192  chromium/0046-M159-Reject-opaque-origins-in-Direct-Sockets-and-Bin.patch
 99e57a588346e87313e8fcf845948039c8e75e76eca05b302d5a8b7785e51394  chromium/0047-M156-Fix-canvas-blob-completion-when-encoder-initial.patch
+bdfa89b7387726941c693dca87a0c3a1a627eb3728aed3f786446c0d0b12b92f  chromium/0048-M159-Notifications-Check-the-registration-of-persist.patch
