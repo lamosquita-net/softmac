@@ -1235,8 +1235,10 @@ resto, tal cual.
   la llamada `TerminateExecution` de Turboshaft deja de llevar *frame state* (`kCanTriggerLazyDeopt = false`). Prueba
   nueva `mjsunit/regress/regress-588253942.js`.
 - Gravedad sin publicar. Una página puede provocar la terminación (por ejemplo, `worker.terminate()`). Sin cambio de
-  bytecode: la época de caché la cubre la subida a 41 de `0001`. Nota en `patches/v8/FLYWEB-SECURITY.md`. Si llega el
-  merge a la 15.6, se compara con este con `git apply -R --check`.
+  bytecode: la época de caché la cubre la subida a 41 de `0001`. Nota en `patches/v8/FLYWEB-SECURITY.md`. **Ya llegó
+  el merge a la 15.6** (`b4a35d7eec`, 15.6.75.93, 30-11 10:46 UTC; Bug 591215705): con `git apply -R --check` sobre el
+  árbol de V8 con `0001`–`0019` sale limpio y las líneas cambiadas son idénticas, también la adaptación de
+  `NoContextConstant()`. No hay que tocar nada.
 - **Para D8-LINUX:** mjsunit `regress/regress-588253942`, `bigint/*` y `regress/regress-*terminat*`, con `--turbofan`
   y en las variantes por defecto; además `cctest/test-thread-termination`.
 
