@@ -11,7 +11,7 @@ La 3.2.2 = la 3.2.1 más `seguridad/siguiente-2` entera (PR #1210, parches en `0
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| brave-core | árbol **`7b51fc45f9`** de la 3.2.2 (`local/321-final` `f204a99733` + `siguiente-2/brave-core/0001`–`0006`) | `brave-core/0001`–`0019` | **`d229c682dc`** (hasta `0018`: `800373777e`; hasta `0017`: `8f1fbd39d5`; hasta `0016`: `84fcd5f8cf`; hasta `0015`: `8597ffbfe0`; hasta `0014`: `5c4feeb327`; hasta `0013`: `2e2ad230d2`; hasta `0012`: `1a7e31cd26`; hasta `0011`: `fdee71cc91`; hasta `0010`: `8dc666451e`; hasta `0009`: `8ad838f115`; hasta `0008`: `277835ca26`; hasta `0007`: `51fa7840a8`; hasta `0006`: `4576659642`; hasta `0005`: `84c41ddbec`; hasta `0004`: `90d7c52725`; hasta `0003`: `905e7b72c3`; hasta `0002`: `07a6c5e899`; solo `0001`: `3861451d5b`) |
+| brave-core | árbol **`7b51fc45f9`** de la 3.2.2 (`local/321-final` `f204a99733` + `siguiente-2/brave-core/0001`–`0006`) | `brave-core/0001`–`0021` | **`3a632e2277`** (hasta `0020`: `16ac703aa6`; hasta `0019`: `d229c682dc`; hasta `0018`: `800373777e`; hasta `0017`: `8f1fbd39d5`; hasta `0016`: `84fcd5f8cf`; hasta `0015`: `8597ffbfe0`; hasta `0014`: `5c4feeb327`; hasta `0013`: `2e2ad230d2`; hasta `0012`: `1a7e31cd26`; hasta `0011`: `fdee71cc91`; hasta `0010`: `8dc666451e`; hasta `0009`: `8ad838f115`; hasta `0008`: `277835ca26`; hasta `0007`: `51fa7840a8`; hasta `0006`: `4576659642`; hasta `0005`: `84c41ddbec`; hasta `0004`: `90d7c52725`; hasta `0003`: `905e7b72c3`; hasta `0002`: `07a6c5e899`; solo `0001`: `3861451d5b`) |
 | chromium | árbol **`a8a41143c0`** (resultado de `siguiente-2/chromium/0001`–`0005` tras la corrección de pruebas del 24-11; antes `7e6c74e256`) | `chromium/0001`–`0039` | **`22f5427699`** (hasta `0038`: `699ead0792`; hasta `0037`: `5dceb68fca`; hasta `0036`: `f6bafd5297`; con la versión M159 de `0036`, que ya no se usa, eran `bb23fd06ce`, `df812cc534`, `44f71316d9` y `0282994b73`; hasta `0035`: `3f1df9726f`; hasta `0034`: `aaf815b98f`; hasta `0033`: `68c1946f4c`; hasta `0032`: `d11aeeddb0`; hasta `0031`: `7462abed8a`; hasta `0030`: `8e3f45e0fa`; hasta `0029`: `397104853a`; hasta `0028`: `9333257cbd`; hasta `0027`: `b1aa075097`; hasta `0026`: `f3c3d7fba8`; hasta `0025`: `0d484117f6`; hasta `0024`: `683ac43b54`; hasta `0023`: `79a89d9a44`; hasta `0022`: `3608da3c2f`; hasta `0021`: `325e5a221b`; hasta `0020`: `388dff3e93`; hasta `0019`: `2ffe7d5d87`; hasta `0018`: `e0d888ebec`; hasta `0017`: `aed1f81b7d`; hasta `0016`: `f5d5a97329`; hasta `0015`: `86c8e4b537`; hasta `0014`: `5d44536b7f`; hasta `0013`: `92487cbf3b`; hasta `0012`: `cd61904b3b`; hasta `0011`: `8ccd92e18d`; hasta `0010`: `a0d5962f4b`; hasta `0009`: `8db178bac4`; hasta `0008`: `d774af4e36`; hasta `0007`: `87485ee224`; hasta `0006`: `fa42a88980`; hasta `0005`: `285d207b50`; solo `0001`: `f0b2710da1`) |
 | Skia | árbol **`1ef25455d7`** (fork `lamosquita-net/skia` `d361a1e371`, árbol `a934afed14`, + `pendiente/skia/0001`–`0003`, que entraron en la 3.2.0) | `skia/0001` | **`bc0519fc6a`** |
 
@@ -21,7 +21,7 @@ Comprobado: `git am` de `chromium/0001`–`0008` sobre `a8a41143c0` da, uno a un
 daban `f43b3399c7` (`0001`), `13d5ed72d4` (`0005`), `5c5893384f` (`0006`), `e70ea1f2a9` (`0007`) y `c5a2b373aa` (`0008`).
 Los parches son los mismos: la base solo cambia dos líneas de pruebas de `siguiente-2/chromium/0002`. Y de
 `brave-core/0001` sobre `7b51fc45f9`, `3861451d5b`; con `0002`, `07a6c5e899`; con `0003`, `905e7b72c3`; con `0004`,
-`90d7c52725`; con `0005`, `84c41ddbec`; con `0006`, `4576659642`; con `0007`, `51fa7840a8`; con `0008`, `277835ca26`; con `0009`, `8ad838f115`; con `0010`, `8dc666451e`; con `0011`, `fdee71cc91`; con `0012`, `1a7e31cd26`; con `0013`, `2e2ad230d2`; con `0014`, `5c4feeb327`; con `0015`, `8597ffbfe0`; con `0016`, `84fcd5f8cf`; con `0017`, `8f1fbd39d5`; con `0018`, `800373777e`; y con `0019`, `d229c682dc`; `git diff --diff-filter=D` vacío en todos. El árbol `7b51fc45f9` se
+`90d7c52725`; con `0005`, `84c41ddbec`; con `0006`, `4576659642`; con `0007`, `51fa7840a8`; con `0008`, `277835ca26`; con `0009`, `8ad838f115`; con `0010`, `8dc666451e`; con `0011`, `fdee71cc91`; con `0012`, `1a7e31cd26`; con `0013`, `2e2ad230d2`; con `0014`, `5c4feeb327`; con `0015`, `8597ffbfe0`; con `0016`, `84fcd5f8cf`; con `0017`, `8f1fbd39d5`; con `0018`, `800373777e`; con `0019`, `d229c682dc`; con `0020`, `16ac703aa6`; y con `0021`, `3a632e2277`; `git diff --diff-filter=D` vacío en todos. El árbol `7b51fc45f9` se
 rehízo aquí: `siguiente-2/brave-core/0001`–`0006` sobre `f204a99733` (que lleva además #1171 y el commit de versión).
 Antes se había comprobado sobre `3667349f16` (los mismos parches sobre `de0b6a69c9`, sin #1171 ni versión), que da
 `a52e854758`; el parche aplica igual en los dos.
@@ -1246,6 +1246,39 @@ resto, tal cual.
 - **Para D8-LINUX:** mjsunit `regress/regress-588253942`, `bigint/*` y `regress/regress-*terminat*`, con `--turbofan`
   y en las variantes por defecto; además `cctest/test-thread-termination`.
 
+## `brave-core/0020`: [M156] V8, TurboFan no envuelve un `DeadValue` en un *FrameState* al reducir un *spread* (crbug 589436704)
+
+**`873b104cd0`** de V8 **15.6** (15.6.75.94, 30-11 11:17 UTC; bugs 591216228 y 589436704; *cherry-pick* de main
+`a4519032bd`; gemelo M159 `bafc0eb4cf` en la 15.9). **Aplica tal cual** sobre 15.6.75.66 con `0001`–`0019`.
+- Durante el *inlining*, la eliminación de código muerto puede cambiar por `DeadValue` la entrada *FrameState* de un
+  nodo `JSCreateArguments` que sigue en la pila del reductor. Al reducir una llamada con *spread*/`apply` a través de
+  la vuelta de un bucle, ese `DeadValue` acababa dentro de un *FrameState* nuevo: un `DCHECK` en depuración y una
+  lectura fuera de límites en la compilación de producción.
+- `JSCallReducer` devuelve `NoChange()` si esa entrada es `DeadValue`. Prueba nueva
+  `mjsunit/compiler/regress-589436704.js`.
+- Gravedad sin publicar. La página controla el JavaScript que se optimiza. Sin cambio de bytecode: la época de caché la
+  cubre la subida a 41 de `0001`. Nota en `patches/v8/FLYWEB-SECURITY.md`.
+- **Para D8-LINUX:** mjsunit `compiler/regress-589436704` y `compiler/*spread*`, con `--turbofan` y en las variantes
+  por defecto.
+
+## `brave-core/0021`: [M159] V8, `Debug::Break` no relee el bytecode desde el *sandbox* (crbug 590064409)
+
+**`07e86cdf22`** de V8 **15.9** (15.9.128.50, 30-11 11:29 UTC; bugs 590971868 y 590064409; *cherry-pick* de main
+`283b138c7e`). Aún no hay merge a la 15.6. **Adaptado** a 15.6.75.66 con `0001`–`0020`: en `debug.cc` los dos cambios
+de llamada y el borrado de la función auxiliar van a mano (en la 15.6 falta la rama `ContinueSteppingIfSkipped()` que
+sigue a una de las llamadas en la 15.9), y la línea nueva de `inspector.status` va en la sección de pruebas del
+*sandbox* de la 15.6. El resto, tal cual.
+- **Refuerzo del *sandbox* de V8.** Tras `CheckBreakPoints()`, `Debug::Break` volvía a leer el `BytecodeArray` desde
+  la `SharedFunctionInfo` (dentro del *sandbox*) y lo indexaba con `location.code_offset()` sin comprobar límites:
+  quien pueda corromper memoria del *sandbox* hacía leer al depurador fuera de límites.
+- Ahora usa `BreakLocation::IsDebuggerStatement()`, ya calculado a partir del bytecode validado de `DebugInfo`, y se
+  quitan `IsBreakOnDebuggerStatement()` y `BreakLocation::code_offset()`, que en la 15.6 nadie más usa (comprobado).
+  Prueba nueva `inspector/regress/regress-590064409` (solo con la API de corrupción de memoria; si no, se salta).
+- Gravedad sin publicar. Solo actúa con el depurador activo (DevTools o inspector). Sin cambio de bytecode ni de
+  época de caché. Nota en `patches/v8/FLYWEB-SECURITY.md`. Si llega el merge a la 15.6, se compara con este.
+- **Para D8-LINUX:** `inspector/debugger/*` y, con `v8_enable_memory_corruption_api`,
+  `inspector/regress/regress-590064409`.
+
 ## Pruebas para LOCAL y D8-LINUX
 
 **D8-LINUX-6, `brave-core/0007`–`0009` en verde** (25-11, `buzon/COORDINACION/20261125-1530-D8-LINUX-6-d8-bc0007-0009.md`,
@@ -1337,6 +1370,10 @@ configuración de Linux compila el código.
 
 ## Revisados y no aplicables
 
+- **V8 15.9 `7aec127f52`** [M159] (590971966, 589815794; main `eaa0cfd34d`): revierte «[snapshot] Coalesce adjacent RO
+  references into raw data runs» (`140567fe0f`), que abría una carrera entre la serialización de la caché de código y
+  `BackgroundMergeTask`. **No existe en la 15.6:** el código revertido (`IsRawCopyable` en
+  `src/snapshot/serializer.cc`) no está en nuestra V8; no hay nada que deshacer.
 - **8154 `fa3978d5ec`** [M159] [OTP] (590972494, 590484044; main `c2f571dce8`, #1755821): punteros obsoletos y
   reentrada por `GetParent()` en `GmailOtpSource` (`continuous_subscriptions_per_origin_`). **No existe en la 156:**
   ni `GmailOtpSource` ni `ProlongSubscriptionForOrigin()` están en el árbol de la 8078 (solo la fábrica del backend y
