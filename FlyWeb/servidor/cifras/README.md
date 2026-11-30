@@ -14,6 +14,8 @@ Son descargas, no personas.
 
 ## Cómo funciona
 
+**Ojo, FilesMatch global (30-11):** el `apache2.conf` de ns2 niega en todos los sitios, entre otros, `.csv`, `phpp`, `.conf`, `.log`, `.tmp`, `.old` y los nombres con «.php.». `cifras.csv` se sirve por una excepción `<Files "cifras.csv">` en el vhost de `flyweb.` (`../e0/apache/flyweb-vhosts.conf`); cualquier otro fichero público con uno de esos nombres necesita la suya, o dará 403.
+
 - `flyweb-cifras diario`, en ns2 como `servidor` (grupo `adm`, que lee los registros), con un temporizador de usuario
   cada hora (a y 7; desde el 07-10). Cuenta los días que falten (hasta 13 atrás) y vuelve a contar ayer y hoy en cada
   pasada: una versión nueva sale en las cifras en menos de una hora tras sus primeras descargas.
