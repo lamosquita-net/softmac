@@ -12,12 +12,12 @@ La 3.2.2 = la 3.2.1 más `seguridad/siguiente-2` entera (PR #1210, parches en `0
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
 | brave-core | árbol **`7b51fc45f9`** de la 3.2.2 (`local/321-final` `f204a99733` + `siguiente-2/brave-core/0001`–`0006`) | `brave-core/0001`–`0022` | **`333d305ff7`** (hasta `0021`: `3a632e2277`; hasta `0020`: `16ac703aa6`; hasta `0019`: `d229c682dc`; hasta `0018`: `800373777e`; hasta `0017`: `8f1fbd39d5`; hasta `0016`: `84fcd5f8cf`; hasta `0015`: `8597ffbfe0`; hasta `0014`: `5c4feeb327`; hasta `0013`: `2e2ad230d2`; hasta `0012`: `1a7e31cd26`; hasta `0011`: `fdee71cc91`; hasta `0010`: `8dc666451e`; hasta `0009`: `8ad838f115`; hasta `0008`: `277835ca26`; hasta `0007`: `51fa7840a8`; hasta `0006`: `4576659642`; hasta `0005`: `84c41ddbec`; hasta `0004`: `90d7c52725`; hasta `0003`: `905e7b72c3`; hasta `0002`: `07a6c5e899`; solo `0001`: `3861451d5b`) |
-| chromium | árbol **`a8a41143c0`** (resultado de `siguiente-2/chromium/0001`–`0005` tras la corrección de pruebas del 24-11; antes `7e6c74e256`) | `chromium/0001`–`0049` | **`3b3f4909e1`** (hasta `0048`: `7df543a631`; hasta `0047`: `54678b1b3f`; hasta `0046`: `f76992c39a`; hasta `0045`: `4af7245c51`; hasta `0044`: `14037f2175`; hasta `0043`: `f11d394058`; hasta `0042`: `471ba78d9a`; hasta `0041`: `edcd5a2dc9`; hasta `0040`: `5489fd468b`; hasta `0039`: `22f5427699`; hasta `0038`: `699ead0792`; hasta `0037`: `5dceb68fca`; hasta `0036`: `f6bafd5297`; con la versión M159 de `0036`, que ya no se usa, eran `bb23fd06ce`, `df812cc534`, `44f71316d9` y `0282994b73`; hasta `0035`: `3f1df9726f`; hasta `0034`: `aaf815b98f`; hasta `0033`: `68c1946f4c`; hasta `0032`: `d11aeeddb0`; hasta `0031`: `7462abed8a`; hasta `0030`: `8e3f45e0fa`; hasta `0029`: `397104853a`; hasta `0028`: `9333257cbd`; hasta `0027`: `b1aa075097`; hasta `0026`: `f3c3d7fba8`; hasta `0025`: `0d484117f6`; hasta `0024`: `683ac43b54`; hasta `0023`: `79a89d9a44`; hasta `0022`: `3608da3c2f`; hasta `0021`: `325e5a221b`; hasta `0020`: `388dff3e93`; hasta `0019`: `2ffe7d5d87`; hasta `0018`: `e0d888ebec`; hasta `0017`: `aed1f81b7d`; hasta `0016`: `f5d5a97329`; hasta `0015`: `86c8e4b537`; hasta `0014`: `5d44536b7f`; hasta `0013`: `92487cbf3b`; hasta `0012`: `cd61904b3b`; hasta `0011`: `8ccd92e18d`; hasta `0010`: `a0d5962f4b`; hasta `0009`: `8db178bac4`; hasta `0008`: `d774af4e36`; hasta `0007`: `87485ee224`; hasta `0006`: `fa42a88980`; hasta `0005`: `285d207b50`; solo `0001`: `f0b2710da1`) |
-| Skia | árbol **`1ef25455d7`** (fork `lamosquita-net/skia` `d361a1e371`, árbol `a934afed14`, + `pendiente/skia/0001`–`0003`, que entraron en la 3.2.0) | `skia/0001`–`0003` | **`2029d3528f`** (hasta `0002`: `22106cd85a`; hasta `0001`: `bc0519fc6a`) |
+| chromium | árbol **`a8a41143c0`** (resultado de `siguiente-2/chromium/0001`–`0005` tras la corrección de pruebas del 24-11; antes `7e6c74e256`) | `chromium/0001`–`0051` | **`6cb507bc16`** (hasta `0050`: `792387e979`; hasta `0049`: `3b3f4909e1`; hasta `0048`: `7df543a631`; hasta `0047`: `54678b1b3f`; hasta `0046`: `f76992c39a`; hasta `0045`: `4af7245c51`; hasta `0044`: `14037f2175`; hasta `0043`: `f11d394058`; hasta `0042`: `471ba78d9a`; hasta `0041`: `edcd5a2dc9`; hasta `0040`: `5489fd468b`; hasta `0039`: `22f5427699`; hasta `0038`: `699ead0792`; hasta `0037`: `5dceb68fca`; hasta `0036`: `f6bafd5297`; con la versión M159 de `0036`, que ya no se usa, eran `bb23fd06ce`, `df812cc534`, `44f71316d9` y `0282994b73`; hasta `0035`: `3f1df9726f`; hasta `0034`: `aaf815b98f`; hasta `0033`: `68c1946f4c`; hasta `0032`: `d11aeeddb0`; hasta `0031`: `7462abed8a`; hasta `0030`: `8e3f45e0fa`; hasta `0029`: `397104853a`; hasta `0028`: `9333257cbd`; hasta `0027`: `b1aa075097`; hasta `0026`: `f3c3d7fba8`; hasta `0025`: `0d484117f6`; hasta `0024`: `683ac43b54`; hasta `0023`: `79a89d9a44`; hasta `0022`: `3608da3c2f`; hasta `0021`: `325e5a221b`; hasta `0020`: `388dff3e93`; hasta `0019`: `2ffe7d5d87`; hasta `0018`: `e0d888ebec`; hasta `0017`: `aed1f81b7d`; hasta `0016`: `f5d5a97329`; hasta `0015`: `86c8e4b537`; hasta `0014`: `5d44536b7f`; hasta `0013`: `92487cbf3b`; hasta `0012`: `cd61904b3b`; hasta `0011`: `8ccd92e18d`; hasta `0010`: `a0d5962f4b`; hasta `0009`: `8db178bac4`; hasta `0008`: `d774af4e36`; hasta `0007`: `87485ee224`; hasta `0006`: `fa42a88980`; hasta `0005`: `285d207b50`; solo `0001`: `f0b2710da1`) |
+| Skia | árbol **`1ef25455d7`** (fork `lamosquita-net/skia` `d361a1e371`, árbol `a934afed14`, + `pendiente/skia/0001`–`0003`, que entraron en la 3.2.0) | `skia/0001`–`0004` | **`c92005e8ce`** (hasta `0003`: `2029d3528f`; hasta `0002`: `22106cd85a`; hasta `0001`: `bc0519fc6a`) |
 
 Comprobado: `git am` de `chromium/0001`–`0008` sobre `a8a41143c0` da, uno a uno, `f0b2710da1`, `da1b6bad0b`,
 `a036036b92`, `1f9fb49f2f`, `285d207b50`, `fa42a88980`, `87485ee224`, `d774af4e36`, con `0009`, `8db178bac4`, con
-`0010`, `a0d5962f4b`, con `0011`, `8ccd92e18d`, con `0012`, `cd61904b3b`, con `0013`, `92487cbf3b`, con `0014`, `5d44536b7f`, con `0015`, `86c8e4b537`, con `0016`, `f5d5a97329`, con `0017`, `aed1f81b7d`, con `0018`, `e0d888ebec`, con `0019`, `2ffe7d5d87`, con `0020`, `388dff3e93`, con `0021`, `325e5a221b`, con `0022`, `3608da3c2f`, con `0023`, `79a89d9a44`, con `0024`, `683ac43b54`, con `0025`, `0d484117f6`, con `0026`, `f3c3d7fba8`, con `0027`, `b1aa075097`, con `0028`, `9333257cbd`, con `0029`, `397104853a` (con la versión M159 de `0029`, que ya no se usa, daba `73c4b20769`) con `0030`, `8e3f45e0fa`, con `0031`, `7462abed8a`, con `0032`, `d11aeeddb0`, con `0033`, `68c1946f4c`, con `0034`, `aaf815b98f`, con `0035`, `3f1df9726f` y, con `0036`, `f6bafd5297`, con `0037`, `5dceb68fca`, con `0038`, `699ead0792`, con `0039`, `22f5427699`, con `0040`, `5489fd468b`, con `0041`, `edcd5a2dc9`, con `0042`, `471ba78d9a`, con `0043`, `f11d394058`, con `0044`, `14037f2175`, con `0045`, `4af7245c51`, con `0046`, `f76992c39a`, con `0047`, `54678b1b3f`, con `0048`, `7df543a631`, con `0049`, `3b3f4909e1` (con la versión M159 de `0036`, que ya no se usa, daban `0282994b73`, `44f71316d9`, `df812cc534` y `bb23fd06ce`). Sobre la base anterior, `7e6c74e256`,
+`0010`, `a0d5962f4b`, con `0011`, `8ccd92e18d`, con `0012`, `cd61904b3b`, con `0013`, `92487cbf3b`, con `0014`, `5d44536b7f`, con `0015`, `86c8e4b537`, con `0016`, `f5d5a97329`, con `0017`, `aed1f81b7d`, con `0018`, `e0d888ebec`, con `0019`, `2ffe7d5d87`, con `0020`, `388dff3e93`, con `0021`, `325e5a221b`, con `0022`, `3608da3c2f`, con `0023`, `79a89d9a44`, con `0024`, `683ac43b54`, con `0025`, `0d484117f6`, con `0026`, `f3c3d7fba8`, con `0027`, `b1aa075097`, con `0028`, `9333257cbd`, con `0029`, `397104853a` (con la versión M159 de `0029`, que ya no se usa, daba `73c4b20769`) con `0030`, `8e3f45e0fa`, con `0031`, `7462abed8a`, con `0032`, `d11aeeddb0`, con `0033`, `68c1946f4c`, con `0034`, `aaf815b98f`, con `0035`, `3f1df9726f` y, con `0036`, `f6bafd5297`, con `0037`, `5dceb68fca`, con `0038`, `699ead0792`, con `0039`, `22f5427699`, con `0040`, `5489fd468b`, con `0041`, `edcd5a2dc9`, con `0042`, `471ba78d9a`, con `0043`, `f11d394058`, con `0044`, `14037f2175`, con `0045`, `4af7245c51`, con `0046`, `f76992c39a`, con `0047`, `54678b1b3f`, con `0048`, `7df543a631`, con `0049`, `3b3f4909e1`, con `0050`, `792387e979`, con `0051`, `6cb507bc16` (con la versión M159 de `0036`, que ya no se usa, daban `0282994b73`, `44f71316d9`, `df812cc534` y `bb23fd06ce`). Sobre la base anterior, `7e6c74e256`,
 daban `f43b3399c7` (`0001`), `13d5ed72d4` (`0005`), `5c5893384f` (`0006`), `e70ea1f2a9` (`0007`) y `c5a2b373aa` (`0008`).
 Los parches son los mismos: la base solo cambia dos líneas de pruebas de `siguiente-2/chromium/0002`. Y de
 `brave-core/0001` sobre `7b51fc45f9`, `3861451d5b`; con `0002`, `07a6c5e899`; con `0003`, `905e7b72c3`; con `0004`,
@@ -488,6 +488,20 @@ la 8154 `434da715b4` (30-11 19:34 UTC). **Aún sin equivalente en `chrome/m156`.
   `skia/0001`–`0002`, aplica limpio con `git am` y da `2029d3528f`. Diff del espejo `github.com/google/skia`. Si llega
   el equivalente a `chrome/m156`, se compara con este.
 - **Para LOCAL:** `dm --src tests --config gl` (pruebas de Ganesh) y a mano, abrir y cerrar pestañas con WebGL/canvas.
+
+## `skia/0004`: [M156] Skia (SkSL), el *inliner* solo crea tablas de símbolos hijas donde hacen falta (crbug 589666178)
+
+**`ae11d28ad7`** de Skia `chrome/m156` (*cherry-pick* de `c2d40fc8f6`; bugs 590700619 y 589666178), traído por el roll de
+la 8078 `aaf85eab55` (30-11 21:02 UTC). Viene ya para la 156. **Gravedad no publicada.**
+- **El fallo:** al meter en línea una función con una declaración compuesta de variables, el *inliner* de SkSL creaba
+  una tabla de símbolos hija que no hacía falta; al limpiarla se borraban variables que luego se usaban en una
+  asignación (uso tras liberar en el compilador de *shaders*).
+- **El arreglo:** solo se crean tablas hijas para los bloques que las necesitan, y el inicializador de los `for` usa la
+  tabla correcta (`SkSLInliner.cpp`/`.h`). Prueba nueva en `SkRuntimeEffectTest.cpp`.
+- **Aplica a Mac** (SkSL lo usa Ganesh). **Cómo entra:** sobre el fork + `pendiente/skia/0001`–`0003` +
+  `skia/0001`–`0003`, aplica limpio con `git am` y da `c92005e8ce`. Diff del espejo `github.com/google/skia`.
+- **Para LOCAL:** `dm --src tests --config gl --match SkRuntimeShader_InlinerSymbolTableLifetime` y una pasada de
+  `dm --src tests --match SkSL`.
 
 ## `chromium/0020`: [M159] Edición, la navegación entre líneas no ancla el cursor en un pseudoelemento (crbug 589812279)
 
@@ -1100,6 +1114,44 @@ El merge **`39d7664e62`** de la **8154** (30-11 19:39 UTC; bugs 591216675 y 5900
 - **Aplica a Mac.** **Para LOCAL:** `components_unittests --gtest_filter='GestureEventQueueTest.*:MouseWheelEventQueueTest.*:PassthroughTouchEventQueueTest.*:TouchpadPinchEventQueueTest.*'`
   y `content_unittests --gtest_filter='InputRouterImplTest.*'`. Si llega el merge M156 a la 8078, se compara con este.
 
+## `chromium/0050`: [M159] Protocolos externos, la navegación de `google-chrome:`/`chromium:` se aplaza (crbug 589323185)
+
+El merge **`1e5c555c4d`** de la **8154** (30-11 21:00 UTC; bugs 590348292 y 589323185; main `5d925b8f9e`, #1752662).
+**Aún sin merge a la 8078.** **Gravedad no publicada.**
+- **El fallo (proceso del navegador):** `ChromeContentBrowserClient::HandleExternalProtocol` se llama en el acto desde
+  `NavigationURLLoaderImpl`. Para las URL de lanzamiento directo (`google-chrome:`, `chromium:`) llamaba a
+  `WebContents::OpenURL` sin esperar; si la disposición acababa en la pestaña actual, la navegación nueva destruía la
+  `NavigationRequest` y su cargador mientras seguían en la pila (uso tras liberar).
+- **El arreglo:** `OpenURL` se manda como tarea al hilo de la interfaz con un `WeakPtr` del `WebContents`. Pruebas
+  nuevas en `chrome_content_browser_client_unittest.cc`.
+- **Adaptación a la 156:** aplica limpio con `git am` (solo desplazamientos). El código de lanzamiento directo y
+  `GetDirectLaunchUrlScheme()` existen en la 156. Brave no parchea estos ficheros.
+- **Aplica a Mac** (el bloque está en `IS_MAC`). **Para LOCAL:**
+  `unit_tests --gtest_filter='ChromeContentBrowserClientHandleExternalProtocolTest.*'`. Si llega el merge M156 a la
+  8078, se compara con este.
+
+## `chromium/0051`: [M159] Payment Request, sin uso tras liberar si la página se destruye durante el pago, y fuera al descartar la pestaña (crbug 590196550)
+
+El merge **`f7c3466d21`** de la **8154** (30-11 21:13 UTC; bugs 590972641 y 590196550; main `ec77c9e0a3`, #1756007).
+**Aún sin merge a la 8078.** **Gravedad no publicada.**
+- **El fallo (proceso del navegador):** al responder un *payment handler*, ocultar su vista podía, en el acto, volver
+  visible y recargar la pestaña del comercio (por ejemplo, descartada), lo que destruía `PaymentRequest` y
+  `ServiceWorkerPaymentApp` con sus métodos aún en la pila. Además, con `kWebContentsDiscard` una `PaymentRequest` podía
+  sobrevivir al documento descartado.
+- **El arreglo:** `WeakPtr` alrededor de `ShowProcessingSpinner()`; `ServiceWorkerPaymentApp` vacía `delegate_` con
+  `std::exchange` antes de avisar; el diálogo se protege en `ShowErrorMessage()`, `HideProcessingSpinner()` y
+  `ResizeDialogWindow()`; `PaymentRequest::WasDiscarded()` la cierra y no se aceptan peticiones nuevas en un
+  `WebContents` descartado. Pruebas nuevas en `payment_request_unittest.cc` y `service_worker_payment_app_unittest.cc`.
+- **Adaptación a la 156:** dos bloques de `payment_request_dialog_view.cc` entraban con *fuzz* en la función equivocada;
+  se han puesto a mano al principio de `HideProcessingSpinner()` y de `ResizeDialogWindow()` (en la 156, sin el
+  argumento de tamaño). En las pruebas, `base::MakeSelfDeleting<PaymentRequest>` pasa a `new PaymentRequest(...)`, como
+  en las pruebas de la 156, porque ahí `PaymentRequest` no deriva de `base::SelfDeleting`. Nota «[FlyWeb 156]» en el
+  mensaje. `WebContents::WasDiscarded()`, `WebContentsObserver::WasDiscarded()`, `kWebContentsDiscard`,
+  `PaymentRequestOutcome::kAbortedOther` y los métodos del *mock* existen en la 156. Brave no parchea estos ficheros.
+- **Aplica a Mac** (el diálogo de pago es de Views). **Para LOCAL:**
+  `components_unittests --gtest_filter='PaymentRequestValidationTest.*:PaymentRequestDiscardTest.*:ServiceWorkerPaymentAppTest.*'`.
+  Si llega el merge M156 a la 8078, se compara con este.
+
 ## `brave-core/0001`: [M159] V8, la etiqueta de `Intl.Locale` pasa por `ToStdString` (crbug 585869521)
 
 Puerto del merge **`1faf157db2`** de V8 15.9.128.34. **Gravedad no publicada; es una salida del sandbox de V8.**
@@ -1590,6 +1642,9 @@ configuración de Linux compila el código.
 
 ## Revisados y no aplicables
 
+- **8154 `4763ce6c36`** [M159] revert de «[Mac] Wait for launch files/URLs in AppShimController» (589819686): el original
+  (`08e0bbb332`) no está en ninguna tanda nuestra; arreglo funcional de las *app shims*. **8154 `9b8e0de854`** y
+  **`aa630f17a5`** (omnibox WebUI) y el roll del *orderfile* de WebView ARM: funcionales o de Android; no aplican.
 - **Skia `chrome/m156` `20fe3a4b77`** (588740280, roll de la 8078 `6c2a658656`): arreglo de **Graphite**. FlyWeb dibuja
   con Ganesh (`kSkiaGraphite` apagada), así que no aplica.
 - **8154 `3d9a2b2b57`** (formularios mixtos con redirección) y **`b4f8be03ac`** (CSP *report-only* aplicada al suprimir
