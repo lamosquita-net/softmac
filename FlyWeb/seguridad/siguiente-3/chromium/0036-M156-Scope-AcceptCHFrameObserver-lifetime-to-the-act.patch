@@ -1,7 +1,7 @@
-From 55db34d9ca6ffd35c95be339a2f139d2454f16cf Mon Sep 17 00:00:00 2001
+From 9c3b81e3be4b30cec8ffc9584d5083541f0fcad3 Mon Sep 17 00:00:00 2001
 From: Kenichi Ishibashi <bashi@chromium.org>
-Date: Fri, 27 Nov 2026 23:29:13 -0800
-Subject: [PATCH] [M159] Scope AcceptCHFrameObserver lifetime to the active
+Date: Mon, 30 Nov 2026 03:02:36 -0800
+Subject: [PATCH] [M156] Scope AcceptCHFrameObserver lifetime to the active
  loader leg
 
 Original change's description:
@@ -41,20 +41,20 @@ Original change's description:
 
 (cherry picked from commit e42f2d4fdd544be9339340940f740256232a5f9a)
 
-Bug: 590971775,583238766
+Bug: 590971893,583238766
 Change-Id: I569ff4e33246b3683eb0ebaeebe7fab30dd7e6f4
-Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8876488
-Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
-Commit-Queue: Kenichi Ishibashi <bashi@chromium.org>
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8876548
 Reviewed-by: Kenichi Ishibashi <bashi@chromium.org>
-Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
-Cr-Commit-Position: refs/branch-heads/8154@{#2083}
-Cr-Branched-From: 5abc82b75a12aba2070f008c93349d463e81dc10-refs/heads/main@{#1739869}
+Reviewed-by: Rakina Zata Amni <rakina@chromium.org>
+Commit-Queue: Kenichi Ishibashi <bashi@chromium.org>
+Reviewed-by: Takashi Toyoshima <toyoshim@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2479}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
 ---
  .../loader/navigation_url_loader_delegate.h   |   9 +
  .../loader/navigation_url_loader_impl.cc      | 157 +++--
  .../loader/navigation_url_loader_impl.h       |  80 ++-
- .../navigation_url_loader_impl_unittest.cc    | 616 +++++++++++++++++-
+ .../navigation_url_loader_impl_unittest.cc    | 618 +++++++++++++++++-
  .../renderer_host/navigation_request.cc       |   6 +
  .../renderer_host/navigation_request.h        |   1 +
  .../test_navigation_url_loader_delegate.cc    |  20 +
@@ -64,7 +64,7 @@ Cr-Branched-From: 5abc82b75a12aba2070f008c93349d463e81dc10-refs/heads/main@{#173
  .../accept_ch_frame_interceptor_unittest.cc   | 158 +++++
  .../mojom/accept_ch_frame_observer.mojom      |  25 +-
  .../histograms/metadata/navigation/enums.xml  |   3 +-
- 13 files changed, 1085 insertions(+), 103 deletions(-)
+ 13 files changed, 1087 insertions(+), 103 deletions(-)
 
 diff --git a/content/browser/loader/navigation_url_loader_delegate.h b/content/browser/loader/navigation_url_loader_delegate.h
 index 9cd21f6dba..2d459b9f42 100644
@@ -592,7 +592,7 @@ index a9ff5d6398..d7861c79c1 100644
    base::OneShotTimer timeout_timer_;
  
 diff --git a/content/browser/loader/navigation_url_loader_impl_unittest.cc b/content/browser/loader/navigation_url_loader_impl_unittest.cc
-index 87d42ca64e..2b565a1f4d 100644
+index 87d42ca64e..243d110df9 100644
 --- a/content/browser/loader/navigation_url_loader_impl_unittest.cc
 +++ b/content/browser/loader/navigation_url_loader_impl_unittest.cc
 @@ -5,15 +5,19 @@
@@ -615,7 +615,7 @@ index 87d42ca64e..2b565a1f4d 100644
  #include "base/unguessable_token.h"
  #include "build/build_config.h"
  #include "components/ukm/test_ukm_recorder.h"
-@@ -39,9 +43,13 @@
+@@ -39,9 +43,14 @@
  #include "content/public/test/test_renderer_host.h"
  #include "content/test/test_navigation_url_loader_delegate.h"
  #include "content/test/test_web_contents.h"
@@ -625,11 +625,12 @@ index 87d42ca64e..2b565a1f4d 100644
 +#include "mojo/public/cpp/system/data_pipe.h"
  #include "net/base/load_flags.h"
  #include "net/base/mock_network_change_notifier.h"
++#include "net/base/net_errors.h"
 +#include "net/http/http_response_headers.h"
  #include "net/proxy_resolution/configured_proxy_resolution_service.h"
  #include "net/storage_access_api/status.h"
  #include "net/test/embedded_test_server/embedded_test_server.h"
-@@ -54,11 +62,14 @@
+@@ -54,11 +63,14 @@
  #include "services/network/public/cpp/cors/origin_access_list.h"
  #include "services/network/public/cpp/features.h"
  #include "services/network/public/cpp/permissions_policy/permissions_policy.h"
@@ -644,15 +645,16 @@ index 87d42ca64e..2b565a1f4d 100644
  #include "services/network/resource_scheduler/resource_scheduler_client.h"
  #include "services/network/test/url_loader_context_for_tests.h"
  #include "services/network/url_loader.h"
-@@ -69,6 +80,7 @@
+@@ -69,6 +81,8 @@
  #include "third_party/blink/public/common/tokens/tokens.h"
  #include "third_party/blink/public/mojom/loader/mixed_content.mojom.h"
  #include "third_party/blink/public/mojom/navigation/navigation_params.mojom.h"
++#include "url/gurl.h"
 +#include "url/origin.h"
  
  #if BUILDFLAG(ENABLE_PLUGINS)
  #include "content/public/browser/plugin_service.h"
-@@ -78,6 +90,10 @@ namespace content {
+@@ -78,6 +92,10 @@ namespace content {
  
  using testing::Optional;
  
@@ -663,7 +665,7 @@ index 87d42ca64e..2b565a1f4d 100644
  class NavigationURLLoaderImplTest : public testing::Test {
   public:
    NavigationURLLoaderImplTest()
-@@ -89,6 +105,8 @@ class NavigationURLLoaderImplTest : public testing::Test {
+@@ -89,6 +107,8 @@ class NavigationURLLoaderImplTest : public testing::Test {
      browser_context_ = std::make_unique<TestBrowserContext>();
      http_test_server_.AddDefaultHandlers(
          base::FilePath(FILE_PATH_LITERAL("content/test/data")));
@@ -672,7 +674,7 @@ index 87d42ca64e..2b565a1f4d 100644
  
  #if BUILDFLAG(ENABLE_PLUGINS)
      PluginService::GetInstance()->Init();
-@@ -141,12 +159,18 @@ class NavigationURLLoaderImplTest : public testing::Test {
+@@ -141,12 +161,18 @@ class NavigationURLLoaderImplTest : public testing::Test {
            std::nullopt,
        std::optional<url::Origin> initiator_origin = std::nullopt) {
      // NavigationURLLoader assumes that the corresponding FrameTreeNode has an
@@ -693,7 +695,7 @@ index 87d42ca64e..2b565a1f4d 100644
      pending_navigation_->Start();
  
      blink::mojom::BeginNavigationParamsPtr begin_params =
-@@ -304,6 +328,20 @@ class NavigationURLLoaderImplTest : public testing::Test {
+@@ -304,6 +330,20 @@ class NavigationURLLoaderImplTest : public testing::Test {
    }
  
   protected:
@@ -714,7 +716,7 @@ index 87d42ca64e..2b565a1f4d 100644
    void SetupClientHintsControllerDelegate(
        const std::vector<network::mojom::WebClientHintsType>& client_hints) {
      blink::UserAgentMetadata ua_metadata;
-@@ -321,6 +359,7 @@ class NavigationURLLoaderImplTest : public testing::Test {
+@@ -321,6 +361,7 @@ class NavigationURLLoaderImplTest : public testing::Test {
        client_hints_controller_delegate_;
    std::unique_ptr<TestBrowserContext> browser_context_;
    net::EmbeddedTestServer http_test_server_;
@@ -722,7 +724,7 @@ index 87d42ca64e..2b565a1f4d 100644
    std::unique_ptr<RenderViewHostTestEnabler> rvh_test_enabler_;
    std::unique_ptr<TestWebContents> web_contents_;
    // NavigationURLLoaderImpl relies on the existence of the
-@@ -857,6 +896,144 @@ class TestDoubleRedirectInterceptor final : public NavigationLoaderInterceptor {
+@@ -857,6 +898,144 @@ class TestDoubleRedirectInterceptor final : public NavigationLoaderInterceptor {
    mojo::Remote<network::mojom::URLLoaderClient> client_;
  };
  
@@ -867,7 +869,7 @@ index 87d42ca64e..2b565a1f4d 100644
  // This sets the timeout timer but doesn't expect the timer is fired
  // automatically. If needed, the timer should be fired explicitly e.g. via
  // `TriggerTimeoutForTesting()`.
-@@ -866,6 +1043,23 @@ void SetLargeNavigationTimeout(NavigationURLLoaderImpl& loader) {
+@@ -866,6 +1045,23 @@ void SetLargeNavigationTimeout(NavigationURLLoaderImpl& loader) {
  
  }  // namespace
  
@@ -891,7 +893,7 @@ index 87d42ca64e..2b565a1f4d 100644
  // Timeout case (failure) while waiting for the response from URLLoader.
  TEST_F(NavigationURLLoaderImplTest, TimeoutDuringURLLoader) {
    ASSERT_TRUE(http_test_server_.Start());
-@@ -2022,4 +2216,422 @@ TEST_F(NavigationURLLoaderImplTest, ResponseWhileRedirectParseHeadersPending) {
+@@ -2022,4 +2218,422 @@ TEST_F(NavigationURLLoaderImplTest, ResponseWhileRedirectParseHeadersPending) {
    EXPECT_EQ(delegate.on_request_handled_counter(), 1);
  }
  
