@@ -20,7 +20,7 @@
 
 - (instancetype)initWithFolder:(NSString *)folder changed:(void (^)(void))changed {
   NSWindow *window = [[NSWindow alloc]
-      initWithContentRect:NSMakeRect(0, 0, 700, 440)
+      initWithContentRect:NSMakeRect(0, 0, 900, 600)
                 styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable |
                           NSWindowStyleMaskMiniaturizable
                   backing:NSBackingStoreBuffered
@@ -30,10 +30,12 @@
     _changed = [changed copy];
     _rows = @[];
     window.title = [NSString stringWithFormat:@"Actividad de «%@»", folder.lastPathComponent];
-    window.minSize = NSMakeSize(520, 300);
+    window.minSize = NSMakeSize(640, 360);
     window.releasedWhenClosed = NO;
     [self buildIn:window.contentView];
     [window center];
+    // Recuerda el tamaño y la posición que deje el usuario (la primera vez, 900×600).
+    window.frameAutosaveName = @"BDActivityWindow";
   }
   return self;
 }
@@ -47,14 +49,20 @@
 }
 
 - (void)buildIn:(NSView *)v {
-  NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(20, 60, 660, 360)];
+  NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(20, 60, 860, 520)];
   scroll.hasVerticalScroller = YES;
   scroll.borderType = NSBezelBorder;
   scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   self.table = [[NSTableView alloc] initWithFrame:scroll.bounds];
   [self.table addTableColumn:[self column:@"when" title:@"Cuándo" width:130]];
   [self.table addTableColumn:[self column:@"what" title:@"Qué pasó" width:200]];
-  [self.table addTableColumn:[self column:@"file" title:@"Fichero" width:310]];
+  [self.table addTableColumn:[self column:@"file" title:@"Fichero" width:500]];
+  // Rutas largas: se corta por el medio para que se vea el nombre del fichero; la ruta completa, en el tooltip.
+  for (NSTableColumn *c in self.table.tableColumns) {
+    NSTextFieldCell *cell = c.dataCell;
+    if ([cell isKindOfClass:NSTextFieldCell.class]) cell.lineBreakMode = NSLineBreakByTruncatingMiddle;
+  }
+  self.table.columnAutoresizingStyle = NSTableViewLastColumnOnlyAutoresizingStyle;
   self.table.dataSource = self;
   self.table.delegate = self;
   self.table.allowsMultipleSelection = NO;
@@ -71,7 +79,7 @@
   [v addSubview:self.status];
 
   self.restoreButton = [NSButton buttonWithTitle:@"Restaurar…" target:self action:@selector(restore:)];
-  self.restoreButton.frame = NSMakeRect(570, 14, 110, 32);
+  self.restoreButton.frame = NSMakeRect(770, 14, 110, 32);
   self.restoreButton.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
   [v addSubview:self.restoreButton];
   [self updateButtons];
@@ -195,6 +203,20 @@
     return [NSString stringWithFormat:@"   %@ %@", [r[@"what"] isEqual:@"deleted"] ? @"Borrado" : @"Sobrescrito",
                                       [self sideText:r[@"side"]]];
   return r[@"path"] ?: @"";
+}
+
+- (NSString *)tableView:(NSTableView *)tableView
+         toolTipForCell:(NSCell *)cell
+                   rect:(NSRectPointer)rect
+            tableColumn:(NSTableColumn *)column
+                    row:(NSInteger)row
+          mouseLocation:(NSPoint)mouseLocation {
+  if (row < 0 || (NSUInteger)row >= self.rows.count) return nil;
+  NSDictionary *r = self.rows[(NSUInteger)row];
+  if (![r[@"kind"] isEqual:@"item"]) return nil;
+  NSString *version = [r[@"version"] isKindOfClass:NSString.class] ? r[@"version"] : @"";
+  return [NSString stringWithFormat:@"%@\nCopia en versiones %@: %@", r[@"path"] ?: @"", [self sideText:r[@"side"]],
+                                    version];
 }
 
 #pragma mark - Acciones
