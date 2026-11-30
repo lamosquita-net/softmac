@@ -79,3 +79,5 @@ ceec8ba16b473580ec31d9b9cd504140cae41b27fb5cd2be07e003b04af34ef3  chromium/0049-
 a75f477cf4c0915e8d50858cfe7ad20695e55980fabb2a432aaf9d4c3b07c673  chromium/0051-M159-Guard-PaymentRequest-re-entrant-teardown-and-te.patch
 b9fb3a6a95d46d2bfb634d5077a57dad78e4e78ec0e30a8ee7eb1ec63569d1fb  chromium/0052-M156-Make-it-harder-for-page-popups-to-have-a-dangli.patch
 19ddcd02470e5c6722c9297629bc54f7ed731b1512a45fc4a0643e0d45a734ae  chromium/0053-M156-Reading-mode-Validate-link-nodes-in-OnLinkClick.patch
+d04e66a9baab1a239bada2b9b2bac647700ecdc0b6485dc04fdcd49661e83cca  chromium/0054-FlyWeb-156-Backport-M159-CueTimeline-TextTrack-focus.patch
+eaaff490297c2b53bc49bd3778b6490b154f575ddd437f871e26366d6233b1e3  chromium/0055-M159-Media-Harden-CueTimeline-and-WebVTT-against-foc.patch
