@@ -29,6 +29,7 @@ a407276aa22ed7b31886d06c90bd6ed9b0ba3c3d45a65f9397246d11d362aac7  libvpx/0001-vp
 5c18fc516e9739a1250d4c50491623048a6f62f6aa5d60c6a247a673f8e3203b  brave-core/0009-v8-keep-single-input-Phis-tagged-in-maglev-phi-untag.patch
 82e0de3647095ea51d776993becd09c444279b4a5575478d5c0ed3532be15610  chromium/0019-M159-PageInfo-Close-bubble-synchronously-on-WebConte.patch
 b784b0ecffeb250308f87f1e35a4bb16b57da65c936f0b4c79be5172e4928c98  skia/0001-M156-ganesh-Drop-mask-domain-in-SoftwarePathRenderer.patch
+c822b88adb4647f323d9f622840dd31abb77409da4f258e448118d135a544a69  skia/0002-M156-Call-predrawNotify-on-source-free-saveLayer-dra.patch
 0c79a9b8f88ec7a0ba89c264a7baaf5f43f4339719c6b6cdc978005f6e99a603  brave-core/0010-v8-compare-fp-against-BackupIncumbentScope-4faa529e5.patch
 cc68e828c7bda9e4e6b801b53261042f7891c19855b950b7298c0e0db5fa8c22  brave-core/0011-v8-respect-kTaggedPointer-in-SimplifiedLowering-2a15.patch
 8364d629b02c4011863b460d3f56b892b6f3bb9fc62cc9fa8ef1cc7097eef02a  brave-core/0012-v8-checkpoint-before-the-comparefn-call-in-inlined-s.patch
@@ -69,3 +70,4 @@ b9396337d14814f88b6563987997dd3edc5d51f32e2fbe24939da6914cec6143  chromium/0041-
 25c3e67fb17942f0c1822a7c875b45f97a78a64be97c2746039265ad2c6fe50d  chromium/0044-M156-Don-t-paint-selection-for-replaced-elements-in-.patch
 7274823a7a916fab0cc92bd4414b540b065d061dc41c4ea34f60513f4f125014  chromium/0045-M159-a11y-Validate-new-root-node-state-in-AXTree-Uns.patch
 6c0dd0c868cc09622e483d9d8242e0d7777ed02b6dfd74939406076d50adc192  chromium/0046-M159-Reject-opaque-origins-in-Direct-Sockets-and-Bin.patch
+99e57a588346e87313e8fcf845948039c8e75e76eca05b302d5a8b7785e51394  chromium/0047-M156-Fix-canvas-blob-completion-when-encoder-initial.patch

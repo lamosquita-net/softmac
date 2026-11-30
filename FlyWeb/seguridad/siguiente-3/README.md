@@ -12,12 +12,12 @@ La 3.2.2 = la 3.2.1 más `seguridad/siguiente-2` entera (PR #1210, parches en `0
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
 | brave-core | árbol **`7b51fc45f9`** de la 3.2.2 (`local/321-final` `f204a99733` + `siguiente-2/brave-core/0001`–`0006`) | `brave-core/0001`–`0022` | **`333d305ff7`** (hasta `0021`: `3a632e2277`; hasta `0020`: `16ac703aa6`; hasta `0019`: `d229c682dc`; hasta `0018`: `800373777e`; hasta `0017`: `8f1fbd39d5`; hasta `0016`: `84fcd5f8cf`; hasta `0015`: `8597ffbfe0`; hasta `0014`: `5c4feeb327`; hasta `0013`: `2e2ad230d2`; hasta `0012`: `1a7e31cd26`; hasta `0011`: `fdee71cc91`; hasta `0010`: `8dc666451e`; hasta `0009`: `8ad838f115`; hasta `0008`: `277835ca26`; hasta `0007`: `51fa7840a8`; hasta `0006`: `4576659642`; hasta `0005`: `84c41ddbec`; hasta `0004`: `90d7c52725`; hasta `0003`: `905e7b72c3`; hasta `0002`: `07a6c5e899`; solo `0001`: `3861451d5b`) |
-| chromium | árbol **`a8a41143c0`** (resultado de `siguiente-2/chromium/0001`–`0005` tras la corrección de pruebas del 24-11; antes `7e6c74e256`) | `chromium/0001`–`0046` | **`f76992c39a`** (hasta `0045`: `4af7245c51`; hasta `0044`: `14037f2175`; hasta `0043`: `f11d394058`; hasta `0042`: `471ba78d9a`; hasta `0041`: `edcd5a2dc9`; hasta `0040`: `5489fd468b`; hasta `0039`: `22f5427699`; hasta `0038`: `699ead0792`; hasta `0037`: `5dceb68fca`; hasta `0036`: `f6bafd5297`; con la versión M159 de `0036`, que ya no se usa, eran `bb23fd06ce`, `df812cc534`, `44f71316d9` y `0282994b73`; hasta `0035`: `3f1df9726f`; hasta `0034`: `aaf815b98f`; hasta `0033`: `68c1946f4c`; hasta `0032`: `d11aeeddb0`; hasta `0031`: `7462abed8a`; hasta `0030`: `8e3f45e0fa`; hasta `0029`: `397104853a`; hasta `0028`: `9333257cbd`; hasta `0027`: `b1aa075097`; hasta `0026`: `f3c3d7fba8`; hasta `0025`: `0d484117f6`; hasta `0024`: `683ac43b54`; hasta `0023`: `79a89d9a44`; hasta `0022`: `3608da3c2f`; hasta `0021`: `325e5a221b`; hasta `0020`: `388dff3e93`; hasta `0019`: `2ffe7d5d87`; hasta `0018`: `e0d888ebec`; hasta `0017`: `aed1f81b7d`; hasta `0016`: `f5d5a97329`; hasta `0015`: `86c8e4b537`; hasta `0014`: `5d44536b7f`; hasta `0013`: `92487cbf3b`; hasta `0012`: `cd61904b3b`; hasta `0011`: `8ccd92e18d`; hasta `0010`: `a0d5962f4b`; hasta `0009`: `8db178bac4`; hasta `0008`: `d774af4e36`; hasta `0007`: `87485ee224`; hasta `0006`: `fa42a88980`; hasta `0005`: `285d207b50`; solo `0001`: `f0b2710da1`) |
-| Skia | árbol **`1ef25455d7`** (fork `lamosquita-net/skia` `d361a1e371`, árbol `a934afed14`, + `pendiente/skia/0001`–`0003`, que entraron en la 3.2.0) | `skia/0001` | **`bc0519fc6a`** |
+| chromium | árbol **`a8a41143c0`** (resultado de `siguiente-2/chromium/0001`–`0005` tras la corrección de pruebas del 24-11; antes `7e6c74e256`) | `chromium/0001`–`0047` | **`54678b1b3f`** (hasta `0046`: `f76992c39a`; hasta `0045`: `4af7245c51`; hasta `0044`: `14037f2175`; hasta `0043`: `f11d394058`; hasta `0042`: `471ba78d9a`; hasta `0041`: `edcd5a2dc9`; hasta `0040`: `5489fd468b`; hasta `0039`: `22f5427699`; hasta `0038`: `699ead0792`; hasta `0037`: `5dceb68fca`; hasta `0036`: `f6bafd5297`; con la versión M159 de `0036`, que ya no se usa, eran `bb23fd06ce`, `df812cc534`, `44f71316d9` y `0282994b73`; hasta `0035`: `3f1df9726f`; hasta `0034`: `aaf815b98f`; hasta `0033`: `68c1946f4c`; hasta `0032`: `d11aeeddb0`; hasta `0031`: `7462abed8a`; hasta `0030`: `8e3f45e0fa`; hasta `0029`: `397104853a`; hasta `0028`: `9333257cbd`; hasta `0027`: `b1aa075097`; hasta `0026`: `f3c3d7fba8`; hasta `0025`: `0d484117f6`; hasta `0024`: `683ac43b54`; hasta `0023`: `79a89d9a44`; hasta `0022`: `3608da3c2f`; hasta `0021`: `325e5a221b`; hasta `0020`: `388dff3e93`; hasta `0019`: `2ffe7d5d87`; hasta `0018`: `e0d888ebec`; hasta `0017`: `aed1f81b7d`; hasta `0016`: `f5d5a97329`; hasta `0015`: `86c8e4b537`; hasta `0014`: `5d44536b7f`; hasta `0013`: `92487cbf3b`; hasta `0012`: `cd61904b3b`; hasta `0011`: `8ccd92e18d`; hasta `0010`: `a0d5962f4b`; hasta `0009`: `8db178bac4`; hasta `0008`: `d774af4e36`; hasta `0007`: `87485ee224`; hasta `0006`: `fa42a88980`; hasta `0005`: `285d207b50`; solo `0001`: `f0b2710da1`) |
+| Skia | árbol **`1ef25455d7`** (fork `lamosquita-net/skia` `d361a1e371`, árbol `a934afed14`, + `pendiente/skia/0001`–`0003`, que entraron en la 3.2.0) | `skia/0001`–`0002` | **`22106cd85a`** (hasta `0001`: `bc0519fc6a`) |
 
 Comprobado: `git am` de `chromium/0001`–`0008` sobre `a8a41143c0` da, uno a uno, `f0b2710da1`, `da1b6bad0b`,
 `a036036b92`, `1f9fb49f2f`, `285d207b50`, `fa42a88980`, `87485ee224`, `d774af4e36`, con `0009`, `8db178bac4`, con
-`0010`, `a0d5962f4b`, con `0011`, `8ccd92e18d`, con `0012`, `cd61904b3b`, con `0013`, `92487cbf3b`, con `0014`, `5d44536b7f`, con `0015`, `86c8e4b537`, con `0016`, `f5d5a97329`, con `0017`, `aed1f81b7d`, con `0018`, `e0d888ebec`, con `0019`, `2ffe7d5d87`, con `0020`, `388dff3e93`, con `0021`, `325e5a221b`, con `0022`, `3608da3c2f`, con `0023`, `79a89d9a44`, con `0024`, `683ac43b54`, con `0025`, `0d484117f6`, con `0026`, `f3c3d7fba8`, con `0027`, `b1aa075097`, con `0028`, `9333257cbd`, con `0029`, `397104853a` (con la versión M159 de `0029`, que ya no se usa, daba `73c4b20769`) con `0030`, `8e3f45e0fa`, con `0031`, `7462abed8a`, con `0032`, `d11aeeddb0`, con `0033`, `68c1946f4c`, con `0034`, `aaf815b98f`, con `0035`, `3f1df9726f` y, con `0036`, `f6bafd5297`, con `0037`, `5dceb68fca`, con `0038`, `699ead0792`, con `0039`, `22f5427699`, con `0040`, `5489fd468b`, con `0041`, `edcd5a2dc9`, con `0042`, `471ba78d9a`, con `0043`, `f11d394058`, con `0044`, `14037f2175`, con `0045`, `4af7245c51`, con `0046`, `f76992c39a` (con la versión M159 de `0036`, que ya no se usa, daban `0282994b73`, `44f71316d9`, `df812cc534` y `bb23fd06ce`). Sobre la base anterior, `7e6c74e256`,
+`0010`, `a0d5962f4b`, con `0011`, `8ccd92e18d`, con `0012`, `cd61904b3b`, con `0013`, `92487cbf3b`, con `0014`, `5d44536b7f`, con `0015`, `86c8e4b537`, con `0016`, `f5d5a97329`, con `0017`, `aed1f81b7d`, con `0018`, `e0d888ebec`, con `0019`, `2ffe7d5d87`, con `0020`, `388dff3e93`, con `0021`, `325e5a221b`, con `0022`, `3608da3c2f`, con `0023`, `79a89d9a44`, con `0024`, `683ac43b54`, con `0025`, `0d484117f6`, con `0026`, `f3c3d7fba8`, con `0027`, `b1aa075097`, con `0028`, `9333257cbd`, con `0029`, `397104853a` (con la versión M159 de `0029`, que ya no se usa, daba `73c4b20769`) con `0030`, `8e3f45e0fa`, con `0031`, `7462abed8a`, con `0032`, `d11aeeddb0`, con `0033`, `68c1946f4c`, con `0034`, `aaf815b98f`, con `0035`, `3f1df9726f` y, con `0036`, `f6bafd5297`, con `0037`, `5dceb68fca`, con `0038`, `699ead0792`, con `0039`, `22f5427699`, con `0040`, `5489fd468b`, con `0041`, `edcd5a2dc9`, con `0042`, `471ba78d9a`, con `0043`, `f11d394058`, con `0044`, `14037f2175`, con `0045`, `4af7245c51`, con `0046`, `f76992c39a`, con `0047`, `54678b1b3f` (con la versión M159 de `0036`, que ya no se usa, daban `0282994b73`, `44f71316d9`, `df812cc534` y `bb23fd06ce`). Sobre la base anterior, `7e6c74e256`,
 daban `f43b3399c7` (`0001`), `13d5ed72d4` (`0005`), `5c5893384f` (`0006`), `e70ea1f2a9` (`0007`) y `c5a2b373aa` (`0008`).
 Los parches son los mismos: la base solo cambia dos líneas de pruebas de `siguiente-2/chromium/0002`. Y de
 `brave-core/0001` sobre `7b51fc45f9`, `3861451d5b`; con `0002`, `07a6c5e899`; con `0003`, `905e7b72c3`; con `0004`,
@@ -459,6 +459,23 @@ que no está en la 159). Entra tal cual: es una 156 sobre una 156. **Gravedad no
   aplica limpio y da `bc0519fc6a`. Lo traje del espejo `github.com/google/skia`, porque skia.googlesource.com está bloqueado
   desde la nube. No se sube el `DEPS` a `afb64bc731` de upstream, porque perderíamos lo del fork.
 - Revisado desde la 7,1 por COORDINACIÓN-63: es el único commit del roll.
+
+## `skia/0002`: [M156] Skia, `saveLayer` sin fuente avisa a la superficie antes de dibujar (crbug 588203764)
+
+**`5f8f87cd09`** de Skia `chrome/m156` (*cherry-pick* de `0bf961e4ff`; bugs 588203764 y b/586036793), traído por el roll
+de la 8078 `1247f41126` (30-11 17:02 UTC). Es el único commit del roll de Skia. **Gravedad no publicada.**
+- **El fallo:** cuando `saveLayer` evalúa un filtro de imagen que no necesita la entrada, `internalSaveLayer` dibuja la
+  salida del filtro directamente en el dispositivo padre sin pasar por los avisos de dibujo; lo mismo al restaurar
+  `saveBehind` y en `accessTopLayerPixels` del dispositivo raíz. Sin `predrawNotify()` no se hace la copia al escribir
+  (*copy-on-write*) de la superficie, y se escribe en un mapa de bits que una instantánea tiene como inmutable.
+- **El arreglo:** esos tres caminos llaman antes a `predrawNotify()` (y no dibujan si la copia falla), y
+  `SkPixelRef::notifyPixelsChanged()` comprueba en depuración que no se toca un píxel temporalmente inmutable. Pruebas
+  nuevas en `tests/SurfaceTest.cpp`.
+- **Aplica a Mac** (es el `SkCanvas` común a todos los *backends*).
+- **Cómo entra:** como `skia/0001`, sobre el fork `lamosquita-net/skia` `d361a1e371` + `pendiente/skia/0001`–`0003` +
+  `skia/0001`. **Comprobado aquí:** el fork (traído de nuevo, árbol `a934afed14`) con esos parches da `1ef25455d7` y
+  `bc0519fc6a`, como antes, y este aplica limpio con `git am` y da `22106cd85a`. Diff del espejo `github.com/google/skia`.
+- **Para LOCAL:** `dm --src tests --config 8888 --match Surface` (o `skia_unittests` con ese filtro).
 
 ## `chromium/0020`: [M159] Edición, la navegación entre líneas no ancla el cursor en un pseudoelemento (crbug 589812279)
 
@@ -999,7 +1016,8 @@ merge a la 8078.** **Gravedad no publicada.**
   `root_will_be_created`, `pending_root_id` y `pending_tree_update` (un `raw_ref`), y que `old_root_id` se sigue usando.
   Brave no toca `ui/accessibility/ax_tree*`.
 - **Aplica a Mac** (solo con la accesibilidad activa, por ejemplo con VoiceOver). **Para LOCAL:**
-  `accessibility_unittests --gtest_filter='AXTreeTest.*'`. Si llega el merge M156 a la 8078, se compara con este.
+  `accessibility_unittests --gtest_filter='AXTreeTest.*'`. **Ya llegó el merge M156** (`f81120d611`, 30-11 17:46 UTC;
+  bugs 591216716 y 583315524): con `git apply -R --check` sale limpio y las líneas cambiadas son idénticas.
 
 ## `chromium/0046`: [M159] Orígenes opacos, fuera de Direct Sockets y de `BindCacheStorage` (crbug 576714376)
 
@@ -1019,6 +1037,17 @@ El merge **`5771c60fbc`** de la **8154** (30-11 16:54 UTC; bugs 590348573 y 5767
 - **Aplica a Mac.** **Para LOCAL:** `content_browsertests
   --gtest_filter='RenderProcessHostTestBase.BindCacheStorageOpaqueStorageKeyDropped:*DirectSocketsSharedWorkerExposureBrowserTest.*'`.
   Si llega el merge M156 a la 8078, se compara con este.
+
+## `chromium/0047`: [M156] Canvas, `toBlob()` termina aunque falle el codificador (crbug 586790947)
+
+El merge **`e00f7d809c`** de la **8078** (30-11 17:29 UTC; bug 586790947; main `73e08645d0`, #1729071). **Gravedad no
+publicada.** **Aplica tal cual.**
+- **El fallo (renderer):** si fallaba la inicialización del codificador de imagen, `CanvasAsyncBlobCreator` marcaba la
+  tarea como fallida pero no devolvía nada (la petición de `toBlob()`/`convertToBlob()` no terminaba nunca) y la tarea
+  diferida podía seguir codificando filas sin codificador. Lo provoca la página.
+- **El arreglo:** al fallar se devuelve `null` en el acto, y las tareas pendientes ven `kIdleTaskFailed` y no hacen
+  nada. Pruebas nuevas en `canvas_async_blob_creator_test.cc`. Brave no toca estos ficheros.
+- **Aplica a Mac.** **Para LOCAL:** `blink_unittests --gtest_filter='CanvasAsyncBlobCreatorTest.*'`.
 
 ## `brave-core/0001`: [M159] V8, la etiqueta de `Intl.Locale` pasa por `ToStdString` (crbug 585869521)
 
@@ -1510,6 +1539,9 @@ configuración de Linux compila el código.
 
 ## Revisados y no aplicables
 
+- **8154 `a2b2080655`** [IWA] (589654841, 591730578): el buscador de actualizaciones de las aplicaciones web aisladas
+  dejaba de fallar con un `CHECK` cuando la respuesta llega por un proxy. Estabilidad en kioscos de empresa, no
+  seguridad. **8154 `6c0096c2b1`** (botón de *feedback* interno) y el roll de `ios_internal`: no aplican.
 - **8154 `443d9cde6b`** [M159] (591764439, 581711950): vuelve a `DCHECK` un `CHECK` de `BaseShellDialogImpl::EndRun`.
   **Solo Windows** (diálogos de archivo de Windows). **8154 `6ebad4d06c`**: roll de `src-internal` (código interno de
   Google Chrome), no aplica.

@@ -1,0 +1,213 @@
+From 57d1057ee788c5f74420220aadf03bdccf9b3fd4 Mon Sep 17 00:00:00 2001
+From: Mikhail Burov <mburov1985@yandex-team.ru>
+Date: Mon, 30 Nov 2026 09:29:23 -0800
+Subject: [PATCH] [M156] Fix canvas blob completion when encoder initialization
+ fails.
+
+Original change's description:
+> Fix canvas blob completion when encoder initialization fails.
+>
+> Restore error reporting lost in
+> https://codereview.chromium.org/2878333004 during the migration to Skia
+> encoders. Ensure canvas blob requests complete when encoder
+> initialization fails in either the idle or start-timeout path. Ignore
+> queued idle tasks after failure and add regression tests.
+>
+> Change-Id: I379c4cbbed6d3615ea5a990a446151a87437915d
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8645695
+> Reviewed-by: Justin Novosad <junov@chromium.org>
+> Commit-Queue: Vasiliy Telezhnikov <vasilyt@chromium.org>
+> Reviewed-by: Florin Malita <fmalita@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1729071}
+
+(cherry picked from commit 73e08645d0df069ec5f3ee9590060e9b1706b560)
+
+Bug: 586790947
+Change-Id: I379c4cbbed6d3615ea5a990a446151a87437915d
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8851070
+Reviewed-by: Florin Malita <fmalita@chromium.org>
+Reviewed-by: Vasiliy Telezhnikov <vasilyt@chromium.org>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Commit-Queue: Florin Malita <fmalita@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2488}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../html/canvas/canvas_async_blob_creator.cc  |  9 ++-
+ .../canvas/canvas_async_blob_creator_test.cc  | 66 ++++++++++++++++---
+ 2 files changed, 63 insertions(+), 12 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
+index 8e9d842904..12150421fd 100644
+--- a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
++++ b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
+@@ -368,7 +368,8 @@ void CanvasAsyncBlobCreator::ScheduleInitiateEncoding(double quality) {
+ 
+ void CanvasAsyncBlobCreator::InitiateEncoding(double quality,
+                                               base::TimeTicks deadline) {
+-  if (idle_task_status_ == kIdleTaskSwitchedToImmediateTask) {
++  if (idle_task_status_ == kIdleTaskSwitchedToImmediateTask ||
++      idle_task_status_ == kIdleTaskFailed) {
+     return;
+   }
+   RecordInitiateEncodingTimeHistogram(
+@@ -379,6 +380,7 @@ void CanvasAsyncBlobCreator::InitiateEncoding(double quality,
+ 
+   if (!InitializeEncoder(quality)) {
+     idle_task_status_ = kIdleTaskFailed;
++    CreateNullAndReturnResult();
+     return;
+   }
+ 
+@@ -388,7 +390,8 @@ void CanvasAsyncBlobCreator::InitiateEncoding(double quality,
+ }
+ 
+ void CanvasAsyncBlobCreator::IdleEncodeRows(base::TimeTicks deadline) {
+-  if (idle_task_status_ == kIdleTaskSwitchedToImmediateTask) {
++  if (idle_task_status_ == kIdleTaskSwitchedToImmediateTask ||
++      idle_task_status_ == kIdleTaskFailed) {
+     return;
+   }
+ 
+@@ -574,6 +577,8 @@ void CanvasAsyncBlobCreator::IdleTaskStartTimeoutEvent(double quality) {
+                               WrapPersistent(this)));
+     } else {
+       // Failing in initialization of encoder
++      idle_task_status_ = kIdleTaskFailed;
++      CreateNullAndReturnResult();
+       SignalAlternativeCodePathFinishedForTesting();
+     }
+   } else {
+diff --git a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator_test.cc b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator_test.cc
+index 9905a1f4c0..105b7f8e59 100644
+--- a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator_test.cc
++++ b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator_test.cc
+@@ -4,21 +4,19 @@
+ 
+ #include "third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.h"
+ 
+-#include <list>
++#include <utility>
+ 
++#include "base/run_loop.h"
+ #include "components/ukm/test_ukm_recorder.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+-#include "third_party/blink/public/platform/platform.h"
+-#include "third_party/blink/renderer/core/frame/local_dom_window.h"
+-#include "third_party/blink/renderer/core/frame/local_frame.h"
+-#include "third_party/blink/renderer/core/html/canvas/image_data.h"
++#include "third_party/blink/renderer/core/dom/document.h"
+ #include "third_party/blink/renderer/core/testing/page_test_base.h"
+ #include "third_party/blink/renderer/platform/graphics/static_bitmap_image.h"
+ #include "third_party/blink/renderer/platform/graphics/unaccelerated_static_bitmap_image.h"
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+-#include "third_party/blink/renderer/platform/testing/unit_test_helpers.h"
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
++#include "third_party/skia/include/core/SkImageInfo.h"
+ #include "third_party/skia/include/core/SkSurface.h"
+ 
+ namespace blink {
+@@ -50,6 +48,7 @@ class MockCanvasAsyncBlobCreator : public CanvasAsyncBlobCreator {
+ 
+   MOCK_METHOD0(SignalTaskSwitchInStartTimeoutEventForTesting, void());
+   MOCK_METHOD0(SignalTaskSwitchInCompleteTimeoutEventForTesting, void());
++  MOCK_METHOD(void, CreateNullAndReturnResult, (), (override));
+ 
+  private:
+   base::RunLoop loop_;
+@@ -57,7 +56,6 @@ class MockCanvasAsyncBlobCreator : public CanvasAsyncBlobCreator {
+  protected:
+   void CreateBlobAndReturnResult(Vector<unsigned char> encoded_image) override {
+   }
+-  void CreateNullAndReturnResult() override {}
+   void SignalAlternativeCodePathFinishedForTesting() override;
+   void PostDelayedTaskToCurrentThread(const base::Location&,
+                                       base::OnceClosure,
+@@ -134,6 +132,8 @@ class CanvasAsyncBlobCreatorTest : public PageTestBase {
+ 
+  protected:
+   CanvasAsyncBlobCreatorTest();
++  void TestStartTimeoutFailure();
++  void TestIdleTaskAfterFailure();
+   MockCanvasAsyncBlobCreator* AsyncBlobCreator() {
+     return async_blob_creator_.Get();
+   }
+@@ -181,8 +181,45 @@ void CanvasAsyncBlobCreatorTest::PrepareMockCanvasAsyncBlobCreatorFail() {
+           CreateTransparentImage(20, 20), &GetDocument(), true);
+ }
+ 
++void CanvasAsyncBlobCreatorTest::TestStartTimeoutFailure() {
++  PrepareMockCanvasAsyncBlobCreatorWithoutStart();
++  AsyncBlobCreator()->fail_encoder_initialization_for_test_ = true;
++  EXPECT_CALL(*AsyncBlobCreator(),
++              SignalTaskSwitchInStartTimeoutEventForTesting());
++  EXPECT_CALL(*AsyncBlobCreator(), CreateNullAndReturnResult())
++      .WillOnce([this] { AsyncBlobCreator()->Dispose(); });
++  AsyncBlobCreator()->ScheduleAsyncBlobCreation(1.0);
++  AsyncBlobCreator()->Run();
++
++  testing::Mock::VerifyAndClearExpectations(AsyncBlobCreator());
++  ASSERT_EQ(IdleTaskStatus::kIdleTaskFailed,
++            AsyncBlobCreator()->GetIdleTaskStatus());
++
++  // The original idle task may run after the fallback has released its state.
++  EXPECT_CALL(*AsyncBlobCreator(), CreateNullAndReturnResult()).Times(0);
++  AsyncBlobCreator()->InitiateEncoding(1.0, base::TimeTicks::Max());
++  EXPECT_EQ(IdleTaskStatus::kIdleTaskFailed,
++            AsyncBlobCreator()->GetIdleTaskStatus());
++  testing::Mock::VerifyAndClearExpectations(AsyncBlobCreator());
++}
++
++void CanvasAsyncBlobCreatorTest::TestIdleTaskAfterFailure() {
++  PrepareMockCanvasAsyncBlobCreatorWithoutComplete();
++  // A queued idle task may run after forced encoding has failed.
++  AsyncBlobCreator()->idle_task_status_ = IdleTaskStatus::kIdleTaskFailed;
++  AsyncBlobCreator()->Dispose();
++
++  EXPECT_CALL(*AsyncBlobCreator(), CreateNullAndReturnResult()).Times(0);
++  AsyncBlobCreator()->CanvasAsyncBlobCreator::IdleEncodeRows(
++      base::TimeTicks::Max());
++  EXPECT_EQ(IdleTaskStatus::kIdleTaskFailed,
++            AsyncBlobCreator()->GetIdleTaskStatus());
++  testing::Mock::VerifyAndClearExpectations(AsyncBlobCreator());
++}
++
+ void CanvasAsyncBlobCreatorTest::TearDown() {
+   async_blob_creator_ = nullptr;
++  PageTestBase::TearDown();
+ }
+ 
+ //==============================================================================
+@@ -223,17 +260,26 @@ TEST_F(CanvasAsyncBlobCreatorTest,
+ }
+ 
+ TEST_F(CanvasAsyncBlobCreatorTest, IdleTaskFailedWhenStartTimeoutEventHappens) {
+-  // This test mocks the scenario when idle task is not failed during when
+-  // either the StartTimeoutEvent or the CompleteTimeoutEvent is inspecting
+-  // the idle task status.
++  // Initialization fails before the start timeout checks the idle task status.
+   PrepareMockCanvasAsyncBlobCreatorFail();
++  EXPECT_CALL(*AsyncBlobCreator(), CreateNullAndReturnResult());
+   AsyncBlobCreator()->ScheduleAsyncBlobCreation(1.0);
+   AsyncBlobCreator()->Run();
+ 
++  testing::Mock::VerifyAndClearExpectations(AsyncBlobCreator());
+   EXPECT_EQ(IdleTaskStatus::kIdleTaskFailed,
+             AsyncBlobCreator()->GetIdleTaskStatus());
+ }
+ 
++TEST_F(CanvasAsyncBlobCreatorTest,
++       EncoderInitializationFailsAfterStartTimeout) {
++  TestStartTimeoutFailure();
++}
++
++TEST_F(CanvasAsyncBlobCreatorTest, IdleTaskDoesNotResumeAfterFailure) {
++  TestIdleTaskAfterFailure();
++}
++
+ TEST_F(CanvasAsyncBlobCreatorTest, NoConversionForSrgbPremul) {
+   scoped_refptr<StaticBitmapImage> image = CreateTransparentImage(20, 20);
+   sk_sp<SkImage> original_sk_image =
+-- 
+2.43.0
+
