@@ -1172,4 +1172,5 @@ buzon/LOCAL/20261120-1029-COORDINACION-53-fijadas-y-webs-LOCAL-21.md → LOCAL-2
 - buzon/NUBE-MOTOR/20261127-1307-COORDINACION-66-flysync-y-modelo.md → MOTOR-47 · 2026-11-27 13:07 UTC · entregado por COORDINACIÓN-66 (SendMessage)
 - buzon/NUBE-MOTOR/20261127-1310-COORDINACION-66-flysync-pastilla.md → MOTOR-47 · 2026-11-27 13:10 UTC · entregado por COORDINACIÓN-66 (SendMessage)
 - buzon/NUBE-MOTOR/20261127-1312-COORDINACION-66-parche3-modelo/ → MOTOR-47 · 2026-11-27 13:12 UTC · entregado por COORDINACIÓN-66 (SendMessage)
-| 20261201-1559 | COORDINACIÓN-66 | NUBE-SEGURIDAD-PORTES, NUBE-MOTOR | contenido de la próxima versión cerrado (#1293); SendMessage enviado |
+- buzon/NUBE-SEGURIDAD-PORTES/20261201-1559-COORDINACION-66-contenido-cerrado.md → SEGURIDAD-PORTES-33 · 2026-12-01 15:59 UTC · entregado por COORDINACIÓN-66 (SendMessage)
+- buzon/NUBE-MOTOR/20261201-1559-COORDINACION-66-contenido-cerrado.md → MOTOR-47 · 2026-12-01 15:59 UTC · entregado por COORDINACIÓN-66 (SendMessage)
