@@ -1,0 +1,75 @@
+From dc4b9d44a22df6d7770f844468a6d1a3c965d5a3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 1 Dec 2026 20:36:56 +0000
+Subject: [PATCH 1/2] linux: relaunch prompt after an apt upgrade (update
+ notifications on)
+
+enable_update_notifications was false for every OS (set for Mac, where
+there is no Keystone and a Release flagged itself as outdated). Without it
+UpgradeDetectorImpl never creates the InstalledVersionPoller, so #1284
+(product version 156.1.99.N) was necessary but not enough: D8-LINUX-6 saw
+no relaunch prompt after upgrading the .deb.
+
+- config.js: enable_update_notifications only when the target OS is
+  Linux. Mac keeps false.
+- patches/: ShouldDetectOutdatedBuilds() returns false on Linux, so the
+  outdated build detector (build date > 8 weeks -> "Can't update") stays
+  off. One line, same spot as the ChromeOS exclusion; the function-local
+  kOutdatedBuildDetector feature cannot be overridden from brave-core.
+  The patched file is unchanged in local/323-chromium (blob 2805ed52e2).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ build/commands/lib/config.js                       | 14 +++++++++-----
+ ...upgrade_detector-upgrade_detector_impl.cc.patch | 13 +++++++++++++
+ 2 files changed, 22 insertions(+), 5 deletions(-)
+ create mode 100644 patches/chrome-browser-upgrade_detector-upgrade_detector_impl.cc.patch
+
+diff --git a/build/commands/lib/config.js b/build/commands/lib/config.js
+index 389c99c17cdd2264c181bf6222f20096c6600e79..815b92bca5c6618898a34bf178b7884cd07c2981 100644
+--- a/build/commands/lib/config.js
++++ b/build/commands/lib/config.js
+@@ -428,11 +428,15 @@ Config.prototype.buildArgs = function () {
+     use_remoteexec: this.useRemoteExec,
+     use_libfuzzer: this.use_libfuzzer,
+     enable_updater: this.isOfficialBuild(),
+-    // FlyWeb: off. Updates come from Sparkle, not Keystone/Omaha. Chromium 116
+-    // skipped UpgradeDetector on macOS without Keystone; 128 dropped that guard,
+-    // so a Release flagged itself as an outdated install (build date = the
+-    // Chromium 128 commit, > 8 weeks) and showed "Can't update FlyWeb".
+-    enable_update_notifications: false,
++    // FlyWeb: off on Mac. Updates come from Sparkle, not Keystone/Omaha.
++    // Chromium 116 skipped UpgradeDetector on macOS without Keystone; 128
++    // dropped that guard, so a Release flagged itself as an outdated install
++    // (build date = the Chromium 128 commit, > 8 weeks) and showed "Can't
++    // update FlyWeb". On Linux it is on: apt replaces the files under the
++    // running browser and the InstalledVersionPoller asks the new binary for
++    // its version (--product-version) to show the relaunch prompt. The outdated
++    // build detector stays off on Linux (patch to upgrade_detector_impl.cc).
++    enable_update_notifications: this.getTargetOS() === 'linux',
+     brave_services_production_domain: this.braveServicesProductionDomain,
+     brave_services_staging_domain: this.braveServicesStagingDomain,
+     brave_services_dev_domain: this.braveServicesDevDomain,
+diff --git a/patches/chrome-browser-upgrade_detector-upgrade_detector_impl.cc.patch b/patches/chrome-browser-upgrade_detector-upgrade_detector_impl.cc.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..86532e95038c4b0eb41f64e4d46cc8c61984c58c
+--- /dev/null
++++ b/patches/chrome-browser-upgrade_detector-upgrade_detector_impl.cc.patch
+@@ -0,0 +1,13 @@
++diff --git a/chrome/browser/upgrade_detector/upgrade_detector_impl.cc b/chrome/browser/upgrade_detector/upgrade_detector_impl.cc
++index 2805ed52e2e0c8c4cf7772609e4b4df0fe2fed2c..28499adc8bea482d9e99d61ba22951e10d9d9ba7 100644
++--- a/chrome/browser/upgrade_detector/upgrade_detector_impl.cc
+++++ b/chrome/browser/upgrade_detector/upgrade_detector_impl.cc
++@@ -68,7 +68,7 @@ constexpr auto kOutdatedBuildDetectorPeriod = base::Days(1);
++ constexpr auto kOutdatedBuildAge = base::Days(7) * 8;
++ 
++ bool ShouldDetectOutdatedBuilds() {
++-#if BUILDFLAG(ENABLE_UPDATE_NOTIFICATIONS) && !BUILDFLAG(IS_CHROMEOS)
+++#if BUILDFLAG(ENABLE_UPDATE_NOTIFICATIONS) && !BUILDFLAG(IS_CHROMEOS) && !BUILDFLAG(IS_LINUX)
++   // Don't show the bubble if we have a brand code that is NOT organic
++   std::string brand;
++   if (google_brand::GetBrand(&brand) && !google_brand::IsOrganic(brand)) {
+-- 
+2.43.0
+

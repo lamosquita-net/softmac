@@ -1,0 +1,98 @@
+From 8393bc3cefb0259b73fe346f79a282f7df6b8a06 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 1 Dec 2026 20:37:15 +0000
+Subject: [PATCH 2/2] sync account: Linux text for the key setup error (no
+ keychain there)
+
+IDS_SETTINGS_FLYWEB_ACCOUNT_ERROR_LLAVERO speaks of the macOS keychain,
+yet Linux can show it: BraveSyncHandler answers "llavero" whenever there
+is no AccountService. On Linux FlyWeb keeps the key in a file in the
+profile, so the page gets a Linux-only string under the same key
+(flywebAccountErrorLlavero), chosen in the localized strings provider:
+
+  en: The sync keys could not be set up on this computer.
+  es, es-419: No se han podido preparar en este equipo las claves de
+  sincronizacion.
+
+The new message is inside <if expr="is_linux">; the Mac string and the
+Mac resources do not change. Grit id 3735731526784390208 (FP of the
+English text, checked against the id of the Mac string).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ app/brave_settings_strings.grdp                            | 5 +++++
+ app/resources/brave_generated_resources_es-419.xtb         | 1 +
+ app/resources/brave_generated_resources_es.xtb             | 1 +
+ .../settings/brave_settings_localized_strings_provider.cc  | 7 +++++++
+ 4 files changed, 14 insertions(+)
+
+diff --git a/app/brave_settings_strings.grdp b/app/brave_settings_strings.grdp
+index 321500406be4e1006ebf6b747f90f25b6385e670..01634896066985d9ac35babeb513a035d003be1f 100644
+--- a/app/brave_settings_strings.grdp
++++ b/app/brave_settings_strings.grdp
+@@ -1121,6 +1121,11 @@
+   <message name="IDS_SETTINGS_FLYWEB_ACCOUNT_ERROR_LLAVERO" desc="Error: keychain">
+     The macOS keychain could not be used for the sync keys.
+   </message>
++  <if expr="is_linux">
++    <message name="IDS_SETTINGS_FLYWEB_ACCOUNT_ERROR_LLAVERO_LINUX" desc="Error: the sync keys could not be set up (Linux: no keychain, the key is a file in the profile)">
++      The sync keys could not be set up on this computer.
++    </message>
++  </if>
+   <message name="IDS_SETTINGS_FLYWEB_ACCOUNT_ERROR_INTERNO" desc="Error: internal">
+     Something failed inside FlyWeb. Retry.
+   </message>
+diff --git a/app/resources/brave_generated_resources_es-419.xtb b/app/resources/brave_generated_resources_es-419.xtb
+index 36ff39c502d84911346aec6a1011689bc19d5846..a4e07bde0bf8c72e449af36d46d91fb558c339d6 100644
+--- a/app/resources/brave_generated_resources_es-419.xtb
++++ b/app/resources/brave_generated_resources_es-419.xtb
+@@ -858,6 +858,7 @@ de forma irreversible.</translation>
+ <translation id="4326204606944304199">El servidor no ha aceptado la firma de este equipo. Reintenta.</translation>
+ <translation id="4351466639743018243">La sesión de este equipo ya no vale. Reintenta: se renueva sola.</translation>
+ <translation id="6585795369085257938">No se ha podido usar el llavero de macOS para las claves de sincronización.</translation>
++<translation id="3735731526784390208">No se han podido preparar en este equipo las claves de sincronización.</translation>
+ <translation id="4781238951071624842">Ha fallado algo dentro de FlyWeb. Reintenta.</translation>
+ <translation id="4421623317323916741">Hay otra operación en curso en este equipo. Espera a que termine.</translation>
+ <translation id="6114621909096897611">El código ha caducado o la operación se ha cancelado. Vuelve a empezar.</translation>
+diff --git a/app/resources/brave_generated_resources_es.xtb b/app/resources/brave_generated_resources_es.xtb
+index 5862cdf5ca41c8c297629e34a59c76a35ea3f49e..3610f8ed7a5f8e208773645af4fa028ed3e24487 100644
+--- a/app/resources/brave_generated_resources_es.xtb
++++ b/app/resources/brave_generated_resources_es.xtb
+@@ -857,6 +857,7 @@ de forma irreversible.</translation>
+ <translation id="4326204606944304199">El servidor no ha aceptado la firma de este equipo. Reintenta.</translation>
+ <translation id="4351466639743018243">La sesión de este equipo ya no vale. Reintenta: se renueva sola.</translation>
+ <translation id="6585795369085257938">No se ha podido usar el llavero de macOS para las claves de sincronización.</translation>
++<translation id="3735731526784390208">No se han podido preparar en este equipo las claves de sincronización.</translation>
+ <translation id="4781238951071624842">Ha fallado algo dentro de FlyWeb. Reintenta.</translation>
+ <translation id="4421623317323916741">Hay otra operación en curso en este equipo. Espera a que termine.</translation>
+ <translation id="6114621909096897611">El código ha caducado o la operación se ha cancelado. Vuelve a empezar.</translation>
+diff --git a/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc b/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
+index ef3278e0b040bc22de5507cf4efad84be601a95f..98142baa179f45332b7747d369f8a7ef603f3754 100644
+--- a/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
++++ b/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
+@@ -18,6 +18,7 @@
+ #include "brave/components/request_otr/common/buildflags/buildflags.h"
+ #include "brave/components/version_info/version_info.h"
+ #include "brave/grit/brave_generated_resources.h"
++#include "build/build_config.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/media/router/media_router_feature.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -457,7 +458,13 @@ void BraveAddCommonStrings(content::WebUIDataSource* html_source,
+       {"flywebAccountErrorAparato", IDS_SETTINGS_FLYWEB_ACCOUNT_ERROR_APARATO},
+       {"flywebAccountErrorPrueba", IDS_SETTINGS_FLYWEB_ACCOUNT_ERROR_PRUEBA},
+       {"flywebAccountErrorToken", IDS_SETTINGS_FLYWEB_ACCOUNT_ERROR_TOKEN},
++#if BUILDFLAG(IS_LINUX)
++      // No keychain on Linux: the key is a file in the profile.
++      {"flywebAccountErrorLlavero",
++       IDS_SETTINGS_FLYWEB_ACCOUNT_ERROR_LLAVERO_LINUX},
++#else
+       {"flywebAccountErrorLlavero", IDS_SETTINGS_FLYWEB_ACCOUNT_ERROR_LLAVERO},
++#endif
+       {"flywebAccountErrorInterno", IDS_SETTINGS_FLYWEB_ACCOUNT_ERROR_INTERNO},
+       {"flywebAccountErrorOcupadoLocal",
+        IDS_SETTINGS_FLYWEB_ACCOUNT_ERROR_OCUPADO_LOCAL},
+-- 
+2.43.0
+
