@@ -439,9 +439,9 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   Para agentes nuevos de la nube, el método preferido es **un agente por tarea** con encargo escrito, que se releva solo si
   la tarea es larga; si la COORDINACIÓN local no puede abrirlos, deja el texto y los abre Titín. Pasar todo a Ubuntu: no.
 - **COORDINACIÓN en local y sin cartero (Titín, 21-11 noche, «sí, las dos»; propuesta de ARQUITECTURA, #1184):** la COORDINACIÓN se queda en la MacPro7,1 y **el cartero se retira**. Ajustes: (1) toda orden con contenido a un local va también por escrito en `buzon/<PAPEL>/` con su línea en `ENTREGADO.md`; (2) la COORDINACIÓN hace `git fetch` de `buzon` al empezar cada turno (el vigilante de 30 min es solo ayuda); (3) se vigila la rama `buzon` entera, no solo `buzon/COORDINACION/`. Horas con `date -u`. Se revisa al cerrar la 3.2.1.
-- **Contenido de la próxima versión, cerrado (Titín, 01-12, «sí, cerrar contenido»; COORDINACIÓN-66):** versión de
-  seguridad y arreglos, **Mac y Linux a la vez** con el guion único (`FlyWeb/tools/release-3x/`). **Número y build, de
-  Titín** (propuesta de la COORDINACIÓN: 3.2.3, build 52, porque Linux ya usó el 51); no se compila sin ellos. Entra:
+- **Contenido de la 3.2.3, cerrado (Titín, 01-12, «sí, cerrar contenido»; COORDINACIÓN-66):** versión de
+  seguridad y arreglos, **Mac y Linux a la vez** con el guion único (`FlyWeb/tools/release-3x/`). **FlyWeb 3.2.3,
+  build 52** (Titín, 01-12, «sí, 3.2.3 build 52»; Linux ya usó el 51). Entra:
   1. **Seguridad `siguiente-3` (#1215) en su punta `10d2c1f8a8`** (01-12 15:39 UTC): chromium 0001–0061 (hasta la
      156.0.8078.142), brave-core/V8 0001–0023 (V8 15.6.75.96, época nueva) y Skia. Necesita el APTO de
      SEGURIDAD-PORTES-33 sobre esa punta. **Corte:** lo que llegue después (CSP en workers con sandbox, roll de WebRTC M159,
