@@ -82,3 +82,5 @@ a561aa4e2a31a7a26ae53fce9a5bbe2570b93b8a27f4af3acb6b0a77665af2a7  chromium/0053-
 057e103039ba347c8e79a3cec85ceddd2a4f05cef07fb5e7fa77b0c907a0619e  chromium/0054-FlyWeb-156-Backport-M159-CueTimeline-TextTrack-focus.patch
 c14cb1be9dfba6efaf94845a724865814fc48f4f182af60d0bb4e457df0507dd  chromium/0055-M159-Media-Harden-CueTimeline-and-WebVTT-against-foc.patch
 5dd3782ddeca8b7fac40a572b601f8b9e1e710a719dd165df62e4ce8fe23ac97  chromium/0056-M159-WebUI-Fix-backslash-escaping-in-ReplaceTemplate.patch
+2edbbc44c5faf61a2c5531cf99d2c860bab15499cef24752d86e991958aaeb83  chromium/0057-M156-DomDistiller-Fail-distillation-on-page-handle-U.patch
+ba9b83c322d8ea511a2f1310c0877d127edafce8813f0ad094e96b75568ee343  chromium/0058-M159-HttpCache-Transaction-reset-state-on-restart-an.patch
