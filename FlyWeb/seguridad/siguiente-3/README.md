@@ -11,17 +11,17 @@ La 3.2.2 = la 3.2.1 más `seguridad/siguiente-2` entera (PR #1210, parches en `0
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| brave-core | árbol **`7b51fc45f9`** de la 3.2.2 (`local/321-final` `f204a99733` + `siguiente-2/brave-core/0001`–`0006`) | `brave-core/0001`–`0022` | **`333d305ff7`** (hasta `0021`: `3a632e2277`; hasta `0020`: `16ac703aa6`; hasta `0019`: `d229c682dc`; hasta `0018`: `800373777e`; hasta `0017`: `8f1fbd39d5`; hasta `0016`: `84fcd5f8cf`; hasta `0015`: `8597ffbfe0`; hasta `0014`: `5c4feeb327`; hasta `0013`: `2e2ad230d2`; hasta `0012`: `1a7e31cd26`; hasta `0011`: `fdee71cc91`; hasta `0010`: `8dc666451e`; hasta `0009`: `8ad838f115`; hasta `0008`: `277835ca26`; hasta `0007`: `51fa7840a8`; hasta `0006`: `4576659642`; hasta `0005`: `84c41ddbec`; hasta `0004`: `90d7c52725`; hasta `0003`: `905e7b72c3`; hasta `0002`: `07a6c5e899`; solo `0001`: `3861451d5b`) |
-| chromium | árbol **`a8a41143c0`** (resultado de `siguiente-2/chromium/0001`–`0005` tras la corrección de pruebas del 24-11; antes `7e6c74e256`) | `chromium/0001`–`0058` | **`185fc8ea00`** (hasta `0057`: `4b510b1bbf`; hasta `0056`: `d1d93522ea`; con la versión M159 de `0039`, que ya no se usa, `0039`–`0056` daban `22f5427699` … `b8125fff48`; hasta `0055`: `bac8b4cbfd`; hasta `0054`: `a0b3c0768d`; hasta `0053`: `71b14a388f`; hasta `0052`: `f585391ceb`; hasta `0051`: `6abb621f5a`; hasta `0050`: `e640f0c9b3`; hasta `0049`: `6e05647f0d`; hasta `0048`: `d55bdd05ee`; hasta `0047`: `88f5ca5c6b`; hasta `0046`: `ffab1e4fab`; hasta `0045`: `b466f8f91a`; hasta `0044`: `535b56177d`; hasta `0043`: `c9874a8535`; hasta `0042`: `1784788498`; hasta `0041`: `566cfb657d`; hasta `0040`: `90f01c3858`; hasta `0039`: `3f0835c541`; hasta `0038`: `699ead0792`; hasta `0037`: `5dceb68fca`; hasta `0036`: `f6bafd5297`; con la versión M159 de `0036`, que ya no se usa, eran `bb23fd06ce`, `df812cc534`, `44f71316d9` y `0282994b73`; hasta `0035`: `3f1df9726f`; hasta `0034`: `aaf815b98f`; hasta `0033`: `68c1946f4c`; hasta `0032`: `d11aeeddb0`; hasta `0031`: `7462abed8a`; hasta `0030`: `8e3f45e0fa`; hasta `0029`: `397104853a`; hasta `0028`: `9333257cbd`; hasta `0027`: `b1aa075097`; hasta `0026`: `f3c3d7fba8`; hasta `0025`: `0d484117f6`; hasta `0024`: `683ac43b54`; hasta `0023`: `79a89d9a44`; hasta `0022`: `3608da3c2f`; hasta `0021`: `325e5a221b`; hasta `0020`: `388dff3e93`; hasta `0019`: `2ffe7d5d87`; hasta `0018`: `e0d888ebec`; hasta `0017`: `aed1f81b7d`; hasta `0016`: `f5d5a97329`; hasta `0015`: `86c8e4b537`; hasta `0014`: `5d44536b7f`; hasta `0013`: `92487cbf3b`; hasta `0012`: `cd61904b3b`; hasta `0011`: `8ccd92e18d`; hasta `0010`: `a0d5962f4b`; hasta `0009`: `8db178bac4`; hasta `0008`: `d774af4e36`; hasta `0007`: `87485ee224`; hasta `0006`: `fa42a88980`; hasta `0005`: `285d207b50`; solo `0001`: `f0b2710da1`) |
+| brave-core | árbol **`7b51fc45f9`** de la 3.2.2 (`local/321-final` `f204a99733` + `siguiente-2/brave-core/0001`–`0006`) | `brave-core/0001`–`0023` | **`b7c3f24a29`** (hasta `0022`: `333d305ff7`; hasta `0021`: `3a632e2277`; hasta `0020`: `16ac703aa6`; hasta `0019`: `d229c682dc`; hasta `0018`: `800373777e`; hasta `0017`: `8f1fbd39d5`; hasta `0016`: `84fcd5f8cf`; hasta `0015`: `8597ffbfe0`; hasta `0014`: `5c4feeb327`; hasta `0013`: `2e2ad230d2`; hasta `0012`: `1a7e31cd26`; hasta `0011`: `fdee71cc91`; hasta `0010`: `8dc666451e`; hasta `0009`: `8ad838f115`; hasta `0008`: `277835ca26`; hasta `0007`: `51fa7840a8`; hasta `0006`: `4576659642`; hasta `0005`: `84c41ddbec`; hasta `0004`: `90d7c52725`; hasta `0003`: `905e7b72c3`; hasta `0002`: `07a6c5e899`; solo `0001`: `3861451d5b`) |
+| chromium | árbol **`a8a41143c0`** (resultado de `siguiente-2/chromium/0001`–`0005` tras la corrección de pruebas del 24-11; antes `7e6c74e256`) | `chromium/0001`–`0060` | **`a22dcd7635`** (hasta `0059`: `60b44c2349`; hasta `0058`: `185fc8ea00`; hasta `0057`: `4b510b1bbf`; hasta `0056`: `d1d93522ea`; con la versión M159 de `0039`, que ya no se usa, `0039`–`0056` daban `22f5427699` … `b8125fff48`; hasta `0055`: `bac8b4cbfd`; hasta `0054`: `a0b3c0768d`; hasta `0053`: `71b14a388f`; hasta `0052`: `f585391ceb`; hasta `0051`: `6abb621f5a`; hasta `0050`: `e640f0c9b3`; hasta `0049`: `6e05647f0d`; hasta `0048`: `d55bdd05ee`; hasta `0047`: `88f5ca5c6b`; hasta `0046`: `ffab1e4fab`; hasta `0045`: `b466f8f91a`; hasta `0044`: `535b56177d`; hasta `0043`: `c9874a8535`; hasta `0042`: `1784788498`; hasta `0041`: `566cfb657d`; hasta `0040`: `90f01c3858`; hasta `0039`: `3f0835c541`; hasta `0038`: `699ead0792`; hasta `0037`: `5dceb68fca`; hasta `0036`: `f6bafd5297`; con la versión M159 de `0036`, que ya no se usa, eran `bb23fd06ce`, `df812cc534`, `44f71316d9` y `0282994b73`; hasta `0035`: `3f1df9726f`; hasta `0034`: `aaf815b98f`; hasta `0033`: `68c1946f4c`; hasta `0032`: `d11aeeddb0`; hasta `0031`: `7462abed8a`; hasta `0030`: `8e3f45e0fa`; hasta `0029`: `397104853a`; hasta `0028`: `9333257cbd`; hasta `0027`: `b1aa075097`; hasta `0026`: `f3c3d7fba8`; hasta `0025`: `0d484117f6`; hasta `0024`: `683ac43b54`; hasta `0023`: `79a89d9a44`; hasta `0022`: `3608da3c2f`; hasta `0021`: `325e5a221b`; hasta `0020`: `388dff3e93`; hasta `0019`: `2ffe7d5d87`; hasta `0018`: `e0d888ebec`; hasta `0017`: `aed1f81b7d`; hasta `0016`: `f5d5a97329`; hasta `0015`: `86c8e4b537`; hasta `0014`: `5d44536b7f`; hasta `0013`: `92487cbf3b`; hasta `0012`: `cd61904b3b`; hasta `0011`: `8ccd92e18d`; hasta `0010`: `a0d5962f4b`; hasta `0009`: `8db178bac4`; hasta `0008`: `d774af4e36`; hasta `0007`: `87485ee224`; hasta `0006`: `fa42a88980`; hasta `0005`: `285d207b50`; solo `0001`: `f0b2710da1`) |
 | Skia | árbol **`1ef25455d7`** (fork `lamosquita-net/skia` `d361a1e371`, árbol `a934afed14`, + `pendiente/skia/0001`–`0003`, que entraron en la 3.2.0) | `skia/0001`–`0004` | **`c92005e8ce`** (hasta `0003`: `2029d3528f`; hasta `0002`: `22106cd85a`; hasta `0001`: `bc0519fc6a`) |
 
 Comprobado: `git am` de `chromium/0001`–`0008` sobre `a8a41143c0` da, uno a uno, `f0b2710da1`, `da1b6bad0b`,
 `a036036b92`, `1f9fb49f2f`, `285d207b50`, `fa42a88980`, `87485ee224`, `d774af4e36`, con `0009`, `8db178bac4`, con
-`0010`, `a0d5962f4b`, con `0011`, `8ccd92e18d`, con `0012`, `cd61904b3b`, con `0013`, `92487cbf3b`, con `0014`, `5d44536b7f`, con `0015`, `86c8e4b537`, con `0016`, `f5d5a97329`, con `0017`, `aed1f81b7d`, con `0018`, `e0d888ebec`, con `0019`, `2ffe7d5d87`, con `0020`, `388dff3e93`, con `0021`, `325e5a221b`, con `0022`, `3608da3c2f`, con `0023`, `79a89d9a44`, con `0024`, `683ac43b54`, con `0025`, `0d484117f6`, con `0026`, `f3c3d7fba8`, con `0027`, `b1aa075097`, con `0028`, `9333257cbd`, con `0029`, `397104853a` (con la versión M159 de `0029`, que ya no se usa, daba `73c4b20769`) con `0030`, `8e3f45e0fa`, con `0031`, `7462abed8a`, con `0032`, `d11aeeddb0`, con `0033`, `68c1946f4c`, con `0034`, `aaf815b98f`, con `0035`, `3f1df9726f` y, con `0036`, `f6bafd5297`, con `0037`, `5dceb68fca`, con `0038`, `699ead0792`, con `0039`, `3f0835c541`, con `0040`, `90f01c3858`, con `0041`, `566cfb657d`, con `0042`, `1784788498`, con `0043`, `c9874a8535`, con `0044`, `535b56177d`, con `0045`, `b466f8f91a`, con `0046`, `ffab1e4fab`, con `0047`, `88f5ca5c6b`, con `0048`, `d55bdd05ee`, con `0049`, `6e05647f0d`, con `0050`, `e640f0c9b3`, con `0051`, `6abb621f5a`, con `0052`, `f585391ceb`, con `0053`, `71b14a388f`, con `0054`, `a0b3c0768d`, con `0055`, `bac8b4cbfd`, con `0056`, `d1d93522ea`, con `0057`, `4b510b1bbf`, con `0058`, `185fc8ea00` (con la versión M159 de `0036`, que ya no se usa, daban `0282994b73`, `44f71316d9`, `df812cc534` y `bb23fd06ce`). Sobre la base anterior, `7e6c74e256`,
+`0010`, `a0d5962f4b`, con `0011`, `8ccd92e18d`, con `0012`, `cd61904b3b`, con `0013`, `92487cbf3b`, con `0014`, `5d44536b7f`, con `0015`, `86c8e4b537`, con `0016`, `f5d5a97329`, con `0017`, `aed1f81b7d`, con `0018`, `e0d888ebec`, con `0019`, `2ffe7d5d87`, con `0020`, `388dff3e93`, con `0021`, `325e5a221b`, con `0022`, `3608da3c2f`, con `0023`, `79a89d9a44`, con `0024`, `683ac43b54`, con `0025`, `0d484117f6`, con `0026`, `f3c3d7fba8`, con `0027`, `b1aa075097`, con `0028`, `9333257cbd`, con `0029`, `397104853a` (con la versión M159 de `0029`, que ya no se usa, daba `73c4b20769`) con `0030`, `8e3f45e0fa`, con `0031`, `7462abed8a`, con `0032`, `d11aeeddb0`, con `0033`, `68c1946f4c`, con `0034`, `aaf815b98f`, con `0035`, `3f1df9726f` y, con `0036`, `f6bafd5297`, con `0037`, `5dceb68fca`, con `0038`, `699ead0792`, con `0039`, `3f0835c541`, con `0040`, `90f01c3858`, con `0041`, `566cfb657d`, con `0042`, `1784788498`, con `0043`, `c9874a8535`, con `0044`, `535b56177d`, con `0045`, `b466f8f91a`, con `0046`, `ffab1e4fab`, con `0047`, `88f5ca5c6b`, con `0048`, `d55bdd05ee`, con `0049`, `6e05647f0d`, con `0050`, `e640f0c9b3`, con `0051`, `6abb621f5a`, con `0052`, `f585391ceb`, con `0053`, `71b14a388f`, con `0054`, `a0b3c0768d`, con `0055`, `bac8b4cbfd`, con `0056`, `d1d93522ea`, con `0057`, `4b510b1bbf`, con `0058`, `185fc8ea00`, con `0059`, `60b44c2349`, con `0060`, `a22dcd7635` (con la versión M159 de `0036`, que ya no se usa, daban `0282994b73`, `44f71316d9`, `df812cc534` y `bb23fd06ce`). Sobre la base anterior, `7e6c74e256`,
 daban `f43b3399c7` (`0001`), `13d5ed72d4` (`0005`), `5c5893384f` (`0006`), `e70ea1f2a9` (`0007`) y `c5a2b373aa` (`0008`).
 Los parches son los mismos: la base solo cambia dos líneas de pruebas de `siguiente-2/chromium/0002`. Y de
 `brave-core/0001` sobre `7b51fc45f9`, `3861451d5b`; con `0002`, `07a6c5e899`; con `0003`, `905e7b72c3`; con `0004`,
-`90d7c52725`; con `0005`, `84c41ddbec`; con `0006`, `4576659642`; con `0007`, `51fa7840a8`; con `0008`, `277835ca26`; con `0009`, `8ad838f115`; con `0010`, `8dc666451e`; con `0011`, `fdee71cc91`; con `0012`, `1a7e31cd26`; con `0013`, `2e2ad230d2`; con `0014`, `5c4feeb327`; con `0015`, `8597ffbfe0`; con `0016`, `84fcd5f8cf`; con `0017`, `8f1fbd39d5`; con `0018`, `800373777e`; con `0019`, `d229c682dc`; con `0020`, `16ac703aa6`; con `0021`, `3a632e2277`; y con `0022`, `333d305ff7`; `git diff --diff-filter=D` vacío en todos. El árbol `7b51fc45f9` se
+`90d7c52725`; con `0005`, `84c41ddbec`; con `0006`, `4576659642`; con `0007`, `51fa7840a8`; con `0008`, `277835ca26`; con `0009`, `8ad838f115`; con `0010`, `8dc666451e`; con `0011`, `fdee71cc91`; con `0012`, `1a7e31cd26`; con `0013`, `2e2ad230d2`; con `0014`, `5c4feeb327`; con `0015`, `8597ffbfe0`; con `0016`, `84fcd5f8cf`; con `0017`, `8f1fbd39d5`; con `0018`, `800373777e`; con `0019`, `d229c682dc`; con `0020`, `16ac703aa6`; con `0021`, `3a632e2277`; con `0022`, `333d305ff7`; y con `0023`, `b7c3f24a29`; `git diff --diff-filter=D` vacío en todos. El árbol `7b51fc45f9` se
 rehízo aquí: `siguiente-2/brave-core/0001`–`0006` sobre `f204a99733` (que lleva además #1171 y el commit de versión).
 Antes se había comprobado sobre `3667349f16` (los mismos parches sobre `de0b6a69c9`, sin #1171 ni versión), que da
 `a52e854758`; el parche aplica igual en los dos.
@@ -1283,6 +1283,33 @@ El merge **`8ee3c148ae`** de la **8154** (01-12 09:51 UTC; bugs 592050940 y 5905
 - **Aplica a Mac.** **Para LOCAL:** `net_unittests --gtest_filter='HttpCache*'`. Si llega el merge M156 a la 8078, se
   compara con este.
 
+## `chromium/0059`: [M156] DOM Distiller, sin redirecciones de cliente ni cambios de URL a mitad de carga (crbug 574603822)
+
+**`3a9a3c447b`** de la **8078** (01-12 10:38 UTC; bugs 590699691 y 574603822; *cherry-pick* de main `5d9dde9f42`,
+#1741004; gemelo M159 `16a4c31b9f`). **Gravedad no publicada.**
+- **El fallo:** en la WebContents oculta de destilación, `RedirectBlockingNavigationThrottle` solo cortaba las
+  redirecciones HTTP 3xx; la página podía hacer una redirección de cliente (JavaScript) o cambiar de URL antes de
+  `DOMContentLoaded`, y se destilaba otro documento.
+- **El arreglo:** se cancelan las navegaciones del marco principal iniciadas por el renderizador; se guarda el documento
+  que cargó la URL (`WeakDocumentPtr`) y la destilación falla si el documento actual es otro antes o después del
+  script; las navegaciones dentro del mismo documento (`replaceState`) siguen valiendo; la respuesta del script
+  aislado se envuelve para que no se quede colgada si se pierde. Pruebas nuevas en
+  `distiller_page_web_contents_browsertest.cc`.
+- **Adaptación a la 156:** ninguna; con `0057` delante aplica limpio con `git am`. Brave no parchea estos ficheros.
+- **Aplica a Mac.** **Para LOCAL:** `components_browsertests --gtest_filter='DistillerPageWebContentsTest.*'`.
+
+## `chromium/0060`: [M156] Blink, el texto de `::first-letter` recibe bien el estilo de `initial-letter` (crbugs 591073766, 590287812)
+
+**`9ac3aac771`** de la **8078** (01-12 11:05 UTC; bug 592050246 además; *cherry-pick* de main `b814a4ecdb`, #1757412;
+gemelo M159 `a97302e564`). **Gravedad no publicada.**
+- **El fallo:** `StyleForInitialLetter()` no copiaba el tipo de estilo (`kPseudoIdFirstLetter`), así que el nodo de
+  texto de `::first-letter` con `initial-letter` recibía un estilo propagado que no tenía en cuenta `initial-letter`
+  y la maquetación se invalidaba en cada recálculo de estilo.
+- **El arreglo:** se copia `StyleType()` de la caja de la letra inicial en `style_resolver.cc`. Prueba nueva en
+  `first_letter_pseudo_element_test.cc`.
+- **Adaptación a la 156:** ninguna; aplica limpio con `git am`. Brave no parchea estos ficheros.
+- **Aplica a Mac.** **Para LOCAL:** `blink_unittests --gtest_filter='FirstLetterPseudoElementTest.*'`.
+
 ## `brave-core/0001`: [M159] V8, la etiqueta de `Intl.Locale` pasa por `ToStdString` (crbug 585869521)
 
 Puerto del merge **`1faf157db2`** de V8 15.9.128.34. **Gravedad no publicada; es una salida del sandbox de V8.**
@@ -1569,6 +1596,11 @@ merge a la 15.6.** Fallo de *sandbox*. **Gravedad no publicada.**
   `regexp.cc` y la prueba). Sin cambio de bytecode.
 - **Aplica a Mac.** **Para D8-LINUX:** mjsunit `sandbox/regress-587212489` (`--sandbox-testing`), `regexp-*`,
   `harmony/regexp-named-captures` y `es6/regexp-*`, con y sin `--enable-experimental-regexp-engine`.
+- **Merge a la 15.6:** **`32277c89ab`** (15.6.75.96; bugs 588740435 y 587212489). Comparado: el código es el mismo
+  (solo cambian el anidamiento y la sangría de `runtime-regexp.cc`, que sigue la estructura de cada rama, y en nuestra
+  base el M156 no entra limpio). La prueba difiere en una línea: la 15.6 calcula el desplazamiento de los caracteres
+  con `'length' + 4` porque su API de pruebas del *sandbox* no tiene el campo `'chars'`, que sí usaba la prueba de la
+  15.9. Lo corrige `brave-core/0023`.
 
 ## `brave-core/0016`: [M156] V8, el arnés del inspector que trae el merge de la TDZ (crbug 587035145)
 
@@ -1681,6 +1713,17 @@ M159 `dd21ab61d6`). **Aplica tal cual** sobre 15.6.75.66 con `0001`–`0021`.
   `patches/v8/FLYWEB-SECURITY.md`.
 - **Para D8-LINUX:** mjsunit `wasm/regress-590127500` y `wasm/*streaming*`; cctest `test-streaming-compilation/*`;
   unittests `ApiWasmTest.*`, `WasmStreamingDecoderTest.*` y `WasmStreamingCompilationTest.*`.
+
+## `brave-core/0023`: V8, la prueba de `brave-core/0015` usa `'length' + 4` como el merge a la 15.6 (crbug 587212489)
+
+Parche de FlyWeb (SEGURIDAD-PORTES-33, 01-12) a raíz del merge a la 15.6 **`32277c89ab`**, gemelo de `brave-core/0015`.
+- **Qué cambia:** en `test/mjsunit/sandbox/regress-587212489.js`, `Sandbox.getFieldOffset(kSeqOneByteStringType,
+  'chars')` pasa a `Sandbox.getFieldOffset(kSeqOneByteStringType, 'length') + 4`, como en el merge de la 15.6. Nuestra
+  V8 (15.6) no tiene el campo `'chars'` en `src/sandbox/testing.cc`, así que la prueba de la 15.9 fallaba al
+  empezar. El código del arreglo no cambia.
+- **Cómo entra:** regenera `patches/v8/test-mjsunit-sandbox-regress-587212489.js.patch` y añade su sección arriba en
+  `patches/v8/FLYWEB-SECURITY.md`. Comprobado con `git am` sobre `333d305ff7`: da `b7c3f24a29`. Sin cambio de bytecode.
+- **Para D8-LINUX:** mjsunit `sandbox/regress-587212489` en una compilación con `--sandbox-testing`.
 
 ## Pruebas para LOCAL y D8-LINUX
 
