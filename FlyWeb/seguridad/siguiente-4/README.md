@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`3e8e2f5282`** (`siguiente-3/chromium/0001`–`0062`, sobre `a8a41143c0`) | `chromium/0001` | **`a3c239b6c5`** |
+| chromium | árbol **`3e8e2f5282`** (`siguiente-3/chromium/0001`–`0062`, sobre `a8a41143c0`) | `chromium/0001`–`0002` | **`6f1347f09a`** (solo `0001`: `a3c239b6c5`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | — | — |
 
@@ -47,6 +47,24 @@ la 156 estable con su bug de seguimiento (587680950).
 - **Aplica a Mac y Linux.** **Para LOCAL:** `blink_unittests --gtest_filter='TextFragmentAnchor*'` y la WPT
   `html/editing/the-hidden-attribute/beforematch-scroll-to-text-fragment.html`.
 
+## `chromium/0002`: [M159] Detección de códigos de barras, límites de tamaño de imagen (crbugs 589462384, 591899868) — **solo Linux**
+
+**`5bae65acee`** de la **8154** (01-12 18:35 UTC; main `e8371ce995`, #1754844). **Gravedad no publicada.**
+
+- **El fallo (proceso de *shape detection*):** `BarcodeDetectionImplChrome::Detect()` aceptaba mapas de bits de cualquier
+  tamaño. Así reservaba `ancho × alto` bytes de luminancia e indexaba con `y * width + x` en `int`.
+- **El arreglo:**
+  - rechaza imágenes de menos de 4 o más de 2048 píxeles por lado, con un resultado vacío;
+  - el índice pasa a `size_t`;
+  - añade pruebas en `barcode_detection_impl_chrome_unittest.cc` y en Java para Android.
+- **A qué afecta:** la implementación «Chrome» solo se compila fuera de Mac y Android
+  (`services/shape_detection/BUILD.gn`). **No afecta a Mac**, que usa Vision de Apple
+  (`barcode_detection_impl_mac_vision`). En Linux solo actúa si la API `BarcodeDetector` está disponible y la biblioteca
+  de detección está cargada: por defecto, probablemente no. Se prepara igual, porque FlyWeb ya sale para Linux.
+- **Adaptación a la 156:** en `services/BUILD.gn` (lista de pruebas de Android) cayó con *fuzz* fuera del orden
+  alfabético. Se ha devuelto a su sitio, junto a `BitmapUtilsTest`. Lo demás aplica limpio. Brave no toca estos ficheros.
+- **Para D8-LINUX:** `services_unittests --gtest_filter='BarcodeDetectionImplChrome*'`.
+
 ## Pendientes
 
 - **8154 `c85c9a07` [M159] Extensiones dejan de usar cadenas externas propias de V8** (main `973d9dc12a`; crbugs
@@ -69,4 +87,4 @@ la 156 estable con su bug de seguimiento (587680950).
 - **Rolls de Dawn** M156 (`7b7e6ba30861..e6115f5d2783`) y M159 (`cb583c5c5702..8630c3c627c4`): dawn.googlesource.com está
   bloqueado aquí; se ha pedido su log a COORDINACIÓN.
 - **8154** `bbf82693fb`, `8a482373bb`, `a74c27cd03` (*contextual tasks*), `37393d71fa` (omnibox), `794d1dbe` (Android
-  Desktop), `fe8307cb`, `68b8b828` (pruebas), XTB, PGO y *orderfiles*: funcionales, de pruebas o de Android.
+  Desktop), `ba0251a862` (XTB), `fe8307cb`, `68b8b828` (pruebas), XTB, PGO y *orderfiles*: funcionales, de pruebas o de Android.
