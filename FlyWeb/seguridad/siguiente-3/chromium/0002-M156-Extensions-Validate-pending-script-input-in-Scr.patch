@@ -1,7 +1,7 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 9cd8331c27d05d9c741d9f6110f7374f94b9d7f1 Mon Sep 17 00:00:00 2001
 From: Eva Su <evasu@chromium.org>
 Date: Mon, 23 Nov 2026 21:35:07 +0000
-Subject: [PATCH 2/5] [M156] [Extensions] Validate pending script input in
+Subject: [PATCH] [M156] [Extensions] Validate pending script input in
  ScriptInjectionTracker
 
 Original change's description:
@@ -30,6 +30,11 @@ Original change's description:
 
 (cherry picked from commit b69b21e7b8d6f82e2a11746fa39b2aff57ae7ef8)
 
+[FlyWeb 156] Also passes PassKey() in the
+DidUpdatePermissionsInRenderer(base::PassKey<PermissionsManager>) overload,
+which FlyWeb carries from 3.1.4/parte5/chromium/0025 and the 8078 branch
+does not have; upstream main makes the same call.
+
 Fixed: 584119509
 Change-Id: I7f835593877f0ea369ab401da877703143c12152
 Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8785884
@@ -49,9 +54,9 @@ added by hand (same set as upstream).
  .../extension_action_runner_unittest.cc       |  64 ++++
  .../script_injection_tracker_browsertest.cc   | 284 ++++++++++++++++++
  extensions/browser/script_executor.cc         |  51 +++-
- .../browser/script_injection_tracker.cc       | 133 +++++++-
+ .../browser/script_injection_tracker.cc       | 135 ++++++++-
  extensions/browser/script_injection_tracker.h |  14 +-
- 6 files changed, 517 insertions(+), 35 deletions(-)
+ 6 files changed, 518 insertions(+), 36 deletions(-)
 
 diff --git a/chrome/browser/extensions/api/declarative_content/content_action.cc b/chrome/browser/extensions/api/declarative_content/content_action.cc
 index fed023ba09..aabd6a4875 100644
@@ -578,7 +583,7 @@ index 8f889305e1..fbaee3a91b 100644
      ExtensionWebContentsObserver::GetForWebContents(web_contents())
          ->GetLocalFrameChecked(frame)
 diff --git a/extensions/browser/script_injection_tracker.cc b/extensions/browser/script_injection_tracker.cc
-index ce5232db85..c05d8ed35f 100644
+index ce5232db85..c6e0623ab2 100644
 --- a/extensions/browser/script_injection_tracker.cc
 +++ b/extensions/browser/script_injection_tracker.cc
 @@ -5,6 +5,9 @@
@@ -811,6 +816,15 @@ index ce5232db85..c05d8ed35f 100644
  
  // static
 @@ -908,7 +1015,7 @@ void ScriptInjectionTracker::DidUpdatePermissionsInRenderer(
+     content::RenderProcessHost& process) {
+   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+ 
+-  AddMatchingScriptsToProcess(extension, process);
++  AddMatchingScriptsToProcess(PassKey(), extension, process);
+ }
+ 
+ // static
+@@ -918,7 +1025,7 @@ void ScriptInjectionTracker::DidUpdatePermissionsInRenderer(
      content::RenderProcessHost& process) {
    DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
  
