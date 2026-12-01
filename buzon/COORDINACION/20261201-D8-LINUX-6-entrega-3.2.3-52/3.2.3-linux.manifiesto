@@ -1,0 +1,32 @@
+# FlyWeb 3.2.3 build 52 en Linux (FS.51, D8-LINUX-6, 01-12-2026; COORDINACIÓN-66, buzon/D8-LINUX/20261201-1846).
+# brave-core: local/322-final 060015a802 + git am de los 41 de buzon/COORDINACION/20261201-1700-MOTOR-47-serie-3.2.3/
+# (árbol c0a1ac2c8f de MOTOR-47; el commit es el de D8-LINUX). Chromium: local/323-chromium de LOCAL-25 (libvpx de DEPS a
+# 6f89cfbcc9). Siguen los arreglos locales de Linux de la 3.2.2: P1 0001-0003 y spinning_mutex (U2).
+# 21:40: + serie de MOTOR-48, 1-3 (aviso de reiniciar y textos de llavero en Linux; árbol 004156461c). Chromium pasa a 4b0cda7855
+# (LOCAL-25: 1c2d266ffe + el arreglo de PassKey, igual que el chromium_parche 0002 de antes).
+version=3.2.3
+build=52
+src=/media/d8-trabajo/linux/flyweb-compila/u2/src
+out=Release-323-linux
+softmac=/media/d8-trabajo/linux/flyweb-compila/u2/softmac-323
+chromium_commit=4b0cda78558754c345051b506f261324ca9b12e5
+chromium_arbol=b1d94d71f3
+core_commit=65a3c5aa236b4b7921ee16de042288e5a684ba76
+core_arbol=004156461c
+core_parche=/media/d8-trabajo/linux/flyweb-compila/u2/arreglos-p1/0001-feature_list-operator-antes-del-DCHECK.patch b958eb94f306520bc3f1d23bc99b3e9e254225cc85070220c94feef2e6724f34
+core_parche=/media/d8-trabajo/linux/flyweb-compila/u2/arreglos-p1/0002-supported_types-exporta-en-component-build.patch a62aa928a6dabf97c9adf708b8ba2d3ffa4897f41ee932348399eb698667d868
+core_arbol_trabajo=20de17e1daba0f3c77731244c04a78acef8368db
+chromium_parche=/media/d8-trabajo/linux/flyweb-compila/u2/arreglos-u2/0001-spinning_mutex-sysctl-solo-apple.patch 01d3fd3ce76e9a2f204692b7a1ac7f66a262052e7f1d343e476fdbaa86305292
+chromium_parche=/media/d8-trabajo/linux/flyweb-compila/u2/arreglos-p1/0003-extensions-browser-depende-de-brave_generated_resources.patch 3d5aaa0ac2b3b314b594dbeaa54a17a3c6d46414839fc2f0c3a420cd5b22eb0f
+chromium_parche=/media/d8-trabajo/linux/flyweb-compila/u2/arreglos-323/0001-v8-pgo-de-builtins-avisa-en-vez-de-parar.patch 78300972684f7112e189ef34933eb31f9b646d86c538278a9f1f2638a39ae12b
+v8_arbol=15c1fa0817982168b798e57fbecbd21ed63b42e9
+trabajos=20
+# Titín: en la Ubuntu, -j hasta 20 también con BAJA=1
+trabajos_baja=20
+depot_tools=/media/d8-trabajo/linux/flyweb-compila/depot_tools
+memoria_tope=26G
+# Fichero 0600 de flyweb-compila; la clave la pone Titín. Sin ella la Release para (3.2.2-51: Shields a 0 por un 403).
+clave_servicios_fichero=/media/d8-trabajo/linux/flyweb-compila/claves/flyweb-services-key
+llavero_apt=/media/d8-trabajo/linux/flyweb-compila/u4/publicar/flyweb.gpg
+intercambio_min_gb=32
+disco_min_gb=60
