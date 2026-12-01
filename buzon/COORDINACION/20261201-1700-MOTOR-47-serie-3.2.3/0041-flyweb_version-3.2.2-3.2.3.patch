@@ -1,0 +1,29 @@
+From 231121d7da4e040424bf7b798194cdc80c34ebd7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 1 Dec 2026 16:29:49 +0000
+Subject: [PATCH 41/41] flyweb_version 3.2.2 -> 3.2.3
+
+FlyWeb 3.2.3 build 52 (Titin, 01-12; DIRECTIVAS #1293/#1294).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2hjxRPyuefYzGRoZRk
+---
+ build/config.gni | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/build/config.gni b/build/config.gni
+index 597c20122a04cc4040a2b23e2650cb916d2f5472..0fe553d24ebde73f07a82f249eb6544d8f81d85f 100644
+--- a/build/config.gni
++++ b/build/config.gni
+@@ -96,7 +96,7 @@ brave_version = "$brave_version_major.$brave_version_minor.$brave_version_build"
+ # 131; 2.N = level 131+N up to 2.7 = level 138). 3.0.0 is the Chromium 156
+ # base, with the native 156 engine; later fixes are 3.0.x. Every release also
+ # raises flyweb_build_number (CFBundleVersion, what Sparkle compares).
+-flyweb_version = "3.2.2"
++flyweb_version = "3.2.3"
+ 
+ # FlyWeb: engine level, the Chrome version whose web platform features are all
+ # in this build (softmac FlyWeb/docs/motor.md). It is the major version
+-- 
+2.43.0
+
