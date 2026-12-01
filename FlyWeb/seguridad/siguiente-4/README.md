@@ -78,6 +78,7 @@ la 156 estable con su bug de seguimiento (587680950).
 - **El arreglo:** `SetIsInTopLayer()` fuerza también la recolocación al salir. Trae una WPT de *crash*
   (`css/css-position/overlay/author-overlay-top-layer-removal-in-svg-crash.html`).
 - **Adaptación a la 156:** ninguna; aplica limpio con `git am`. Brave no toca `element.cc`.
+- **Gemelo M159:** 8154 `d12e4b3bea` (01-12 22:19 UTC; bug 592050872). Comparado: las líneas que cambia son idénticas a las de este parche.
 - **Aplica a Mac y Linux.** **Para LOCAL:** esa WPT y `blink_unittests --gtest_filter='*TopLayer*'`.
 
 ## `chromium/0004`: [M159] Contenido, solo el *widget* de la página principal cuenta como enfocado en `TextInputManager` (crbugs 574410501, 591215886)
@@ -122,6 +123,13 @@ la 156 estable con su bug de seguimiento (587680950).
   `canvas_rendering_context_2d_state.cc`, porque ese código ha cambiado mucho desde la 156. Se espera el merge M156.
 
 ## Revisados y no aplicables
+
+- **8154 `2247ed0a02`** [M159] «Erase delayed tab from map before marking upload finished» (crbug 576986957). Es de
+  `ContextualTasksComposeboxHandler`. En la 156 el código existe y el parche aplicaría, pero toda la función va detrás
+  de `kContextualTasks`, que es `FEATURE_DISABLED_BY_DEFAULT` en la 156 (`components/contextual_tasks/public/features.cc`).
+  No se alcanza por defecto; no se porta.
+- **Skia `chrome/m156` `cb12317334`** «[graphite] Stamp glyph atlas tokens after toKey», que llega con el roll de la
+  8078 `26e41dbcb7`: es de **Graphite**, y FlyWeb usa Ganesh. No aplica. **8154 `bfe2788d`** (WebView): solo Android.
 
 - **ANGLE M156 `0e47c3f287`** «Translator: Wrap struct constructors after return» (crbug 584996945, b/569158181), en el
   roll de la 8078 `d1a8cccc95`. Solo actúa con `avoidComplexExpressionsInStructConstructor`, que ANGLE activa únicamente
