@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0002` | **`f8b3b8e229`** (solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0004` | **`dedd636256`** (hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | — | — |
 
@@ -65,6 +65,43 @@ la 156 estable con su bug de seguimiento (587680950).
   alfabético. Se ha devuelto a su sitio, junto a `BitmapUtilsTest`. Lo demás aplica limpio. Brave no toca estos ficheros.
 - **Para D8-LINUX:** `services_unittests --gtest_filter='BarcodeDetectionImplChrome*'`.
 
+## `chromium/0003`: [M156] Blink, el elemento que sale de la *top layer* fuerza que se rehaga su árbol de *layout* (crbug 589433700)
+
+**`ca4b7a95d5`** de la **8078** (01-12 19:37 UTC; main `eddc432f78`, #1758157; bug de seguimiento 592051468).
+**Gravedad no publicada; es un uso tras liberar.**
+
+- **El fallo (renderer):** `Element::SetIsInTopLayer()` solo forzaba rehacer el árbol de *layout* al **entrar** en la
+  *top layer*. Al salir, contaba con que `overlay` pasara de `auto` a `none`. Con una regla de autor `overlay: auto`
+  sobre un elemento que ya no es *popover* ni diálogo, el valor se quedaba en `auto` y no se rehacía. Su `LayoutObject`
+  se volvía a colgar del padre del DOM sin comprobar si ese padre admite ese hijo; por ejemplo, un *float* HTML bajo un
+  `<tspan>` de SVG. Eso llevaba a un *layout* reentrante y a un uso tras liberar.
+- **El arreglo:** `SetIsInTopLayer()` fuerza también la recolocación al salir. Trae una WPT de *crash*
+  (`css/css-position/overlay/author-overlay-top-layer-removal-in-svg-crash.html`).
+- **Adaptación a la 156:** ninguna; aplica limpio con `git am`. Brave no toca `element.cc`.
+- **Aplica a Mac y Linux.** **Para LOCAL:** esa WPT y `blink_unittests --gtest_filter='*TopLayer*'`.
+
+## `chromium/0004`: [M159] Contenido, solo el *widget* de la página principal cuenta como enfocado en `TextInputManager` (crbugs 574410501, 591215886)
+
+**`b71a571cdb`** de la **8154** (01-12 19:35 UTC; *reland* en main #1752833). **Gravedad no publicada.**
+
+- **El fallo (navegador):** `TextInputManager::IsViewFocused()` daba por enfocado el *widget* de una página que no es
+  la principal: una en la caché de ida y vuelta, una prerrenderizada o una pendiente de borrar. Esa página podía
+  quedarse con la vista activa de entrada de texto. Así, una página que ya no se ve podía recibir el estado del IME,
+  incluido el tipo «contraseña».
+- **El arreglo:**
+  - `IsViewFocused()` exige que el *widget* raíz sea el del marco principal primario
+    (`RenderWidgetHostDelegate::IsWidgetForPrimaryMainFrame`, que ya existe en la 156).
+  - En Aura, `RenderWidgetHostViewAura` sincroniza el tipo de texto al engancharse al IME y al soltarse de él. No
+    afecta a Mac.
+  - Pruebas nuevas en `text_input_manager_unittest.cc`, `render_widget_host_view_aura_unittest.cc`,
+    `render_widget_host_unittest.cc` y `back_forward_cache_browsertest.cc`, con el *delegate* simulado ampliado.
+- **Adaptación a la 156:** aplica con desplazamientos. La prueba nueva de `text_input_manager_unittest.cc` cayó con
+  *fuzz* dentro del comentario de la prueba siguiente y se ha devuelto a su sitio. Ningún cambio de código. Las API que
+  usa la prueba (`RenderWidgetHostFactory::Create`, `TestRenderWidgetHostView`) existen en la 156. Brave no toca estos
+  ficheros.
+- **Aplica a Mac y Linux.** **Para LOCAL:** `content_unittests
+  --gtest_filter='TextInputManagerTest.*:RenderWidgetHost*'` y `content_browsertests --gtest_filter='*CachedPageCannotBecomeActive*'`.
+
 ## Pendientes
 
 - **8154 `c85c9a07` [M159] Extensiones dejan de usar cadenas externas propias de V8** (main `973d9dc12a`; crbugs
@@ -79,6 +116,11 @@ la 156 estable con su bug de seguimiento (587680950).
 - Las pruebas de `raster_decoder_unittest.cc` del gemelo M156 de `siguiente-3/chromium/0062` (8078 `53eef8bb25`). El
   código del arreglo es idéntico al de la 0062; solo faltan esas pruebas. Son opcionales.
 
+- **8154 `c8cf2d086b` [M159] *Canvas*, la marca de origen cruzado se conserva al resolver filtros** (main
+  `61f0cbd93d`; crbugs 580863819, 576610811 y 590700161). Es una fuga entre orígenes y aplica a Mac. En la 156 fallan 6
+  bloques de `canvas_2d_recorder_context.cc/.h`, `canvas_rendering_context_2d.cc` y
+  `canvas_rendering_context_2d_state.cc`, porque ese código ha cambiado mucho desde la 156. Se espera el merge M156.
+
 ## Revisados y no aplicables
 
 - **ANGLE M156 `0e47c3f287`** «Translator: Wrap struct constructors after return» (crbug 584996945, b/569158181), en el
@@ -87,4 +129,4 @@ la 156 estable con su bug de seguimiento (587680950).
 - **Rolls de Dawn** M156 (`7b7e6ba30861..e6115f5d2783`) y M159 (`cb583c5c5702..8630c3c627c4`): dawn.googlesource.com está
   bloqueado aquí; se ha pedido su log a COORDINACIÓN.
 - **8154** `bbf82693fb`, `8a482373bb`, `a74c27cd03` (*contextual tasks*), `37393d71fa` (omnibox), `794d1dbe` (Android
-  Desktop), `ba0251a862` (XTB), `fe8307cb`, `68b8b828` (pruebas), XTB, PGO y *orderfiles*: funcionales, de pruebas o de Android.
+  Desktop), `ba0251a862` (XTB), `fe8307cb`, `68b8b828`, `9d19cce015` (pruebas), `e120f68d95` (vuelve un `CHECK` a `DCHECK`), XTB, PGO y *orderfiles*: funcionales, de pruebas o de Android.

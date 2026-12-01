@@ -1,2 +1,4 @@
 069e1387a5a71505a05d0150087260a9c2080ca6421295b49de89f5de955d10e  chromium/0001-M156-Defer-TextFragmentAnchor-element-fallback-to-Fi.patch
 2356fd448906b8ea927702351a6ff873e051e16f8ec996f392d546f6e096c054  chromium/0002-M159-Enforce-min-and-max-image-dimensions-for-barcod.patch
+3ce3d064cd18fc276bc4b336a35df38b69ccb936e33a1a018c15479a1e579ac3  chromium/0003-M156-Force-layout-tree-reattach-when-leaving-the-top.patch
+5dc6a6b5d3ebb112fb2e5f648290a3206971039d9bde3e5e3e9942ae7a75e783  chromium/0004-Cherry-pick-Reland-Only-treat-primary-page-widgets-a.patch
