@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`3e8e2f5282`** (`siguiente-3/chromium/0001`–`0062`, sobre `a8a41143c0`) | `chromium/0001`–`0002` | **`6f1347f09a`** (solo `0001`: `a3c239b6c5`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0002` | **`f8b3b8e229`** (solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | — | — |
 
