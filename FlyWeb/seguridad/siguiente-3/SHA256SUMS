@@ -87,3 +87,4 @@ c14cb1be9dfba6efaf94845a724865814fc48f4f182af60d0bb4e457df0507dd  chromium/0055-
 ba9b83c322d8ea511a2f1310c0877d127edafce8813f0ad094e96b75568ee343  chromium/0058-M159-HttpCache-Transaction-reset-state-on-restart-an.patch
 bb20b0c985816e3bc6c72a7ac2079e27a505acc9502761ae1844098342eb2c51  chromium/0059-M156-WebDistiller-Block-client-redirects-and-mid-loa.patch
 284ecff5ee35fdc5722c04f2e04009ecd7354cfbb71deba2b5a3f1f3319bbdc3  chromium/0060-M156-Propagate-correct-initial-letter-style-to-first.patch
+23c7424ddad580aa425901554477df469b67fc166aaef05e2e2809a0f6c6ff90  chromium/0061-M156-dns-Keep-the-dispatcher-handle-set-by-a-re-entr.patch
