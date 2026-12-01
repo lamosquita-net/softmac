@@ -1243,8 +1243,10 @@ El merge **`f18eb2d3`** de la **8154** (01-12 01:04 UTC; bugs 590699901 y 587018
   estos ficheros.
 - **Aplica a Mac.** **Para LOCAL:** `ui_base_unittests --gtest_filter='TemplateExpressionsTest.*'` y
   `content_browsertests --gtest_filter='WebUIJSTemplateExpressionsTest.*'`; a mano, abrir unas cuantas páginas
-  `chrome://`/`brave://` con WebUI (ajustes, historial, descargas) y comprobar que se ven bien. Si llega el merge M156 a
-  la 8078, se compara con este.
+  `chrome://`/`brave://` con WebUI (ajustes, historial, descargas) y comprobar que se ven bien.
+- **Merge M156:** **`b5e22a13a1`** de la 8078 (01-12 01:42 UTC; bugs 590699879 y 587018020; es la tag
+  **156.0.8078.142**). Comparado: mismo cambio, solo cambian los números de línea (`git apply -R` del M156 entra sobre
+  nuestro árbol). Nada que cambiar.
 
 ## `brave-core/0001`: [M159] V8, la etiqueta de `Intl.Locale` pasa por `ToStdString` (crbug 585869521)
 
@@ -1736,6 +1738,8 @@ configuración de Linux compila el código.
 
 ## Revisados y no aplicables
 
+- **8154 `56fe0367`** y **`9da0d298`** (Offline Pages, 587680463): Offline Pages solo se compila en Android; no aplica.
+  **8154 `46650d3b`** (Safe Browsing, sesión del modelo en el dispositivo): rendimiento, no seguridad.
 - **8154 `2401507032`** (VideoToolbox en Apple Silicon), **`d2636f4d83`** (recursos de cc, fuga de memoria),
   **`9fdf9c8430`** (SSPI, solo Windows), **`1473289329`**, **`5530caab59`**, **`83b8f2246f`**, **`f288b28f85`** (omnibox,
   NTP, tareas contextuales) y las pruebas, PGO y *orderfiles*: funcionales o de otras plataformas. **8078 `5eb8268f76`**
