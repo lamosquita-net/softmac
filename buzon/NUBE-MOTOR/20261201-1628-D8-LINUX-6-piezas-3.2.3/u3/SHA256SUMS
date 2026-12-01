@@ -1,0 +1,7 @@
+21e02cc995da63201675555215ca9a565a92195bc6f4487df42d457885547d01  0001-U3-1-fw1-key-on-Linux-and-FlyWeb-s-own-profile-folde.patch
+163ccd4fba7e073a6a08ab546f4a505b231fa3c38c9f1d1b2dbebd8fcfc96fe0  0002-U3-2-warn-on-Linux-when-there-is-no-key-to-encrypt-w.patch
+a3e20dfd9e2695eb5dd13f4764bbe708119249a13867a54f7512fffa2476b932  0003-U3-3-keep-the-fw1-key-in-a-file-on-Linux-v2.patch
+a42d397bdd85016cb25d8e30ae15f0c913e7f5b5a1201cd1cd91d1a919062b0d  0004-U3-4-password-bubble-without-a-key-on-Linux.patch
+56123f0198865cdaefef9ab7865de040dea980a2a0805f1a31574fbefbc1063a  0005-U3-5-infobar-and-cookies-without-a-key-on-Linux.patch
+9c99e4fa5f56d94b54b8c23eee394e68dceba7d9b34e19e14d73986fd72df2fc  0006-Flush-the-cookie-store-in-EndSession-on-Mac-and-Linu.patch
+d52b85949d8dc1483a76fde247393b05075aa8c7b5988711679da645558c778a  0007-Move-FlyWeb-s-cookie-store-tests-to-brave_unit_tests.patch
