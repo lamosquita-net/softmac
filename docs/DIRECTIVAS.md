@@ -439,6 +439,29 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   Para agentes nuevos de la nube, el método preferido es **un agente por tarea** con encargo escrito, que se releva solo si
   la tarea es larga; si la COORDINACIÓN local no puede abrirlos, deja el texto y los abre Titín. Pasar todo a Ubuntu: no.
 - **COORDINACIÓN en local y sin cartero (Titín, 21-11 noche, «sí, las dos»; propuesta de ARQUITECTURA, #1184):** la COORDINACIÓN se queda en la MacPro7,1 y **el cartero se retira**. Ajustes: (1) toda orden con contenido a un local va también por escrito en `buzon/<PAPEL>/` con su línea en `ENTREGADO.md`; (2) la COORDINACIÓN hace `git fetch` de `buzon` al empezar cada turno (el vigilante de 30 min es solo ayuda); (3) se vigila la rama `buzon` entera, no solo `buzon/COORDINACION/`. Horas con `date -u`. Se revisa al cerrar la 3.2.1.
+- **Contenido de la próxima versión, cerrado (Titín, 01-12, «sí, cerrar contenido»; COORDINACIÓN-66):** versión de
+  seguridad y arreglos, **Mac y Linux a la vez** con el guion único (`FlyWeb/tools/release-3x/`). **Número y build, de
+  Titín** (propuesta de la COORDINACIÓN: 3.2.3, build 52, porque Linux ya usó el 51); no se compila sin ellos. Entra:
+  1. **Seguridad `siguiente-3` (#1215) en su punta `10d2c1f8a8`** (01-12 15:39 UTC): chromium 0001–0061 (hasta la
+     156.0.8078.142), brave-core/V8 0001–0023 (V8 15.6.75.96, época nueva) y Skia. Necesita el APTO de
+     SEGURIDAD-PORTES-33 sobre esa punta. **Corte:** lo que llegue después (CSP en workers con sandbox, roll de WebRTC M159,
+     Dawn, b/568371493…) va a `siguiente-4`, salvo Alto/Crítico/KEV, que decide Titín.
+  2. **E1** (WebGL en la segunda GPU; solo actúa en Mac con dos GPU iguales y macOS < 10.15; 25-11).
+  3. **Cookies al cerrar sesión** (`FlushCookieStore` en `EndSession()`, Mac y Linux; 25-11), con APTO y la prueba de
+     SIGTERM de D8-LINUX.
+  4. **Avisos en naranja y bienvenida traducida** (#1250, ya en `main`; Linux ya los lleva, Mac los recibe ahora).
+  5. **FlySync** (#1287: nombre, `flyweb://settings/flysync`, avisos en pastilla naranja; 27-11).
+  6. **Aviso de reiniciar en Linux** (#1284, versión de producto); con la huella revisada antes de entregar.
+  7. **Equipo en el aviso de contraseña fallida, lado cliente** (#1279; 27-11). El lado servidor (#1271, #1272) se instala
+     aparte, sin esperar a la versión.
+  8. **Página del código de la cuenta** («mandado» tras la respuesta del servidor y «Si no te llega, mira en la carpeta de
+     Spam.»; 26-11).
+  9. **Linux: clave de servicios** en el manifiesto de la versión (`clave_servicios_fichero`, #1288); tras compilar se
+     comprueba en la Ubuntu que bajan los componentes de los Escudos y que los contadores de la nueva pestaña suben.
+  Proceso, no contenido: la firma apt en una sola orden (#1283) se usa si está lista; si no, la de la 3.2.2.
+  **No entra:** iconos y demás diseño pendiente de Titín, las propuestas de INVESTIGACIÓN-MOTOR (se marcan para la
+  siguiente), J3 (#1224), HLS (#1208) y lo del vídeo junto a WebGL. Condiciones de siempre: pruebas en verde, lo rojo se
+  quita y no se publica sin decirlo; huella revisada si cambia lo declarado. Cualquier otra pieza, a la versión siguiente.
 - **Avisos de FlySync en pastilla naranja (Titín, 27-11; COORDINACIÓN-66; próxima versión, la de seguridad, Mac y Linux):**
   los mensajes de la página de FlySync (avisos «¿Has sido tú?», errores y estados) salen en **pastilla naranja con texto
   negro**, igual en tema claro y oscuro. Fuera el recuadro de línea roja y el texto rojo: «el rojo, y más en línea, vibra
