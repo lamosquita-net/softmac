@@ -1,0 +1,92 @@
+From 48292039954409c4d52180a50c2e6bfc10a9a411 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 1 Dec 2026 20:41:19 +0000
+Subject: [PATCH] sync account: Linux text for unreadable sync keys (no
+ keychain there)
+
+IDS_SETTINGS_FLYWEB_ACCOUNT_KEYS_UNREADABLE says the keychain has
+changed, yet Linux shows it too (state "claves-ilegibles"): when the fw1
+key file is lost, the profile is copied to another computer or user, or
+the os_crypt provider changes. Same approach as the previous patch: a
+Linux-only string under the same page key (flywebAccountKeysUnreadable),
+chosen in the localized strings provider.
+
+  en: This computer cannot read its sync keys (the profile's encryption
+  key has changed).
+  es, es-419: Este equipo no puede leer sus claves de sincronizacion (ha
+  cambiado la clave de cifrado del perfil).
+
+Inside <if expr="is_linux">; Mac strings and resources do not change.
+Grit id 432956850810643469 (FP of the English text, apostrophe included).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ app/brave_settings_strings.grdp                             | 5 +++++
+ app/resources/brave_generated_resources_es-419.xtb          | 1 +
+ app/resources/brave_generated_resources_es.xtb              | 1 +
+ .../settings/brave_settings_localized_strings_provider.cc   | 6 ++++++
+ 4 files changed, 13 insertions(+)
+
+diff --git a/app/brave_settings_strings.grdp b/app/brave_settings_strings.grdp
+index 01634896066985d9ac35babeb513a035d003be1f..c7092b3f639f1bba5e021d3a45147b457e77f6c5 100644
+--- a/app/brave_settings_strings.grdp
++++ b/app/brave_settings_strings.grdp
+@@ -1037,6 +1037,11 @@
+   <message name="IDS_SETTINGS_FLYWEB_ACCOUNT_KEYS_UNREADABLE" desc="Shown when the keychain cannot decrypt the sync keys">
+     This computer cannot read its sync keys (the keychain has changed).
+   </message>
++  <if expr="is_linux">
++    <message name="IDS_SETTINGS_FLYWEB_ACCOUNT_KEYS_UNREADABLE_LINUX" desc="Shown when the sync keys cannot be decrypted (Linux: no keychain; the fw1 key file was lost, the profile was copied or the os_crypt provider changed)">
++      This computer cannot read its sync keys (the profile's encryption key has changed).
++    </message>
++  </if>
+   <message name="IDS_SETTINGS_FLYWEB_ACCOUNT_KEYS_UNREADABLE_DESC" desc="What to do when the sync keys cannot be read">
+     Its data is still in the profile. To sync again, log in with your email and your password, or use your recovery key.
+   </message>
+diff --git a/app/resources/brave_generated_resources_es-419.xtb b/app/resources/brave_generated_resources_es-419.xtb
+index a4e07bde0bf8c72e449af36d46d91fb558c339d6..ab723d74a67dd1dfb7efbf6808e5bbd1092fa2ac 100644
+--- a/app/resources/brave_generated_resources_es-419.xtb
++++ b/app/resources/brave_generated_resources_es-419.xtb
+@@ -830,6 +830,7 @@ de forma irreversible.</translation>
+ <translation id="8859005822487383647">Si no has sido tú, alguien puede leer tu correo: cancélalo y cambia la contraseña de tu correo.</translation>
+ <translation id="8178938205013945907">Cancelar el borrado</translation>
+ <translation id="1538801714568042816">Este equipo no puede leer sus claves de sincronización (ha cambiado el llavero).</translation>
++<translation id="432956850810643469">Este equipo no puede leer sus claves de sincronización (ha cambiado la clave de cifrado del perfil).</translation>
+ <translation id="6825855582963981408">Sus datos siguen en el perfil. Para volver a sincronizar, entra con tu email y tu contraseña o usa tu clave de recuperación.</translation>
+ <translation id="6348364038922009739">Volver a unir este equipo</translation>
+ <translation id="8658547939216888511">La cuenta se ha borrado desde otro equipo.</translation>
+diff --git a/app/resources/brave_generated_resources_es.xtb b/app/resources/brave_generated_resources_es.xtb
+index 3610f8ed7a5f8e208773645af4fa028ed3e24487..fe37d7f36d8591d60f72a7a922bb03335ec832b0 100644
+--- a/app/resources/brave_generated_resources_es.xtb
++++ b/app/resources/brave_generated_resources_es.xtb
+@@ -829,6 +829,7 @@ de forma irreversible.</translation>
+ <translation id="8859005822487383647">Si no has sido tú, alguien puede leer tu correo: cancélalo y cambia la contraseña de tu correo.</translation>
+ <translation id="8178938205013945907">Cancelar el borrado</translation>
+ <translation id="1538801714568042816">Este equipo no puede leer sus claves de sincronización (ha cambiado el llavero).</translation>
++<translation id="432956850810643469">Este equipo no puede leer sus claves de sincronización (ha cambiado la clave de cifrado del perfil).</translation>
+ <translation id="6825855582963981408">Sus datos siguen en el perfil. Para volver a sincronizar, entra con tu email y tu contraseña o usa tu clave de recuperación.</translation>
+ <translation id="6348364038922009739">Volver a unir este equipo</translation>
+ <translation id="8658547939216888511">La cuenta se ha borrado desde otro equipo.</translation>
+diff --git a/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc b/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
+index 98142baa179f45332b7747d369f8a7ef603f3754..531e8e29f6bf810eac28ec205da89fa2117dbcec 100644
+--- a/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
++++ b/browser/ui/webui/settings/brave_settings_localized_strings_provider.cc
+@@ -415,8 +415,14 @@ void BraveAddCommonStrings(content::WebUIDataSource* html_source,
+        IDS_SETTINGS_FLYWEB_ACCOUNT_DELETION_NOT_YOU},
+       {"flywebAccountCancelDeletion",
+        IDS_SETTINGS_FLYWEB_ACCOUNT_CANCEL_DELETION},
++#if BUILDFLAG(IS_LINUX)
++      // No keychain on Linux: the key is a file in the profile.
++      {"flywebAccountKeysUnreadable",
++       IDS_SETTINGS_FLYWEB_ACCOUNT_KEYS_UNREADABLE_LINUX},
++#else
+       {"flywebAccountKeysUnreadable",
+        IDS_SETTINGS_FLYWEB_ACCOUNT_KEYS_UNREADABLE},
++#endif
+       {"flywebAccountKeysUnreadableDesc",
+        IDS_SETTINGS_FLYWEB_ACCOUNT_KEYS_UNREADABLE_DESC},
+       {"flywebAccountRejoin", IDS_SETTINGS_FLYWEB_ACCOUNT_REJOIN},
+-- 
+2.43.0
+
