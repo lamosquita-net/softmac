@@ -1,8 +1,8 @@
-From c879645dd7afee187ffc827cc638d8dae6700a63 Mon Sep 17 00:00:00 2001
+From c712e616b1112a9185897b2ef9bc31f043d5651b Mon Sep 17 00:00:00 2001
 From: Sangwhan Moon <sxm@google.com>
 Date: Mon, 30 Nov 2026 09:17:02 -0800
-Subject: [PATCH 55/55] [M159] [Media] Harden CueTimeline and WebVTT against
- focusout re-entrancy
+Subject: [PATCH] [M159] [Media] Harden CueTimeline and WebVTT against focusout
+ re-entrancy
 
 Original change's description:
 > [Media] Harden CueTimeline and WebVTT against focusout re-entrancy

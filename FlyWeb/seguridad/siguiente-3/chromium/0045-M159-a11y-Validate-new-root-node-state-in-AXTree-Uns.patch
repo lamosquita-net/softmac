@@ -1,4 +1,4 @@
-From e79cd3ce10f1b15412ee4904b462ecb053eecb2a Mon Sep 17 00:00:00 2001
+From c371226c417557e8ec0ff4d89a45913cba5c10ac Mon Sep 17 00:00:00 2001
 From: Aeryn Moss <aerynm@google.com>
 Date: Mon, 30 Nov 2026 08:13:58 -0800
 Subject: [PATCH] [M159] [a11y] Validate new root node state in

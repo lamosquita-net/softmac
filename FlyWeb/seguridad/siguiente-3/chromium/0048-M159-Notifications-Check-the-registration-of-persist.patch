@@ -1,4 +1,4 @@
-From 10c37df1178b2134a3eadc1441c23f4dddf060f8 Mon Sep 17 00:00:00 2001
+From 96739ab0da9f79ac51ddcbe8c5e39c913cdbc5b2 Mon Sep 17 00:00:00 2001
 From: Dibyajyoti Pal <dibyapal@google.com>
 Date: Mon, 30 Nov 2026 10:30:32 -0800
 Subject: [PATCH] [M159] [Notifications] Check the registration of persistent

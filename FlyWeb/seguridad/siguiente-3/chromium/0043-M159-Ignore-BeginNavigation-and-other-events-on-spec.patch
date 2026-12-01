@@ -1,4 +1,4 @@
-From ed661b166f61d82d6f1423a091c94b0c486e29ae Mon Sep 17 00:00:00 2001
+From 3aa391959f53096294ad6cbb308e34d5196e9265 Mon Sep 17 00:00:00 2001
 From: Rakina Zata Amni <rakina@chromium.org>
 Date: Mon, 30 Nov 2026 06:32:36 -0800
 Subject: [PATCH] [M159] Ignore BeginNavigation and other events on speculative

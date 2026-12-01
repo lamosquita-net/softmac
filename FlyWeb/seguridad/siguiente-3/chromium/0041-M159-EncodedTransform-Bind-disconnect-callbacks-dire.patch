@@ -1,4 +1,4 @@
-From 54f804ae89aa65d0fa98d8eb17ee8226552eebce Mon Sep 17 00:00:00 2001
+From 7bbb96b3f3bba4a383fa5f75dab000caefe8e04c Mon Sep 17 00:00:00 2001
 From: Guido Urdaneta <guidou@chromium.org>
 Date: Mon, 30 Nov 2026 04:32:49 -0800
 Subject: [PATCH] [M159] [EncodedTransform] Bind disconnect callbacks directly

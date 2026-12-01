@@ -1,7 +1,7 @@
-From 5d30e3ffd5e8a7e67ae117d934da763d160d2427 Mon Sep 17 00:00:00 2001
+From 5a5bae3d22adf70a1288643ac5a8a188a78b8b18 Mon Sep 17 00:00:00 2001
 From: Mustafa Emre Acer <meacer@chromium.org>
 Date: Mon, 30 Nov 2026 13:00:04 -0800
-Subject: [PATCH 50/51] [M159] Defer direct launch scheme navigation in
+Subject: [PATCH] [M159] Defer direct launch scheme navigation in
  HandleExternalProtocol
 
 Original change's description:

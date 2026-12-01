@@ -1,8 +1,8 @@
-From 25a73a981a7f1d0e2591be698527b5794ae39de6 Mon Sep 17 00:00:00 2001
+From f7e1964eaccc211d43b4ffd8f00d1ec55af6111a Mon Sep 17 00:00:00 2001
 From: Slobodan Pejic <slobodan@chromium.org>
 Date: Mon, 30 Nov 2026 13:13:19 -0800
-Subject: [PATCH 51/51] [M159] Guard PaymentRequest re-entrant teardown and
- tear down on discard
+Subject: [PATCH] [M159] Guard PaymentRequest re-entrant teardown and tear down
+ on discard
 
 Original change's description:
 > Guard PaymentRequest re-entrant teardown and tear down on discard

@@ -1,7 +1,7 @@
-From ea9ffd95d058a94b97b6d07ae53479f5a9657279 Mon Sep 17 00:00:00 2001
+From 57781aa8016eb678f14c7319b2ae1620fff2378a Mon Sep 17 00:00:00 2001
 From: Kristi Saney <kristislee@google.com>
 Date: Mon, 30 Nov 2026 13:51:57 -0800
-Subject: [PATCH 53/53] [M156] [Reading mode] Validate link nodes in
+Subject: [PATCH] [M156] [Reading mode] Validate link nodes in
  `OnLinkClicked()`
 
 Original change's description:

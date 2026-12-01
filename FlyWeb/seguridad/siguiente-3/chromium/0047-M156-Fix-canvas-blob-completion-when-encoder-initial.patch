@@ -1,4 +1,4 @@
-From 57d1057ee788c5f74420220aadf03bdccf9b3fd4 Mon Sep 17 00:00:00 2001
+From dbc8f380b20f72dd125599955ba7ea806c850629 Mon Sep 17 00:00:00 2001
 From: Mikhail Burov <mburov1985@yandex-team.ru>
 Date: Mon, 30 Nov 2026 09:29:23 -0800
 Subject: [PATCH] [M156] Fix canvas blob completion when encoder initialization

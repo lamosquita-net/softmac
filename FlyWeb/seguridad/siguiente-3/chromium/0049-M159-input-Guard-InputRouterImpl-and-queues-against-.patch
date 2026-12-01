@@ -1,4 +1,4 @@
-From fc17a8e37e2be0148a0af30e2262f4e616a8a5fe Mon Sep 17 00:00:00 2001
+From 72bda28525538300c6d2398d95f317b5d07061e4 Mon Sep 17 00:00:00 2001
 From: Dave Tapuska <dtapuska@chromium.org>
 Date: Mon, 30 Nov 2026 11:39:06 -0800
 Subject: [PATCH] [M159] [input] Guard InputRouterImpl and queues against

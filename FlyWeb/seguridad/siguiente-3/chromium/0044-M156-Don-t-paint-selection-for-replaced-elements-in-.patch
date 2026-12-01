@@ -1,4 +1,4 @@
-From bb8b94995c2f261d9e9b7ede8043cf8f93d04eb6 Mon Sep 17 00:00:00 2001
+From d8d1a7561b8bb8b7d8808e9f99257e5131051389 Mon Sep 17 00:00:00 2001
 From: Florin Malita <fmalita@chromium.org>
 Date: Mon, 30 Nov 2026 08:51:49 -0800
 Subject: [PATCH] [M156] Don't paint selection for replaced elements in

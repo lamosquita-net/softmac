@@ -1,4 +1,4 @@
-From 8d5270ca48ac2cd2eef9806d094d351a63718fc8 Mon Sep 17 00:00:00 2001
+From 1a652561b6697d8498a63479f5624e362ad4a65e Mon Sep 17 00:00:00 2001
 From: Rakina Zata Amni <rakina@chromium.org>
 Date: Mon, 30 Nov 2026 04:42:20 -0800
 Subject: [PATCH] [M156] Protect in-flight BFCache restores from cache-size

@@ -1,8 +1,8 @@
-From f66e7a4443fb335b05fd24bc7598b84d3bd26ecb Mon Sep 17 00:00:00 2001
+From 4ee32376ec1b6afc61ecbd4a272993f4bf9fe024 Mon Sep 17 00:00:00 2001
 From: David Baron <dbaron@chromium.org>
 Date: Mon, 30 Nov 2026 14:25:22 -0800
-Subject: [PATCH 52/53] [M156] Make it harder for page popups to have a
- dangling opener_web_view_.
+Subject: [PATCH] [M156] Make it harder for page popups to have a dangling
+ opener_web_view_.
 
 This fixes some loopholes that allowed page popups to get a dangling
 opener_web_view_ by opening during webview close or moving elements

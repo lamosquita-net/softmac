@@ -1,4 +1,4 @@
-From 2908dfd88a51ebed3db44be36556aa70932c9c23 Mon Sep 17 00:00:00 2001
+From 984bcc456600c846bdfc32e98a832977bc2dccdb Mon Sep 17 00:00:00 2001
 From: Noam Rosenthal <nrosenthal@chromium.org>
 Date: Mon, 30 Nov 2026 05:45:31 -0800
 Subject: [PATCH] [M156] [css] Snapshot cross-fade clients before notifying

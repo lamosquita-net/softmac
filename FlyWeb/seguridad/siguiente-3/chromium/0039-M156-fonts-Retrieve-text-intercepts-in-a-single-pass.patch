@@ -1,7 +1,7 @@
-From 2b2a646e354985a8dd6434fa0c1b9f110fc6f48e Mon Sep 17 00:00:00 2001
+From 60c957ead51580358b21f8a955593265b3eb769e Mon Sep 17 00:00:00 2001
 From: Koji Ishii <kojii@chromium.org>
-Date: Mon, 30 Nov 2026 01:29:54 -0800
-Subject: [PATCH] [M159] [fonts] Retrieve text intercepts in a single pass
+Date: Mon, 30 Nov 2026 19:11:35 -0800
+Subject: [PATCH] [M156] [fonts] Retrieve text intercepts in a single pass
 
 Original change's description:
 > [fonts] Retrieve text intercepts in a single pass
@@ -41,27 +41,22 @@ Original change's description:
 
 (cherry picked from commit 22bd28f3068dfb29032d49fd6eef0d4b2d7564b1)
 
-Bug: 590971738,590484039
+Bug: 590971319,590484039
 Change-Id: I0eaf9bc8d805959f82914847047b1995572beaf4
-Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8874447
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8868928
 Reviewed-by: Kent Tamura <tkent@chromium.org>
 Commit-Queue: Koji Ishii <kojii@chromium.org>
-Cr-Commit-Position: refs/branch-heads/8154@{#2224}
-Cr-Branched-From: 5abc82b75a12aba2070f008c93349d463e81dc10-refs/heads/main@{#1739869}
-
-[FlyWeb 156] Adapted to the 156 tree: InterceptsFromBlobs() and the two-pass
-path keep their 156 `unsigned` counters; the test uses the 156 enum names
-Font::InkSkipCJKHandling::kExcludeCJK/kIncludeCJK and the 156 signature
-`const FontData* FontSelector::GetFontData()`. Logic unchanged.
+Cr-Commit-Position: refs/branch-heads/8078@{#2504}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
 ---
- .../blink/renderer/platform/fonts/font.cc     |  76 +++++-
+ .../blink/renderer/platform/fonts/font.cc     |  82 +++++-
  .../platform/fonts/font_platform_data.cc      |   3 +
- .../renderer/platform/fonts/font_test.cc      | 236 ++++++++++++++++--
+ .../renderer/platform/fonts/font_test.cc      | 234 ++++++++++++++++--
  .../platform/runtime_enabled_features.json5   |   5 +
- 4 files changed, 295 insertions(+), 25 deletions(-)
+ 4 files changed, 296 insertions(+), 28 deletions(-)
 
 diff --git a/third_party/blink/renderer/platform/fonts/font.cc b/third_party/blink/renderer/platform/fonts/font.cc
-index fe5ddfb01d..8321a5f507 100644
+index fe5ddfb01d..7047368cce 100644
 --- a/third_party/blink/renderer/platform/fonts/font.cc
 +++ b/third_party/blink/renderer/platform/fonts/font.cc
 @@ -26,7 +26,9 @@
@@ -86,6 +81,10 @@ index fe5ddfb01d..8321a5f507 100644
  
  namespace {  // anonymous namespace
  
+-unsigned InterceptsFromBlobs(const ShapeResultBloberizer::BlobBuffer& blobs,
+-                             const SkPaint& paint,
+-                             const std::tuple<float, float>& bounds,
+-                             base::span<SkScalar> intercepts_buffer) {
 +wtf_size_t CountGlyphsForIntercepts(
 +    const ShapeResultBloberizer::BlobBuffer& blobs) {
 +  base::CheckedNumeric<wtf_size_t> num_glyphs = 0;
@@ -104,12 +103,11 @@ index fe5ddfb01d..8321a5f507 100644
 +  return num_glyphs.ValueOrDie();
 +}
 +
- unsigned InterceptsFromBlobs(const ShapeResultBloberizer::BlobBuffer& blobs,
-                              const SkPaint& paint,
-                              const std::tuple<float, float>& bounds,
--                             base::span<SkScalar> intercepts_buffer) {
-+                             base::span<SkScalar> intercepts_buffer,
-+                             bool check_bounds) {
++wtf_size_t InterceptsFromBlobs(const ShapeResultBloberizer::BlobBuffer& blobs,
++                               const SkPaint& paint,
++                               const std::tuple<float, float>& bounds,
++                               base::span<SkScalar> intercepts_buffer,
++                               bool check_bounds) {
    std::array<SkScalar, 2> bounds_array = {std::get<0>(bounds),
                                            std::get<1>(bounds)};
  
@@ -176,7 +174,7 @@ index fe5ddfb01d..8321a5f507 100644
 -  SkPaint paint = flags.ToSkPaint();
 -  unsigned num_intervals = InterceptsFromBlobs(blobs, paint, bounds, {});
 -  if (!num_intervals)
-+  unsigned num_intervals =
++  wtf_size_t num_intervals =
 +      InterceptsFromBlobs(blobs, paint, bounds, {}, /*check_bounds=*/false);
 +  if (!num_intervals) {
      return;
@@ -205,7 +203,7 @@ index a1db0415e0..0e169232a1 100644
    while (font_family_iterator->next(&localized_string) &&
           !localized_string.fString.size()) {
 diff --git a/third_party/blink/renderer/platform/fonts/font_test.cc b/third_party/blink/renderer/platform/fonts/font_test.cc
-index 4164f470d4..5336b88995 100644
+index 4164f470d4..807d662646 100644
 --- a/third_party/blink/renderer/platform/fonts/font_test.cc
 +++ b/third_party/blink/renderer/platform/fonts/font_test.cc
 @@ -4,8 +4,11 @@
@@ -230,7 +228,7 @@ index 4164f470d4..5336b88995 100644
  
  using blink::test::CreateTestFont;
  
-@@ -189,25 +195,221 @@ TEST_F(FontTest, TextIntercepts) {
+@@ -189,25 +195,219 @@ TEST_F(FontTest, TextIntercepts) {
                                          ShapeResultView::Create(shape_result)};
    cc::PaintFlags default_paint;
  
@@ -265,7 +263,7 @@ index 4164f470d4..5336b88995 100644
 +    for (auto text_intercept : text_intercepts) {
 +      EXPECT_GT(text_intercept.end_, text_intercept.begin_);
 +    }
-+  }
+   }
 +}
 +
 +// Regression test for crbug.com/590484039: synthetic bold stroking of a cubic
@@ -282,8 +280,7 @@ index 4164f470d4..5336b88995 100644
 +      visitor->Trace(font_data_);
 +      FontSelector::Trace(visitor);
 +    }
-+    const FontData* GetFontData(const FontDescription&,
-+                                const FontFamily&) override {
++    FontData* GetFontData(const FontDescription&, const FontFamily&) override {
 +      return font_data_.Get();
 +    }
 +    void WillUseFontData(const FontDescription&,
@@ -391,7 +388,15 @@ index 4164f470d4..5336b88995 100644
 +  String single_char("a");
 +  TextFragmentPaintInfo warm_info{single_char, 0, 1,
 +                                  ShapeResultView::Create(run1)};
-+
+ 
+-  std::tuple<float, float> above_baseline_bounds = std::make_tuple(-4, -2);
+-  // 5 intercept ranges for the above baseline E ACUTE glyphs
+-  font->GetTextIntercepts(text_paint_info,
+-                          Font::InkSkipCJKHandling::kExcludeCJK, default_paint,
+-                          above_baseline_bounds, text_intercepts);
+-  EXPECT_EQ(text_intercepts.size(), 5u);
+-  for (auto text_intercept : text_intercepts) {
+-    EXPECT_GT(text_intercept.end_, text_intercept.begin_);
 +  // Verify IEEE mode produces 1 intercept on all architectures.
 +  {
 +    SkGraphics::PurgeFontCache();
@@ -400,7 +405,6 @@ index 4164f470d4..5336b88995 100644
 +                             paint_flags, bounds, ieee_intercepts);
 +    EXPECT_EQ(ieee_intercepts.size(), 1u);
 +  }
-+
 +  // Case 1: Single blob with two font runs. Pre-populate typeface1's strike
 +  // with subnormals flushed (0 intercepts on x86), then query in IEEE mode
 +  // while typeface2 evicts typeface1's strike mid-blob.
@@ -429,16 +433,8 @@ index 4164f470d4..5336b88995 100644
 +#else
 +    EXPECT_EQ(intercepts.size(), 2u);
 +#endif
-   }
- 
--  std::tuple<float, float> above_baseline_bounds = std::make_tuple(-4, -2);
--  // 5 intercept ranges for the above baseline E ACUTE glyphs
--  font->GetTextIntercepts(text_paint_info,
--                          Font::InkSkipCJKHandling::kExcludeCJK, default_paint,
--                          above_baseline_bounds, text_intercepts);
--  EXPECT_EQ(text_intercepts.size(), 5u);
--  for (auto text_intercept : text_intercepts) {
--    EXPECT_GT(text_intercept.end_, text_intercept.begin_);
++  }
++
 +  // Case 2: Multiple non-upright blobs with strike eviction mid-blob.
 +  {
 +    SkGraphics::PurgeFontCache();
