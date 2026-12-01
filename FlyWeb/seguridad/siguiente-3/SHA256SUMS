@@ -88,3 +88,4 @@ ba9b83c322d8ea511a2f1310c0877d127edafce8813f0ad094e96b75568ee343  chromium/0058-
 bb20b0c985816e3bc6c72a7ac2079e27a505acc9502761ae1844098342eb2c51  chromium/0059-M156-WebDistiller-Block-client-redirects-and-mid-loa.patch
 284ecff5ee35fdc5722c04f2e04009ecd7354cfbb71deba2b5a3f1f3319bbdc3  chromium/0060-M156-Propagate-correct-initial-letter-style-to-first.patch
 23c7424ddad580aa425901554477df469b67fc166aaef05e2e2809a0f6c6ff90  chromium/0061-M156-dns-Keep-the-dispatcher-handle-set-by-a-re-entr.patch
+23f0f7674182aa0e5d2443f5abfc0d8c59244d979d2787477f7ade3bb73de97c  chromium/0062-M159-gpu-Reset-ES2-subimage-state-and-cap-readback-r.patch
