@@ -442,7 +442,7 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
 - **Contenido de la 3.2.3, cerrado (Titín, 01-12, «sí, cerrar contenido»; COORDINACIÓN-66):** versión de
   seguridad y arreglos, **Mac y Linux a la vez** con el guion único (`FlyWeb/tools/release-3x/`). **FlyWeb 3.2.3,
   build 52** (Titín, 01-12, «sí, 3.2.3 build 52»; Linux ya usó el 51). Entra:
-  1. **Seguridad `siguiente-3` (#1215) en su punta `10d2c1f8a8`** (01-12 15:39 UTC): chromium 0001–0061 (hasta la
+  1. **Seguridad `siguiente-3` (#1215) en su punta `10d2c1f8a8`** (01-12 15:39 UTC): chromium 0001–0062 (hasta la
      156.0.8078.142), brave-core/V8 0001–0023 (V8 15.6.75.96, época nueva) y Skia. Necesita el APTO de
      SEGURIDAD-PORTES-33 sobre esa punta. **Corte:** lo que llegue después (CSP en workers con sandbox, roll de WebRTC M159,
      Dawn, b/568371493…) va a `siguiente-4`, salvo Alto/Crítico/KEV, que decide Titín.
