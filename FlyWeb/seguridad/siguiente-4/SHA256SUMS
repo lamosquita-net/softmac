@@ -18,3 +18,4 @@ accf79c472d987dc5c1331f183ad7e28f74f852916f0313bfd50482fbe5d2800  chromium/0015-
 aa12a07d8d046ccb28a6487271958fcd365c65ac50c6eb6a76234316ea7c10ba  chromium/0017-M156-Reset-IsInInlinifyingDisplay-on-repeated-adjust.patch
 3e69fd1fa35bf6f18170f04a379f496103394544dfb821d7cddd129a76bcab2c  brave-core/0001-v8-handle-ThinStrings-in-EvacuateShortcutCandidate-0.patch
 b797e82c7a2f86ecf5796f66a5f19cd4b7357c21dcee87a0f9436f5d9fc15a36  chromium/0018-M158-viz-Check-drawn_rect-and-output_rect-before-ski.patch
+9a013806f7648dd89d617d69625db4de8f7795d35f77fe43d498b4fee98a9a40  chromium/0019-M158-GTK-Fix-dangling-Asset-reference-in-WindowFrame.patch

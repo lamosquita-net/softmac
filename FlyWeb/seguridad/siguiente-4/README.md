@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0018` | **`ac123ed188`** (hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0019` | **`d8d9af88ab`** (hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001` | **`60723ced36`** |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -267,6 +267,20 @@ con desplazamiento de línea.
     (`IsRenderPassResourceAllocated`).
 - **Aplica a Mac y Linux.** **Para LOCAL:** `viz_unittests --gtest_filter='*Renderer*'`.
 
+## `chromium/0019`: [M158] GTK, referencia colgante a un `Asset` en `WindowFrameProviderGtk` (crbug 585809454, **CVE-2026-141700**) — **solo Linux**
+
+**`ecd14fc`** de la **8127** (main, Change-Id `Iffb4b2c310d7beb5f1731acec5fd21e950472d2a`). No tiene merge a la 156.
+
+- **El fallo:** `PaintWindowFrame()` guardaba una referencia a una entrada de la caché `assets_` (un `base::flat_map`) y
+  después llamaba a `GetFrameThicknessDip()`, que puede insertar otra entrada y mover el vector: uso tras liberar.
+- **El arreglo:** calcula el grosor del marco antes de tomar la referencia y guarda los `Asset` en un `std::map`, cuyas
+  referencias no se invalidan al insertar.
+- **Adaptación a la 156 («[FlyWeb 156]» en el mensaje):** solo se porta el arreglo (`.cc` y el `std::map` del `.h`).
+  - Se quedan fuera los cambios de `BUILD.gn` (caían con *fuzz* 3), `COMPONENT_EXPORT`, `FRIEND_TEST` y la prueba
+    nueva `window_frame_provider_gtk_unittest.cc`. Todo eso solo sirve para la prueba.
+  - `assets_` solo se usa con `find`, `[]` y `clear`, que `std::map` tiene igual. Brave no toca `ui/gtk`.
+- **Solo Linux** (`ui/gtk` no se compila en Mac).
+
 ## Pendientes
 
 - **8154 `c85c9a07` [M159] Extensiones dejan de usar cadenas externas propias de V8** (main `973d9dc12a`; crbugs
@@ -297,6 +311,13 @@ con desplazamiento de línea.
 
 ## Revisados y no aplicables
 
+- **8154 `23aa415c`** [M159] Reland «Scope SharedWorkerConnectorImpl lifetime to DocumentService» (571966729; main
+  `bba4565175`; Change-Id `I9b89757bdfdc87a78437f51c231278ef5dc00563`): **se espera su merge M156**.
+  - Diez ficheros: `SharedWorkerConnectorImpl` pasa a `DocumentService`, y `SharedWorkerClientHolder` cambia en Blink.
+  - El código aplica (un bloque con *fuzz* 2 en `shared_worker_client_holder.cc`), pero seis bloques de
+    `shared_worker_service_impl_unittest.cc` no.
+  - Hoy han llegado a la 8078 en pocas horas otros merges equivalentes. Si no llega antes de cerrar la 3.2.4, se
+    adapta a mano.
 - **8127 `d25d959`** [M158] «Prevent CacheStorageSideDataWriter leak to sandboxed workers» (578670204,
   **CVE-2026-141739**; main `7f00dcab49`; Change-Id `I1db46495862efe9bf3aa455adea56992d5fd2cec`): **se espera su merge
   M156**.
