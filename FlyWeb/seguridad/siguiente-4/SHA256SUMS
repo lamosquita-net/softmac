@@ -28,3 +28,4 @@ f52a8c6972ff006d05462ecb241115e1ab2834bcb5a0dec9d8fc6f367518d929  chromium/0024-
 9edd613bc2409d9754b969f1286c811e27d22a530365e5d82dc35af65ab28324  chromium/0025-M159-Extensions-Stop-using-custom-V8-external-string.patch
 a3361d6dd7caf4c6afdbb415a0645e6f7302c0269e3d39e8e8c1cbb122d3e848  chromium/0026-M156-Fix-lifecycle-and-disconnection-crashes-during-.patch
 e30fdd5ad9b6d980a2ae32b59eaffb309b11ff4982a3f8e9207ec688ecf29670  chromium/0027-M156-payments-Don-t-focus-hidden-payment-handler-on-.patch
+00128ff2b0a3bbc6608a33308ca4f333e078732581a0ec43d2b9fbde033b0c62  chromium/0028-M156-WebAudio-Restart-AudioDestination-when-AudioWor.patch
