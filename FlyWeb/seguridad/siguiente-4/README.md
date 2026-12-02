@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0026` | **`eaf3b421e1`** (hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0027` | **`2a0e43d9e7`** (hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0002` | **`efd68fb699`** (solo `0001`: `60723ced36`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -393,6 +393,17 @@ otra vez a las 18:15). **Adaptado a mano.**
   toca estos ficheros.
 - **Aplica a Mac y Linux.** **Para LOCAL:** `blink_unittests --gtest_filter='InternalPopupMenu*:*PagePopup*'`.
 
+## `chromium/0027`: [M156] Pagos, un *payment handler* oculto no se queda con el foco al cerrar un diálogo (crbug 590196189)
+
+**`c26cc39a57`** de la **8078** (main `763a82f4cc`; Change-Id `I12cb3f8947…`). Merge M156, aplica limpio. Sustituye a la
+espera de la M159 8154 `cca7532a`, que caía con *fuzz* 3.
+
+- **El fallo:** al cerrarse el último diálogo modal (WebAuthn, autenticación HTTP) de un *payment handler*, éste tomaba
+  el foco del teclado aunque su diálogo estuviera oculto (pestaña en segundo plano): robo de foco a la pestaña activa.
+- **El arreglo:** `SetWebContentsBlocked()` solo devuelve el foco si el *widget* de `host_view_` es visible. En la 156
+  existen `host_view_` y el include de `ui/views/widget/widget.h`.
+- **Aplica a Mac y Linux.** **Para LOCAL:** `browser_tests --gtest_filter='PaymentHandlerWebFlowViewTest.*'`.
+
 ## Pendientes
 
 - **8154 `2c22a8ed4c` [M159] *Workers* con CSP sandbox** (bugs 590348573 y 576714376). Depende de un arreglo previo y de
@@ -413,6 +424,9 @@ otra vez a las 18:15). **Adaptado a mano.**
 - **`siguiente-3/chromium/0051`** (PaymentRequest, adaptado desde la M159 `f7c3466d21`): 8078 `3f90ac85` (01-12 23:37
   UTC; bug 590972662). Comparado fichero a fichero: las líneas de código son idénticas en los siete ficheros. Solo cambia
   la redacción de dos comentarios de `payment_request_dialog_view.cc`. Nada que corregir.
+- **`siguiente-3/chromium/0049`** (InputRouterImpl y colas, M159; crbug 590071823, CVE-2026-141685): 8078 `ef19fe940a`
+  [M156] (02-12 20:44 UTC; Change-Id `I7853b3de8b…`). Comparado fichero a fichero: las líneas `+`/`-` son **idénticas**
+  en los 14 ficheros. Nada que corregir.
 
 ## Revisados y no aplicables
 
@@ -422,11 +436,6 @@ otra vez a las 18:15). **Adaptado a mano.**
   `blink_notification_service_impl.cc` (las constantes de mensajes de error son distintas): **se espera el merge
   M156**, sin prisa.
 
-- **8154 `cca7532a`** [M159] «[payments] Don't focus hidden payment handler on modal dialog close» (590196189;
-  Change-Id `I12cb3f89472b1801e857aca26cc61f1f86548fc8`): **se espera su merge M156**.
-  - El bloque de `payment_handler_modal_dialog_manager_delegate.cc` cae con *fuzz* 3, porque la 156 tiene otro código
-    alrededor.
-  - Es un robo de foco del teclado hacia un *payment handler* oculto.
 - **8154 `026d7828`** [M159] «[input] Guard InputRouterImpl ACKs against destruction» (591253712; Change-Id
   `I5d42dd903ff21535e914f1a8abcd3b493113c609`): **se espera su merge M156**.
   - Dos de los cinco bloques de `components/input/render_input_router.cc` no aplican en la 156.
