@@ -430,6 +430,16 @@ espera de la M159 8154 `cca7532a`, que caía con *fuzz* 3.
 
 ## Revisados y no aplicables
 
+- **8154 `5dd04582a1`** [M159] «[media] Remove HTMLVideoElement::SourceURL() override» (main `e42e98f332`; crbugs
+  590196194, 592451629; Change-Id `I829f985960…`). Fuga entre orígenes: un `<video>` cuyo `currentSrc` es `data:` se
+  saltaba `WouldTaintOrigin()` al pintarlo en *canvas* 2D o WebGL. Aplica a Mac y Linux. El `.h` aplica limpio, pero
+  falla la prueba de `canvas_rendering_context_2d_test.cc` y hay que mirar la otra llamada
+  (`ai_page_content_agent.cc`, fuera del checkout disperso): **se espera el merge M156**, sin prisa.
+- **8154 `45581f6b21`** [M159] «Resize large images before passing to barcode detector» (main `2ccad2ee93`; crbugs
+  589462384, 592648748; Change-Id `Id2c925484b…`). Complemento de `chromium/0002` (**solo Linux**): reduce las imágenes
+  grandes en el renderer tras la *feature* `kBarcodeDetectorDownscaleOversizedImages`. Es un cambio grande (45 KB):
+  **se espera el merge M156**, sin prisa.
+
 - **8154 `37112a86c9`** [M159] «[Notifications] Guard inline reply lifetime and reject actions» (main `bb64f50bd3`;
   crbugs 574610030, 592451446; Change-Id `Ie1f2556de9…`). Aplica a Mac y Linux (el navegador debe rechazar
   notificaciones no persistentes con acciones; `message_center` se compila en las dos). En la 156 falla el bloque de
