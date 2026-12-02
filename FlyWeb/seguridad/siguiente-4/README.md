@@ -282,6 +282,14 @@ V8 **15.9 `00015afca0`** (main `ac54686f25`). La 15.6 aún no tiene merge. Grave
 
 ## Revisados y no aplicables
 
+- **8127 `d25d959`** [M158] «Prevent CacheStorageSideDataWriter leak to sandboxed workers» (578670204,
+  **CVE-2026-141739**; main `7f00dcab49`; Change-Id `I1db46495862efe9bf3aa455adea56992d5fd2cec`): **se espera su merge
+  M156**.
+  - Toca 21 ficheros de `content/browser/worker_host` y `service_worker`. Cinco bloques no aplican en la 156
+    (`dedicated_worker_host.cc`, `shared_worker_host.cc` y dos pruebas), y otros caen con *fuzz* 3.
+  - Además, Brave tiene `chromium_src/content/browser/worker_host/shared_worker_host.cc`.
+  - Parece depender de los *workers* con CSP sandbox (8154 `2c22a8ed4c`, también en espera).
+  - Si no llega el merge antes de cerrar la 3.2.4, se adapta a mano.
 - **8154 `ae031851`** [M159] «Fix UAF in WebXR swap chains» (569370395; es el mismo arreglo que la 158 `bcc955d`):
   **se espera su merge M156**, no se adapta a mano.
   - Tres de los cuatro bloques de `xr_webgl_swap_chain.cc` no encajan: en la 156 `XRWebGLSharedImageSwapChain` es
