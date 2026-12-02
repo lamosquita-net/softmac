@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0022` | **`10abf3e014`** (hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0025` | **`9092c73a3c`** (hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0002` | **`efd68fb699`** (solo `0001`: `60723ced36`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -336,15 +336,51 @@ V8 **15.8 `50a6430b9d`** (main `cf5e6ef69e`). La 15.6 no tiene merge. Aplica tal
 - **Aplica a Mac y Linux.** **Para LOCAL:** `content_unittests --gtest_filter='ChildProcessSecurityPolicyTest.*'`
   (las existentes).
 
+## `chromium/0023`: [M156] Aplicaciones web, la visibilidad del botón de cerrar de `CustomTabBarView` se calcula antes de tocar las vistas hijas (crbug 584271198)
+
+**`f5f8c1bd6c`** de la **8078** (main `5c2f97ce18`). Aplica limpio.
+
+- **El fallo:** al cambiar las etiquetas, `CustomTabBarView::UpdateContents()` lanza eventos de accesibilidad
+  síncronos. Si una ayuda técnica cierra la pestaña durante ese evento, el `WebContents` se destruye y la función lo
+  sigue leyendo (`GetLastCommittedURL()`): uso tras liberar.
+- **El arreglo:** calcula esa visibilidad al principio, antes de modificar las vistas hijas. El `.h` solo añade
+  `title_label_for_testing()` para la prueba nueva, que entra entera.
+- **Aplica a Mac y Linux** (ventanas de aplicaciones web instaladas).
+- **Gemelo M159:** 8154 `335ec0bd`.
+
+## `chromium/0024`: [M159] Blink, los *triggers* de animación del documento se copian antes de recorrerlos (crbug 584278375)
+
+**`cc99242d`** de la **8154**. Aún no tiene merge M156. **Adaptado a mano.**
+
+- **El fallo:** al crear el *trigger* en el compositor se pueden resolver desplazamientos que dependen del estilo, y eso
+  puede recalcular el estilo y crear *triggers* nuevos dentro del conjunto que se está recorriendo: uso tras liberar.
+- **El arreglo:** se recorre una copia (`HeapVector`) del conjunto.
+- **Adaptación («[FlyWeb 156]» en el mensaje):** la 156 no tiene `ExecutePendingCompositorTriggerNotifications()`.
+  Solo cambia el bucle de `DocumentAnimations::UpdateCompositorAnimationTriggers()`. Las pruebas y
+  `GetTriggersForTesting()` quedan fuera.
+- **Aplica a Mac y Linux:** `AnimationTrigger` es `stable` en la 156.
+
+## `chromium/0025`: [M159] Extensiones, se dejan de usar cadenas externas propias de V8 (crbugs 588381055, 587250547, 590700716)
+
+**`c85c9a07`** de la **8154** (main `973d9dc12a`). No llegó el merge M156 antes del plazo (02-12 18:00 UTC; comprobado
+otra vez a las 18:15). **Adaptado a mano.**
+
+- **El fallo:** confusión de tipos. Blink supone que toda cadena externa de V8 del renderer es de su propia jerarquía,
+  y las extensiones creaban otra (`StaticV8ExternalOneByteStringResource`).
+- **El arreglo:** las llamadas pasan a cadenas UTF-8 normales de V8 y se borra la clase. Los ficheros
+  `BUILD.gn`, `dispatcher.cc` y `v8_schema_registry.cc` aplican limpio.
+- **Adaptación («[FlyWeb 156]» en el mensaje):** en la 156, `ResourceBundleSourceMap::GetSource()` descomprimía con
+  `IsGzipped()`/`GzipUncompress()` y guardaba el resultado en `cached_sources_`. Se sustituye todo por
+  `LoadDataResourceString()` (que ya descomprime) + `v8_helpers::ToV8String()`, como arriba. La prueba gzip de la 156
+  pasa a `LoadsGzippedSource` y comprueba que la cadena no es externa. La dependencia de zlib se queda porque
+  `string_source_map.cc` la usa.
+- Con `git grep` sobre todo el árbol: la clase borrada solo se usaba en esos ficheros. Brave no la usa.
+- **Aplica a Mac y Linux** (FlyWeb lleva extensiones). **Para LOCAL:**
+  `extensions_unittests --gtest_filter='ResourceBundleSourceMap*'`.
+- Si llega el merge M156, se compara con este.
+
 ## Pendientes
 
-- **8154 `c85c9a07` [M159] Extensiones dejan de usar cadenas externas propias de V8** (main `973d9dc12a`; crbugs
-  588381055, 587250547 y 590700716).
-  - El fallo es una confusión de tipos: Blink supone que toda cadena externa de V8 del renderer es suya.
-  - Aplica a FlyWeb, que lleva extensiones. Gravedad no publicada.
-  - En la 156, `ResourceBundleSourceMap::GetSource()` es distinta: descomprime con `GzipUncompress` y tiene su propia
-    caché. Por eso fallan los bloques de `resource_bundle_source_map.cc/.h` y de su prueba.
-  - Se espera el merge M156. Si no llega, se adapta a mano: `LoadDataResourceString()` y `v8_helpers::ToV8String()`.
 - **8154 `2c22a8ed4c` [M159] *Workers* con CSP sandbox** (bugs 590348573 y 576714376). Depende de un arreglo previo y de
   refactorizaciones que la 156 no tiene: se espera el merge M156.
 - Las pruebas de `raster_decoder_unittest.cc` del gemelo M156 de `siguiente-3/chromium/0062` (8078 `53eef8bb25`). El
