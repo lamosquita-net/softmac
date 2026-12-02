@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0013` | **`7adb34551a`** (hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0014` | **`823458a3dd`** (hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | — | — |
 
@@ -153,6 +153,24 @@ del elemento en un `Member<>`. **En la 156, `MediaPlayerClient` no es *garbage c
   esas pruebas.
 - **Sustituye al arreglo local de LOCAL.** No se toca `siguiente-3`: la 3.2.3 ya entregada sigue igual.
 - **Para LOCAL:** `blink_unittests --gtest_filter='CueTimelineTest.*'`.
+
+## `chromium/0014`: [M158] Edición, `EditorCommand` queda ligado a su `Document` (crbug 584675195, **CVE-2026-141845**, Alto)
+
+**`67053e9`** de la **8127** (main `d1fb473aef`). No tiene merge a la 156.
+
+- **El fallo:** `EditorCommand` solo guardaba el `LocalFrame` y volvía a pedir `frame_->GetDocument()` después de
+  actualizar el *layout* o de lanzar eventos síncronos. Si entre tanto una navegación cargaba un documento nuevo en el
+  mismo marco, la orden o la consulta (`execCommand`, `queryCommand*`) actuaba sobre el documento nuevo.
+- **El arreglo:**
+  - guarda el `Document` de origen;
+  - aborta si ya no es el actual del marco (`IsCurrentDocument()`);
+  - los `Enabled*()` actualizan el *layout* con `UpdateStyleAndLayoutForCommand()`, que devuelve `false` si cambia el
+    documento.
+- **Adaptación a la 156:** la 156 no tiene `EnabledInTextControlOrEditableText()`, así que ese bloque se cae. Los otros
+  ocho `Enabled*()` llevan la comprobación nueva. Varios bloques cayeron con *fuzz*, y lo he comprobado función a función
+  contra el fichero de la 158. `EditorCommand` solo se construye dentro de `editor_command.cc` y
+  `document_exec_command.cc`. Brave no toca estos ficheros.
+- **Aplica a Mac y Linux.** **Para LOCAL:** `blink_unittests --gtest_filter='EditingCommandTest.*'`.
 
 ## Pendientes
 
