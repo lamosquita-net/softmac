@@ -327,6 +327,11 @@ con desplazamiento de línea.
 
 ## Revisados y no aplicables
 
+- **ANGLE M158 `cb3a38f375`** «GL: Read pixels via scratch FBO for MRT» (b/549347571, chromium 584997842,
+  **CVE-2026-141787**): **no aplica**.
+  - El arreglo va tras la característica `readPixelsViaSingleAttachmentFramebuffer`, que `renderergl_utils.cpp` solo
+    enciende con `isPowerVR` (el fallo es del controlador de IMG/PowerVR).
+  - No hay GPU PowerVR en Mac ni en los Linux de escritorio. Es el mismo caso que `0e47c3f287`.
 - **8127 `9f20a59`** [M158] «[webgpu] Defer DawnWireServices::Disconnect() on GPU context loss» (566646405):
   **no aplica a FlyWeb mientras WebGPU siga apagado**.
   - El uso tras liberar está en `WebGPUImplementation::OnGpuControlLostContext()`, que solo existe con un contexto
