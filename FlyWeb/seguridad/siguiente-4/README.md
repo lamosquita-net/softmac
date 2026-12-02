@@ -430,6 +430,15 @@ espera de la M159 8154 `cca7532a`, que caía con *fuzz* 3.
 
 ## Revisados y no aplicables
 
+- **8154 `4263ae0485`** [M159] «[cc] Avoid UAF when swap-promise callbacks reentrantly queue promises» (main
+  `c30559906b`; crbugs 590289210, 592451560; Change-Id `I969d60d637…`). Uso tras liberar en
+  `SwapPromiseManager::BreakSwapPromises()`. Aplica a Mac y Linux. El código (`swap_promise_manager.cc`,
+  `layer_tree_impl.cc`) y `swap_promise_manager_unittest.cc` aplican limpio; solo falla el bloque de includes de
+  `layer_tree_impl_unittest.cc`: **se espera el merge M156**, sin prisa (si no llega, la adaptación es trivial).
+- **8154 `a663dc33f2`** [M159] «[PWA] Defer modal dialog close on visibility changes» (main `e1e4f1f13f`; crbugs
+  590077500, 592451448; Change-Id `I8aade1a47f…`). Uso tras liberar al abrir diálogos de instalación de aplicaciones
+  web. Aplica a Mac y Linux. Toca 16 ficheros y fallan `BUILD.gn` y una prueba: **se espera el merge M156**, sin prisa.
+
 - **8154 `5dd04582a1`** [M159] «[media] Remove HTMLVideoElement::SourceURL() override» (main `e42e98f332`; crbugs
   590196194, 592451629; Change-Id `I829f985960…`). Fuga entre orígenes: un `<video>` cuyo `currentSrc` es `data:` se
   saltaba `WouldTaintOrigin()` al pintarlo en *canvas* 2D o WebGL. Aplica a Mac y Linux. El `.h` aplica limpio, pero
