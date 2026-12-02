@@ -327,6 +327,14 @@ con desplazamiento de línea.
 
 ## Revisados y no aplicables
 
+- **8127 `9f20a59`** [M158] «[webgpu] Defer DawnWireServices::Disconnect() on GPU context loss» (566646405):
+  **no aplica a FlyWeb mientras WebGPU siga apagado**.
+  - El uso tras liberar está en `WebGPUImplementation::OnGpuControlLostContext()`, que solo existe con un contexto
+    WebGPU.
+  - FlyWeb apaga `kWebGPUService` y `kWebGPUBlobCache` por defecto (`chromium_src/gpu/config/gpu_finch_features.cc`
+    de brave-core), así que `navigator.gpu` no está disponible.
+  - **Si algún día se enciende WebGPU, hay que portarlo antes** (11 ficheros en `gpu/` y en
+    `dawn_control_client_holder`).
 - **8127 `d25d959`** [M158] «Prevent CacheStorageSideDataWriter leak to sandboxed workers» (578670204,
   **CVE-2026-141739**; main `7f00dcab49`; Change-Id `I1db46495862efe9bf3aa455adea56992d5fd2cec`): **se espera su merge
   M156**.
