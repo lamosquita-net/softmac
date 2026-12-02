@@ -220,6 +220,16 @@ del elemento en un `Member<>`. **En la 156, `MediaPlayerClient` no es *garbage c
 
 ## Revisados y no aplicables
 
+- **8127 `2119d74`** [M158] «Don't run page script during JavaScript framework detection» (584687190,
+  **CVE-2026-141723**): **no aplica a FlyWeb**.
+  - El fallo está en `DetectFrameworkVersions()` y en las comprobaciones de propiedades. Solo se llega a ellas desde
+    `DetectJavascriptFrameworksOnLoad()`.
+  - Brave sustituye esa función por una vacía en
+    `chromium_src/third_party/blink/renderer/core/script/detect_javascript_frameworks.cc`, así que la detección del
+    documento nunca se ejecuta.
+  - La de *workers*, `DetectJavascriptFrameworksOnWorkerLoad()`, solo llama a `CheckGlobalStringMatches()`, que el
+    arreglo no toca.
+  - Además, dos bloques no aplican en la 156. Si Brave quitara su sustitución en el futuro, habría que portarlo.
 - **8154 `98fd0b6ec5`** [M159] «Evict BFCached pages on non-NONE TextInputStateChanged» (574410501, el bug de `0004`):
   **se espera su merge M156**, no se adapta a mano. Añade un método virtual puro a `FrameConnector`, que obliga a
   revisar todas sus implementaciones en la 156, también las de pruebas. Además, seis bloques caen con *fuzz* 2–3 y uno
