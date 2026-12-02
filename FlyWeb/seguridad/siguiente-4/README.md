@@ -122,7 +122,19 @@ la 156 estable con su bug de seguimiento (587680950).
   bloques de `canvas_2d_recorder_context.cc/.h`, `canvas_rendering_context_2d.cc` y
   `canvas_rendering_context_2d_state.cc`, porque ese código ha cambiado mucho desde la 156. Se espera el merge M156.
 
+## Gemelos M156 de parches de `siguiente-3` (la 3.2.3 no cambia)
+
+- **`siguiente-3/chromium/0062`** (GPU): 8078 `53eef8bb25`. El código es idéntico; el M156 trae además pruebas de
+  `raster_decoder_unittest.cc`, que nosotros no llevamos. Es opcional traerlas aquí.
+- **`siguiente-3/chromium/0051`** (PaymentRequest, adaptado desde la M159 `f7c3466d21`): 8078 `3f90ac85` (01-12 23:37
+  UTC; bug 590972662). Comparado fichero a fichero: las líneas de código son idénticas en los siete ficheros. Solo cambia
+  la redacción de dos comentarios de `payment_request_dialog_view.cc`. Nada que corregir.
+
 ## Revisados y no aplicables
+
+- **8078 `357c3354`** [M156], el gemelo del arreglo de *Contextual Tasks* (`kContextualTasks`, apagado por defecto en la
+  156), y **8078 `af038e2c`** [M156] Glic, `TabDataObserver`: FlyWeb no lleva Glic (`docs/cve-128-no-explotados.md`).
+  No aplican.
 
 - **8154 `2247ed0a02`** [M159] «Erase delayed tab from map before marking upload finished» (crbug 576986957). Es de
   `ContextualTasksComposeboxHandler`. En la 156 el código existe y el parche aplicaría, pero toda la función va detrás
