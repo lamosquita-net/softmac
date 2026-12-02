@@ -14,6 +14,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 | chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0015` | **`b462ae7add`** (hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | — | — |
+| leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
 
 **Sobre el árbol de LOCAL.** El árbol de Chromium de la 3.2.3 (`local/323-chromium`) se montó sobre
 `local/322-final`. No lleva la corrección de pruebas del 24-11 de `siguiente-2/chromium/0002`, y sí lleva los dos
@@ -189,6 +190,19 @@ del elemento en un `Member<>`. **En la 156, `MediaPlayerClient` no es *garbage c
 - **Aplica a Mac y Linux.** **Para LOCAL:** las dos *crashtests* nuevas con `run_web_tests`, si se pasan.
 - Gemelo M159: 8154 `2c30ed1f8f`. El código es el mismo, salvo el nombre `IsHiddenDueToLayout()`/`is_hidden_due_to_layout`,
   que en la 156 sigue siendo `IsHiddenForPaint()`/`is_hidden_for_paint`. No hay nada que cambiar.
+
+## `leveldb/0001`: leveldb, desbordamiento al validar la longitud de las entradas de un bloque (crbug 581371635, **CVE-2026-141788**)
+
+Es la 158 `617f202` (roll de leveldb `bb74ef739..29465588d`). El roll trae un solo commit de leveldb, `29465588d3`; la
+156 usa leveldb `7ee830d02b`, que es antecesor, y no lo lleva.
+
+- **El fallo:** `DecodeEntry()` (`table/block.cc`) sumaba `non_shared + value_length` en `uint32_t`. Con un fichero
+  corrupto la suma se desbordaba, pasaba la comprobación de límites y se leía fuera del bloque.
+- **El arreglo:** comprueba el espacio que queda en dos pasos, sin sumar. Trae una prueba en `table/table_test.cc`.
+- Aplica limpio sobre `7ee830d02b` con `git am` (árbol `a79c687227`). Se aplica en `src/third_party/leveldatabase/src`.
+  No se sube el DEPS: los otros dos commits del rango (`b9ebf97`, `bb74ef7`) no son de seguridad.
+- leveldb lo usan IndexedDB, DOM Storage, Cache Storage y otros almacenes del perfil. **Aplica a Mac y Linux.**
+- **Para LOCAL:** `leveldb_unittests` (o `env_chromium_unittests`), si se pasan.
 
 ## Pendientes
 
