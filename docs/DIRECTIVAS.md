@@ -14,6 +14,11 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
 
 ## Producto y plataforma
 
+- **NADA de datos personales del HUMANO, en ningún sitio** (Titín, 10-10 y 02-12-2026, «que quede grabado a fuego»):
+  ni en el repo, ni en la web, ni en los servidores, ni en texto ni en imagen. **El aviso legal no los necesita**:
+  titular «lamosquita» y contacto admin@lamosquita.net. No se proponen, no se piden y no se preparan vías para
+  ponerlos; solo si Titín pide él mismo un dato concreto para algo concreto. Fuente: primera regla fija de
+  [`CLAUDE.md`](../CLAUDE.md).
 - **Mínimo garantizado: macOS 10.14 Mojave, Intel x86_64; nada que exija AVX** (la MacPro5,1 no lo tiene). Monterey
   «debería» funcionar, sin garantía. La 2.0.0 (base 128) también exige Mojave (HUMANO, 20-10: se deja High Sierra);
   en su appcast, `sparkle:minimumSystemVersion` 10.14.0. Fuentes: [`CLAUDE.md`](../CLAUDE.md), fila FM.31.
