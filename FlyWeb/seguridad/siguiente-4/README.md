@@ -187,6 +187,8 @@ del elemento en un `Member<>`. **En la 156, `MediaPlayerClient` no es *garbage c
   `runtime_enabled_features.json5`, pero su parche sigue aplicando (`git apply --check`).
 - Trae dos *crashtests* de WPT (`css/css-ruby/crashtests/`).
 - **Aplica a Mac y Linux.** **Para LOCAL:** las dos *crashtests* nuevas con `run_web_tests`, si se pasan.
+- Gemelo M159: 8154 `2c30ed1f8f`. El código es el mismo, salvo el nombre `IsHiddenDueToLayout()`/`is_hidden_due_to_layout`,
+  que en la 156 sigue siendo `IsHiddenForPaint()`/`is_hidden_for_paint`. No hay nada que cambiar.
 
 ## Pendientes
 
