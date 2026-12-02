@@ -7,3 +7,6 @@ e35a4b8fe9950b68395eb26cefdffa3a4e631e87a518d7f04e227b596bfbb318  chromium/0006-
 2a796d4bbe67c16c2ef72e02789b8cc6232ddf2fab0a76d45b579d2655462973  chromium/0007-M158-GPU-Security-Ensure-context-is-current-in-Ozone.patch
 7b8eb79fdfc9a6abb296dc44a904cf076da78aa717eb7bf4dd99441100d3d75b  chromium/0008-M158-Copy-style-attribute-in-FormatBlockCommand.patch
 ec3bf8307fd0b0f8032dc3eda8489240442ed95dc2ff80b791336de926bbebfa  chromium/0009-M158-autopip-Defer-auto-PiP-exit-on-window-occlusion.patch
+42271e5581aae73a62876e2bf605f091d0fb6ea493e74af8581e7c4a25f0fb83  chromium/0010-M158-IDB-enforce-transaction-scope-in-browser.patch
+bde6c16de59f459216d01d2b5bdb4aaf9618e2d4f3ec8c99509120bbab635f47  chromium/0011-M158-Copy-construct-AtomicStrings-rather-than-holdin.patch
+ef496c8afc9a77cc9036396426cfb02894da7d9c7cb4610377b8cad6a744e4d0  chromium/0012-M158-Avoid-mutating-TopLayerElements-while-iterating.patch
