@@ -10,3 +10,4 @@ ec3bf8307fd0b0f8032dc3eda8489240442ed95dc2ff80b791336de926bbebfa  chromium/0009-
 42271e5581aae73a62876e2bf605f091d0fb6ea493e74af8581e7c4a25f0fb83  chromium/0010-M158-IDB-enforce-transaction-scope-in-browser.patch
 bde6c16de59f459216d01d2b5bdb4aaf9618e2d4f3ec8c99509120bbab635f47  chromium/0011-M158-Copy-construct-AtomicStrings-rather-than-holdin.patch
 ef496c8afc9a77cc9036396426cfb02894da7d9c7cb4610377b8cad6a744e4d0  chromium/0012-M158-Avoid-mutating-TopLayerElements-while-iterating.patch
+825364eeaa79de9d79e91d61be8a22f48dd30fd7686d1640713050d1d5097ece  chromium/0013-FlyWeb-156-Fix-CueTimelineTest-build-MediaPlayerClie.patch

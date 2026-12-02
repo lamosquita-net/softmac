@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0012` | **`edad5b2fac`** (hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0013` | **`7adb34551a`** (hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | — | — |
 
@@ -141,6 +141,18 @@ ficheros.
 - `blink_unittests --gtest_filter='ElementTest.*:V8ElementTest.*:*DisplayLock*'`;
 - la WPT `css/css-contain/content-visibility/content-visibility-top-layer-pending-slot-assignment-crash.html`;
 - `inspector-protocol/debugger/domdebugger-append-attribute-mutation-during-pause.js`.
+
+## `chromium/0013`: [FlyWeb 156] la prueba `CueTimelineTest` de `siguiente-3/chromium/0054` compila en la 156 (solo pruebas)
+
+LOCAL-25 lo avisó al probar la 3.2.3 (`buzon/COORDINACION/20261202-0510-LOCAL-25-entrega-3.2.3.md`, aviso 1). El
+`TestLocalFrameClient` de `cue_timeline_test.cc`, que trae `siguiente-3/chromium/0054`, guarda el `MediaPlayerClient`
+del elemento en un `Member<>`. **En la 156, `MediaPlayerClient` no es *garbage collected*:** es una base privada de
+`HTMLMediaElement` (`platform/media/media_player_client.h`). Así que la prueba no compila. La aplicación no cambia.
+
+- **El arreglo:** puntero normal y fuera de `Trace()`. El elemento multimedia vive más que cualquier uso del puntero en
+  esas pruebas.
+- **Sustituye al arreglo local de LOCAL.** No se toca `siguiente-3`: la 3.2.3 ya entregada sigue igual.
+- **Para LOCAL:** `blink_unittests --gtest_filter='CueTimelineTest.*'`.
 
 ## Pendientes
 
