@@ -13,7 +13,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 |---|---|---|---|
 | chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0020` | **`21576148db`** (hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
-| brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001` | **`60723ced36`** |
+| brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0002` | **`efd68fb699`** (solo `0001`: `60723ced36`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
 
 **Sobre el árbol de LOCAL.** El árbol de Chromium de la 3.2.3 (`local/323-chromium`) se montó sobre
@@ -296,6 +296,20 @@ con desplazamiento de línea.
 - `SharedWorkerConnectorImpl::Create()` cambia de firma, y el merge actualiza todas sus llamadas
   (`browser_interface_binders.cc`, `storage_access_handle.cc` y la prueba). Brave no usa estas clases.
 - **Aplica a Mac y Linux.** **Para LOCAL:** `content_unittests --gtest_filter='SharedWorkerServiceImplTest.*'`.
+
+## `brave-core/0002`: V8, Maglev reinicia el rango de un `Float64BinaryNode` que no se trunca (crbug 577558169, **CVE-2026-141754**, Alto)
+
+V8 **15.8 `50a6430b9d`** (main `cf5e6ef69e`). La 15.6 no tiene merge. Aplica tal cual sobre la 15.6.
+
+- **El fallo:** en el paso de truncado de Maglev, un `Float64BinaryNode` marcado para truncar a Int32 que al final no
+  se truncaba conservaba el rango estático calculado al construir el grafo. Sin embargo, alguna de sus entradas podía
+  haberse truncado módulo 2^32. Optimizaciones posteriores podían fiarse de un rango falso.
+- **El arreglo:** en ese caso el rango del nodo pasa a `Range::All()`.
+  - `ProcessFloat64BinaryOp` recibe el tipo concreto del nodo para poder llamar a `set_range()`.
+  - En la 15.6, todas sus llamadas pasan subclases de `Float64BinaryNode`, que tienen `set_range()`.
+- Nuevos `patches/v8/src-maglev-maglev-truncation.h.patch` y `test-mjsunit-regress-regress-577558169.js.patch`, más su
+  entrada en `FLYWEB-SECURITY.md`. **Época de caché:** sin cambios.
+- **Para D8-LINUX:** mjsunit `regress/regress-577558169` y `maglev/*`.
 
 ## Pendientes
 

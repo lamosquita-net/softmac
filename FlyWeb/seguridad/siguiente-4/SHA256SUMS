@@ -20,3 +20,4 @@ aa12a07d8d046ccb28a6487271958fcd365c65ac50c6eb6a76234316ea7c10ba  chromium/0017-
 b797e82c7a2f86ecf5796f66a5f19cd4b7357c21dcee87a0f9436f5d9fc15a36  chromium/0018-M158-viz-Check-drawn_rect-and-output_rect-before-ski.patch
 9a013806f7648dd89d617d69625db4de8f7795d35f77fe43d498b4fee98a9a40  chromium/0019-M158-GTK-Fix-dangling-Asset-reference-in-WindowFrame.patch
 53f3a3971db425d09eb8d846c39401a4ef261e1f6a8baa531d31cee5c32e24a1  chromium/0020-M156-Reland-Scope-SharedWorkerConnectorImpl-lifetime.patch
+64a0fb0dac39823d169d3ed115c93f32e8b351eb3c64ea0f8161a11bfd2937f6  brave-core/0002-v8-reset-Float64BinaryNode-range-on-partial-truncati.patch
