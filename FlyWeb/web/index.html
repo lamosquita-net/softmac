@@ -22,28 +22,28 @@ servicios</strong>: ni estadísticas, ni recompensas, ni cartera de criptomoneda
 las actualizaciones de seguridad llegan desde un servidor propio en la UE.</p>
 
 <div class="descarga">
-<h2>Descargar FlyWeb 3.2.2</h2>
-<p><a class="boton" href="descargas/FlyWeb-3.2.2.dmg" download>Descargar FlyWeb 3.2.2 (206 MB)</a></p>
+<h2>Descargar FlyWeb 3.2.3</h2>
+<p><a class="boton" href="descargas/FlyWeb-3.2.3.dmg" download>Descargar FlyWeb 3.2.3 (206 MB)</a></p>
 <p class="dato">macOS 10.14 Mojave o superior, Mac Intel (x86_64). En macOS 10.15 a 12 funciona; solo Mojave está garantizado.<br>
 Firmado con Developer ID y notarizado por Apple.<br>
-SHA-256: <code>0f1abd8f6c03d6df8bf06463b0eae4df65eebb45e2f9fe0b10feedd122eb6ee7</code></p>
+SHA-256: <code>4a18c9255c04a6db30cc1094f97e2e8392f4782d01c48d8803aa41dd22b7e33c</code></p>
 <p class="dato"><strong>¿Vienes de la 1.15?</strong> La 2.0 copia tu perfil antes de usarlo y desde él no se vuelve atrás sin esa
 copia: <a href="ayuda/#actualizar-2-0">lee esto antes</a>. <strong>¿Tienes High Sierra (10.13)?</strong> Tu última versión es la
 <a href="descargas/FlyWeb-1.15.2.dmg">1.15.2</a> (sha256 <code>fbca0533b634a323f839a6265fa9b1802e53e03fcbc500879bbdf0e16cf9f138</code>).</p>
 </div>
 
 <div class="descarga" id="linux">
-<h2>FlyWeb 3.2.2 para Linux</h2>
-<p><a class="boton" href="https://apt.flyweb.lamosquita.net/pool/main/f/flyweb/flyweb_3.2.2-50_amd64.deb" download>Descargar FlyWeb 3.2.2 para Linux (.deb, 130 MB)</a></p>
+<h2>FlyWeb 3.2.3 para Linux</h2>
+<p><a class="boton" href="https://apt.flyweb.lamosquita.net/pool/main/f/flyweb/flyweb_3.2.3-52_amd64.deb" download>Descargar FlyWeb 3.2.3 para Linux (.deb, 130 MB)</a></p>
 <p class="dato">Ubuntu 22.04 o superior y Debian 12 o superior, PC de 64 bits (amd64).<br>
 Al instalarlo se añade el repositorio de FlyWeb, firmado con nuestra clave: las actualizaciones llegan solas con las del sistema.<br>
-SHA-256: <code>53f5278dd936a55e21180cb59f6b45525673bcc664e26d818b50d0ed4a777baf</code></p>
+SHA-256: <code>fb82bd11f2fcce4eec4ca1e8cc5099e60c31fa74fde2877f51f40f016967707b</code></p>
 </div>
 </div></section>
 <section class="banda blanca" id="fin-vuelo"><div class="columna">
 <h2>Cómo instalarlo</h2>
 <ol>
-  <li>Abre el archivo <code>FlyWeb-3.2.2.dmg</code> descargado.</li>
+  <li>Abre el archivo <code>FlyWeb-3.2.3.dmg</code> descargado.</li>
   <li>Arrastra FlyWeb a la carpeta Aplicaciones.</li>
   <li>Ábrelo desde Aplicaciones. La primera vez, macOS te pedirá permiso para guardar la clave de FlyWeb en el
   llavero: pulsa «Permitir siempre».</li>
@@ -51,13 +51,24 @@ SHA-256: <code>53f5278dd936a55e21180cb59f6b45525673bcc664e26d818b50d0ed4a777baf<
 
 <h2>Cómo instalarlo en Linux</h2>
 <ol>
-  <li>Descarga <code>flyweb_3.2.2-50_amd64.deb</code> y, en un terminal, en la carpeta donde lo has guardado:
-  <code>sudo apt install ./flyweb_3.2.2-50_amd64.deb</code></li>
+  <li>Descarga <code>flyweb_3.2.3-52_amd64.deb</code> y, en un terminal, en la carpeta donde lo has guardado:
+  <code>sudo apt install ./flyweb_3.2.3-52_amd64.deb</code></li>
   <li>Ábrelo desde el menú de aplicaciones. Las actualizaciones llegan solas; para buscarlas a mano:
   <code>sudo apt update &amp;&amp; sudo apt upgrade</code></li>
 </ol>
 
-<h2 id="novedades">Notas de la versión 3.2.2</h2>
+<h2 id="novedades">Notas de la versión 3.2.3</h2>
+<ul>
+  <li><strong>Seguridad:</strong> arreglos de seguridad del motor web, del motor de JavaScript y de los gráficos. FlyWeb pasa a Chromium 156.0.8078.142.</li>
+  <li><strong>Avisos y bienvenida:</strong> en Mac, los avisos salen en el naranja de FlyWeb con texto negro y la bienvenida está traducida, como ya en Linux.</li>
+  <li><strong>FlySync:</strong> la sincronización se llama ahora FlySync y tiene su página en <code>flyweb://settings/flysync</code>; sus avisos salen en la misma pastilla naranja.</li>
+  <li><strong>Cuenta:</strong> el aviso de contraseña fallida dice desde qué equipo se intentó, y la página del código avisa cuando el correo se ha mandado y recuerda mirar en la carpeta de Spam.</li>
+  <li><strong>Cookies:</strong> se guardan también al cerrar la sesión o apagar el ordenador con FlyWeb abierto.</li>
+  <li><strong>Mac con dos gráficas:</strong> en los Mac con dos gráficas iguales (como el Mac Pro de 2013) y macOS 10.14, WebGL se dibuja en la segunda gráfica, que hasta ahora estaba parada: el trabajo y el calor se reparten.</li>
+  <li><strong>Linux:</strong> corrige además dos fallos de seguridad de los gráficos (CVE-2026-141877, crítico, y CVE-2026-141834, alto), que la versión de Mac ya llevaba corregidos.</li>
+</ul>
+
+<h2>Notas de la versión 3.2.2</h2>
 <ul>
   <li><strong>Seguridad:</strong> arreglos de seguridad del motor web, del motor de JavaScript y de las cookies. FlyWeb sigue sobre Chromium 156.0.8078.120.</li>
   <li><strong>Pestañas fijadas compartidas:</strong> arreglos de estabilidad al compartir pestañas fijadas entre ventanas.</li>
