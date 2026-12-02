@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0015` | **`b462ae7add`** (hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0016` | **`a6d1a06903`** (hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | — | — |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -204,6 +204,22 @@ Es la 158 `617f202` (roll de leveldb `bb74ef739..29465588d`). El roll trae un so
 - leveldb lo usan IndexedDB, DOM Storage, Cache Storage y otros almacenes del perfil. **Aplica a Mac y Linux.**
 - **Para LOCAL:** `leveldb_unittests` (o `env_chromium_unittests`), si se pasan.
 
+## `chromium/0016`: [M159] Blink, `SetTextWithOffset()` no deja el bloque sin `InlineNodeData` cuando se retira (crbugs 592050891, 591244133)
+
+**`b74a9315`** de la **8154** (main `63e54c8c08`; *cherry-pick* puro). Aún no tiene merge M156. Aplica limpio, solo
+con desplazamientos de línea.
+
+- **El fallo:** `InlineNodeDataEditor::Prepare()` sacaba `InlineNodeData` del `LayoutBlockFlow` antes de comprobar si
+  podía seguir. Con un `text-transform` de longitud variable se retiraba y dejaba el bloque sin datos. En el siguiente
+  *layout* se reutilizaban líneas viejas con índices de `InlineBreakToken` ya inválidos, y podían saltarse
+  descendientes fuera de flujo.
+- **El arreglo:** usa `GetInlineNodeData()` en lugar de `TakeInlineNodeData()` y llama a `ResetInlineNodeData()` solo
+  cuando ya no queda ninguna salida temprana. Va tras la marca `InlineNodeSetTextKeepData` (estable, solo sirve para
+  apagarlo). El parche de Brave a `runtime_enabled_features.json5` sigue aplicando.
+- Amplía la prueba `InlineNodeTest` existente y trae una prueba WPT.
+- **Aplica a Mac y Linux.** **Para LOCAL:** `blink_unittests --gtest_filter='InlineNodeTest.*'`.
+- Si llega su merge M156, se compara.
+
 ## Pendientes
 
 - **8154 `c85c9a07` [M159] Extensiones dejan de usar cadenas externas propias de V8** (main `973d9dc12a`; crbugs
@@ -234,6 +250,13 @@ Es la 158 `617f202` (roll de leveldb `bb74ef739..29465588d`). El roll trae un so
 
 ## Revisados y no aplicables
 
+- **8154 `ae031851`** [M159] «Fix UAF in WebXR swap chains» (569370395; es el mismo arreglo que la 158 `bcc955d`):
+  **se espera su merge M156**, no se adapta a mano.
+  - Tres de los cuatro bloques de `xr_webgl_swap_chain.cc` no encajan: en la 156 `XRWebGLSharedImageSwapChain` es
+    bastante distinta (sin `Dispose()` ni observador del contexto).
+  - En Mac no se puede llegar a este código: no hay *runtime* de XR (`enable_vr` es falso), así que no se puede abrir
+    una sesión inmersiva ni crear capas.
+  - En Linux solo se llega con un *runtime* OpenXR instalado (por ejemplo, Monado).
 - **8127 `2119d74`** [M158] «Don't run page script during JavaScript framework detection» (584687190,
   **CVE-2026-141723**): **no aplica a FlyWeb**.
   - El fallo está en `DetectFrameworkVersions()` y en las comprobaciones de propiedades. Solo se llega a ellas desde
