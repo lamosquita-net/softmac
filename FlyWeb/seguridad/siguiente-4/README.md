@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0004` | **`dedd636256`** (hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0009` | **`3192ef7067`** (hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | — | — |
 
@@ -103,6 +103,28 @@ la 156 estable con su bug de seguimiento (587680950).
 - **Aplica a Mac y Linux.** **Para LOCAL:** `content_unittests
   --gtest_filter='TextInputManagerTest.*:RenderWidgetHost*'` y `content_browsertests --gtest_filter='*CachedPageCannotBecomeActive*'`.
 
+## `chromium/0005`–`0009`: cinco arreglos de la **158** con CVE Alto publicado y sin merge a la 156 (boletín del 01-12)
+
+El 01-12 se publicaron los CVE de la 158.0.8127.107. Estos cinco son **Altos**, no tienen aún merge a la 156 (8078) y
+su diff de la 158 (rama **8127**) aplica limpio a la 156 con `git am`: el código vulnerable está en la 156. Se portan
+tal cual. Si llega su merge M156, se compara y, si difiere, se sustituye. Brave no toca ninguno de estos ficheros.
+Árboles en la tabla de arriba.
+
+| Parche | Commit 8127 (main) | Bug | CVE | Qué arregla | Plataformas |
+|---|---|---|---|---|---|
+| `0005` | `b214f16` (`a13b6f8209`) | 574609481, 584580680 | **CVE-2026-141715** (Alto) | `V8HTMLConstructor`: comprueba que el elemento subyacente es del tipo esperado al actualizar un *customized built-in element*. Era una confusión de tipos | Mac y Linux |
+| `0006` | `ec6a71e` (`353c02f839`) | 576427407, 586067669 | **CVE-2026-141855** (Alto) | WebAudio: `renderSizeHint` se valida también sin `sampleRate` (con la tasa máxima), y el contexto rechazado se desinicializa. `AudioListenerHandler::HasAllocationFailed()` | Mac y Linux |
+| `0007` | `d20892b` (`f1831b8a53`) | 577342247, 588197457 | **CVE-2026-141815** (Alto) | GPU: `OzoneImageBacking` hace actual el contexto antes de copiar | **Solo Linux** (Ozone; en Mac no se compila) |
+| `0008` | `bc764e4` (`9523f6f828`) | 580510975, 586067251 | **CVE-2026-141797** (Alto) | Edición: `FormatBlockCommand` copia el atributo `style` en vez de guardar una referencia que un evento de mutación podía liberar | Mac y Linux |
+| `0009` | `55d418f` (`b710e405d0`) | 584070501, 588203116 | **CVE-2026-141837** (Alto) | auto-PiP: aplaza la salida del PiP automático cuando cambia la oclusión de la ventana. Era el candidato «auto-PiP» del 30-11 | Mac y Linux |
+
+**Para LOCAL y D8-LINUX:**
+- `blink_unittests --gtest_filter='*AudioContext*:*HTMLConstructor*'`;
+- las WPT de `webaudio/` con `renderSizeHint`;
+- `inspector-protocol/debugger/domdebugger-attribute-modified-mutation-during-pause.js`;
+- `browser_tests --gtest_filter='AutoPictureInPicture*'`;
+- en Linux, `gpu_unittests --gtest_filter='OzoneImageBacking*'`.
+
 ## Pendientes
 
 - **8154 `c85c9a07` [M159] Extensiones dejan de usar cadenas externas propias de V8** (main `973d9dc12a`; crbugs
@@ -131,6 +153,15 @@ la 156 estable con su bug de seguimiento (587680950).
   la redacción de dos comentarios de `payment_request_dialog_view.cc`. Nada que corregir.
 
 ## Revisados y no aplicables
+
+- **CVE de la 158 que no aplican a FlyWeb:**
+  - los 3 Críticos de ANGLE GL para **PowerVR**: CVE-2026-141809, -141729 y -141885;
+  - ANGLE Vulkan, SPIR-V y PLS (577141997, 580873376, 580845687);
+  - Skia en GPU Imagination (580859133, 584312553);
+  - Chromecast (562002448);
+  - iOS (587014421, 590079109);
+  - FedCM (584279551, CVE-2026-141908): Brave lo apaga (`kFedCm`, `FEATURE_DISABLED_BY_DEFAULT` en
+    `chromium_src/content/public/common/content_features.cc`).
 
 - **8078 `357c3354`** [M156], el gemelo del arreglo de *Contextual Tasks* (`kContextualTasks`, apagado por defecto en la
   156), y **8078 `af038e2c`** [M156] Glic, `TabDataObserver`: FlyWeb no lleva Glic (`docs/cve-128-no-explotados.md`).

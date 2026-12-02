@@ -2,3 +2,8 @@
 2356fd448906b8ea927702351a6ff873e051e16f8ec996f392d546f6e096c054  chromium/0002-M159-Enforce-min-and-max-image-dimensions-for-barcod.patch
 3ce3d064cd18fc276bc4b336a35df38b69ccb936e33a1a018c15479a1e579ac3  chromium/0003-M156-Force-layout-tree-reattach-when-leaving-the-top.patch
 5dc6a6b5d3ebb112fb2e5f648290a3206971039d9bde3e5e3e9942ae7a75e783  chromium/0004-Cherry-pick-Reland-Only-treat-primary-page-widgets-a.patch
+131cd2014a0dc98beb90754636783fd9d727a113a72a74b6b7cae1d5fa23a321  chromium/0005-M158-Assure-underlying-element-is-of-expected-type-w.patch
+e35a4b8fe9950b68395eb26cefdffa3a4e631e87a518d7f04e227b596bfbb318  chromium/0006-M158-WebAudio-Validate-renderSizeHint-without-sample.patch
+2a796d4bbe67c16c2ef72e02789b8cc6232ddf2fab0a76d45b579d2655462973  chromium/0007-M158-GPU-Security-Ensure-context-is-current-in-Ozone.patch
+7b8eb79fdfc9a6abb296dc44a904cf076da78aa717eb7bf4dd99441100d3d75b  chromium/0008-M158-Copy-style-attribute-in-FormatBlockCommand.patch
+ec3bf8307fd0b0f8032dc3eda8489240442ed95dc2ff80b791336de926bbebfa  chromium/0009-M158-autopip-Defer-auto-PiP-exit-on-window-occlusion.patch
