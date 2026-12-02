@@ -320,6 +320,7 @@ V8 **15.8 `50a6430b9d`** (main `cf5e6ef69e`). La 15.6 no tiene merge. Aplica tal
 - **El arreglo:** recorre una copia local en un `absl::InlinedVector<View*, 32>`. En la 156, `inlined_vector.h` llega a
   `view.cc` por `fill_layout.h` → `layout_manager_base.h` → `proposed_layout.h`, igual que en la 159.
 - **Aplica a Mac y Linux** (toda la interfaz es Views).
+- **Gemelo M156:** 8078 `649cc483a1` (02-12). Es idéntico (las líneas `+`/`-` coinciden).
 
 ## `chromium/0022`: [M159] Seguridad de procesos, `GrantCommitURL()` termina tras desenvolver la URL interna (crbug 574795023)
 
@@ -365,6 +366,11 @@ V8 **15.8 `50a6430b9d`** (main `cf5e6ef69e`). La 15.6 no tiene merge. Aplica tal
 
 ## Revisados y no aplicables
 
+- **8154 `cca7532a`** [M159] «[payments] Don't focus hidden payment handler on modal dialog close» (590196189;
+  Change-Id `I12cb3f89472b1801e857aca26cc61f1f86548fc8`): **se espera su merge M156**.
+  - El bloque de `payment_handler_modal_dialog_manager_delegate.cc` cae con *fuzz* 3, porque la 156 tiene otro código
+    alrededor.
+  - Es un robo de foco del teclado hacia un *payment handler* oculto.
 - **8154 `026d7828`** [M159] «[input] Guard InputRouterImpl ACKs against destruction» (591253712; Change-Id
   `I5d42dd903ff21535e914f1a8abcd3b493113c609`): **se espera su merge M156**.
   - Dos de los cinco bloques de `components/input/render_input_router.cc` no aplican en la 156.
