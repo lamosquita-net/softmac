@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0014` | **`823458a3dd`** (hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0015` | **`b462ae7add`** (hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | — | — |
 
@@ -171,6 +171,22 @@ del elemento en un `Member<>`. **En la 156, `MediaPlayerClient` no es *garbage c
   contra el fichero de la 158. `EditorCommand` solo se construye dentro de `editor_command.cc` y
   `document_exec_command.cc`. Brave no toca estos ficheros.
 - **Aplica a Mac y Linux.** **Para LOCAL:** `blink_unittests --gtest_filter='EditingCommandTest.*'`.
+
+## `chromium/0015`: [M156] Blink, los *floats* dentro de ruby se difieren a la línea exterior (crbugs 591986729, 591253706)
+
+**`b9a6d337ec`** de la **8078** (main `a995aae067`). Es el merge oficial a la 156 y aplica limpio con `git am`, sin *fuzz*.
+
+- **El fallo:** los `LineBreaker` auxiliares de la base y la anotación de ruby usan un `ExclusionSpace` y un `LineInfo`
+  temporales. Un *float* que se fragmentaba dentro de ellos no se reanudaba en el siguiente fragmentador y su *layout*
+  quedaba a medias. Además, los *floats* sin colocar de las líneas de anotación no se colocaban.
+- **El arreglo:**
+  - marca esos *floats* como sin colocar y los deja para `InlineLayoutAlgorithm::CreateLine()`;
+  - coloca los de las líneas de anotación con `PlaceFloatingObjects()`;
+  - emite los elementos de las líneas de anotación que solo tienen *floats*.
+- Va tras la marca `RubyDeferFloats` (estable, solo sirve para apagarlo). Brave parchea
+  `runtime_enabled_features.json5`, pero su parche sigue aplicando (`git apply --check`).
+- Trae dos *crashtests* de WPT (`css/css-ruby/crashtests/`).
+- **Aplica a Mac y Linux.** **Para LOCAL:** las dos *crashtests* nuevas con `run_web_tests`, si se pasan.
 
 ## Pendientes
 

@@ -12,3 +12,4 @@ bde6c16de59f459216d01d2b5bdb4aaf9618e2d4f3ec8c99509120bbab635f47  chromium/0011-
 ef496c8afc9a77cc9036396426cfb02894da7d9c7cb4610377b8cad6a744e4d0  chromium/0012-M158-Avoid-mutating-TopLayerElements-while-iterating.patch
 825364eeaa79de9d79e91d61be8a22f48dd30fd7686d1640713050d1d5097ece  chromium/0013-FlyWeb-156-Fix-CueTimelineTest-build-MediaPlayerClie.patch
 3ef3c170df2b0c8cece527b9bb33403e8119aec24857046e3d466b7f2e210ae1  chromium/0014-M158-Ensure-EditorCommand-stays-bound-to-its-Documen.patch
+accf79c472d987dc5c1331f183ad7e28f74f852916f0313bfd50482fbe5d2800  chromium/0015-M156-ruby-Defer-floats-in-ruby-sub-lines.patch
