@@ -26,3 +26,4 @@ b797e82c7a2f86ecf5796f66a5f19cd4b7357c21dcee87a0f9436f5d9fc15a36  chromium/0018-
 6b1648da4e2c2dfa53859f1aab8b2ccd17a9ffb3a515bf14ed21cad44dae8d64  chromium/0023-M156-webapps-Compute-CustomTabBarView-close-visibili.patch
 f52a8c6972ff006d05462ecb241115e1ab2834bcb5a0dec9d8fc6f367518d929  chromium/0024-M159-animation-trigger-Copy-document-triggers-before.patch
 9edd613bc2409d9754b969f1286c811e27d22a530365e5d82dc35af65ab28324  chromium/0025-M159-Extensions-Stop-using-custom-V8-external-string.patch
+a3361d6dd7caf4c6afdbb415a0645e6f7302c0269e3d39e8e8c1cbb122d3e848  chromium/0026-M156-Fix-lifecycle-and-disconnection-crashes-during-.patch
