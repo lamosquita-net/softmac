@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0020` | **`21576148db`** (hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0022` | **`10abf3e014`** (hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0002` | **`efd68fb699`** (solo `0001`: `60723ced36`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -250,7 +250,7 @@ V8 **15.9 `00015afca0`** (main `ac54686f25`). La 15.6 aún no tiene merge. Grave
   - La prueba de `heap-unittest.cc` no se porta, porque no aplica.
   - **Época de caché:** sin cambios (solo toca el recolector).
 - **Para D8-LINUX:** `d8` con mjsunit `string*` y una pasada con `--stress-scavenge=100`.
-- Si llega su merge a la 15.6, se compara.
+- **Gemelo M158:** V8 15.8 `8256c23897` (02-12). En `scavenger.cc` es idéntico a este porte. La 15.6 sigue sin merge.
 
 ## `chromium/0018`: [M158] viz, no reutilizar el *backing* de un *render pass* si su zona dibujada no es `output_rect` (crbug 574788416, **CVE-2026-141827**)
 
@@ -311,6 +311,30 @@ V8 **15.8 `50a6430b9d`** (main `cf5e6ef69e`). La 15.6 no tiene merge. Aplica tal
   entrada en `FLYWEB-SECURITY.md`. **Época de caché:** sin cambios.
 - **Para D8-LINUX:** mjsunit `regress/regress-577558169` y `maglev/*`.
 
+## `chromium/0021`: [M159] Views, copia la lista de vistas a notificar antes de recorrerla (crbug 591976578)
+
+**`aa5d5920`** de la **8154** (main `f42bfab1bb`; *cherry-pick* puro). Aún no tiene merge M156. Aplica limpio.
+
+- **El fallo:** `View` recorría `descendants_to_notify_` (un `unique_ptr` a un vector) mientras llamaba a los
+  *callbacks*, que pueden cambiar o liberar el vector: uso tras liberar.
+- **El arreglo:** recorre una copia local en un `absl::InlinedVector<View*, 32>`. En la 156, `inlined_vector.h` llega a
+  `view.cc` por `fill_layout.h` → `layout_manager_base.h` → `proposed_layout.h`, igual que en la 159.
+- **Aplica a Mac y Linux** (toda la interfaz es Views).
+
+## `chromium/0022`: [M159] Seguridad de procesos, `GrantCommitURL()` termina tras desenvolver la URL interna (crbug 574795023)
+
+**`73801968`** de la **8154** (main `cb681a3728`). Aún no tiene merge M156.
+
+- **El fallo:** con una URL `blob:` o `filesystem:`, `GrantCommitURL()` concedía la URL interna y luego seguía hasta
+  `GrantCommitOrigin()` con el origen compartido. Si la llamada interna no daba permiso a todo el origen (por ejemplo,
+  en esquemas locales con permiso por URL), un renderizador acababa con permiso de *commit* sobre todo el origen.
+- **El arreglo:** tras desenvolver, solo concede la URL interna (si el origen no es opaco) y vuelve.
+- **Adaptación («[FlyWeb 156]» en el mensaje):** se portan `child_process_security_policy_impl.cc` y el comentario del
+  `.h`. La prueba nueva queda fuera: usa `ChildProcessSecurityPolicyImpl::IsMalformedBlobUrl()` y
+  `GetDeprecatedID()`, que la 156 no expone.
+- **Aplica a Mac y Linux.** **Para LOCAL:** `content_unittests --gtest_filter='ChildProcessSecurityPolicyTest.*'`
+  (las existentes).
+
 ## Pendientes
 
 - **8154 `c85c9a07` [M159] Extensiones dejan de usar cadenas externas propias de V8** (main `973d9dc12a`; crbugs
@@ -341,6 +365,10 @@ V8 **15.8 `50a6430b9d`** (main `cf5e6ef69e`). La 15.6 no tiene merge. Aplica tal
 
 ## Revisados y no aplicables
 
+- **8154 `026d7828`** [M159] «[input] Guard InputRouterImpl ACKs against destruction» (591253712; Change-Id
+  `I5d42dd903ff21535e914f1a8abcd3b493113c609`): **se espera su merge M156**.
+  - Dos de los cinco bloques de `components/input/render_input_router.cc` no aplican en la 156.
+  - Toca también `web_contents_impl.cc`, que Brave parchea.
 - **ANGLE M158 `cb3a38f375`** «GL: Read pixels via scratch FBO for MRT» (b/549347571, chromium 584997842,
   **CVE-2026-141787**): **no aplica**.
   - El arreglo va tras la característica `readPixelsViaSingleAttachmentFramebuffer`, que `renderergl_utils.cpp` solo
