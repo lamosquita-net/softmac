@@ -476,6 +476,13 @@ espera de la M159 8154 `5dd04582a1`.
 
 ## Revisados y no aplicables
 
+- **Cinco CVE Altos de la 158 en Dawn** (boletín del 01-12; no están en las ramas de Chromium porque vienen en rolls de
+  Dawn): 577360270 (CVE-2026-141853, recurso sin inicializar), 579210203 (CVE-2026-141893, condición de carrera),
+  583083283 (CVE-2026-141803, escritura fuera de límites), 584005138 (CVE-2026-141688, lectura fuera de límites) y
+  586388186 (CVE-2026-141777, escritura fuera de límites). **No aplican mientras WebGPU siga apagado**: FlyWeb desactiva
+  `kWebGPUService` y `kWebGPUBlobCache` en `chromium_src/gpu/config/gpu_finch_features.cc` (el renderer no recibe
+  acceso a WebGPU) y no usa Graphite. Si algún día se enciende WebGPU, hay que traer estos arreglos de Dawn.
+
 - **8154 `d48bf951bb`** [M159] «Validate fetch properties in StyleImageCache before reuse» (main `705df67d30`; crbugs
   590861493, 591104983; Change-Id `Id471d020f7…`). Una imagen de CSS en caché se reutilizaba aunque el modo CORS, las
   credenciales, la política de *referrer* o el mundo aislado fueran otros. Aplica a Mac y Linux. El diff aplica en
