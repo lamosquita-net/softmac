@@ -6,7 +6,7 @@
 <title>Cifras — FlyWeb</title>
 <link rel="stylesheet" href="estilo.css?v=9bc84f82c8">
 <link rel="icon" href="img/flyweb.svg" type="image/svg+xml">
-<script src="js/cifras.js?v=6544f0974b" integrity="sha384-2FCBBE1G8cty0yQEeL1NzFiBhoIXDHeB1hFc/yxssspuVHJumzpVpSArn2o0AiEy" defer></script>
+<script src="js/cifras.js?v=ee63e6d920" integrity="sha384-GsC3htXqYI2K59e3CgKP/dJBoNTZvZFAnQgooIWyR903jNaLdPHmvjBkWJ4pqmXS" defer></script>
 </head>
 <body>
 <header class="cabecera"><div class="columna">
@@ -17,6 +17,7 @@
 <section class="banda naranja"><div class="columna">
 <p>Cuántas veces se descarga cada versión, contado cada día en nuestro servidor <strong>sin guardar quién</strong>:
 solo la fecha, la versión y el número. El navegador no envía nada para esto.</p>
+<h2>Mac</h2>
 <ul>
   <li><strong>Web:</strong> descargas completas del instalador desde esta página.</li>
   <li><strong>Actualizaciones:</strong> cada FlyWeb instalado baja cada versión nueva una vez al actualizarse, así que
@@ -27,6 +28,16 @@ solo la fecha, la versión y el número. El navegador no envía nada para esto.<
 <div class="tabla-ancha">
 <table id="tabla" class="cifras">
   <tr><th>Versión</th><th>Web, 30 días</th><th>Web, total</th><th>Actualizaciones, 30 días</th><th>Actualizaciones, total</th></tr>
+</table>
+</div>
+
+<h2>Linux</h2>
+<p>Descargas completas del paquete <code>.deb</code> del repositorio apt, que es también el que enlaza esta página.
+Aquí no se separa la web de la actualización, y <strong>sin poder quitar robots ni la oficina</strong>: ese registro no
+guarda la IP ni el programa que descarga, y no vamos a empezar a guardarlos.</p>
+<div class="tabla-ancha">
+<table id="tabla-linux" class="cifras">
+  <tr><th>Versión</th><th>30 días</th><th>Total</th></tr>
 </table>
 </div>
 <p class="dato">Son descargas, no personas: quien descarga dos veces cuenta dos. Datos en bruto:

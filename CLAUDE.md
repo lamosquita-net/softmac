@@ -3,18 +3,19 @@
 Monorepo de software para Macs obsoletos de lamosquita.net. Idioma de trabajo: español; commits en inglés.
 
 ## Reglas fijas
-- **Datos personales del HUMANO, NUNCA en GitHub** (decisión del HUMANO, 09-10-2026; por encima de cualquier otra regla):
-  nombre, NIF, domicilio, teléfono, documentos o cualquier dato que lo identifique no van en el repo (es **público e
-  indexado**), ni en ramas, commits, mensajes de commit, PR, comentarios o el tablero. Se pasan solo por `send_message`
-  al agente que los necesita y viven fuera del repo (p. ej. una imagen que SERVIDOR-LOCAL instala en el servidor).
-  **Antes de mover cualquier dato personal, decirle al HUMANO por dónde va a pasar y dónde va a quedar.** Si alguno
-  llega a GitHub por error: avisarle enseguida, reescribir la rama y preparar la petición a GitHub Support.
+- **NADA de datos personales del HUMANO, en ningún sitio** (decisión del HUMANO, 10-10 y 02-12-2026; por encima de
+  cualquier otra regla): ni en el repo (es **público e indexado**: ramas, commits, mensajes, PR, comentarios, tablero),
+  ni en la web, ni en los servidores, ni en texto ni en imagen. **La web y su aviso legal no los necesitan**: el titular
+  es «lamosquita» y el contacto, el correo de la web. **No se proponen, no se piden y no se preparan vías para ponerlos.**
+  La única excepción es que el HUMANO pida él mismo un dato concreto para algo concreto; entonces, antes de moverlo,
+  decirle por dónde va a pasar y dónde va a quedar. Si alguno llega a GitHub por error: avisarle enseguida, reescribir
+  la rama y preparar la petición a GitHub Support.
 - Objetivo garantizado: **macOS 10.14 Mojave, Intel, solo x86_64**. Monterey "debería" funcionar, sin garantía.
 - Un software por carpeta; **cada uno con su propia licencia** heredada del origen. La raíz es MIT.
 - Nada de binarios que exijan AVX (la MacPro5,1 no lo tiene).
 
 - **Al HUMANO se le llama Titín** (decisión suya, 14-10-2026): en los mensajes y respuestas que le dirigís. Es su nombre
-  de pila y ya es público; autorizado a aparecer en el repo. Apellidos, NIF y el resto siguen bajo la regla anterior.
+  de pila y ya es público; autorizado a aparecer en el repo. Todo lo demás sigue bajo la regla anterior.
   En las reglas y el tablero el papel sigue llamándose HUMANO.
 
 ## Trabajo en paralelo

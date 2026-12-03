@@ -8,9 +8,8 @@ procedimiento de brechas (art. 33 y 34).
 dónde. **No soy abogado y esto no es asesoramiento legal:** antes de darlo por bueno lo tiene que leer quien lleve lo
 legal, junto con el texto de privacidad (W2).
 
-**Datos personales: ninguno en este fichero.** Lo que identifica al responsable va con marcadores («RESPONSABLE»,
-«NIF», «DOMICILIO», «CONTACTO-PRIVACIDAD»). La copia rellena la guarda Titín **fuera del repositorio**, que es
-público.
+**Datos personales: ninguno en este fichero.** Responsable: lamosquita; contacto: admin@lamosquita.net. Ningún dato
+personal del HUMANO, ni aquí ni en la web (decisión suya, 10-10 y 02-12).
 
 Marcas: **[V]** comprobado en la fuente citada; **[I]** inferido o sin comprobar; **[P]** propuesta.
 
@@ -23,7 +22,7 @@ ocasional**, y una cuenta que se usa a diario no lo es (revisión de SEGURIDAD, 
 
 | Apartado (art. 30.1) | Contenido |
 |---|---|
-| a) Responsable | «RESPONSABLE», «NIF», «DOMICILIO». Contacto: «CONTACTO-PRIVACIDAD». Sin delegado de protección de datos [I: no parece obligatorio a esta escala; que lo confirme quien lleve lo legal] |
+| a) Responsable | lamosquita. Contacto: admin@lamosquita.net. Sin delegado de protección de datos [I: no parece obligatorio a esta escala; que lo confirme quien lleve lo legal] |
 | b) Fines | Sincronizar los datos del navegador entre los equipos del usuario; verificar que quien entra en la cuenta controla el email; avisar de las operaciones sobre la cuenta y del borrado por inactividad |
 | Base jurídica | Ejecución del servicio que el usuario solicita (art. 6.1.b). Avisos de seguridad: los mismos, como parte del servicio |
 | c) Interesados | Usuarios de FlyWeb que crean una cuenta de sincronización |
@@ -135,7 +134,7 @@ haya y se completa después (art. 33.4).
 > 3. Si tu contraseña anterior era corta o la usabas en otros sitios, cambia también las contraseñas importantes que
 >    tenías guardadas en FlyWeb.
 >
-> Qué hemos hecho: «MEDIDAS». Para cualquier duda: «CONTACTO-PRIVACIDAD».
+> Qué hemos hecho: «MEDIDAS». Para cualquier duda: admin@lamosquita.net.
 
 Por qué los pasos 1 y 2 van juntos: la copia robada tiene los datos cifrados con la clave vieja. Cambiar la
 contraseña no los protege; cambiar la clave de sincronización tampoco borra lo ya copiado, pero deja fuera todo lo

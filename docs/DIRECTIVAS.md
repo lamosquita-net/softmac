@@ -14,6 +14,11 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
 
 ## Producto y plataforma
 
+- **NADA de datos personales del HUMANO, en ningún sitio** (Titín, 10-10 y 02-12-2026, «que quede grabado a fuego»):
+  ni en el repo, ni en la web, ni en los servidores, ni en texto ni en imagen. **El aviso legal no los necesita**:
+  titular «lamosquita» y contacto admin@lamosquita.net. No se proponen, no se piden y no se preparan vías para
+  ponerlos; solo si Titín pide él mismo un dato concreto para algo concreto. Fuente: primera regla fija de
+  [`CLAUDE.md`](../CLAUDE.md).
 - **Mínimo garantizado: macOS 10.14 Mojave, Intel x86_64; nada que exija AVX** (la MacPro5,1 no lo tiene). Monterey
   «debería» funcionar, sin garantía. La 2.0.0 (base 128) también exige Mojave (HUMANO, 20-10: se deja High Sierra);
   en su appcast, `sparkle:minimumSystemVersion` 10.14.0. Fuentes: [`CLAUDE.md`](../CLAUDE.md), fila FM.31.
@@ -632,6 +637,25 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   siga entrando en la 8078, van a `FlyWeb/seguridad/pendiente/` con APTO y entran en **la siguiente versión que salga**
   (la tanda de seguridad de la 159 o la 3.2.0, la que llegue antes). Si uno resulta Alto o Crítico, sale como KEV o se
   explota, COORDINACIÓN propone a Titín una 3.1.5 en ese momento. La regla «8078 hasta publicar» queda cumplida.
+- **Funciones nuevas del motor: se empieza (Titín, 03-12; COORDINACIÓN):** primero lo fácil, rápido y recomendado de
+  `novedades-motor.md`, informe 2 parte B §7: **1, tanda «CSS y medios 157/158»** y **2, métodos de insertar HTML**
+  (`setHTML`, `appendHTML`…, sin los de *streaming*). Después, **HTML en canvas**: ver si se puede (hoy `kCanvasDrawElement`
+  está apagada en brave-core desde la 3.0.1 por sus fallos de seguridad), con estudio de MOTOR y prueba en una build aparte,
+  nunca en una publicada sin su sí. La versión en que entra cada cosa la decide Titín.
+- **Vigilancia de motores y V8 (Titín, 03-12; COORDINACIÓN):** INVESTIGACIÓN-MOTOR sigue vigilando las novedades de todos
+  los motores (Blink, Gecko, WebKit) **y de los motores de JavaScript** (V8, SpiderMonkey, JavaScriptCore, con TC39), con un
+  informe en cada Chrome estable. **No nos alejamos de la versión de Chromium** (parches de seguridad y rendimiento: V8 sigue
+  al Chromium de la base). Pero si un Chrome más nuevo trae algo de V8 que interese, **se trae con parches** a nuestra base:
+  INVESTIGACIÓN-MOTOR lo propone con coste y riesgo, Titín marca sí o no, MOTOR lo porta. Sustituye al «no subir V8 por
+  funciones» de `novedades-motor.md`.
+- **HTML en canvas apagado y versión declarada coherente (Titín, 03-12; COORDINACIÓN):**
+  - HTML en canvas **no se enciende** mientras siga tan castigado por fallos de seguridad y cambiando (estudio de MOTOR,
+    `estudio-html-en-canvas.md`, #1303). Falta analizar si conviene **portarlo poco a poco desde la 156, apagado**, o **de
+    golpe** desde una base futura (16x): qué complica menos nuestro Flynk y los portes de seguridad.
+  - **Cuando lo que tengamos haga parecer a FlyWeb de una versión superior, se declara esa versión**, coherente con la
+    huella en todos los aspectos (UA, Client Hints, funciones que se pueden detectar, TLS/JA4, HTTP/2, QUIC, WebGL/canvas),
+    para que los antibots no nos tomen por un bot. Revisa la decisión 8 del plan de la 3.x («se declara 156 en toda la
+    3.x»): manda esta. Cuándo y a qué versión se salta lo propone MOTOR con datos y lo decide Titín.
 - **FlyWeb también innova (Titín, 13-11 noche; COORDINACIÓN-41; amplía «Flink a nuestro ritmo»):** además de seguir a
   Chrome, FlyWeb puede implementar funciones nuevas de los estándares (HTML, CSS, JS, APIs) aunque ningún otro navegador
   las tenga aún. **Las elige Titín como diseñador web.** INVESTIGACIÓN-MOTOR le presenta las tendencias nuevas, con
