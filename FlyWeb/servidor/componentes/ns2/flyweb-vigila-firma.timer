@@ -1,0 +1,10 @@
+# Destino en ns2: ~servidor/.config/systemd/user/flyweb-vigila-firma.timer. La firma de bak sale a las 05:23 UTC.
+[Unit]
+Description=FlyWeb: vigilar la firma de componentes
+
+[Timer]
+OnCalendar=*-*-* 07:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,32 @@
+#!/bin/bash
+# Destino en ns2: ~servidor/bin/flyweb-vigila-firma (servidor:servidor 0755), con flyweb-vigila-firma.{service,timer}
+# como unidades de USUARIO de «servidor». Solo lee el _estado.json público que sube bak; no toca nada.
+# Correo si la firma diaria de bak falla (fallos > 0), si _estado.json tiene más de 36 h o no se puede leer, o si hay
+# un AVISO nuevo (p. ej. Google vuelve a una versión anterior). Un aviso que se repite no vuelve a mandar correo.
+set -euo pipefail
+EST=${FLYWEB_ESTADO:-/var/www/FlyWeb/components/_estado.json}   # (variables solo para probarlo)
+CORREO=${FLYWEB_CORREO:-/usr/sbin/sendmail -t}
+AVISO=admin@lamosquita.net
+DIR=$HOME/.local/state/flyweb-vigila-firma; mkdir -p "$DIR"
+problemas=()
+if [[ ! -r $EST ]]; then problemas+=("no se puede leer $EST")
+else
+  edad=$(( ($(date +%s) - $(stat -c %Y "$EST")) / 3600 ))
+  (( edad <= 36 )) || problemas+=("_estado.json tiene ${edad} h: bak no ha subido nada desde $(date -d @"$(stat -c %Y "$EST")" '+%F %R')")
+  datos=$(python3 -c '
+import json,sys
+e=json.load(open(sys.argv[1]))
+print("FALLOS", int(e.get("fallos",0)), e.get("firmado",""))
+for a in e.get("avisos",[]) or []: print("AVISO", a)' "$EST") || { problemas+=("_estado.json no es JSON válido"); datos=; }
+  read -r _ nf firmado <<<"$(grep '^FALLOS ' <<<"$datos" || echo 'FALLOS 0 -')"
+  (( nf == 0 )) || problemas+=("la firma de ${firmado} acabó con ${nf} fallo(s): mirar «journalctl -u flyweb-firma» en bak")
+  avisos=$(grep '^AVISO ' <<<"$datos" | cut -c7- || true)
+  nuevos=$(comm -23 <(sort -u <<<"$avisos" | sed '/^$/d') <(sort -u "$DIR/avisos" 2>/dev/null || true))
+  [[ -z $nuevos ]] || while IFS= read -r a; do problemas+=("aviso nuevo: $a"); done <<<"$nuevos"
+  printf '%s\n' "$avisos" | sed '/^$/d' > "$DIR/avisos"
+fi
+(( ${#problemas[@]} )) || exit 0
+{ printf 'To: %s\nSubject: [FlyWeb] firma de componentes en bak: revisar\nContent-Type: text/plain; charset=utf-8\n\n' "$AVISO"
+  printf -- '- %s\n' "${problemas[@]}"
+  printf '\nFichero: %s (lo sube bak)\n\n-- flyweb-vigila-firma en ns2\n' "$EST"; } \
+  | $CORREO
