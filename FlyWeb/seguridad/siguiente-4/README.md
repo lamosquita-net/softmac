@@ -12,7 +12,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
 | chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0037` | **`69e34048ef`** (hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
-| skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
+| skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | `skia/0001` | **`046f107200`** |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0006` | **`1e1078841c`** (hasta `0005`: `fe364e062b`; hasta `0004`: `0adf91dc23`; hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
 
@@ -594,8 +594,30 @@ espera de la M159 8154 `9ebddc0604`.
   `NavigationSourcePseudoClass`, que está en `stable` (`navigation_api.cc`): se alcanza sin bandera. **Aplica a Mac y
   Linux.** **Para LOCAL:** WPT `external/wpt/css/css-navigation/tentative/navigation-source-nested-navigation.html`.
 
+## `skia/0001`: [M156] Skia (Ganesh), identificadores de generación de 64 bits en `ClipStack` (b/591012098)
+
+**`847f5ef6`** de Skia `chrome/m156` (03-12; *cherry-pick* de `885334dc95`; bugs 592896696 y b/591012098). Viene ya
+para la 156; gemelo M159 `368b9a80` idéntico. **Gravedad no publicada.**
+- **El fallo:** el contador global de generaciones de `ClipStack` era de 32 bits y podía dar la vuelta con un recorte
+  aún activo. Entonces dos máscaras por software podían recibir la misma `UniqueKey`: el *proxy* antiguo borraba al
+  destruirse la entrada del nuevo (texturas envueltas dos veces y punteros colgantes en `OpsTask::fSampledProxies`), y
+  también podía confundirse el recorte por *stencil*.
+- **El arreglo:** los identificadores de generación de `ClipStack` y de todo el camino del *stencil* (`StencilMaskHelper`,
+  `StencilClip`, `GrAppliedHardClip`, `SurfaceDrawContext`, `OpsTask`) pasan de `uint32_t` a `uint64_t`, y la clave
+  de la máscara lleva las dos mitades. Todo es interno de Ganesh: Chromium no usa esas clases.
+- **Aplica a Mac y Linux** (Ganesh es el *backend* de FlyWeb). **Cómo entra:** sobre el árbol de siguiente-3
+  (`c92005e8ce`), aplica limpio con `git am` y da `046f107200`. Diff del espejo `github.com/google/skia`.
+- **Para LOCAL:** `dm --src tests --config gl --match ClipStack` y una pasada de `dm --src gm --config gl`.
+
 ## Pendientes
 
+- **8154 `d4f2329358` [M159] FileChooser, uso tras liberar con desconexión Mojo reentrante** (crbug 589865723; main
+  `f6cb8d42f5`; Change-Id `Iac57a5496f…`; 03-12). `blink::RetainedRef(this)` en vez de `Unretained` + `AddRef/Release`
+  manuales, y `file_chooser_` se limpia antes del evento síncrono de `DidChooseFiles()`. Aplica a Mac y Linux. **Aplica
+  limpio en la 156** (`RetainedRef` existe en `wtf/functional.h`), pero es M159: se espera su merge M156 (pregunta
+  abierta a Titín sobre adaptar ya los M159 sencillos).
+- **Roll de V8 en la 8078 (`5231d2c91e`, 03-12):** la 8078 pasa a V8 15.6.75.99, que ya lleva los merges de
+  `brave-core/0001`, `0005` y `0006`. Si la base de FlyWeb sube a un 156 posterior a ese roll, esos tres sobran.
 - **8154 `8c0b3a1b0a` [M159] WebMediaPlayerMS, validez del reproductor tras `PaintCanvasVideoRenderer::Copy`**
   (crbug 591378381; main `77b9ee8df5`; Change-Id `Ifaa39c66c0…`, 03-12). Al copiar un fotograma de *shared image*, la
   rasterización puede vaciar *callbacks* de la GPU que destruyen el reproductor y su compositor (uso tras liberar). Aplica

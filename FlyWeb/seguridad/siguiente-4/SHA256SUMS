@@ -42,3 +42,4 @@ dec6ff00a8e8eb4bd1dbd0d79ecdcdffb6f3a9a5c98d8c04c397cafea8c482f5  chromium/0036-
 b5ac8b5ef20f33aad2f5199296d182e0c9ec5c3d2feb619d3d462b119f4e8504  chromium/0037-M156-RouteMatching-Invalidate-previous-navigation-so.patch
 d6c40e66af5658c78eeea4a582e989eaca1648c3434d4c971be9ea570270d5fa  brave-core/0005-v8-synchronize-LiveObjectRange-size-reads-with-slack.patch
 bfd2ee65c18dc8c7e28f701df7b70fe3831cd402ee84856cc1bad127fca0a272  brave-core/0006-v8-recheck-the-deoptimization-mark-in-the-OSR-builti.patch
+cf087089646310f9574c7e415b47bcd440aa5ee01f742d4ca7c223f9d8f677e6  skia/0001-M156-ganesh-Use-64-bit-generation-IDs-in-ClipStack.patch
