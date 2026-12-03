@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Versión declarada 158 — comprobación</title>
+<!-- Comprobación de FlyWeb declarando Chrome 158 (F5: brave-core «declare Chrome 158» y «extensions check the
+     declared Chrome version», sobre la rama de F1+F2). Estudio: FlyWeb/docs/version-declarada-158.md.
+     Abrir desde http://127.0.0.1; no carga nada de fuera. Cada línea dice ok o FALLO.
+     Pasarla también en un Chrome 158 real de Mac (Stable 158.0.8127.10x): todo lo que allí sale ok tiene que salir ok
+     aquí, salvo las líneas «NO a propósito», que en Chrome 158 salen FALLO porque él sí lo tiene (HiC y compañía
+     llegan con la próxima base), y la de la marca «Google Chrome». -->
+<style>
+  :root { color-scheme: light; font: 15px/1.5 -apple-system, sans-serif; }
+  body { margin: 2em; max-width: 60em; }
+  li.ok::marker { content: "ok  "; color: green; }
+  li.fallo::marker { content: "FALLO  "; color: #c00; font-weight: bold; }
+  code { background: #eee; padding: 0 .3em; }
+  table { border-collapse: collapse; }
+  td, th { border: 1px solid #ccc; padding: .2em .5em; text-align: left; vertical-align: top; }
+</style>
+</head>
+<body>
+<h1>FlyWeb declarando Chrome 158</h1>
+<p id="ua"></p>
+<ul id="res"></ul>
+
+<h2>Medidas de red y cabeceras (LOCAL, FlyWeb frente a Chrome 158 real, misma Mac y misma red)</h2>
+<p>Lo esperado: todo igual a Chrome 158 salvo lo que dice la última columna. El estudio vio el código de TLS, H2 y QUIC
+idéntico entre 156 y 158; esto lo confirma en el cable.</p>
+<table>
+  <tr><th>Medida</th><th>Cómo</th><th>Diferencia admitida</th></tr>
+  <tr><td>JA4 (TLS sobre TCP)</td><td><code>https://tls.peet.ws/api/all</code>, campo <code>tls.ja4</code>; o
+    Wireshark con el plugin JA4 de FoxIO</td><td>ninguna</td></tr>
+  <tr><td>JA4Q (QUIC, HTTP/3)</td><td>Wireshark con el plugin JA4 sobre el Initial de QUIC a un sitio con HTTP/3
+    (p. ej. <code>www.google.com</code>, tras una primera visita para que salga Alt-Svc)</td><td>ninguna</td></tr>
+  <tr><td>Akamai / HTTP/2</td><td><code>tls.peet.ws/api/all</code>: <code>http2.akamai_fingerprint</code> (SETTINGS,
+    WINDOW_UPDATE, PRIORITY, orden de pseudocabeceras) y el orden de cabeceras del primer HEADERS</td>
+    <td>ninguna</td></tr>
+  <tr><td>Client Hints en cabeceras</td><td>la misma respuesta de <code>tls.peet.ws</code> (o un servidor local que
+    pida <code>Accept-CH</code> de todas): <code>Sec-CH-UA</code>, <code>-Full-Version-List</code>,
+    <code>-Platform-Version</code>, <code>-Mobile</code>, <code>-Arch</code>, <code>-Bitness</code></td>
+    <td>marca: «Chromium» sin «Google Chrome»; versión completa la de <code>config.gni</code>;
+    <code>Platform-Version</code> 13.7.8 en Mojave (Chrome real da la de su macOS)</td></tr>
+  <tr><td>Versión completa del Stable</td><td>versionhistory (mac, stable): confirmar si la de Mac es .107 o .108 y
+    corregir <code>flyweb_engine_full_version</code> si toca</td><td>—</td></tr>
+  <tr><td>Extensiones (opción A)</td><td>instalar desde la Chrome Web Store una extensión con
+    <code>minimum_chrome_version</code> 157 o 158; la petición de actualización lleva
+    <code>prodversion=158.…</code></td><td>—</td></tr>
+</table>
+
+<h2>A mano</h2>
+<ol>
+  <li>Acerca de: dice «(motor 158)»; la versión del producto no cambia (sin número nuevo).</li>
+  <li>claude.ai entra y funciona (criterio de aceptación).</li>
+</ol>
+
+<script>
+  const res = document.getElementById('res');
+  const pinta = (li, nombre, ok, nota) => { li.className = ok ? 'ok' : 'fallo'; li.textContent = nombre + (nota ? ` — ${nota}` : ''); };
+  const prueba = (nombre, f) => {
+    let ok = false, nota = '';
+    try { const r = f(); ok = r === true || (r && r.ok); nota = (r && r.nota) || ''; } catch (e) { nota = String(e); }
+    const li = document.createElement('li'); res.append(li); pinta(li, nombre, ok, nota);
+  };
+  const pruebaAsync = async (nombre, f) => {
+    const li = document.createElement('li'); res.append(li); let ok = false, nota = '';
+    try { const r = await f(); ok = r === true || (r && r.ok); nota = (r && r.nota) || ''; } catch (e) { nota = String(e); }
+    pinta(li, nombre, ok, nota);
+  };
+  const ver = (a) => a.split('.').map(Number);
+  const mayorOIgual = (a, b) => { const x = ver(a), y = ver(b);
+    for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return true; };
+  const COMPLETA = '158.0.8127.107';  // la de config.gni; si LOCAL la corrige a .108, cambiarla aquí también
+  document.getElementById('ua').textContent = navigator.userAgent;
+
+  // Versión declarada
+  prueba('User-Agent: Chrome/158.0.0.0 (reducido) y Mac OS X 10_15_7', () => {
+    const ua = navigator.userAgent;
+    return { ok: / Chrome\/158\.0\.0\.0 /.test(ua) && /Macintosh; Intel Mac OS X 10_15_7\)/.test(ua) && !/Brave|FlyWeb/.test(ua),
+      nota: (ua.match(/Chrome\/[\d.]+/) || ['sin Chrome/'])[0] };
+  });
+  prueba('userAgentData.brands: Chromium 158 más GREASE, sin Brave', () => {
+    const b = navigator.userAgentData.brands;
+    const cr = b.find((x) => x.brand === 'Chromium');
+    return { ok: b.length === 2 && !!cr && cr.version === '158' && !b.some((x) => /Brave/.test(x.brand)),
+      nota: JSON.stringify(b) };
+  });
+  prueba('Sin marca «Google Chrome» (NO a propósito: Chrome real la tiene)', () =>
+    !navigator.userAgentData.brands.some((x) => x.brand === 'Google Chrome'));
+  pruebaAsync(`Client hints: ${COMPLETA} y macOS ≥ 13.7.8`, async () => {
+    const h = await navigator.userAgentData.getHighEntropyValues(
+      ['uaFullVersion', 'platformVersion', 'fullVersionList', 'architecture', 'bitness']);
+    const cr = (h.fullVersionList || []).find((b) => b.brand === 'Chromium');
+    return { ok: h.uaFullVersion === COMPLETA && !!cr && cr.version === COMPLETA && mayorOIgual(h.platformVersion, '13.7.8') &&
+      h.architecture === 'x86' && h.bitness === '64',
+      nota: `${h.uaFullVersion}, macOS ${h.platformVersion}, ${h.architecture}/${h.bitness}, ${JSON.stringify(h.fullVersionList)}` };
+  });
+
+  // F1: CSS de 157/158 que FlyWeb ya tiene (tienen que salir ok también en Chrome 158)
+  prueba('text-decoration-inset', () => CSS.supports('text-decoration-inset', '1px'));
+  prueba('text-overflow con cadena', () => CSS.supports('text-overflow', '"…"'));
+  prueba('position-visibility: anchor-valid', () => CSS.supports('position-visibility', 'anchor-valid'));
+  prueba('::highlight(*)', () => CSS.supports('selector(::highlight(*))'));
+  prueba('float: flow-start', () => CSS.supports('float', 'flow-start'));
+  prueba(':buffering', () => CSS.supports('selector(:buffering)'));
+  // F2: métodos de insertar HTML
+  prueba('Element.appendHTML / prependHTML / beforeHTML / afterHTML / replaceWithHTML', () => {
+    const p = Element.prototype;
+    return ['appendHTML', 'prependHTML', 'beforeHTML', 'afterHTML', 'replaceWithHTML'].every((m) => m in p);
+  });
+  prueba('SVGTextPathElement.side', () => 'side' in SVGTextPathElement.prototype);
+  prueba('TrustedTypes: createParserOptions', () =>
+    !!window.trustedTypes && 'createParserOptions' in TrustedTypePolicy.prototype);
+
+  // Como Chrome 158 (o por privacidad): ausencias que también tiene él
+  prueba('XSLT NO (Chrome 158 ya lo quitó)', () => typeof XSLTProcessor === 'undefined');
+  prueba('Sin Protected Audience (Brave)', () => !('joinAdInterestGroup' in navigator) && !('runAdAuction' in navigator));
+  prueba('Sin APIs de IA (LanguageModel, Summarizer, Translator)', () =>
+    typeof LanguageModel === 'undefined' && typeof Summarizer === 'undefined' && typeof Translator === 'undefined');
+
+  // NO a propósito: Chrome 158 sí lo tiene; llega con la próxima base (DIRECTIVAS #1304/#1305)
+  prueba('HTML en canvas (drawElementImage, requestPaint) NO a propósito', () =>
+    !('drawElementImage' in CanvasRenderingContext2D.prototype) && !('requestPaint' in HTMLCanvasElement.prototype));
+  prueba('streamAppendHTML y compañía NO a propósito', () => !('streamAppendHTML' in Element.prototype));
+  prueba('navigator.install y <install> NO a propósito', () =>
+    !('install' in navigator) && document.createElement('install').constructor === HTMLUnknownElement);
+  prueba('Canvas con espacio de color lineal NO a propósito', () => {
+    try { document.createElement('canvas').getContext('2d', { colorSpace: 'srgb-linear' }); } catch (e) { return true; }
+    const c = document.createElement('canvas').getContext('2d', { colorSpace: 'srgb-linear' });
+    return c.getContextAttributes().colorSpace !== 'srgb-linear';
+  });
+  prueba('WebTransport reliability / draining NO a propósito', () =>
+    typeof WebTransport === 'undefined' ||
+    (!('reliability' in WebTransport.prototype) && !('draining' in WebTransport.prototype)));
+  prueba('LoAF styleDuration NO a propósito', () =>
+    typeof PerformanceLongAnimationFrameTiming === 'undefined' ||
+    !('styleDuration' in PerformanceLongAnimationFrameTiming.prototype));
+</script>
+<p>No se ve desde una página y lo comprueba LOCAL: la tabla de arriba; <code>ProgressEvent</code> dentro de un
+service worker (F2); y que la versión del producto y el perfil no cambian (este paso solo toca lo que se declara).</p>
+</body>
+</html>
