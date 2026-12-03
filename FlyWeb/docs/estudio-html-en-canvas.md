@@ -271,7 +271,90 @@ Solo si Titín lo pide. **Nunca en una versión publicada.**
 
 ## 6. Lo que este papel no resuelve
 
-- El reparto exacto 157/158 de cada commit: no tengo aquí la rama 8103. No cambia el coste.
+- El reparto exacto 157/158 de cada commit. Resuelto en §7.1 con la posición en `main`.
 - Los conflictos reales de H1: se ven al hacer los *cherry-picks*, no antes.
 - Si `--enable-blink-features` basta frente al *override* de Brave (§5).
 - Si en Chrome 159 se publican más CVE de HiC: se sabrá con el boletín de la 159.
+
+## 7. F4-A: ¿portarla poco a poco desde la 156, apagada, o de golpe con una base futura?
+
+Encargo F4 de COORDINACIÓN (03-12, DIRECTIVAS #1304; buzón `NUBE-MOTOR/20261203-1230`). Titín ya decidió que HiC
+**no se enciende**. Lo que queda es si conviene ir trayendo su código, apagado, al ritmo de Chrome. Solo papel.
+
+### 7.1 Datos
+
+**Ritmo de HiC upstream** [V: posición en `main` de cada commit; la 157 sale de `main` en el #1717349 y la 158 en el
+#1727472]:
+
+| Hito | Commits de HiC | Nota |
+|---|---|---|
+| 157 | 48 | incluye el encendido de serie (e6d4a6c874, #1715942): **HiC ya es estable en la 157**, no solo en la 158 |
+| 158 | 20 | |
+| 159 | 15 | más la refactorización de `ExportedCanvasResource` (§3.3) |
+
+**Choques con los portes de seguridad.**
+
+- **Muestra:** los **356 parches de Chromium** de los lotes 3.1.1–3.1.5, `siguiente`, `siguiente-2`, `siguiente-3`,
+  `siguiente-4` y `pendiente`, sin contar pruebas.
+- **Cruce:** los he comparado con los **194 ficheros de código** que tocan los commits de HiC de 157–159.
+- **Método** [V; el script está en el *scratchpad* de MOTOR-48]. Cuenta como choque real que una línea de contexto o
+  borrada del parche de seguridad sea una línea que HiC cambia en el mismo fichero.
+
+| Medida | Parches | % |
+|---|---|---|
+| Tocan algún fichero que HiC también cambia | 35 | 9,8 % |
+| Tocan `core/paint`, `cc/` o `platform/graphics/compositing`/`paint` | **3** | 0,8 % |
+| **Comparten líneas con HiC** (choque real probable) | **4** | **1,1 %** |
+| Solo rozan una línea vecina del json5 de banderas (choque mecánico, de un minuto) | 11 | 3,1 % |
+
+Los 4 son estos:
+
+- `3.1.1/0035`: filtro de `context2d`, en `base_rendering_context_2d.cc`;
+- `3.1.4/0002`: `getContext` reentrante, en `html_canvas_element.cc` y `offscreen_canvas.cc`;
+- `pendiente/0008`: transformación del canvas, en `element.cc`;
+- `siguiente-4/0017`: `computed_style_extra_fields.json5`.
+
+**Ninguna nota de los lotes 3.0.1–3.1.5 ni de siguiente-3/4 cuenta un porte que hubiera que rehacer a mano porque
+upstream ya trajera código de HiC** [V: `grep` en los CONTENIDO e INVENTARIO].
+
+**Arreglos de HiC despachados como «no aplica: apagado»:** 10 CVE en tres lotes (3.0.1: 3; 3.1.4: 4; 3.1.5: 3). Los 8 de
+la 159 todavía no tienen boletín.
+
+### 7.2 Lectura
+
+1. **El miedo de partida no se cumple.** Que pintura, cc y composición se separen de upstream apenas estorba a los demás
+   portes: 1 de cada 100 parches comparte líneas con HiC, y casi ningún arreglo de seguridad toca `core/paint` o
+   `cc/`. Esto vale **en los dos sentidos**:
+   - si no portamos HiC, la 156 se queda atrás, pero eso no ha roto ningún porte;
+   - si la portamos, tampoco estorbaría.
+2. **Portarla apagada no es gratis ni neutro:**
+   - **Coste:** unos 83 commits de entrada, y después 15–20 por hito de Chrome.
+   - **Un riesgo que hoy no tenemos:** parte del código de HiC corre aunque la función esté apagada. Lo hacen la
+     contabilidad de `IsInCanvasSubtree` al asignar *slots* y las invalidaciones de la transformación del canvas.
+     `pendiente/0008` es un UAF de ese tipo que se alcanza con HiC apagado.
+   - **Seguridad:** con más código de HiC dentro, más arreglos de HiC dejan de ser «no aplica»: 2–3 por lote, a portar
+     con prueba.
+3. **En un salto de base no cambia nada.** El salto toma upstream entero.
+   - Los *cherry-picks* de HiC que hubiéramos hecho desaparecen solos, porque ya vienen en la base nueva; no hay que
+     rebasarlos.
+   - Lo único nuestro que sobrevive es la línea del *override* que la apaga.
+   - **Todo el trabajo de ir poco a poco se tira en el salto.** No acorta el salto ni lo encarece.
+   - La salvaguarda de DIRECTIVAS («si cae la proporción de arreglos que entran limpios, se propone un salto de base»)
+     **no se mueve por HiC**: ese 1 % no la desplaza.
+4. **Tampoco ayuda a la huella.** Portada pero apagada, HiC sigue ausente para cualquier web, igual que hoy (F4-B,
+   `version-declarada-158.md` §4).
+
+### 7.3 Recomendación
+
+- **Ni poco a poco ni ahora.** Dejar el código de la 156 como está, apagado. Seguir despachando sus CVE como «no
+  aplica», que cuesta una línea por CVE.
+- HiC llega **gratis con la próxima base**. Si entonces sigue sin quererse, basta mantener la línea del *override*.
+- **Solo si Titín la quiere antes de ese salto**, un porte de una vez (la compilación de prueba de §5) cuando la API se
+  asiente: el PR de HTML fusionado, o señal de Firefox o Safari. Al ritmo actual (48 → 20 → 15 commits por hito), eso
+  pinta a 160–161 [I].
+- **Cifras para comparar:**
+
+  | Opción | Coste ahora | Coste por hito | CVE de HiC a portar por lote | Ganancia hasta el salto |
+  |---|---|---|---|---|
+  | Poco a poco, apagada | unos 83 commits | 15–20 commits | 2–3 | ninguna |
+  | Esperar al salto | 0 | 0 | 0 | — |
