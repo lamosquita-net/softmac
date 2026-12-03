@@ -9,7 +9,7 @@
      Abrir desde http://127.0.0.1; no carga nada de fuera. Cada línea dice ok o FALLO.
      Pasarla también en un Chrome 158 real de Mac (Stable 158.0.8127.10x): todo lo que allí sale ok tiene que salir ok
      aquí, salvo las líneas «NO a propósito», que en Chrome 158 salen FALLO porque él sí lo tiene (HiC y compañía
-     llegan con la próxima base), y la de la marca «Google Chrome». -->
+     llegan con la próxima base; las APIs de IA, según decida Titín), y la de la marca «Google Chrome». -->
 <style>
   :root { color-scheme: light; font: 15px/1.5 -apple-system, sans-serif; }
   body { margin: 2em; max-width: 60em; }
@@ -31,12 +31,17 @@ idéntico entre 156 y 158; esto lo confirma en el cable.</p>
 <table>
   <tr><th>Medida</th><th>Cómo</th><th>Diferencia admitida</th></tr>
   <tr><td>JA4 (TLS sobre TCP)</td><td><code>https://tls.peet.ws/api/all</code>, campo <code>tls.ja4</code>; o
-    Wireshark con el plugin JA4 de FoxIO</td><td>ninguna</td></tr>
+    Wireshark con el plugin JA4 de FoxIO</td><td>ninguna. CfT 158.0.8127.107:
+    <code>t13d1518h2_8daaf6152771_4980c97edce0</code></td></tr>
   <tr><td>JA4Q (QUIC, HTTP/3)</td><td>Wireshark con el plugin JA4 sobre el Initial de QUIC a un sitio con HTTP/3
-    (p. ej. <code>www.google.com</code>, tras una primera visita para que salga Alt-Svc)</td><td>ninguna</td></tr>
+    (p. ej. <code>www.google.com</code>, tras una primera visita para que salga Alt-Svc)</td><td>ninguna. CfT 158:
+    <code>q13d0313h3_55b375c5d22e_eb028bd37c08</code></td></tr>
   <tr><td>Akamai / HTTP/2</td><td><code>tls.peet.ws/api/all</code>: <code>http2.akamai_fingerprint</code> (SETTINGS,
     WINDOW_UPDATE, PRIORITY, orden de pseudocabeceras) y el orden de cabeceras del primer HEADERS</td>
-    <td>ninguna</td></tr>
+    <td>ninguna. CfT 158: <code>1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p</code></td></tr>
+  <tr><td><code>Accept</code> de imágenes</td><td>DevTools, Red: cabeceras de la petición de una imagen
+    (o un servidor local que las registre)</td><td>ninguna: las dos mandan
+    <code>image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8</code></td></tr>
   <tr><td>Client Hints en cabeceras</td><td>la misma respuesta de <code>tls.peet.ws</code> (o un servidor local que
     pida <code>Accept-CH</code> de todas): <code>Sec-CH-UA</code>, <code>-Full-Version-List</code>,
     <code>-Platform-Version</code>, <code>-Mobile</code>, <code>-Arch</code>, <code>-Bitness</code></td>
@@ -102,7 +107,12 @@ idéntico entre 156 y 158; esto lo confirma en el cable.</p>
   prueba('text-overflow con cadena', () => CSS.supports('text-overflow', '"…"'));
   prueba('position-visibility: anchor-valid', () => CSS.supports('position-visibility', 'anchor-valid'));
   prueba('::highlight(*)', () => CSS.supports('selector(::highlight(*))'));
-  prueba('float: flow-start', () => CSS.supports('float', 'flow-start'));
+  prueba('flow-start / flow-end en alineación (y se serializan así)', () => {
+    const d = document.createElement('div'); d.style.display = 'flex'; d.style.justifyContent = 'flex-start';
+    document.body.append(d); const v = getComputedStyle(d).justifyContent; d.remove();
+    return { ok: CSS.supports('justify-content', 'flow-start') && CSS.supports('align-self', 'flow-end') && v === 'flow-start',
+      nota: `flex-start → ${v}` };
+  });
   prueba(':buffering', () => CSS.supports('selector(:buffering)'));
   // F2: métodos de insertar HTML
   prueba('Element.appendHTML / prependHTML / beforeHTML / afterHTML / replaceWithHTML', () => {
@@ -116,8 +126,6 @@ idéntico entre 156 y 158; esto lo confirma en el cable.</p>
   // Como Chrome 158 (o por privacidad): ausencias que también tiene él
   prueba('XSLT NO (Chrome 158 ya lo quitó)', () => typeof XSLTProcessor === 'undefined');
   prueba('Sin Protected Audience (Brave)', () => !('joinAdInterestGroup' in navigator) && !('runAdAuction' in navigator));
-  prueba('Sin APIs de IA (LanguageModel, Summarizer, Translator)', () =>
-    typeof LanguageModel === 'undefined' && typeof Summarizer === 'undefined' && typeof Translator === 'undefined');
 
   // NO a propósito: Chrome 158 sí lo tiene; llega con la próxima base (DIRECTIVAS #1304/#1305)
   prueba('HTML en canvas (drawElementImage, requestPaint) NO a propósito', () =>
@@ -133,6 +141,8 @@ idéntico entre 156 y 158; esto lo confirma en el cable.</p>
   prueba('WebTransport reliability / draining NO a propósito', () =>
     typeof WebTransport === 'undefined' ||
     (!('reliability' in WebTransport.prototype) && !('draining' in WebTransport.prototype)));
+  prueba('APIs de IA (LanguageModel, Summarizer, Translator) NO a propósito; lo decide Titín (regla 20)', () =>
+    typeof LanguageModel === 'undefined' && typeof Summarizer === 'undefined' && typeof Translator === 'undefined');
   prueba('LoAF styleDuration NO a propósito', () =>
     typeof PerformanceLongAnimationFrameTiming === 'undefined' ||
     !('styleDuration' in PerformanceLongAnimationFrameTiming.prototype));

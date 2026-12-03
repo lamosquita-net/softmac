@@ -4,7 +4,8 @@ Encargo F5 de COORDINACIÓN (DIRECTIVAS #1304/#1305). Estudio: `FlyWeb/docs/vers
 
 ## Qué es
 - **Solo brave-core**. En Chromium no hace falta nada: la rama de F1+F2 (árbol `ea7a1df68d`) se queda como está.
-- Base: brave-core `local/323` `48292039`. Árbol resultante: **`685e5b179dfba1500b5e072046647fba49ada85b`**.
+- Base: brave-core `48292039` = `local/323` más los tres parches de Linux de la 3.2.3 (no están en origin; dato de
+  LOCAL-25). Árbol resultante: **`685e5b179dfba1500b5e072046647fba49ada85b`**.
 - Paso aparte de F1/F2: para quitarlo, `git revert` de estos dos commits (o no aplicarlos). No toca nada más.
 - **No compilado** aquí. Los 5 parches de `patches/` pasan `git apply --check` contra los ficheros de la 156.0.8078.142,
   que son iguales blob a blob a los de nuestro chromium.
@@ -26,6 +27,12 @@ Encargo F5 de COORDINACIÓN (DIRECTIVAS #1304/#1305). Estudio: `FlyWeb/docs/vers
    - los componentes siguen con la versión real.
 
 La versión del producto (156.1.99.N) y el perfil no cambian. En «Acerca de» saldrá «(motor 158)».
+
+## Cambios del 03-12 tarde (LOCAL-25 con CfT 158.0.8127.107)
+- `motor-158.html` corregida: `flow-start` es de alineación (`justify-content`), no de `float`; las APIs de IA pasan a
+  «NO a propósito» (Chrome 156 de Mac ya las tiene; lo decide Titín). Añadidas las huellas de CfT 158 y la fila del
+  `Accept` de imágenes.
+- Versión: nos quedamos con .107; el número definitivo se ajusta al Stable del día de publicar.
 
 ## Qué pasar
 - `motor-158.html` en FlyWeb y en un Chrome 158 real de Mac, desde `http://127.0.0.1`. Las líneas «NO a propósito»
