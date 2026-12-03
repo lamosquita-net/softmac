@@ -1,0 +1,254 @@
+From e32752ba8513cfcedbf8e29d71489333d60238de Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 08:27:08 +0000
+Subject: [PATCH 13/13] [FlyWeb F1] WPT from 158.0.8127.123 for anchor-valid
+ and ::highlight(*)
+
+Brings the web platform tests of two F1 features to their state in
+Chrome 158:
+- css-anchor-position/position-visibility-anchor-valid-001(-ref).html,
+  as amended by the tests added in the I2S thread (f28269e86f81).
+- css-highlight-api/custom-highlight-universal-*: drops ".tentative"
+  now that the spec covers the universal selector (9cc1c705943d).
+
+Tests only; no -expected.txt baselines.
+---
+ ...sition-visibility-anchor-valid-001-ref.html |  3 +++
+ .../position-visibility-anchor-valid-001.html  | 18 ++++++++++++++++++
+ ...ighlight-universal-deep-chain-001-ref.html} |  0
+ ...om-highlight-universal-deep-chain-001.html} |  4 ++--
+ ...stom-highlight-universal-escaped-star.html} |  2 +-
+ ...ghlight-universal-inheritance-001-ref.html} |  0
+ ...m-highlight-universal-inheritance-001.html} |  4 ++--
+ ...highlight-universal-no-named-rule-001.html} |  2 +-
+ ...light-universal-no-named-rule-002-ref.html} |  0
+ ...highlight-universal-no-named-rule-002.html} |  4 ++--
+ ...stom-highlight-universal-painting-001.html} |  2 +-
+ ...stom-highlight-universal-painting-002.html} |  2 +-
+ ...-highlight-universal-painting-003-ref.html} |  0
+ ...stom-highlight-universal-painting-003.html} |  4 ++--
+ ...-universal-parsing-and-computed-style.html} |  2 +-
+ 15 files changed, 34 insertions(+), 13 deletions(-)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-deep-chain-001.tentative-ref.html => custom-highlight-universal-deep-chain-001-ref.html} (100%)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-deep-chain-001.tentative.html => custom-highlight-universal-deep-chain-001.html} (86%)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-escaped-star.tentative.html => custom-highlight-universal-escaped-star.html} (87%)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-inheritance-001.tentative-ref.html => custom-highlight-universal-inheritance-001-ref.html} (100%)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-inheritance-001.tentative.html => custom-highlight-universal-inheritance-001.html} (85%)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-no-named-rule-001.tentative.html => custom-highlight-universal-no-named-rule-001.html} (86%)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-no-named-rule-002.tentative-ref.html => custom-highlight-universal-no-named-rule-002-ref.html} (100%)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-no-named-rule-002.tentative.html => custom-highlight-universal-no-named-rule-002.html} (90%)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-painting-001.tentative.html => custom-highlight-universal-painting-001.html} (87%)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-painting-002.tentative.html => custom-highlight-universal-painting-002.html} (87%)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-painting-003.tentative-ref.html => custom-highlight-universal-painting-003-ref.html} (100%)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-painting-003.tentative.html => custom-highlight-universal-painting-003.html} (81%)
+ rename third_party/blink/web_tests/external/wpt/css/css-highlight-api/{custom-highlight-universal-parsing-and-computed-style.tentative.html => custom-highlight-universal-parsing-and-computed-style.html} (92%)
+
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001-ref.html b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001-ref.html
+index 0515db38b124f4379b60fcbb5edee569b6a04ff8..02b5a16c0f4779f43f189e486e1ea8f1d5f89e43 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001-ref.html
++++ b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001-ref.html
+@@ -27,3 +27,6 @@
+ <div class="container"><div class="anchor"></div></div>
+ <div class="container"><div class="anchor"></div></div>
+ <div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001.html b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001.html
+index eb3b9d68e5ca06dd718f4778e2cb6461ea1ba094..b06ba11e370844d72a8f5ab06af8cd495613affc 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001.html
++++ b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001.html
+@@ -91,3 +91,21 @@
+   <div class="anchor"></div>
+   <div class="target red" style="position-anchor: --missing; position-area: bottom; inset: 0;"></div>
+ </div>
++
++<!-- Case 11: anchor-size(--explicit) with invalid default anchor (default anchor not referenced) -->
++<div class="container red">
++  <div class="anchor" style="anchor-name: --explicit11;"></div>
++  <div class="target green" style="position-anchor: --missing; top: 50px; left: 0; width: anchor-size(--explicit11 width); height: 50px;"></div>
++</div>
++
++<!-- Case 12: anchor() with valid default anchor, plus anchor(--missing) that doesn't resolve -->
++<div class="container red">
++  <div class="anchor" style="anchor-name: --a12;"></div>
++  <div class="target green" style="position-anchor: --a12; top: anchor(--missing bottom, 50px); left: anchor(left);"></div>
++</div>
++
++<!-- Case 13: anchor-size() with valid default anchor, plus anchor-size(--missing) that doesn't resolve -->
++<div class="container red">
++  <div class="anchor" style="anchor-name: --a13;"></div>
++  <div class="target green" style="position-anchor: --a13; top: 50px; left: 0; width: anchor-size(--missing width, 50px); height: anchor-size(height);"></div>
++</div>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-deep-chain-001.tentative-ref.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-deep-chain-001-ref.html
+similarity index 100%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-deep-chain-001.tentative-ref.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-deep-chain-001-ref.html
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-deep-chain-001.tentative.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-deep-chain-001.html
+similarity index 86%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-deep-chain-001.tentative.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-deep-chain-001.html
+index d528bf87d3aae40019d4b1a0998ebaeabaa794cc..09878533d51e78bb4c3ed9a817ff3f924cbba805 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-deep-chain-001.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-deep-chain-001.html
+@@ -2,8 +2,8 @@
+ <meta charset="UTF-8">
+ <title>Custom Highlight: ::highlight(*) on :root reaches a named highlight through rule-less intermediate elements</title>
+ <link rel="author" href="mailto:seokho@chromium.org">
+-<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/9091">
+-<link rel="match" href="custom-highlight-universal-deep-chain-001.tentative-ref.html">
++<link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#selectordef-highlight-highlight-name-selector">
++<link rel="match" href="custom-highlight-universal-deep-chain-001-ref.html">
+ <meta name="assert" value="The ::highlight(*) base style propagates through rule-less intermediate elements.">
+ <style>
+   :root::highlight(*) {
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-escaped-star.tentative.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-escaped-star.html
+similarity index 87%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-escaped-star.tentative.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-escaped-star.html
+index 2f642ef613a8f8c2a019454e320f5b1030592177..4ffcd63c353b5ea8f65f23c8872eaf4ee5f969f7 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-escaped-star.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-escaped-star.html
+@@ -2,7 +2,7 @@
+ <meta charset="UTF-8">
+ <title>Custom Highlight: ::highlight(*) computed style must not be confused with the escaped name \*</title>
+ <link rel="author" title="Tim Nguyen" href="https://github.com/nt1m">
+-<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/9091">
++<link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#selectordef-highlight-highlight-name-selector">
+ <script src="/resources/testharness.js"></script>
+ <script src="/resources/testharnessreport.js"></script>
+ <style>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-001.tentative-ref.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-001-ref.html
+similarity index 100%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-001.tentative-ref.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-001-ref.html
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-001.tentative.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-001.html
+similarity index 85%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-001.tentative.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-001.html
+index 3c5234d9a3a0c1c5c2ae49e976291a7277aa893c..b0b1f0b1cfafcbc50e912ce43acb23a7682d0bfc 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-001.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-001.html
+@@ -2,8 +2,8 @@
+ <meta charset="UTF-8">
+ <title>Custom Highlight: ::highlight(*) on :root reaches a named highlight on a descendant</title>
+ <link rel="author" href="mailto:seokho@chromium.org">
+-<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/9091">
+-<link rel="match" href="custom-highlight-universal-inheritance-001.tentative-ref.html">
++<link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#selectordef-highlight-highlight-name-selector">
++<link rel="match" href="custom-highlight-universal-inheritance-001-ref.html">
+ <meta name="assert" value="A named highlight with no rule on its ancestors inherits from the ancestor's ::highlight(*) style.">
+ <style>
+   :root::highlight(*) {
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-001.tentative.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-001.html
+similarity index 86%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-001.tentative.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-001.html
+index 9467bd5089c2bc3a7b41ab493981beec889cffb5..6744825309bb4b21eb9bc3cae0121debfb343a44 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-001.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-001.html
+@@ -2,7 +2,7 @@
+ <meta charset="UTF-8">
+ <title>Custom Highlight: a registered highlight with no named rule paints with the ::highlight(*) style</title>
+ <link rel="author" href="mailto:seokho@chromium.org">
+-<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/9091">
++<link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#selectordef-highlight-highlight-name-selector">
+ <link rel="match" href="custom-highlight-universal-painting-001-ref.html">
+ <meta name="assert" value="A registered highlight with no ::highlight() rule falls back to the element's ::highlight(*) style when painted.">
+ <style>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-002.tentative-ref.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-002-ref.html
+similarity index 100%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-002.tentative-ref.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-002-ref.html
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-002.tentative.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-002.html
+similarity index 90%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-002.tentative.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-002.html
+index faedbae734eefa4eebf989b90351c60d71908cde..e15f201b025568956cc38de5dc9239666f45ca06 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-002.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-002.html
+@@ -2,9 +2,9 @@
+ <meta charset="utf-8">
+ <title>Custom Highlight: ::highlight(*) applies to all registered highlights</title>
+ <link rel="author" title="Seokho Song" href="mailto:seokho@chromium.org">
+-<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/9091">
++<link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#selectordef-highlight-highlight-name-selector">
+ <meta name="assert" content="::highlight(*) applies to every registered custom highlight.">
+-<link rel="match" href="custom-highlight-universal-no-named-rule-002.tentative-ref.html">
++<link rel="match" href="custom-highlight-universal-no-named-rule-002-ref.html">
+ <style>
+   :root::highlight(*) { color: green; }
+ </style>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-001.tentative.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-001.html
+similarity index 87%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-001.tentative.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-001.html
+index 3d0b517b652fcaeaecf667a2b5ff6331d7e4f2ea..fd6d86dd9d5b80f7ce9a42c979dbcd98ba2e62f6 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-001.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-001.html
+@@ -2,7 +2,7 @@
+ <meta charset="UTF-8">
+ <title>Custom Highlight: ::highlight(*) acts as a base for a named highlight</title>
+ <link rel="author" href="mailto:seokho@chromium.org">
+-<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/9091">
++<link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#selectordef-highlight-highlight-name-selector">
+ <link rel="match" href="custom-highlight-universal-painting-001-ref.html">
+ <meta name="assert" value="The ::highlight(*) declarations merge into a named highlight's cascade; the named rule overrides conflicting properties.">
+ <style>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-002.tentative.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-002.html
+similarity index 87%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-002.tentative.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-002.html
+index 1693cdaee6d77458e30e0c9484fa7cf1229005cf..5e0874f33d2cf4ff47e13dce7f9817df37416aed 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-002.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-002.html
+@@ -2,7 +2,7 @@
+ <meta charset="UTF-8">
+ <title>Custom Highlight: a named highlight overrides ::highlight(*) declared later in source</title>
+ <link rel="author" href="mailto:seokho@chromium.org">
+-<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/9091">
++<link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#selectordef-highlight-highlight-name-selector">
+ <link rel="match" href="custom-highlight-universal-painting-001-ref.html">
+ <meta name="assert" value="::highlight(*) contributes 0 specificity, so a named rule wins conflicting properties even when the universal rule comes later in source order.">
+ <style>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-003.tentative-ref.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-003-ref.html
+similarity index 100%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-003.tentative-ref.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-003-ref.html
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-003.tentative.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-003.html
+similarity index 81%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-003.tentative.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-003.html
+index 9397d9be8b8cb84e04dfc7f4bfa5b04f63be4142..fb5b79a006248179d2e3c76f5252a3e0df2f3fb0 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-003.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-painting-003.html
+@@ -2,8 +2,8 @@
+ <meta charset="UTF-8">
+ <title>Custom Highlight: ::highlight(*) acts as a base for multiple named highlights</title>
+ <link rel="author" href="mailto:seokho@chromium.org">
+-<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/9091">
+-<link rel="match" href="custom-highlight-universal-painting-003.tentative-ref.html">
++<link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#selectordef-highlight-highlight-name-selector">
++<link rel="match" href="custom-highlight-universal-painting-003-ref.html">
+ <meta name="assert" value="The universal base merges into each named highlight's cascade independently.">
+ <style>
+   ::highlight(*) {
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-parsing-and-computed-style.tentative.html b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-parsing-and-computed-style.html
+similarity index 92%
+rename from third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-parsing-and-computed-style.tentative.html
+rename to third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-parsing-and-computed-style.html
+index bf8a84b5097228711cd434d4bf1d6270ffb13783..b02c0878b8a5e9c75a2a9e5cd0072a10ba53323f 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-parsing-and-computed-style.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/css/css-highlight-api/custom-highlight-universal-parsing-and-computed-style.html
+@@ -2,7 +2,7 @@
+ <meta charset="UTF-8">
+ <title>Custom Highlight: ::highlight(*) parsing, serialization, and computed style</title>
+ <link rel="author" href="mailto:seokho@chromium.org">
+-<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/9091">
++<link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#selectordef-highlight-highlight-name-selector">
+ <script src="/resources/testharness.js"></script>
+ <script src="/resources/testharnessreport.js"></script>
+ <script src="/css/support/parsing-testcommon.js"></script>
+-- 
+2.43.0
+

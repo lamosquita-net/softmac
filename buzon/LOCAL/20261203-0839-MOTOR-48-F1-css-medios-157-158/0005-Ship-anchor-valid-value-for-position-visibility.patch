@@ -1,0 +1,36 @@
+From 665ebedf084c5dae67320a2379981c1119d65ea7 Mon Sep 17 00:00:00 2001
+From: Mason Freed <masonf@chromium.org>
+Date: Thu, 1 Oct 2026 10:56:39 -0700
+Subject: [PATCH 05/13] Ship `anchor-valid` value for `position-visibility`
+
+I2S:
+https://groups.google.com/a/chromium.org/g/blink-dev/c/2NYLp-Jcff0?e=48417069
+
+Fixed: 333421963
+Change-Id: I87d5376d8f5eb57dbd364abb76eb749c1ada0b96
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8445290
+Auto-Submit: Mason Freed <masonf@chromium.org>
+Reviewed-by: Chris Harrelson <chrishtr@chromium.org>
+Commit-Queue: Mason Freed <masonf@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1709208}
+(cherry picked from commit af33aa0b8c8467336398bd9e14108abb06608663)
+---
+ .../blink/renderer/platform/runtime_enabled_features.json5      | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 7248a7167f3b299b6b0ab52083402bc954fb1572..3b9ac321c3b5705e26c2061c9f875f9fd2eae020 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -1922,7 +1922,7 @@
+       // Support for `position-visibility: anchor-valid`.
+       // See crbug.com/333421963.
+       name: "CSSPositionVisibilityAnchorValid",
+-      status: "experimental",
++      status: "stable",
+     },
+     {
+       // The @private rule declares lexically-scoped custom properties that are
+-- 
+2.43.0
+
