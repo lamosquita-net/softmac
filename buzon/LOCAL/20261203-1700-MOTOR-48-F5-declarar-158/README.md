@@ -30,7 +30,7 @@ La versión del producto (156.1.99.N) y el perfil no cambian. En «Acerca de» s
 
 ## Cambios del 03-12 tarde (LOCAL-25 con CfT 158.0.8127.107)
 - `motor-158.html` corregida: `flow-start` es de alineación (`justify-content`), no de `float`; las APIs de IA pasan a
-  «NO a propósito» (Chrome 156 de Mac ya las tiene; lo decide Titín). Añadidas las huellas de CfT 158 y la fila del
+  «NO a propósito» (Chrome 156 de Mac ya las tiene; apagadas por directiva de Titín del 03-12). Añadidas las huellas de CfT 158 y la fila del
   `Accept` de imágenes.
 - Versión: nos quedamos con .107; el número definitivo se ajusta al Stable del día de publicar.
 
