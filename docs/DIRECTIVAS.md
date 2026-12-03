@@ -118,7 +118,9 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   Rewriter, Proofreader…) siguen apagadas aunque el Chrome declarado las lleve de serie. No aportan hoy, exigen bajar de
   Google un modelo de varios GB (privacidad, regla 20) y en los Mac que siguen en Mojave no funcionarían. Su ausencia ya
   existía declarando 156 y no cambia con la 158 ([`version-declarada-158.md`](../FlyWeb/docs/version-declarada-158.md) §3.2).
-  Se revisa si las webs empiezan a usarlas de verdad.
+  **Tampoco en el futuro** (Titín, 03-12): descargar una IA de Google deja la privacidad en manos de lo que Google decida,
+  y además ocupa mucho y gasta muchos recursos; su uso no se considera una ventaja. **Se declara en la web**, con nuestras
+  razones y las ventajas de no llevarla (portada y página de privacidad).
 - **WebGL sin falsear** (Titín, 27-10): en Mojave la cadena del renderizador es la de OpenGL, distinta de la de Chrome 132 en Metal;
   no se iguala con `ANGLE_GL_RENDERER`. Fuente: `gpu-red-129-132.md` (FM.46).
 - **Finch: lo que Chrome cambia por configuración de campo no está en el código** (15-10 y 20-10): la referencia es lo
