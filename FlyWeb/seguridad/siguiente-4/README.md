@@ -13,7 +13,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 |---|---|---|---|
 | chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0037` | **`69e34048ef`** (hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
-| brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0004` | **`0adf91dc23`** (hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
+| brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0005` | **`fe364e062b`** (hasta `0004`: `0adf91dc23`; hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
 
 **Sobre el árbol de LOCAL.** El árbol de Chromium de la 3.2.3 (`local/323-chromium`) se montó sobre
@@ -300,6 +300,22 @@ con desplazamiento de línea.
   (`browser_interface_binders.cc`, `storage_access_handle.cc` y la prueba). Brave no usa estas clases.
 - **Aplica a Mac y Linux.** **Para LOCAL:** `content_unittests --gtest_filter='SharedWorkerServiceImplTest.*'`.
 
+## `brave-core/0005`: V8, el barrido concurrente lee el tamaño de los objetos sincronizado con el *slack tracking* (crbug 585624829)
+
+**Merge oficial a la 15.6 `e3c68409ba`** (15.6.75.98, main `19e0ce82c7`; bugs 590972228 y 585624829; 03-12). Aplica
+tal cual con `git am` encima de `0001`–`0004`. Gravedad sin publicar. El código es el mismo que el de los merges 15.8
+`3655547eed` y 15.9 `c84452baaa` (el de la 15.8 no aplicaba en la 15.6 por el contexto de `sweeper.cc`; el merge 15.6
+sí).
+
+- **El fallo:** el barrido concurrente leía el mapa de un objeto y luego el `instance_size` de ese mapa sin comprobar
+  que el objeto lo seguía teniendo. Si entretanto el objeto migraba de mapa y el *slack tracking* encogía el mapa
+  antiguo, el barrido tomaba un tamaño menor que el real del objeto.
+- **El arreglo:** `CompleteInobjectSlackTracking` publica el tamaño encogido con un *release store*; el recorrido
+  concurrente lo lee con *acquire* y vuelve a leer el mapa para confirmar que no ha cambiado. `LiveObjectRange` pasa a
+  ser plantilla sobre `ConcurrencyMode` y el merge ajusta todas sus llamadas en la 15.6 (comprobado con `git grep`).
+  Sin prueba nueva (solo se ajusta `test/cctest/heap/test-mark-compact.cc`). Sin cambio de *cache epoch*.
+- **Para D8-LINUX:** compilar `d8` y `cctest`; cctest `test-mark-compact/*` y mjsunit con `--stress-compaction`.
+
 ## `brave-core/0004`: V8, Maglev comprueba el índice de predecesor en los puntos de unión (crbug 581676353, **CVE-2026-141828**, Medio)
 
 V8 15.8 **`dde423cbb0`** (main `0a81625b98`). Sin merge a la 15.6. Aplica tal cual sobre la 15.6 con `0001`–`0003`.
@@ -571,11 +587,6 @@ espera de la M159 8154 `9ebddc0604`.
   rasterización puede vaciar *callbacks* de la GPU que destruyen el reproductor y su compositor (uso tras liberar). Aplica
   a Mac y Linux (WebRTC/`getUserMedia` en `<video>`). En la 156 `CopyFrame()` recibe el `PaintCanvasVideoRenderer` del
   reproductor y fallan los 4 bloques de `web_media_player_ms_compositor.cc` y 2 de las pruebas: se espera el merge M156.
-- **V8 `19e0ce82c7` (main), «[heap] Synchronize LiveObjectRange size reads with slack tracking»** (crbug 585624829,
-  Change-Id `I71310c9316…`; merges 15.8 `3655547eed` y 15.9 `c84452baaa`, 03-12). Carrera entre el barrido concurrente
-  y el ajuste de *slack tracking*: el barrido podía leer un tamaño de objeto ya encogido. Gravedad sin publicar. En la
-  15.6 aplican 9 de sus 10 ficheros; falla un bloque de `sweeper.cc`. Es código de sincronización del recolector: se
-  espera su merge a la 15.6 (el de ThinStrings, del mismo lote 5856248xx, llegó en una semana).
 - **8154 `2c22a8ed4c` [M159] *Workers* con CSP sandbox** (bugs 590348573 y 576714376). Depende de un arreglo previo y de
   refactorizaciones que la 156 no tiene: se espera el merge M156.
 - Las pruebas de `raster_decoder_unittest.cc` del gemelo M156 de `siguiente-3/chromium/0062` (8078 `53eef8bb25`). El
