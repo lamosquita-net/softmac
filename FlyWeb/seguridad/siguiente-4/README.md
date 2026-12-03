@@ -791,6 +791,13 @@ den falsos fallos.
   `layer_tree_impl.cc`) y `swap_promise_manager_unittest.cc` aplican limpio; solo falla el bloque de includes de
   `layer_tree_impl_unittest.cc`: **se espera el merge M156**, sin prisa (si no llega, la adaptación es trivial).
 
+- **8154 `1168500db3`** [M159] «Avoid animation registration when disposing a ScrollableArea» (main `daa727119b`;
+  crbugs 589800514, 592452421; Change-Id `I6cc1d1a284…`; 03-12). Al desligar un `ScrollableArea`, `CancelAnimation()`
+  lo registraba para un fotograma de animación y escribía en un `Member` desde un prefinalizador de Oilpan. Arreglo
+  mínimo de una función (`scroll_animator_compositor_coordinator.cc`): `element_detached_` se marca antes y no se
+  registra si ya está desligado. Aplica a Mac y Linux (`ProgrammaticScrollPromise` es *stable* en la 156). **Aplica
+  limpio en la 156**, pero es M159: **se espera el merge M156**, sin prisa.
+
 - **8154 `45581f6b21`** [M159] «Resize large images before passing to barcode detector» (main `2ccad2ee93`; crbugs
   589462384, 592648748; Change-Id `Id2c925484b…`). Complemento de `chromium/0002` (**solo Linux**): reduce las imágenes
   grandes en el renderer tras la *feature* `kBarcodeDetectorDownscaleOversizedImages`. Es un cambio grande (45 KB):
