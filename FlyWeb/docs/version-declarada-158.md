@@ -128,6 +128,7 @@ Se han tomado las funciones que pasan a `stable` en Mac en cada hito [V: json5].
 | Espacios de color `srgb-linear`/`display-p3-linear` | no | `getContext('2d',{colorSpace:'srgb-linear'})` y `getContextAttributes()` | M (`novedades-motor.md`) |
 | WebTransport `headers` y `reliability` | no | `'reliability' in WebTransport.prototype` | S (red: QUIC, principio 13) |
 | Fledge y `AdInterestGroup` **retirados** | ausentes (Brave) | — | **coherente**: en 157 ya no están |
+| APIs de IA integrada (`LanguageModel`, `Summarizer`, `Translator`, `LanguageDetector`, `Writer`, `Rewriter`) | **no** (FlyWeb no las expone) | `typeof LanguageModel` | **no es de la 158**: en Mac ya son `stable` en la 156 y la 157 [V: json5], así que hoy, declarando 156, ya se nota. Encenderlas o no lo decide Titín por privacidad (regla 20). Lo vio LOCAL-25 con CfT 158 (03-12) |
 | Fuentes con eje `ital` variable, `::view-transition` como destino de eventos | no | difícil (pintura) | S |
 
 **Declarando 158**, además:
@@ -165,6 +166,13 @@ aclarar Titín.
   **JA4Q: a medir** [M].
 - **Cabeceras.** El `Accept` de imágenes (con JPEG XL) es igual en 156–159 [V]. El de documentos no cambia por la
   retirada de XSLT [V: `network_utils.cc`].
+  - **¿Lo manda FlyWeb?** Sí, por código [V]. `ImageAcceptHeader()` pone `image/jxl` delante cuando están los dos
+    decodificadores (`enable_jxl_decoder` y dav1d) y `kJXLImageFormat` está activa. Las tres cosas son iguales en la 156
+    y en la 158: `enable_jxl_decoder = true` en `third_party/blink/renderer/config.gni` y la función de serie
+    (`ENABLED_BY_DEFAULT`). brave-core no toca ni la función ni el arg, y `build.sh` tampoco. LOCAL-16 ya vio el código Rust
+    de jxl dentro del binario de la 156 (FM.55).
+  - Resultado esperado en las dos: `image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8`. No hace
+    falta nada para que coincida. Lo confirma LOCAL en la fila «`Accept` de imágenes» de `motor-158.html` [M].
 - **Otros.** En la 158 se activan la caché `zstd` del disco (ya en 157) y la aleatorización del puerto TCP en Mac
   (`kTcpPortRandomizationMac`). Ninguna cambia JA4 ni las cabeceras [I].
 
