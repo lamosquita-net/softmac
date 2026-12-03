@@ -1,0 +1,2770 @@
+From 628cdbd36f66141c718c3d480f25cd54cc96f5b1 Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Tue, 6 Oct 2026 11:21:04 -0700
+Subject: [PATCH 06/20] Apply latest spec changes for createParserOptions
+
+This aligns with:
+- https://github.com/whatwg/html/pull/12583
+- https://github.com/w3c/trusted-types/pull/606
+
+Key changes:
+- Remove default `= {}` from `SetHTMLUnsafeOptions.sanitizer` and
+  `ParseHTMLUnsafeOptions.sanitizer` in IDL,
+  and only populate `sanitizer`
+  on the dictionary passed to `createParserOptions` when provided.
+- Update `TrustedTypePolicy.createParserOptions` and
+  `CreateParserOptionsCallback` to accept optional
+  `SetHTMLUnsafeOptions` and variadic `any... args`, passing
+  `"TrustedHTMLParserOptions"` and the
+  sink name when invoked on the default policy.
+- Require default policy `createParserOptions` vetting when author
+  supplied parser options specify `runScripts: true` or a non-empty
+  sanitizer, even
+  when the input is already a `TrustedHTML`. (This is a breaking
+  change! but still protected by the flag)
+- Allow any `TrustedHTMLParserOptions` (even without a sanitizer) to
+  satisfy Trusted Types enforcement for HTML fragment sinks, and use
+  `TrustedTypesCheckForFragment` in `Document.parseHTMLUnsafe`.
+- Bypass `createParserOptions` and ignore sanitization in XML
+  documents,
+  always requiring `TrustedHTML` for XML fragment sinks.
+
+Bug: 491743369
+Change-Id: Ia0b35e3f8720dc318aacafc117098fb3db508b30
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8496967
+Reviewed-by: Daniel Vogelheim <vogelheim@chromium.org>
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Cr-Commit-Position: refs/heads/main@{#1712499}
+(cherry picked from commit 4fd8e1d537c9c5576f2f5fb25169a0027670a587)
+---
+ .../blink/renderer/core/dom/document.cc       |   7 +-
+ .../blink/renderer/core/dom/element.cc        |   8 +-
+ .../blink/renderer/core/dom/element.idl       |   4 +-
+ third_party/blink/renderer/core/dom/range.cc  |   3 +-
+ .../blink/renderer/core/dom/shadow_root.cc    |   3 +-
+ .../core/html/parser/fragment_parser.cc       |  29 +-
+ .../core/html/parser/fragment_parser.h        |   6 +
+ .../renderer/core/sanitizer/sanitizer.cc      |  10 +
+ .../blink/renderer/core/sanitizer/sanitizer.h |   1 +
+ .../core/trustedtypes/trusted_type_policy.cc  |  51 +-
+ .../core/trustedtypes/trusted_type_policy.h   |   6 +
+ .../core/trustedtypes/trusted_type_policy.idl |   2 +-
+ .../trusted_type_policy_options.idl           |   2 +-
+ .../core/trustedtypes/trusted_types_util.cc   |  49 +-
+ .../core/trustedtypes/trusted_types_util.h    |  10 +
+ third_party/blink/web_tests/TestExpectations  |   1 -
+ ...ositional-methods-with-parser-options.html |   4 +-
+ ...-types-runScripts-cannot-be-turned-on.html |   5 +-
+ ...tmlunsafe-with-trustedtypes.tentative.html |  16 +-
+ ...tedhtml-createParserOptions.tentative.html | 638 ++++++++++++++++++
+ ...teParserOptions-report-only.tentative.html | 200 ++++++
+ ...Options-report-only.tentative.html.headers |   2 +
+ ...edtypes-createParserOptions.tentative.html | 205 +++++-
+ .../sethtml-with-trustedtypes.tentative.html  | 117 ++--
+ ...ument-sanitizer-report-only.tentative.html | 330 +++++++++
+ ...nitizer-report-only.tentative.html.headers |   2 +
+ ...html-xml-document-sanitizer.tentative.html | 401 ++++++++++-
+ 27 files changed, 1944 insertions(+), 168 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedhtml-createParserOptions.tentative.html
+ create mode 100644 third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes-createParserOptions-report-only.tentative.html
+ create mode 100644 third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes-createParserOptions-report-only.tentative.html.headers
+ create mode 100644 third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-xml-document-sanitizer-report-only.tentative.html
+ create mode 100644 third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-xml-document-sanitizer-report-only.tentative.html.headers
+
+diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
+index f0da4f918c688b880c7e3d2c0925709d482d22b3..e91b9a9b0002dec0a0e59af10b144c2de507bb37 100644
+--- a/third_party/blink/renderer/core/dom/document.cc
++++ b/third_party/blink/renderer/core/dom/document.cc
+@@ -10363,15 +10363,14 @@ Document* Document::parseHTMLUnsafe(ExecutionContext* context,
+                                     ExceptionState& exception_state) {
+   CHECK(RuntimeEnabledFeatures::TrustedTypesCreateParserOptionsEnabled());
+   UseCounter::Count(context, WebFeature::kHTMLUnsafeMethods);
+-  String compliant_html = TrustedTypesCheckForHTML(
+-      html, context, trusted_types_names::kDocument,
++  FragmentParserOptions fragment_options(options);
++  String compliant_html = TrustedTypesCheckForFragment(
++      html, fragment_options, context, trusted_types_names::kDocument,
+       trusted_types_names::kParseHTMLUnsafe, exception_state);
+   if (exception_state.HadException()) {
+     return nullptr;
+   }
+ 
+-  FragmentParserOptions fragment_options(options);
+-
+   auto* streaming_sanitizer = SanitizerAPI::CreateStreamingSanitizer(
+       Sanitizer::Mode::kUnsafe, fragment_options, exception_state);
+ 
+diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
+index b75695ee612f599906b62b2686d330dc1de07b00..4674baca175441b06fe7cb9c544aa0fcfc2942c2 100644
+--- a/third_party/blink/renderer/core/dom/element.cc
++++ b/third_party/blink/renderer/core/dom/element.cc
+@@ -9829,7 +9829,8 @@ void Element::setInnerHTML(
+   auto [compliant_string, resolved_options] =
+       TrustedTypesCheckForLegacyFragment(
+           html, GetExecutionContext(), trusted_types_names::kElement,
+-          trusted_types_names::kInnerHTML, exception_state);
++          trusted_types_names::kInnerHTML, GetDocument().IsXMLDocument(),
++          exception_state);
+   if (exception_state.HadException()) {
+     return;
+   }
+@@ -9930,7 +9931,8 @@ void Element::setOuterHTML(
+   auto [compliant_string, resolved_options] =
+       TrustedTypesCheckForLegacyFragment(
+           html, GetExecutionContext(), trusted_types_names::kElement,
+-          trusted_types_names::kOuterHTML, exception_state);
++          trusted_types_names::kOuterHTML, GetDocument().IsXMLDocument(),
++          exception_state);
+   if (exception_state.HadException()) {
+     return;
+   }
+@@ -10207,7 +10209,7 @@ void Element::insertAdjacentHTML(const String& where,
+   String compliant_string = TrustedTypesCheckForFragment(
+       html, resolved_options, GetExecutionContext(),
+       trusted_types_names::kElement, trusted_types_names::kInsertAdjacentHTML,
+-      exception_state);
++      GetDocument().IsXMLDocument(), exception_state);
+   if (exception_state.HadException()) {
+     return;
+   }
+diff --git a/third_party/blink/renderer/core/dom/element.idl b/third_party/blink/renderer/core/dom/element.idl
+index 8ced418a656f8c0378095d341df86c291e41a878..46b9a98caf0c62a825a2114b924e545980bdc5d1 100644
+--- a/third_party/blink/renderer/core/dom/element.idl
++++ b/third_party/blink/renderer/core/dom/element.idl
+@@ -34,11 +34,11 @@ dictionary SetHTMLOptions {
+   (Sanitizer or SanitizerConfig or SanitizerPresets) sanitizer = "default";
+ };
+ dictionary SetHTMLUnsafeOptions {
+-  (Sanitizer or SanitizerConfig or SanitizerPresets) sanitizer = {};
++  (Sanitizer or SanitizerConfig or SanitizerPresets) sanitizer;
+   boolean runScripts = false;
+ };
+ dictionary ParseHTMLUnsafeOptions {
+-  (Sanitizer or SanitizerConfig or SanitizerPresets) sanitizer = {};
++  (Sanitizer or SanitizerConfig or SanitizerPresets) sanitizer;
+ };
+ 
+ // https://dom.spec.whatwg.org/#interface-element
+diff --git a/third_party/blink/renderer/core/dom/range.cc b/third_party/blink/renderer/core/dom/range.cc
+index 342fd7c0fce4f324f211dcc21d11dff74c0a9f48..eeb8ae75ada330d0fedd250be4a7f9d1f529726e 100644
+--- a/third_party/blink/renderer/core/dom/range.cc
++++ b/third_party/blink/renderer/core/dom/range.cc
+@@ -1011,7 +1011,8 @@ DocumentFragment* Range::createContextualFragment(
+   String compliant_markup = TrustedTypesCheckForFragment(
+       markup, resolved_options, owner_document_->GetExecutionContext(),
+       trusted_types_names::kRange,
+-      trusted_types_names::kCreateContextualFragment, exception_state);
++      trusted_types_names::kCreateContextualFragment,
++      owner_document_->IsXMLDocument(), exception_state);
+ 
+   if (exception_state.HadException()) {
+     return nullptr;
+diff --git a/third_party/blink/renderer/core/dom/shadow_root.cc b/third_party/blink/renderer/core/dom/shadow_root.cc
+index fc33f9c90b73b441c718be4caf9bdbc77b7024c5..610623188db1a022cd6a56730f43cbbc6da8608d 100644
+--- a/third_party/blink/renderer/core/dom/shadow_root.cc
++++ b/third_party/blink/renderer/core/dom/shadow_root.cc
+@@ -172,7 +172,8 @@ void ShadowRoot::setInnerHTML(
+   auto [compliant_string, resolved_options] =
+       TrustedTypesCheckForLegacyFragment(
+           html, GetExecutionContext(), trusted_types_names::kShadowRoot,
+-          trusted_types_names::kInnerHTML, exception_state);
++          trusted_types_names::kInnerHTML, GetDocument().IsXMLDocument(),
++          exception_state);
+   if (exception_state.HadException()) {
+     return;
+   }
+diff --git a/third_party/blink/renderer/core/html/parser/fragment_parser.cc b/third_party/blink/renderer/core/html/parser/fragment_parser.cc
+index 3be138bdcf2613ee4704106df1a5bbe148fcbf3e..ddf1bde5028dc0cd1aae09d12b6bd44be24c5a9c 100644
+--- a/third_party/blink/renderer/core/html/parser/fragment_parser.cc
++++ b/third_party/blink/renderer/core/html/parser/fragment_parser.cc
+@@ -163,6 +163,19 @@ inline void RemoveElementPreservingChildren(DocumentFragment* fragment,
+   fragment->RemoveChild(element);
+ }
+ 
++bool HasNonEmptySanitizer(
++    const V8UnionSanitizerOrSanitizerConfigOrSanitizerPresets* sanitizer) {
++  if (!sanitizer) {
++    return false;
++  }
++  if (sanitizer->IsSanitizerConfig()) {
++    return !Sanitizer::IsEmpty(sanitizer->GetAsSanitizerConfig());
++  }
++  // Explicit Sanitizer instances (e.g., `new Sanitizer()`) and presets always
++  // require vetting by the default policy when Trusted Types are enforced.
++  return true;
++}
++
+ }  // namespace
+ 
+ FragmentParserOptions::FragmentParserOptions(TrustedHTMLParserOptions* options)
+@@ -183,10 +196,13 @@ FragmentParserOptions::FragmentParserOptions(SetHTMLUnsafeOptions* options)
+                     RuntimeEnabledFeatures::SetHTMLCanRunScriptsEnabled())
+                        ? RunScripts::kRunScripts
+                        : RunScripts::kDontRunScripts),
+-      sanitizer_init_(options->sanitizer()) {}
++      sanitizer_init_(options->getSanitizerOr(nullptr)),
++      requires_default_policy_(run_scripts_ == RunScripts::kRunScripts ||
++                               HasNonEmptySanitizer(sanitizer_init_)) {}
+ 
+ FragmentParserOptions::FragmentParserOptions(ParseHTMLUnsafeOptions* options)
+-    : sanitizer_init_(options->sanitizer()) {}
++    : sanitizer_init_(options->getSanitizerOr(nullptr)),
++      requires_default_policy_(HasNonEmptySanitizer(sanitizer_init_)) {}
+ 
+ FragmentParserOptions::FragmentParserOptions(SetHTMLOptions* options)
+     : sanitizer_init_(options->sanitizer()) {}
+@@ -237,15 +253,6 @@ DocumentFragment* ParseHTMLFragment(const String& markup,
+       options.WillSanitize() ||
+       (config.sanitizer_mode == Sanitizer::Mode::kSafe);
+ 
+-  if (should_sanitize &&
+-      config.force_html != FragmentParserConfig::ForceHtml::kForce &&
+-      config.context_element &&
+-      config.context_element->GetDocument().IsXMLDocument()) {
+-    exception_state.ThrowTypeError(
+-        "Sanitization is not supported in XML documents.");
+-    return nullptr;
+-  }
+-
+   StreamingSanitizer* streaming_sanitizer = nullptr;
+   if (should_sanitize) {
+     streaming_sanitizer = SanitizerAPI::CreateStreamingSanitizer(
+diff --git a/third_party/blink/renderer/core/html/parser/fragment_parser.h b/third_party/blink/renderer/core/html/parser/fragment_parser.h
+index 0f28bbe3b87e35f58b7691a8067c86be9c690618..765fc64fa0490cf10f4832a1b01bc5776dcadb2a 100644
+--- a/third_party/blink/renderer/core/html/parser/fragment_parser.h
++++ b/third_party/blink/renderer/core/html/parser/fragment_parser.h
+@@ -77,6 +77,11 @@ class CORE_EXPORT FragmentParserOptions {
+   bool IsTrusted() const { return trust_mode_ == TrustMode::kTrusted; }
+   RunScripts run_scripts() const { return run_scripts_; }
+   bool WillSanitize() const { return sanitizer_init_ != nullptr; }
++  // Returns true if untrusted parser options specify non-default behavior
++  // (`runScripts: true` or a non-empty `sanitizer`) that must be vetted by the
++  // default Trusted Types policy's `createParserOptions` callback when Trusted
++  // Types are enforced, even if the input markup is already a `TrustedHTML`.
++  bool RequiresDefaultPolicy() const { return requires_default_policy_; }
+   V8UnionSanitizerOrSanitizerConfigOrSanitizerPresets* sanitizer_init() const {
+     return sanitizer_init_;
+   }
+@@ -86,6 +91,7 @@ class CORE_EXPORT FragmentParserOptions {
+   RunScripts run_scripts_ = RunScripts::kDontRunScripts;
+   V8UnionSanitizerOrSanitizerConfigOrSanitizerPresets* sanitizer_init_ =
+       nullptr;
++  bool requires_default_policy_ = false;
+ };
+ 
+ DocumentFragment* ParseHTMLFragment(const String& html,
+diff --git a/third_party/blink/renderer/core/sanitizer/sanitizer.cc b/third_party/blink/renderer/core/sanitizer/sanitizer.cc
+index 9c4faa91a22a8adafab55e2f3b3ad516a6f70e63..3c58319ac515f0374665e9409de06fb63f7b62c4 100644
+--- a/third_party/blink/renderer/core/sanitizer/sanitizer.cc
++++ b/third_party/blink/renderer/core/sanitizer/sanitizer.cc
+@@ -97,6 +97,16 @@ Sanitizer* Sanitizer::CreateEmpty() {
+   return sanitizer;
+ }
+ 
++bool Sanitizer::IsEmpty(const SanitizerConfig* config) {
++  return !config ||
++         (!config->hasElements() && !config->hasRemoveElements() &&
++          !config->hasReplaceWithChildrenElements() &&
++          !config->hasProcessingInstructions() &&
++          !config->hasRemoveProcessingInstructions() &&
++          !config->hasAttributes() && !config->hasRemoveAttributes() &&
++          !config->hasComments() && !config->hasDataAttributes());
++}
++
+ Sanitizer* Sanitizer::Clone() const {
+   Sanitizer* clone = MakeGarbageCollected<Sanitizer>();
+   clone->setFrom(*this);
+diff --git a/third_party/blink/renderer/core/sanitizer/sanitizer.h b/third_party/blink/renderer/core/sanitizer/sanitizer.h
+index cd4daaaced5c1cca25e6bf79dcd737764ab9b959..9ed9142d2b2530a045f7648f7f70f59bdc0f3c40 100644
+--- a/third_party/blink/renderer/core/sanitizer/sanitizer.h
++++ b/third_party/blink/renderer/core/sanitizer/sanitizer.h
+@@ -50,6 +50,7 @@ class CORE_EXPORT Sanitizer final : public ScriptWrappable {
+   static Sanitizer* Create(const V8SanitizerPresets::Enum, ExceptionState&);
+ 
+   static Sanitizer* CreateEmpty();
++  static bool IsEmpty(const SanitizerConfig*);
+ 
+   Sanitizer* Clone() const;
+ 
+diff --git a/third_party/blink/renderer/core/trustedtypes/trusted_type_policy.cc b/third_party/blink/renderer/core/trustedtypes/trusted_type_policy.cc
+index 4de06b7aab40d3baea93f59d22f760cfd12c0eb1..e424dcaadbfcb20acf85859b847381cc4b57b5f1 100644
+--- a/third_party/blink/renderer/core/trustedtypes/trusted_type_policy.cc
++++ b/third_party/blink/renderer/core/trustedtypes/trusted_type_policy.cc
+@@ -162,6 +162,23 @@ TrustedScriptURL* TrustedTypePolicy::createScriptURLInternal(
+ TrustedHTMLParserOptions* TrustedTypePolicy::createParserOptions(
+     v8::Isolate* isolate,
+     const SetHTMLUnsafeOptions* options,
++    const HeapVector<ScriptValue>& args,
++    ExceptionState& exception_state) {
++  TrustedHTMLParserOptions* parser_options =
++      createParserOptionsInternal(isolate, options, args, exception_state);
++  if (exception_state.HadException()) {
++    return nullptr;
++  }
++  if (!parser_options) {
++    return MakeGarbageCollected<TrustedHTMLParserOptions>(nullptr, false);
++  }
++  return parser_options;
++}
++
++TrustedHTMLParserOptions* TrustedTypePolicy::createParserOptionsInternal(
++    v8::Isolate* isolate,
++    const SetHTMLUnsafeOptions* options,
++    const HeapVector<ScriptValue>& args,
+     ExceptionState& exception_state) {
+   if (!policy_options_->hasCreateParserOptions()) {
+     exception_state.ThrowTypeError(
+@@ -198,30 +215,29 @@ TrustedHTMLParserOptions* TrustedTypePolicy::createParserOptions(
+   if (exception_state.HadException()) {
+     return nullptr;
+   }
+-  if (!sanitizer_obj) {
+-    sanitizer_obj =
+-        Sanitizer::Create(nullptr, Sanitizer::Mode::kUnsafe, exception_state);
+-    if (exception_state.HadException()) {
+-      return nullptr;
+-    }
+-  }
+ 
+   SetHTMLUnsafeOptions* callback_options =
+       SetHTMLUnsafeOptions::Create(isolate);
+   callback_options->setRunScripts(options ? options->runScripts() : false);
+-  callback_options->setSanitizer(
+-      MakeGarbageCollected<V8UnionSanitizerOrSanitizerConfigOrSanitizerPresets>(
+-          sanitizer_obj));
++  if (sanitizer_obj) {
++    callback_options->setSanitizer(
++        MakeGarbageCollected<
++            V8UnionSanitizerOrSanitizerConfigOrSanitizerPresets>(
++            sanitizer_obj));
++  }
+ 
+   ScriptValue out;
+-  auto result =
+-      policy_options_->createParserOptions()->Invoke(nullptr, callback_options);
+-  if (!result.To(&out)) {
+-    return nullptr;
++  {
++    TryRethrowScope rethrow_scope(isolate, exception_state);
++    if (!policy_options_->createParserOptions()
++             ->Invoke(nullptr, callback_options, args)
++             .To(&out)) {
++      DCHECK(rethrow_scope.HasCaught());
++      return nullptr;
++    }
+   }
+   if (out.IsNull() || out.IsUndefined()) {
+-    return MakeGarbageCollected<TrustedHTMLParserOptions>(
+-        nullptr, options ? options->runScripts() : false);
++    return nullptr;
+   }
+ 
+   SetHTMLUnsafeOptions* new_options = SetHTMLUnsafeOptions::Create(
+@@ -259,8 +275,7 @@ TrustedHTMLParserOptions* TrustedTypePolicy::createParserOptions(
+   }
+ 
+   return MakeGarbageCollected<TrustedHTMLParserOptions>(
+-      final_sanitizer,
+-      new_options->runScripts() && (options ? options->runScripts() : false));
++      final_sanitizer, new_options->runScripts());
+ }
+ 
+ bool TrustedTypePolicy::HasCreateHTML() const {
+diff --git a/third_party/blink/renderer/core/trustedtypes/trusted_type_policy.h b/third_party/blink/renderer/core/trustedtypes/trusted_type_policy.h
+index 061b76673a27d7bfa8195941c7b51fbcd255a149..8e9f9316bec65e0243caa753e3a73fe7ccb2192c 100644
+--- a/third_party/blink/renderer/core/trustedtypes/trusted_type_policy.h
++++ b/third_party/blink/renderer/core/trustedtypes/trusted_type_policy.h
+@@ -43,6 +43,7 @@ class CORE_EXPORT TrustedTypePolicy final : public ScriptWrappable {
+                                     ExceptionState&);
+   TrustedHTMLParserOptions* createParserOptions(v8::Isolate*,
+                                                 const SetHTMLUnsafeOptions*,
++                                                const HeapVector<ScriptValue>&,
+                                                 ExceptionState&);
+   // These methods do the bulk of the work, but they return a value with a
+   // null-ish string. This is meant to support
+@@ -61,6 +62,11 @@ class CORE_EXPORT TrustedTypePolicy final : public ScriptWrappable {
+                                             const String&,
+                                             const HeapVector<ScriptValue>&,
+                                             ExceptionState&);
++  TrustedHTMLParserOptions* createParserOptionsInternal(
++      v8::Isolate*,
++      const SetHTMLUnsafeOptions*,
++      const HeapVector<ScriptValue>&,
++      ExceptionState&);
+ 
+   bool HasCreateHTML() const;
+   bool HasCreateScript() const;
+diff --git a/third_party/blink/renderer/core/trustedtypes/trusted_type_policy.idl b/third_party/blink/renderer/core/trustedtypes/trusted_type_policy.idl
+index 72dcf62c3be66745f1f86a8523eea0f49b7c2f56..f8b55c837a6f5c2bf7632c8b6fa4155ae574c0fb 100644
+--- a/third_party/blink/renderer/core/trustedtypes/trusted_type_policy.idl
++++ b/third_party/blink/renderer/core/trustedtypes/trusted_type_policy.idl
+@@ -12,5 +12,5 @@ typedef (TrustedHTML or TrustedScript or TrustedScriptURL) TrustedType;
+     [CallWith=Isolate, RaisesException] TrustedHTML createHTML(DOMString input, any... args);
+     [CallWith=Isolate, RaisesException] TrustedScript createScript(DOMString input, any... args);
+     [CallWith=Isolate, RaisesException] TrustedScriptURL createScriptURL(DOMString input, any... args);
+-    [CallWith=Isolate, RaisesException, RuntimeEnabled=TrustedTypesCreateParserOptions, Exposed=Window] TrustedHTMLParserOptions createParserOptions(SetHTMLUnsafeOptions input);
++    [CallWith=Isolate, RaisesException, RuntimeEnabled=TrustedTypesCreateParserOptions, Exposed=Window] TrustedHTMLParserOptions createParserOptions(optional SetHTMLUnsafeOptions input = {}, any... args);
+ };
+diff --git a/third_party/blink/renderer/core/trustedtypes/trusted_type_policy_options.idl b/third_party/blink/renderer/core/trustedtypes/trusted_type_policy_options.idl
+index 94ed2c1e22cfcead50a2c35ed3bef2cffcc826ca..d505d8decb6909dadb4b38d9c0f29e09c31a4c46 100644
+--- a/third_party/blink/renderer/core/trustedtypes/trusted_type_policy_options.idl
++++ b/third_party/blink/renderer/core/trustedtypes/trusted_type_policy_options.idl
+@@ -14,4 +14,4 @@ dictionary TrustedTypePolicyOptions {
+ callback CreateHTMLCallback = DOMString? (DOMString input, any... args);
+ callback CreateScriptCallback = DOMString? (DOMString input, any... args);
+ callback CreateURLCallback = USVString? (DOMString input, any... args);
+-callback CreateParserOptionsCallback = any (SetHTMLUnsafeOptions input);
++callback CreateParserOptionsCallback = any (SetHTMLUnsafeOptions input, any... args);
+diff --git a/third_party/blink/renderer/core/trustedtypes/trusted_types_util.cc b/third_party/blink/renderer/core/trustedtypes/trusted_types_util.cc
+index 160bafb733ea5f99280fed83f8c63b966c4791e9..69a7ea2ce35525e17ae4ccaed1d6e738f22eadbc 100644
+--- a/third_party/blink/renderer/core/trustedtypes/trusted_types_util.cc
++++ b/third_party/blink/renderer/core/trustedtypes/trusted_types_util.cc
+@@ -135,16 +135,16 @@ const char* GetMessage(TrustedTypeViolationKind kind) {
+              "This script element was modified without use of TrustedScript "
+              "assignment and the 'default' policy failed to execute.";
+     case kTrustedHTMLParserOptionsTransform:
+-      CHECK(RuntimeEnabledFeatures::NewHTMLSettingMethodsEnabled());
++      CHECK(RuntimeEnabledFeatures::TrustedTypesCreateParserOptionsEnabled());
+       return "This document requires 'TrustedHTMLParserOptions' assignment.";
+     case kTrustedHTMLParserOptionsTransformAndNoDefaultPolicyExisted:
+-      CHECK(RuntimeEnabledFeatures::NewHTMLSettingMethodsEnabled());
++      CHECK(RuntimeEnabledFeatures::TrustedTypesCreateParserOptionsEnabled());
+       return "The TrustedHTMLParserOptions parser options transform failed and "
+              "no "
+              "'default' policy for 'TrustedHTMLParserOptions' has been "
+              "defined.";
+     case kTrustedHTMLParserOptionsTransformAndDefaultPolicyFailed:
+-      CHECK(RuntimeEnabledFeatures::NewHTMLSettingMethodsEnabled());
++      CHECK(RuntimeEnabledFeatures::TrustedTypesCreateParserOptionsEnabled());
+       return "The TrustedHTMLParserOptions parser options transform failed and "
+              "the "
+              "'default' policy failed to execute.";
+@@ -652,9 +652,12 @@ TrustedTypesCheckForParserOptions(FragmentParserOptions options,
+     return options;
+   }
+ 
++  const bool require_policy =
++      fail_if_default_policy_is_missing || options.RequiresDefaultPolicy();
++
+   auto* default_policy = GetDefaultPolicy(execution_context);
+   if (!default_policy) {
+-    if (fail_if_default_policy_is_missing &&
++    if (require_policy &&
+         TrustedTypeFail(kTrustedHTMLParserOptionsTransform, execution_context,
+                         interface_name, property_name, exception_state,
+                         g_empty_string)) {
+@@ -664,7 +667,7 @@ TrustedTypesCheckForParserOptions(FragmentParserOptions options,
+   }
+ 
+   if (!default_policy->HasCreateParserOptions()) {
+-    if (fail_if_default_policy_is_missing &&
++    if (require_policy &&
+         TrustedTypeFail(
+             kTrustedHTMLParserOptionsTransformAndNoDefaultPolicyExisted,
+             execution_context, interface_name, property_name, exception_state,
+@@ -694,8 +697,11 @@ TrustedTypesCheckForParserOptions(FragmentParserOptions options,
+ 
+       unsafe_options_for_policy->setSanitizer(sanitizer);
+     }
+-    result = default_policy->createParserOptions(
++    result = default_policy->createParserOptionsInternal(
+         execution_context->GetIsolate(), unsafe_options_for_policy,
++        GetDefaultCallbackArgs(execution_context->GetIsolate(),
++                               "TrustedHTMLParserOptions", interface_name,
++                               property_name),
+         exception_state);
+   }
+ 
+@@ -721,8 +727,10 @@ String TrustedTypesCheckForFragment(const V8UnionStringOrTrustedHTML* html,
+                                     const ExecutionContext* execution_context,
+                                     const AtomicString& interface_name,
+                                     const AtomicString& property_name,
++                                    bool is_xml_document,
+                                     ExceptionState& exception_state) {
+-  if (RuntimeEnabledFeatures::TrustedTypesCreateParserOptionsEnabled()) {
++  if (!is_xml_document &&
++      RuntimeEnabledFeatures::TrustedTypesCreateParserOptionsEnabled()) {
+     auto trusted_options = TrustedTypesCheckForParserOptions(
+         resolved_options, /*fail_if_default_policy_is_missing=*/false,
+         execution_context, interface_name, property_name, exception_state);
+@@ -738,11 +746,9 @@ String TrustedTypesCheckForFragment(const V8UnionStringOrTrustedHTML* html,
+ 
+   const String raw_string = html ? html->GetAsString() : g_empty_string;
+ 
+-  const bool is_sanitized_by_parser =
++  if (!is_xml_document &&
+       RuntimeEnabledFeatures::TrustedTypesCreateParserOptionsEnabled() &&
+-      resolved_options.IsTrusted() && resolved_options.WillSanitize();
+-
+-  if (is_sanitized_by_parser) {
++      resolved_options.IsTrusted()) {
+     return raw_string;
+   }
+ 
+@@ -750,14 +756,27 @@ String TrustedTypesCheckForFragment(const V8UnionStringOrTrustedHTML* html,
+                                   property_name, exception_state);
+ }
+ 
++String TrustedTypesCheckForFragment(const V8UnionStringOrTrustedHTML* html,
++                                    FragmentParserOptions& resolved_options,
++                                    const ExecutionContext* execution_context,
++                                    const AtomicString& interface_name,
++                                    const AtomicString& property_name,
++                                    ExceptionState& exception_state) {
++  return TrustedTypesCheckForFragment(
++      html, resolved_options, execution_context, interface_name, property_name,
++      /*is_xml_document=*/false, exception_state);
++}
++
+ std::tuple<String, FragmentParserOptions> TrustedTypesCheckForLegacyFragment(
+     const V8UnionStringLegacyNullToEmptyStringOrTrustedHTML* html,
+     const ExecutionContext* execution_context,
+     const AtomicString& interface_name,
+     const AtomicString& property_name,
++    bool is_xml_document,
+     ExceptionState& exception_state) {
+   FragmentParserOptions resolved_options;
+-  if (RuntimeEnabledFeatures::TrustedTypesCreateParserOptionsEnabled()) {
++  if (!is_xml_document &&
++      RuntimeEnabledFeatures::TrustedTypesCreateParserOptionsEnabled()) {
+     auto trusted_options = TrustedTypesCheckForParserOptions(
+         resolved_options, /*fail_if_default_policy_is_missing=*/false,
+         execution_context, interface_name, property_name, exception_state);
+@@ -774,11 +793,9 @@ std::tuple<String, FragmentParserOptions> TrustedTypesCheckForLegacyFragment(
+   const String raw_string =
+       html ? html->GetAsStringLegacyNullToEmptyString() : g_empty_string;
+ 
+-  const bool is_sanitized_by_parser =
++  if (!is_xml_document &&
+       RuntimeEnabledFeatures::TrustedTypesCreateParserOptionsEnabled() &&
+-      resolved_options.IsTrusted() && resolved_options.WillSanitize();
+-
+-  if (is_sanitized_by_parser) {
++      resolved_options.IsTrusted()) {
+     return {raw_string, resolved_options};
+   }
+ 
+diff --git a/third_party/blink/renderer/core/trustedtypes/trusted_types_util.h b/third_party/blink/renderer/core/trustedtypes/trusted_types_util.h
+index 6198c8f1b53f351084533643cf04a3e6976e927c..44f9d6697ed6efd52fd24de2e75b140f665e14f4 100644
+--- a/third_party/blink/renderer/core/trustedtypes/trusted_types_util.h
++++ b/third_party/blink/renderer/core/trustedtypes/trusted_types_util.h
+@@ -107,6 +107,15 @@ TrustedTypesCheckForScriptURL(const String&,
+                               const AtomicString& property_name,
+                               ExceptionState&);
+ 
++[[nodiscard]] CORE_EXPORT String
++TrustedTypesCheckForFragment(const V8UnionStringOrTrustedHTML* html,
++                             FragmentParserOptions& resolved_options,
++                             const ExecutionContext* execution_context,
++                             const AtomicString& interface_name,
++                             const AtomicString& property_name,
++                             bool is_xml_document,
++                             ExceptionState& exception_state);
++
+ [[nodiscard]] CORE_EXPORT String
+ TrustedTypesCheckForFragment(const V8UnionStringOrTrustedHTML* html,
+                              FragmentParserOptions& resolved_options,
+@@ -121,6 +130,7 @@ TrustedTypesCheckForLegacyFragment(
+     const ExecutionContext* execution_context,
+     const AtomicString& interface_name,
+     const AtomicString& property_name,
++    bool is_xml_document,
+     ExceptionState& exception_state);
+ 
+ [[nodiscard]] CORE_EXPORT std::optional<FragmentParserOptions>
+diff --git a/third_party/blink/web_tests/TestExpectations b/third_party/blink/web_tests/TestExpectations
+index 509ac0f555672d7076cd5a690bc009eb5ba084aa..1e99ab799647ab281243255d96ab49bf868730e2 100644
+--- a/third_party/blink/web_tests/TestExpectations
++++ b/third_party/blink/web_tests/TestExpectations
+@@ -2727,7 +2727,6 @@ crbug.com/492281018 virtual/generic-sensor-extra-classes/external/wpt/magnetomet
+ crbug.com/492281018 virtual/generic-sensor-extra-classes/external/wpt/magnetometer/Magnetometer-enabled-by-permissions-policy-attribute.https.html [ Failure ]
+ crbug.com/492281018 virtual/generic-sensor-extra-classes/external/wpt/magnetometer/Magnetometer-enabled-by-permissions-policy.https.html [ Failure ]
+ crbug.com/492281018 virtual/generic-sensor-extra-classes/external/wpt/magnetometer/Magnetometer-enabled-on-self-origin-by-permissions-policy.https.html [ Failure ]
+-crbug.com/491743369 external/wpt/domparsing/tentative/positional-methods-with-parser-options.html [ Failure ]
+ crbug.com/491527969 [ Win ] external/wpt/WebCryptoAPI/encrypt_decrypt/aes_gcm.https.any.worker.html [ Pass Timeout ]
+ crbug.com/491084379 [ Win ] external/wpt/dom/nodes/DOMImplementation-createDocument.html [ Pass Timeout ]
+ crbug.com/491070386 external/wpt/svg/painting/inner-outer-svg-overflow-auto.html [ Failure ]
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods-with-parser-options.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods-with-parser-options.html
+index b337f2956f1f2cb88e0867a6ef26cc8e73a526ff..d3e927f38aa6f5f84589662a3a9b41a5366b29bd 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods-with-parser-options.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods-with-parser-options.html
+@@ -70,7 +70,7 @@
+             if (script) script.remove();
+             assert_equals(
+               window.did_run,
+-              run_scripts_at_policy && run_scripts_at_caller && !safe && target_type !== "template.content",
++              run_scripts_at_policy && !safe && target_type !== "template.content",
+             );
+             if (safe) {
+               assert_equals(recorded_type, null);
+@@ -84,7 +84,7 @@
+             }
+ 
+             check_position(target, pos, ref);
+-          }, `Policies can disable scripts but not enable them: ${variant} (runScripts=${run_scripts_at_caller} => ${run_scripts_at_policy})`);
++          }, `Policies determine runScripts: ${variant} (runScripts=${run_scripts_at_caller} => ${run_scripts_at_policy})`);
+         }
+       }
+ 
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-with-trusted-types-runScripts-cannot-be-turned-on.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-with-trusted-types-runScripts-cannot-be-turned-on.html
+index 40e22732bd939bccc2ba4d2eadecf23432d54cc5..e4d7c36f4cacc2773a65833f1ec50d272b428ef5 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-with-trusted-types-runScripts-cannot-be-turned-on.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-with-trusted-types-runScripts-cannot-be-turned-on.html
+@@ -37,6 +37,7 @@
+       ];
+ 
+       for (const method of methods) {
++      const is_unsafe = method.endsWith("Unsafe");
+       promise_test(async (t) => {
+         t.add_cleanup(cleanup);
+         let d = document.createElement("div");
+@@ -46,8 +47,8 @@
+         window.did_run = false;
+         await writer.write("<script>window.did_run = true;<" + "/script>");
+         await writer.close();
+-        assert_false(window.did_run);
+-      }, `The default TT policy cannot turn runScripts on if they are off in the options for ${method}`);
++        assert_equals(window.did_run, is_unsafe);
++      }, `The default TT policy ${is_unsafe ? "can" : "cannot"} turn runScripts on if they are off in the options for ${method}`);
+       }
+     </script>
+   </body>
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/parsehtmlunsafe-with-trustedtypes.tentative.html b/third_party/blink/web_tests/external/wpt/sanitizer-api/parsehtmlunsafe-with-trustedtypes.tentative.html
+index 96e7f388cad91bb2d4537b9a37cbdee11cd0d6c5..ccc7244dfebde70175f6509c9b0ee6a1564a06e4 100644
+--- a/third_party/blink/web_tests/external/wpt/sanitizer-api/parsehtmlunsafe-with-trustedtypes.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/parsehtmlunsafe-with-trustedtypes.tentative.html
+@@ -59,21 +59,7 @@
+         assert_not_equals(doc.querySelector("#allowed"), null);
+       }, "Document.parseHTMLUnsafe: passing TrustedHTMLParserOptions directly works");
+ 
+-      for (const value of [null, undefined]) {
+-        test((t) => {
+-          t.add_cleanup(() => {
+-            createParserOptions = (options) => options;
+-          });
+-          createParserOptions = (options) => value;
+-          const doc = Document.parseHTMLUnsafe(
+-            "<div id='allowed'><span id=forbidden></span></div>",
+-          );
+-          assert_not_equals(doc.querySelector("#forbidden"), null);
+-          assert_not_equals(doc.querySelector("#allowed"), null);
+-        }, `Document.parseHTMLUnsafe: createParserOptions returning ${JSON.stringify(value)} succeeds and skips sanitization`);
+-      }
+-
+-      for (const value of [0, 123, "foo"]) {
++      for (const value of [null, undefined, 0, 123, "foo"]) {
+         test((t) => {
+           t.add_cleanup(() => {
+             createParserOptions = (options) => options;
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedhtml-createParserOptions.tentative.html b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedhtml-createParserOptions.tentative.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..eda9ce40e4e6bd53c1cc245506788a761e2aab18
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedhtml-createParserOptions.tentative.html
+@@ -0,0 +1,638 @@
++<!doctype html>
++<html>
++  <head>
++    <script src="/resources/testharness.js"></script>
++    <script src="/resources/testharnessreport.js"></script>
++    <script src="/trusted-types/support/helper.sub.js"></script>
++
++    <meta
++      http-equiv="Content-Security-Policy"
++      content="require-trusted-types-for 'script';"
++    />
++  </head>
++  <body>
++    <div id="container"></div>
++    <script>
++      const container = document.querySelector("#container");
++      let createParserOptions = (options, sink) => options;
++      let createHTML = (html) => html;
++
++      trustedTypes.createPolicy("default", {
++        createHTML: (html) => createHTML(html),
++        createParserOptions: (options, sink) => createParserOptions(options, sink),
++      });
++
++      const testPolicy = trustedTypes.createPolicy("test-policy", {
++        createHTML: (html) => html,
++        createParserOptions: (options) => options,
++      });
++
++      function createTarget(target_type, t) {
++        t.add_cleanup(() => {
++          createParserOptions = (options, sink) => options;
++          createHTML = (html) => html;
++        });
++
++        const target = document.createElement("div");
++        container.append(target);
++        t.add_cleanup(() => target.remove());
++        switch (target_type) {
++          case "Element":
++            return target;
++          case "ShadowRoot":
++            return target.attachShadow({ mode: "open" });
++        }
++      }
++
++      function run_method(node, method, html, options) {
++        switch (method) {
++          case "setHTMLUnsafe":
++            node.setHTMLUnsafe(html, options);
++            break;
++          case "innerHTML":
++            node.innerHTML = html;
++            break;
++          case "outerHTML": {
++            const inner = document.createElement("div");
++            node.replaceChildren(inner);
++            inner.outerHTML = html;
++            break;
++          }
++          case "afterbegin":
++          case "beforeend":
++            node.insertAdjacentHTML(method, html);
++            break;
++          case "beforebegin":
++          case "afterend": {
++            const inner = document.createElement("div");
++            node.replaceChildren(inner);
++            inner.insertAdjacentHTML(method, html);
++            break;
++          }
++          case "createContextualFragment": {
++            const range = document.createRange();
++            range.setStart(node, 0);
++            range.setEnd(node, 0);
++            const fragment = range.createContextualFragment(html);
++            node.replaceChildren(fragment);
++            break;
++          }
++          case "parseHTMLUnsafe":
++            return Document.parseHTMLUnsafe(html, options);
++        }
++        return node;
++      }
++
++      for (const target of ["ShadowRoot", "Element"]) {
++        for (const method of [
++          "setHTMLUnsafe",
++          "innerHTML",
++          "outerHTML",
++          "createContextualFragment",
++          "afterbegin",
++          "beforeend",
++          "beforebegin",
++          "afterend",
++          "parseHTMLUnsafe",
++        ]) {
++          if (
++            target === "ShadowRoot" &&
++            (method === "outerHTML" ||
++              method === "afterbegin" ||
++              method === "beforeend" ||
++              method === "createContextualFragment")
++          ) {
++            continue;
++          }
++          if (method === "parseHTMLUnsafe" && target === "ShadowRoot") {
++            continue;
++          }
++
++          test((t) => {
++            const node = createTarget(target, t);
++            createParserOptions = (options) => ({
++              ...options,
++              sanitizer: { removeElements: ["span"] },
++            });
++            const trustedHTML = testPolicy.createHTML(
++              "<div id='allowed'><span id='forbidden'></span></div>",
++            );
++            const root = run_method(node, method, trustedHTML);
++            assert_equals(
++              root.querySelector("#forbidden"),
++              null,
++              "Default policy sanitizer must be applied even when TrustedHTML is provided",
++            );
++            assert_not_equals(root.querySelector("#allowed"), null);
++          }, `${target}.${method}: sending TrustedHTML applies sanitizer in default policy createParserOptions`);
++
++          test((t) => {
++            const node = createTarget(target, t);
++            let createHTMLCalled = false;
++            createHTML = () => {
++              createHTMLCalled = true;
++              throw new Error("default createHTML should not be called");
++            };
++            createParserOptions = (options) => options;
++            const trustedHTML = testPolicy.createHTML(
++              "<div id='allowed'><span id='forbidden'></span></div>",
++            );
++            const root = run_method(node, method, trustedHTML);
++            assert_false(createHTMLCalled, "createHTML must not be called when TrustedHTML is passed");
++            assert_not_equals(root.querySelector("#forbidden"), null);
++            assert_not_equals(root.querySelector("#allowed"), null);
++          }, `${target}.${method}: sending TrustedHTML does not call default policy createHTML`);
++
++          test((t) => {
++            const node = createTarget(target, t);
++            createParserOptions = () => {
++              throw new Error("createParserOptions failed");
++            };
++            const trustedHTML = testPolicy.createHTML("<div id='allowed'></div>");
++            assert_throws_js(Error, () => {
++              run_method(node, method, trustedHTML);
++            });
++            assert_equals(node.querySelector("#allowed"), null);
++          }, `${target}.${method}: exception in default createParserOptions rethrows when TrustedHTML is passed`);
++
++          for (const value of [null, undefined]) {
++            test((t) => {
++              const node = createTarget(target, t);
++              createParserOptions = () => value;
++              const trustedHTML = testPolicy.createHTML("<div id='allowed'></div>");
++              assert_throws_js(TypeError, () => {
++                run_method(node, method, trustedHTML);
++              });
++              assert_equals(node.querySelector("#allowed"), null);
++            }, `${target}.${method}: default createParserOptions returning ${JSON.stringify(value)} throws TypeError when TrustedHTML is passed`);
++          }
++        }
++
++        // Caller-provided options with TrustedHTML
++        test((t) => {
++          const node = createTarget(target, t);
++          createParserOptions = (options) => ({
++            ...options,
++            sanitizer: { removeElements: ["span"] },
++          });
++          const trustedHTML = testPolicy.createHTML(
++            "<div id='allowed'><span id='span'></span><b id='bold'></b></div>",
++          );
++          node.setHTMLUnsafe(trustedHTML, {
++            sanitizer: { removeElements: ["b"] },
++          });
++          assert_equals(
++            node.querySelector("#span"),
++            null,
++            "Default policy sanitizer must remove span",
++          );
++          assert_not_equals(
++            node.querySelector("#bold"),
++            null,
++            "Overridden caller sanitizer must not remove b",
++          );
++          assert_not_equals(node.querySelector("#allowed"), null);
++        }, `${target}.setHTMLUnsafe: default policy createParserOptions sanitizer overrides caller sanitizer dictionary with TrustedHTML`);
++
++        test((t) => {
++          const node = createTarget(target, t);
++          createParserOptions = (options) => options;
++          const trustedHTML = testPolicy.createHTML(
++            "<div id='allowed'><span id='span'></span><b id='bold'></b></div>",
++          );
++          node.setHTMLUnsafe(trustedHTML, {
++            sanitizer: { removeElements: ["b"] },
++          });
++          assert_equals(
++            node.querySelector("#bold"),
++            null,
++            "Caller-provided sanitizer dictionary passed through by default policy must remove b",
++          );
++          assert_not_equals(node.querySelector("#span"), null);
++          assert_not_equals(node.querySelector("#allowed"), null);
++        }, `${target}.setHTMLUnsafe: caller-provided sanitizer dictionary is applied with TrustedHTML when default policy passes it through`);
++
++        test((t) => {
++          const node = createTarget(target, t);
++          let createParserOptionsCalled = false;
++          createParserOptions = (options) => {
++            createParserOptionsCalled = true;
++            return {
++              ...options,
++              sanitizer: { removeElements: ["span"] },
++            };
++          };
++          const trustedHTML = testPolicy.createHTML(
++            "<div id='allowed'><span id='span'></span><b id='bold'></b></div>",
++          );
++          const parserOptions = testPolicy.createParserOptions({
++            sanitizer: { removeElements: ["b"] },
++          });
++          node.setHTMLUnsafe(trustedHTML, parserOptions);
++          assert_false(
++            createParserOptionsCalled,
++            "Default policy createParserOptions must not be called when TrustedHTMLParserOptions is passed",
++          );
++          assert_equals(
++            node.querySelector("#bold"),
++            null,
++            "Caller-provided TrustedHTMLParserOptions sanitizer must remove b",
++          );
++          assert_not_equals(
++            node.querySelector("#span"),
++            null,
++            "Default policy sanitizer is not applied when default policy is bypassed",
++          );
++          assert_not_equals(node.querySelector("#allowed"), null);
++        }, `${target}.setHTMLUnsafe: caller-provided TrustedHTMLParserOptions sanitizer is applied with TrustedHTML while default policy is bypassed`);
++
++        // runScripts tests with TrustedHTML
++        test((t) => {
++          const node = createTarget(target, t);
++          window.trusted_script_ran = false;
++          t.add_cleanup(() => {
++            window.trusted_script_ran = false;
++          });
++          createParserOptions = (options) => ({
++            ...options,
++            runScripts: false,
++          });
++          const trustedHTML = testPolicy.createHTML(
++            "<div id='allowed'><script>window.trusted_script_ran = true;</" +
++              "script></div>",
++          );
++          node.setHTMLUnsafe(trustedHTML);
++          assert_false(
++            window.trusted_script_ran,
++            "Default policy createParserOptions(runScripts=false) must disable script execution",
++          );
++          assert_not_equals(node.querySelector("#allowed"), null);
++        }, `${target}.setHTMLUnsafe: default policy createParserOptions can disable runScripts`);
++
++        test((t) => {
++          const node = createTarget(target, t);
++          window.trusted_script_ran = false;
++          t.add_cleanup(() => {
++            window.trusted_script_ran = false;
++          });
++          createParserOptions = (options) => ({
++            ...options,
++            runScripts: true,
++          });
++          const trustedHTML = testPolicy.createHTML(
++            "<div id='allowed'><script>window.trusted_script_ran = true;</" +
++              "script></div>",
++          );
++          node.setHTMLUnsafe(trustedHTML);
++          assert_true(
++            window.trusted_script_ran,
++            "Default policy createParserOptions can enable runScripts",
++          );
++          assert_not_equals(node.querySelector("#allowed"), null);
++        }, `${target}.setHTMLUnsafe: default policy createParserOptions can enable runScripts`);
++
++        test((t) => {
++          const node = createTarget(target, t);
++          window.trusted_script_ran = false;
++          t.add_cleanup(() => {
++            window.trusted_script_ran = false;
++          });
++          createParserOptions = (options) => options;
++          const trustedHTML = testPolicy.createHTML(
++            "<div id='allowed'><script>window.trusted_script_ran = true;</" +
++              "script></div>",
++          );
++          node.setHTMLUnsafe(
++            trustedHTML,
++            testPolicy.createParserOptions({ runScripts: true }),
++          );
++          assert_true(
++            window.trusted_script_ran,
++            "TrustedHTML with runScripts=true runs scripts when default policy allows it",
++          );
++          assert_not_equals(node.querySelector("#allowed"), null);
++        }, `${target}.setHTMLUnsafe: TrustedHTML runs scripts when caller requests runScripts and default policy allows it`);
++
++        for (const method of [
++          "innerHTML",
++          "outerHTML",
++          "afterbegin",
++          "beforeend",
++          "beforebegin",
++          "afterend",
++        ]) {
++          if (target === "ShadowRoot" && method !== "innerHTML") {
++            continue;
++          }
++          test((t) => {
++            const node = createTarget(target, t);
++            window.trusted_script_ran = false;
++            t.add_cleanup(() => {
++              window.trusted_script_ran = false;
++            });
++            let receivedRunScripts = null;
++            createParserOptions = (options) => {
++              receivedRunScripts = options.runScripts;
++              return { runScripts: true };
++            };
++            const trustedHTML = testPolicy.createHTML(
++              "<div id='allowed'><script>window.trusted_script_ran = true;</" +
++                "script></div>",
++            );
++            run_method(node, method, trustedHTML);
++            assert_false(receivedRunScripts, "Initial runScripts option should be false");
++            assert_true(
++              window.trusted_script_ran,
++              `Default policy returning {runScripts: true} enables script execution for ${method}`,
++            );
++            assert_not_equals(node.querySelector("#allowed"), null);
++          }, `${target}.${method}: default policy createParserOptions returning {runScripts: true} enables script execution with TrustedHTML`);
++        }
++      }
++
++      // createContextualFragment runScripts tests with TrustedHTML
++      test((t) => {
++        const node = createTarget("Element", t);
++        window.trusted_script_ran = false;
++        t.add_cleanup(() => {
++          window.trusted_script_ran = false;
++        });
++        createParserOptions = (options) => ({
++          ...options,
++          runScripts: false,
++        });
++        const range = document.createRange();
++        range.selectNode(node);
++        const trustedHTML = testPolicy.createHTML(
++          "<script>window.trusted_script_ran = true;</" + "script>",
++        );
++        const fragment = range.createContextualFragment(trustedHTML);
++        node.append(fragment);
++        assert_false(
++          window.trusted_script_ran,
++          "Default policy createParserOptions(runScripts=false) disables scripts in fragment from TrustedHTML",
++        );
++      }, "Element: createContextualFragment with TrustedHTML and createParserOptions(runScripts=false) does not run scripts");
++
++      test((t) => {
++        const node = createTarget("Element", t);
++        window.trusted_script_ran = false;
++        t.add_cleanup(() => {
++          window.trusted_script_ran = false;
++        });
++        createParserOptions = (options) => options;
++        const range = document.createRange();
++        range.selectNode(node);
++        const trustedHTML = testPolicy.createHTML(
++          "<script>window.trusted_script_ran = true;</" + "script>",
++        );
++        const fragment = range.createContextualFragment(trustedHTML);
++        node.append(fragment);
++        assert_true(
++          window.trusted_script_ran,
++          "createContextualFragment with TrustedHTML runs scripts by default",
++        );
++      }, "Element: createContextualFragment with TrustedHTML runs scripts by default");
++
++      // Document.parseHTMLUnsafe with caller-provided options and TrustedHTML
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = (options) => options;
++        });
++        createParserOptions = (options) => ({
++          ...options,
++          sanitizer: { removeElements: ["span"] },
++        });
++        const trustedHTML = testPolicy.createHTML(
++          "<div id='allowed'><span id='span'></span><b id='bold'></b></div>",
++        );
++        const doc = Document.parseHTMLUnsafe(trustedHTML, {
++          sanitizer: { removeElements: ["b"] },
++        });
++        assert_equals(
++          doc.querySelector("#span"),
++          null,
++          "Default policy sanitizer must remove span",
++        );
++        assert_not_equals(
++          doc.querySelector("#bold"),
++          null,
++          "Overridden caller sanitizer must not remove b",
++        );
++        assert_not_equals(doc.querySelector("#allowed"), null);
++      }, "Document.parseHTMLUnsafe: default policy createParserOptions sanitizer overrides caller sanitizer dictionary with TrustedHTML");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = (options) => options;
++        });
++        createParserOptions = (options) => options;
++        const trustedHTML = testPolicy.createHTML(
++          "<div id='allowed'><span id='span'></span><b id='bold'></b></div>",
++        );
++        const doc = Document.parseHTMLUnsafe(trustedHTML, {
++          sanitizer: { removeElements: ["b"] },
++        });
++        assert_equals(
++          doc.querySelector("#bold"),
++          null,
++          "Caller-provided sanitizer dictionary passed through by default policy must remove b",
++        );
++        assert_not_equals(doc.querySelector("#span"), null);
++        assert_not_equals(doc.querySelector("#allowed"), null);
++      }, "Document.parseHTMLUnsafe: caller-provided sanitizer dictionary is applied with TrustedHTML when default policy passes it through");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = (options) => options;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return {
++            ...options,
++            sanitizer: { removeElements: ["span"] },
++          };
++        };
++        const trustedHTML = testPolicy.createHTML(
++          "<div id='allowed'><span id='span'></span><b id='bold'></b></div>",
++        );
++        const parserOptions = testPolicy.createParserOptions({
++          sanitizer: { removeElements: ["b"] },
++        });
++        const doc = Document.parseHTMLUnsafe(trustedHTML, parserOptions);
++        assert_false(
++          createParserOptionsCalled,
++          "Default policy createParserOptions must not be called when TrustedHTMLParserOptions is passed",
++        );
++        assert_equals(
++          doc.querySelector("#bold"),
++          null,
++          "Caller-provided TrustedHTMLParserOptions sanitizer must remove b",
++        );
++        assert_not_equals(
++          doc.querySelector("#span"),
++          null,
++          "Default policy sanitizer is not applied when default policy is bypassed",
++        );
++        assert_not_equals(doc.querySelector("#allowed"), null);
++      }, "Document.parseHTMLUnsafe: caller-provided TrustedHTMLParserOptions sanitizer is applied with TrustedHTML while default policy is bypassed");
++
++      // XML document tests with TrustedHTML:
++      // In XML documents, documentType is "xml" so createParserOptions does not run at all for legacy XML sinks
++      // (innerHTML, outerHTML, insertAdjacentHTML, createContextualFragment). Passing TrustedHTML satisfies
++      // get trusted type compliant string without calling createHTML or createParserOptions.
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = (options) => options;
++          createHTML = (html) => html;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = () => {
++          throw new Error("createHTML should not be called for TrustedHTML in XML document");
++        };
++
++        const doc = document.implementation.createDocument("application/xml", "xml");
++        const elem = doc.createElement("div");
++        doc.documentElement.appendChild(elem);
++
++        const trustedHTML = testPolicy.createHTML("<span id='xml-span'></span>");
++        elem.innerHTML = trustedHTML;
++        assert_false(
++          createParserOptionsCalled,
++          "createParserOptions must not be called for innerHTML on XML document",
++        );
++        assert_not_equals(
++          elem.querySelector("#xml-span"),
++          null,
++          "innerHTML on XML document does not throw and inserts TrustedHTML",
++        );
++      }, "innerHTML on XML document does not call createParserOptions or throw TypeError when TrustedHTML is passed");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = (options) => options;
++          createHTML = (html) => html;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = () => {
++          throw new Error("createHTML should not be called for TrustedHTML in XML document");
++        };
++
++        const doc = document.implementation.createDocument("application/xml", "xml");
++        const elem = doc.createElement("div");
++        doc.documentElement.appendChild(elem);
++
++        const trustedHTML = testPolicy.createHTML("<span id='xml-span'></span>");
++        elem.outerHTML = trustedHTML;
++        assert_false(
++          createParserOptionsCalled,
++          "createParserOptions must not be called for outerHTML on XML document",
++        );
++        assert_not_equals(
++          doc.querySelector("#xml-span"),
++          null,
++          "outerHTML on XML document does not throw and inserts TrustedHTML",
++        );
++      }, "outerHTML on XML document does not call createParserOptions or throw TypeError when TrustedHTML is passed");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = (options) => options;
++          createHTML = (html) => html;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = () => {
++          throw new Error("createHTML should not be called for TrustedHTML in XML document");
++        };
++
++        const doc = document.implementation.createDocument("application/xml", "xml");
++        const elem = doc.createElement("div");
++        doc.documentElement.appendChild(elem);
++
++        const trustedHTML = testPolicy.createHTML("<span id='xml-span'></span>");
++        elem.insertAdjacentHTML("beforeend", trustedHTML);
++        assert_false(
++          createParserOptionsCalled,
++          "createParserOptions must not be called for insertAdjacentHTML on XML document",
++        );
++        assert_not_equals(
++          elem.querySelector("#xml-span"),
++          null,
++          "insertAdjacentHTML on XML document does not throw and inserts TrustedHTML",
++        );
++      }, "insertAdjacentHTML on XML document does not call createParserOptions or throw TypeError when TrustedHTML is passed");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = (options) => options;
++          createHTML = (html) => html;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = () => {
++          throw new Error("createHTML should not be called for TrustedHTML in XML document");
++        };
++
++        const doc = document.implementation.createDocument("application/xml", "xml");
++        const range = doc.createRange();
++        range.selectNode(doc.documentElement);
++
++        const trustedHTML = testPolicy.createHTML("<span id='xml-span'></span>");
++        const fragment = range.createContextualFragment(trustedHTML);
++        assert_false(
++          createParserOptionsCalled,
++          "createParserOptions must not be called for createContextualFragment on XML document",
++        );
++        assert_not_equals(
++          fragment.querySelector("#xml-span"),
++          null,
++          "createContextualFragment on XML document does not throw and returns fragment for TrustedHTML",
++        );
++      }, "createContextualFragment on XML document does not call createParserOptions or throw TypeError when TrustedHTML is passed");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = (options) => options;
++          createHTML = (html) => html;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = () => {
++          throw new Error("createHTML should not be called for TrustedHTML in XML document");
++        };
++
++        const doc = document.implementation.createDocument("application/xml", "xml");
++        const elem = doc.createElement("div");
++        doc.documentElement.appendChild(elem);
++
++        const trustedHTML = testPolicy.createHTML("<div id='allowed'><span id='forbidden'></span></div>");
++        elem.setHTMLUnsafe(trustedHTML);
++        assert_true(
++          createParserOptionsCalled,
++          "createParserOptions must be called for setHTMLUnsafe even on XML document",
++        );
++        assert_not_equals(elem.querySelector("#allowed"), null);
++        assert_equals(elem.querySelector("#forbidden"), null);
++      }, "setHTMLUnsafe on XML document calls createParserOptions and applies sanitizer when TrustedHTML is passed");
++    </script>
++  </body>
++</html>
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes-createParserOptions-report-only.tentative.html b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes-createParserOptions-report-only.tentative.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..93ff89fd83dccf9529126958afe249d36d39c93e
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes-createParserOptions-report-only.tentative.html
+@@ -0,0 +1,200 @@
++<!doctype html>
++<html>
++  <head>
++    <script src="/resources/testharness.js"></script>
++    <script src="/resources/testharnessreport.js"></script>
++    <script src="/trusted-types/support/csp-violations.js"></script>
++  </head>
++  <body>
++    <div id="container"></div>
++    <script>
++      const container = document.querySelector("#container");
++
++      function createTarget(target_type, t) {
++        const target = document.createElement("div");
++        container.append(target);
++        t.add_cleanup(() => target.remove());
++        switch (target_type) {
++          case "Element":
++            return target;
++          case "ShadowRoot":
++            return target.attachShadow({ mode: "open" });
++        }
++      }
++
++      // 1. Tests BEFORE default policy is created:
++      promise_test(async (t) => {
++        const node = createTarget("Element", t);
++        const violation = await trusted_type_violation_without_exception_for(() => {
++          node.setHTMLUnsafe("<span id='report-span'></span>");
++        });
++        assert_equals(violation.effectiveDirective, "require-trusted-types-for");
++        assert_equals(violation.disposition, "report");
++        assert_not_equals(node.querySelector("#report-span"), null);
++      }, "Element.setHTMLUnsafe: without default policy, report-only does not throw and reports violation");
++
++      promise_test(async (t) => {
++        const node = createTarget("Element", t);
++        const violation = await trusted_type_violation_without_exception_for(() => {
++          node.innerHTML = "<span id='report-span'></span>";
++        });
++        assert_equals(violation.effectiveDirective, "require-trusted-types-for");
++        assert_equals(violation.disposition, "report");
++        assert_not_equals(node.querySelector("#report-span"), null);
++      }, "Element.innerHTML: without default policy, report-only does not throw and reports violation");
++
++      promise_test(async (t) => {
++        let doc;
++        const violation = await trusted_type_violation_without_exception_for(() => {
++          doc = Document.parseHTMLUnsafe("<span id='report-span'></span>");
++        });
++        assert_equals(violation.effectiveDirective, "require-trusted-types-for");
++        assert_equals(violation.disposition, "report");
++        assert_not_equals(doc.querySelector("#report-span"), null);
++      }, "Document.parseHTMLUnsafe: without default policy, report-only does not throw and reports violation");
++
++      // 2. Now create the default policy and a test policy:
++      let createParserOptions = (options, type, sink) => options;
++      let createHTML = (html, ...args) => html;
++
++      const testPolicy = trustedTypes.createPolicy("test-policy", {
++        createHTML: (html) => html,
++        createParserOptions: (options) => options,
++      });
++
++      // 3. Tests WITH default policy:
++      // When createParserOptions provides a sanitizer, plain strings satisfy Trusted Types and NO violation is reported.
++      promise_test(async (t) => {
++        trustedTypes.createPolicy("default", {
++          createHTML: (html, ...args) => createHTML(html, ...args),
++          createParserOptions: (options, ...args) => createParserOptions(options, ...args),
++        });
++        const node = createTarget("Element", t);
++        createParserOptions = (options) => ({
++          ...options,
++          sanitizer: { removeElements: ["span"] },
++        });
++        await no_trusted_type_violation_for(() => {
++          node.setHTMLUnsafe("<div id='allowed'><span id='forbidden'></span></div>");
++        });
++        assert_equals(node.querySelector("#forbidden"), null, "Sanitizer must remove forbidden");
++        assert_not_equals(node.querySelector("#allowed"), null, "Allowed element must remain");
++      }, "Element.setHTMLUnsafe: default policy createParserOptions with sanitizer does not report violation");
++
++      promise_test(async (t) => {
++        const node = createTarget("Element", t);
++        createParserOptions = (options) => ({
++          ...options,
++          sanitizer: { removeElements: ["span"] },
++        });
++        await no_trusted_type_violation_for(() => {
++          node.innerHTML = "<div id='allowed'><span id='forbidden'></span></div>";
++        });
++        assert_equals(node.querySelector("#forbidden"), null);
++        assert_not_equals(node.querySelector("#allowed"), null);
++      }, "Element.innerHTML: default policy createParserOptions with sanitizer does not report violation");
++
++      promise_test(async (t) => {
++        createParserOptions = (options) => ({
++          ...options,
++          sanitizer: { removeElements: ["span"] },
++        });
++        let doc;
++        await no_trusted_type_violation_for(() => {
++          doc = Document.parseHTMLUnsafe("<div id='allowed'><span id='forbidden'></span></div>");
++        });
++        assert_equals(doc.querySelector("#forbidden"), null);
++        assert_not_equals(doc.querySelector("#allowed"), null);
++      }, "Document.parseHTMLUnsafe: default policy createParserOptions with sanitizer does not report violation");
++
++      promise_test(async (t) => {
++        const node = createTarget("Element", t);
++        createParserOptions = (options) => ({});
++        await no_trusted_type_violation_for(() => {
++          node.setHTMLUnsafe("<div id='allowed'><span id='allowed-child'></span></div>");
++        });
++        assert_not_equals(node.querySelector("#allowed"), null);
++        assert_not_equals(node.querySelector("#allowed-child"), null);
++      }, "Element.setHTMLUnsafe: default policy createParserOptions without sanitizer does not report violation");
++
++      promise_test(async (t) => {
++        const node = createTarget("Element", t);
++        await no_trusted_type_violation_for(() => {
++          node.setHTMLUnsafe(
++            "<div id='allowed'><span id='allowed-child'></span></div>",
++            testPolicy.createParserOptions({}),
++          );
++        });
++        assert_not_equals(node.querySelector("#allowed"), null);
++        assert_not_equals(node.querySelector("#allowed-child"), null);
++      }, "Element.setHTMLUnsafe: caller-provided TrustedHTMLParserOptions without sanitizer does not report violation");
++
++      // When createParserOptions returns null/undefined:
++      // In enforcement mode it would throw TypeError, but in report-only mode it must NOT throw and report a violation.
++      for (const value of [null, undefined]) {
++        promise_test(async (t) => {
++          const node = createTarget("Element", t);
++          createParserOptions = () => value;
++          createHTML = (html) => html;
++
++          const violation = await trusted_type_violation_without_exception_for(() => {
++            node.setHTMLUnsafe("<span id='report-span'></span>");
++          });
++          assert_equals(violation.effectiveDirective, "require-trusted-types-for");
++          assert_equals(violation.disposition, "report");
++          assert_not_equals(node.querySelector("#report-span"), null);
++        }, `Element.setHTMLUnsafe: default createParserOptions returning ${JSON.stringify(value)} does not throw in report-only mode and reports violation`);
++
++        promise_test(async (t) => {
++          const node = createTarget("Element", t);
++          createParserOptions = () => value;
++
++          const trustedHTML = testPolicy.createHTML("<span id='report-span'></span>");
++          const violation = await trusted_type_violation_without_exception_for(() => {
++            node.setHTMLUnsafe(trustedHTML);
++          });
++          assert_equals(violation.effectiveDirective, "require-trusted-types-for");
++          assert_equals(violation.disposition, "report");
++          assert_not_equals(node.querySelector("#report-span"), null);
++        }, `Element.setHTMLUnsafe: default createParserOptions returning ${JSON.stringify(value)} with TrustedHTML does not throw in report-only mode and reports violation`);
++
++        promise_test(async (t) => {
++          const node = createTarget("Element", t);
++          createParserOptions = () => value;
++
++          const trustedHTML = testPolicy.createHTML("<span id='report-span'></span>");
++          const violation = await trusted_type_violation_without_exception_for(() => {
++            node.innerHTML = trustedHTML;
++          });
++          assert_equals(violation.effectiveDirective, "require-trusted-types-for");
++          assert_equals(violation.disposition, "report");
++          assert_not_equals(node.querySelector("#report-span"), null);
++        }, `Element.innerHTML: default createParserOptions returning ${JSON.stringify(value)} with TrustedHTML does not throw in report-only mode and reports violation`);
++
++        promise_test(async (t) => {
++          createParserOptions = () => value;
++
++          const trustedHTML = testPolicy.createHTML("<span id='report-span'></span>");
++          let doc;
++          const violation = await trusted_type_violation_without_exception_for(() => {
++            doc = Document.parseHTMLUnsafe(trustedHTML);
++          });
++          assert_equals(violation.effectiveDirective, "require-trusted-types-for");
++          assert_equals(violation.disposition, "report");
++          assert_not_equals(doc.querySelector("#report-span"), null);
++        }, `Document.parseHTMLUnsafe: default createParserOptions returning ${JSON.stringify(value)} with TrustedHTML does not throw in report-only mode and reports violation`);
++      }
++
++      // Script exceptions inside createParserOptions are still rethrown even in report-only mode
++      promise_test(async (t) => {
++        const node = createTarget("Element", t);
++        createParserOptions = () => {
++          throw new Error("createParserOptions JS error");
++        };
++        assert_throws_js(Error, () => {
++          node.setHTMLUnsafe("<span></span>");
++        });
++      }, "Element.setHTMLUnsafe: JS exception in createParserOptions is rethrown in report-only mode");
++    </script>
++  </body>
++</html>
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes-createParserOptions-report-only.tentative.html.headers b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes-createParserOptions-report-only.tentative.html.headers
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f0aa88da837407e78892074f1e5ba69364fba81
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes-createParserOptions-report-only.tentative.html.headers
+@@ -0,0 +1,2 @@
++Content-Security-Policy-Report-Only: require-trusted-types-for 'script'
++Content-Security-Policy: connect-src 'none'
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes-createParserOptions.tentative.html b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes-createParserOptions.tentative.html
+index 478277167de3a1e4cbd425422ed17fd290cf3ee5..6ad58e57e8e7e8f790eafa8728bb8a75d3f6d3d2 100644
+--- a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes-createParserOptions.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes-createParserOptions.tentative.html
+@@ -44,6 +44,8 @@
+         });
+ 
+         const target = document.createElement("div");
++        container.append(target);
++        t.add_cleanup(() => target.remove());
+         switch (target_type) {
+           case "Element":
+             return target;
+@@ -57,7 +59,7 @@
+       });
+ 
+       const noSanitizerPolicy = trustedTypes.createPolicy("no-sanitizer", {
+-        createParserOptions: () => null,
++        createParserOptions: (options) => ({}),
+       });
+ 
+       for (const target of ["ShadowRoot", "Element"]) {
+@@ -85,18 +87,28 @@
+           assert_not_equals(node.querySelector("#allowed"), null);
+         }, `${target}.setHTMLUnsafe: policy with only createParserOptions allows raw strings when sanitizer is present`);
+ 
++        test((t) => {
++          const node = createTarget(target, t);
++          node.setHTMLUnsafe(
++            "<div id='allowed'><span id='child'></span></div>",
++            noCreateHTMLPolicy.createParserOptions({}),
++          );
++          assert_not_equals(node.querySelector("#allowed"), null);
++          assert_not_equals(node.querySelector("#child"), null);
++        }, `${target}.setHTMLUnsafe: policy with only createParserOptions allows raw strings without sanitizer`);
++
+         test((t) => {
+           const node = createTarget(target, t);
+           createHTML = (html) => {
+-            throw new Error("createHTML failed");
++            throw new Error("createHTML should not be called when TrustedHTMLParserOptions is passed");
+           };
+-          assert_throws_js(Error, () => {
+-            node.setHTMLUnsafe(
+-              "<div id='allowed'><span id=forbidden></span></div>",
+-              noSanitizerPolicy.createParserOptions({}),
+-            );
+-          });
+-        }, `${target}.setHTMLUnsafe: TrustedHTMLParserOptions without sanitizer still requires createHTML`);
++          node.setHTMLUnsafe(
++            "<div id='allowed'><span id='allowed-child'></span></div>",
++            noSanitizerPolicy.createParserOptions({}),
++          );
++          assert_not_equals(node.querySelector("#allowed"), null);
++          assert_not_equals(node.querySelector("#allowed-child"), null);
++        }, `${target}.setHTMLUnsafe: TrustedHTMLParserOptions without sanitizer satisfies Trusted Types and does not require createHTML`);
+ 
+         test((t) => {
+           const node = createTarget(target, t);
+@@ -111,7 +123,10 @@
+           assert_throws_js(Error, () => {
+             node.setHTMLUnsafe("<div id='allowed'></div>");
+           });
+-          assert_false(createHTMLCalled, "createHTML should not have been called");
++          assert_false(
++            createHTMLCalled,
++            "createHTML should not have been called",
++          );
+         }, `${target}.setHTMLUnsafe: exception in default createParserOptions prevents createHTML from running`);
+ 
+         test((t) => {
+@@ -120,7 +135,9 @@
+             sanitizer: { removeElements: ["span"] },
+           });
+           createHTML = (html) => {
+-            throw new Error("createHTML should not be called when sanitizer is present");
++            throw new Error(
++              "createHTML should not be called when sanitizer is present",
++            );
+           };
+           node.setHTMLUnsafe(
+             "<div id='allowed'><span id=forbidden></span></div>",
+@@ -128,8 +145,93 @@
+           assert_equals(node.querySelector("#forbidden"), null);
+           assert_not_equals(node.querySelector("#allowed"), null);
+         }, `${target}.setHTMLUnsafe: default policy createParserOptions with sanitizer prevents createHTML from running`);
++
++        test((t) => {
++          const node = createTarget(target, t);
++          createParserOptions = (options) => ({});
++          createHTML = (html) => {
++            throw new Error("createHTML should not be called when default policy provides createParserOptions");
++          };
++          node.setHTMLUnsafe(
++            "<div id='allowed'><span id='allowed-child'></span></div>",
++          );
++          assert_not_equals(node.querySelector("#allowed"), null);
++          assert_not_equals(node.querySelector("#allowed-child"), null);
++        }, `${target}.setHTMLUnsafe: default policy createParserOptions without sanitizer prevents createHTML from running`);
++
++        test((t) => {
++          const node = createTarget(target, t);
++          window.did_run = false;
++          t.add_cleanup(() => {
++            window.did_run = false;
++          });
++          createParserOptions = (options) => ({
++            runScripts: true,
++          });
++          createHTML = (html) => html;
++          node.setHTMLUnsafe(
++            "<div id='allowed'><script>window.did_run = true;<" +
++              "/script></div>",
++            { runScripts: false },
++          );
++          assert_true(
++            window.did_run,
++            "Default policy createParserOptions can enable runScripts even if caller passed false",
++          );
++          assert_not_equals(node.querySelector("#allowed"), null);
++        }, `${target}.setHTMLUnsafe: default policy createParserOptions can override runScripts from false to true`);
++
++        test((t) => {
++          const node = createTarget(target, t);
++          window.did_run = false;
++          t.add_cleanup(() => {
++            window.did_run = false;
++          });
++          createParserOptions = (options) => ({
++            runScripts: false,
++          });
++          createHTML = (html) => html;
++          node.setHTMLUnsafe(
++            "<div id='allowed'><script>window.did_run = true;<" +
++              "/script></div>",
++            { runScripts: true },
++          );
++          assert_false(
++            window.did_run,
++            "Default policy createParserOptions can override runScripts from true to false",
++          );
++          assert_not_equals(node.querySelector("#allowed"), null);
++        }, `${target}.setHTMLUnsafe: default policy createParserOptions can override runScripts from true to false`);
+       }
+ 
++      test((t) => {
++        let capturedArgs = [];
++        const policy = trustedTypes.createPolicy("extra-args-policy", {
++          createParserOptions: (options, ...args) => {
++            capturedArgs = args;
++            return options;
++          },
++        });
++        policy.createParserOptions({}, "arg1", 42, { extra: true });
++        assert_equals(capturedArgs.length, 3);
++        assert_equals(capturedArgs[0], "arg1");
++        assert_equals(capturedArgs[1], 42);
++        assert_true(capturedArgs[2].extra);
++      }, "TrustedTypePolicy.createParserOptions forwards extra arguments to callback");
++
++      test((t) => {
++        let capturedOptions = null;
++        const policy = trustedTypes.createPolicy("options-inspect-policy", {
++          createParserOptions: (options) => {
++            capturedOptions = options;
++            return options;
++          },
++        });
++        const sanitizer = new Sanitizer();
++        policy.createParserOptions({ runScripts: true, sanitizer });
++        assert_true(capturedOptions.runScripts);
++        assert_true(capturedOptions.sanitizer instanceof Sanitizer);
++      }, "TrustedTypePolicy.createParserOptions callback receives converted options dictionary");
+ 
+       test((t) => {
+         const policy = trustedTypes.createPolicy("runscripts-reflect-policy", {
+@@ -163,6 +265,87 @@
+         div.setHTMLUnsafe("<script>window.did_run = true;<" + "/script>", optionsTrue);
+         assert_true(window.did_run, "runScripts true is respected in TrustedHTMLParserOptions");
+       }, "TrustedHTMLParserOptions applies runScripts option without exposing public members");
++
++      for (const value of [0, 123, true, false, "string"]) {
++        test((t) => {
++          const policy = trustedTypes.createPolicy(`non-object-cpo-${String(value)}`, {
++            createParserOptions: () => value,
++          });
++          assert_throws_js(TypeError, () => {
++            policy.createParserOptions({});
++          });
++        }, `TrustedTypePolicy.createParserOptions returning something other than an object (${typeof value}: ${JSON.stringify(value)}) throws a TypeError`);
++
++        test((t) => {
++          t.add_cleanup(() => {
++            createParserOptions = (options) => ({
++              sanitizer: { removeElements: ["div"] },
++            });
++            createHTML = (html) => html;
++          });
++          createParserOptions = () => value;
++          createHTML = (html) => html;
++          const node = createTarget("Element", t);
++          assert_throws_js(TypeError, () => {
++            node.setHTMLUnsafe("<div id='allowed'></div>");
++          });
++        }, `Element.setHTMLUnsafe: default policy createParserOptions returning something other than an object (${typeof value}: ${JSON.stringify(value)}) throws a TypeError`);
++      }
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = (options) => ({
++            sanitizer: { removeElements: ["div"] },
++          });
++          createHTML = (html) => html;
++        });
++        createHTML = (html) => {
++          throw new Error("createHTML should not be called when TrustedHTMLParserOptions is passed");
++        };
++        const doc = Document.parseHTMLUnsafe(
++          "<div id='allowed'><span id='allowed-child'></span></div>",
++          noSanitizerPolicy.createParserOptions({}),
++        );
++        assert_not_equals(doc.querySelector("#allowed"), null);
++        assert_not_equals(doc.querySelector("#allowed-child"), null);
++      }, "Document.parseHTMLUnsafe: TrustedHTMLParserOptions without sanitizer satisfies Trusted Types and does not require createHTML");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = (options) => ({
++            sanitizer: { removeElements: ["div"] },
++          });
++          createHTML = (html) => html;
++        });
++        createParserOptions = (options) => ({});
++        createHTML = (html) => {
++          throw new Error("createHTML should not be called when default policy provides createParserOptions");
++        };
++        const doc = Document.parseHTMLUnsafe(
++          "<div id='allowed'><span id='allowed-child'></span></div>",
++        );
++        assert_not_equals(doc.querySelector("#allowed"), null);
++        assert_not_equals(doc.querySelector("#allowed-child"), null);
++      }, "Document.parseHTMLUnsafe: default policy createParserOptions without sanitizer prevents createHTML from running");
++
++      promise_test(async (t) => {
++        const iframe = document.createElement("iframe");
++        document.body.appendChild(iframe);
++        t.add_cleanup(() => iframe.remove());
++
++        let createHTMLCalled = false;
++        iframe.contentWindow.trustedTypes.createPolicy("default", {
++          createHTML: (html) => {
++            createHTMLCalled = true;
++            return html;
++          },
++        });
++
++        const target = iframe.contentDocument.createElement("div");
++        target.setHTMLUnsafe("<div id='allowed'></div>");
++        assert_true(createHTMLCalled, "createHTML must be called when default policy lacks createParserOptions");
++        assert_not_equals(target.querySelector("#allowed"), null);
++      }, "Element.setHTMLUnsafe: default policy without createParserOptions falls back to createHTML");
+     </script>
+   </body>
+ </html>
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes.tentative.html b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes.tentative.html
+index 3342db9a397a1b6b9e89ff4eacd15460861c7304..c41f6d651f57dc017e7364f08459fafbdd0c5525 100644
+--- a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-with-trustedtypes.tentative.html
+@@ -15,23 +15,23 @@
+     <script>
+       const container = document.querySelector("#container");
+       // We have to replace this global because we are overriding the default policy from within the test.
+-      let createParserOptions = (options) => options;
+-      let createHTML = (html) => html;
++      let createParserOptions = (options, type, sink) => options;
++      let createHTML = (html, ...args) => html;
+       const cleanupPolicy = trustedTypes.createPolicy("cleanup", {
+         createHTML: (_) => "",
+       });
+ 
+       trustedTypes.createPolicy("default", {
+-        createHTML: (html) => createHTML(html),
+-        createParserOptions: (options) => createParserOptions(options),
++        createHTML: (html, ...args) => createHTML(html, ...args),
++        createParserOptions: (options, ...args) => createParserOptions(options, ...args),
+       });
+ 
+       function cleanup() {}
+ 
+       function createTarget(target_type, t) {
+         t.add_cleanup(() => {
+-          createParserOptions = (options) => options;
+-          createHTML = (html) => html;
++          createParserOptions = (options, type, sink) => options;
++          createHTML = (html, ...args) => html;
+         });
+ 
+         const target = document.createElement("div");
+@@ -134,6 +134,27 @@
+             assert_not_equals(root.querySelector("#allowed"), null);
+           }, `${target}.${method}: createParserOptions can inject a sanitizer config`);
+ 
++          test((t) => {
++            const node = createTarget(target, t);
++            let capturedSink = null;
++            let capturedType = null;
++            createParserOptions = (options, type, sink) => {
++              capturedType = type;
++              capturedSink = sink;
++              return options;
++            };
++            get_root(node, method, "<div id='allowed'></div>");
++            const expectedSink = method === "parseHTMLUnsafe"
++              ? "Document parseHTMLUnsafe"
++              : method === "createContextualFragment"
++              ? "Range createContextualFragment"
++              : method === "afterbegin" || method === "beforeend" || method === "beforebegin" || method === "afterend"
++              ? "Element insertAdjacentHTML"
++              : `${target} ${method}`;
++            assert_equals(capturedType, "TrustedHTMLParserOptions");
++            assert_equals(capturedSink, expectedSink);
++          }, `${target}.${method}: createParserOptions receives correct type and sink name`);
++
+           test((t) => {
+             t.add_cleanup(cleanup);
+             const node = createTarget(target, t);
+@@ -177,21 +198,7 @@
+             assert_not_equals(root.querySelector("#allowed"), null);
+           }, `${target}.${method}: createParserOptions can remove a sanitizer`);
+ 
+-          for (const value of [null, undefined]) {
+-            test((t) => {
+-              const node = createTarget(target, t);
+-              createParserOptions = (options) => value;
+-              const root = get_root(
+-                node,
+-                method,
+-                "<div id='allowed'><span id=forbidden></span></div>",
+-              );
+-              assert_not_equals(root.querySelector("#forbidden"), null);
+-              assert_not_equals(root.querySelector("#allowed"), null);
+-            }, `${target}.${method}: createParserOptions returning ${JSON.stringify(value)} succeeds and skips sanitization`);
+-          }
+-
+-          for (const value of [0, 123, "foo"]) {
++          for (const value of [null, undefined, 0, 123, "foo", true, false]) {
+             test((t) => {
+               const node = createTarget(target, t);
+               createParserOptions = (options) => value;
+@@ -220,10 +227,11 @@
+           node.setHTMLUnsafe(
+             "<div id=allowed><script>window.did_run = true;<" +
+               "/script></div>",
++            { runScripts: true },
+           );
+-          assert_false(window.did_run);
++          assert_false(window.did_run, "Default policy can override runScripts from true to false");
+           assert_not_equals(node.querySelector("#allowed"), null);
+-        }, `${target}: createParserOptions can override runScripts`);
++        }, `${target}: createParserOptions can override runScripts from true to false`);
+ 
+         test((t) => {
+           const node = createTarget(target, t);
+@@ -234,14 +242,51 @@
+           createParserOptions = (options) => ({
+             runScripts: true,
+           });
+-          (node.setHTMLUnsafe(
++          node.setHTMLUnsafe(
+             "<div id=allowed><script>window.did_run = true;<" +
+               "/script></div>",
+-          ),
+-            { runScripts: false });
+-          assert_false(window.did_run);
++            { runScripts: false },
++          );
++          assert_true(window.did_run, "Default policy can override runScripts from false to true");
+           assert_not_equals(node.querySelector("#allowed"), null);
+-        }, `${target}: createParserOptions cannot change runScripts from false to true`);
++        }, `${target}: createParserOptions can override runScripts from false to true`);
++
++        for (const method of [
++          "innerHTML",
++          "outerHTML",
++          "afterbegin",
++          "beforeend",
++          "beforebegin",
++          "afterend",
++        ]) {
++          if (target === "ShadowRoot" && method !== "innerHTML") {
++            continue;
++          }
++          test((t) => {
++            const node = createTarget(target, t);
++            window.did_run = false;
++            t.add_cleanup(() => {
++              window.did_run = false;
++            });
++            let receivedRunScripts = null;
++            createParserOptions = (options) => {
++              receivedRunScripts = options.runScripts;
++              return { runScripts: true };
++            };
++            run_method(
++              node,
++              method,
++              "<div id=allowed><script>window.did_run = true;<" +
++                "/script></div>",
++            );
++            assert_false(receivedRunScripts, "Initial runScripts option should be false");
++            assert_true(
++              window.did_run,
++              `Default policy returning {runScripts: true} enables script execution for ${method}`,
++            );
++            assert_not_equals(node.querySelector("#allowed"), null);
++          }, `${target}.${method}: createParserOptions returning {runScripts: true} enables script execution`);
++        }
+ 
+         if (target === "Element") {
+           test((t) => {
+@@ -336,22 +381,6 @@
+             });
+             assert_false(createHTMLCalled, "createHTML should not have been called");
+           }, `${target}.${method}: exception in createParserOptions is rethrown and prevents createHTML`);
+-
+-          test((t) => {
+-            const node = createTarget(target, t);
+-            let createParserOptionsCalled = false;
+-            createParserOptions = (options) => {
+-              createParserOptionsCalled = true;
+-              return null;
+-            };
+-            createHTML = (html) => {
+-              throw new Error("createHTML oops");
+-            };
+-            assert_throws_js(Error, () => {
+-              run_method(node, method, "test string");
+-            });
+-            assert_true(createParserOptionsCalled, "createParserOptions should have been called before createHTML");
+-          }, `${target}.${method}: exception in createHTML happens after createParserOptions runs`);
+         }
+       }
+     </script>
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-xml-document-sanitizer-report-only.tentative.html b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-xml-document-sanitizer-report-only.tentative.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..bacdcbb93d64e6b430809bd54219048eae789f88
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-xml-document-sanitizer-report-only.tentative.html
+@@ -0,0 +1,330 @@
++<!doctype html>
++<html>
++  <head>
++    <script src="/resources/testharness.js"></script>
++    <script src="/resources/testharnessreport.js"></script>
++    <script src="/trusted-types/support/csp-violations.js"></script>
++  </head>
++  <body>
++    <script>
++      let createHTML = null;
++      let createParserOptions = null;
++
++      trustedTypes.createPolicy("default", {
++        createHTML: (html, ...args) => (createHTML ? createHTML(html, ...args) : null),
++        createParserOptions: (options, ...args) => (createParserOptions ? createParserOptions(options, ...args) : null),
++      });
++
++      const testPolicy = trustedTypes.createPolicy("test-policy", {
++        createHTML: (html) => html,
++        createParserOptions: (options) => options,
++      });
++
++      function createXmlDoc() {
++        return document.implementation.createDocument("application/xml", "xml");
++      }
++
++      function createXmlElem(doc) {
++        const elem = doc.createElement("div");
++        doc.documentElement.appendChild(elem);
++        return elem;
++      }
++
++      /* -------------------------------------------------------------
++       * Scenario 1: Default policy supplies ONLY createParserOptions
++       * (with a sanitizer), but NO createHTML (createHTML returns null).
++       * In XML documents, get trusted type compliant input falls through
++       * to get trusted type compliant string. Because createHTML is not
++       * defined (or returns null), it triggers CSP violation check.
++       * In report-only mode, it sends a violation report and allows
++       * the string (does not throw TypeError).
++       * ----------------------------------------------------------- */
++
++      promise_test(async (t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["div"] } };
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        const violation = await trusted_type_violation_without_exception_for(() => {
++          elem.innerHTML = "<span id='xml-span'></span>";
++        });
++        assert_equals(violation.effectiveDirective, "require-trusted-types-for");
++        assert_equals(violation.disposition, "report");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(elem.querySelector("#xml-span"), null);
++      }, "innerHTML on XML document does not call createParserOptions or throw TypeError in report-only mode and reports violation when createHTML is missing");
++
++      promise_test(async (t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["div"] } };
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        const violation = await trusted_type_violation_without_exception_for(() => {
++          elem.outerHTML = "<span id='xml-span'></span>";
++        });
++        assert_equals(violation.effectiveDirective, "require-trusted-types-for");
++        assert_equals(violation.disposition, "report");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(doc.querySelector("#xml-span"), null);
++      }, "outerHTML on XML document does not call createParserOptions or throw TypeError in report-only mode and reports violation when createHTML is missing");
++
++      promise_test(async (t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["div"] } };
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        const violation = await trusted_type_violation_without_exception_for(() => {
++          elem.insertAdjacentHTML("beforeend", "<span id='xml-span'></span>");
++        });
++        assert_equals(violation.effectiveDirective, "require-trusted-types-for");
++        assert_equals(violation.disposition, "report");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(elem.querySelector("#xml-span"), null);
++      }, "insertAdjacentHTML on XML document does not call createParserOptions or throw TypeError in report-only mode and reports violation when createHTML is missing");
++
++      promise_test(async (t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["div"] } };
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
++        const range = doc.createRange();
++        range.selectNode(doc.documentElement);
++
++        let fragment;
++        const violation = await trusted_type_violation_without_exception_for(() => {
++          fragment = range.createContextualFragment("<span id='xml-span'></span>");
++        });
++        assert_equals(violation.effectiveDirective, "require-trusted-types-for");
++        assert_equals(violation.disposition, "report");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(fragment.querySelector("#xml-span"), null);
++      }, "createContextualFragment on XML document does not call createParserOptions or throw TypeError in report-only mode and reports violation when createHTML is missing");
++
++      promise_test(async (t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["div"] } };
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        // setHTMLUnsafe should NOT report a violation because it uses HTML parser mode with createParserOptions sanitizer
++        await no_trusted_type_violation_for(() => {
++          elem.setHTMLUnsafe("<span id='xml-span'></span>");
++        });
++        assert_true(createParserOptionsCalled, "createParserOptions must be called for setHTMLUnsafe on XML document");
++        assert_not_equals(elem.querySelector("#xml-span"), null);
++      }, "setHTMLUnsafe on XML document does not report violation in report-only mode when createParserOptions has sanitizer");
++
++      promise_test(async (t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return {};
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        // setHTMLUnsafe should NOT report a violation because it uses HTML parser mode with createParserOptions even without sanitizer
++        await no_trusted_type_violation_for(() => {
++          elem.setHTMLUnsafe("<span id='xml-span'></span>");
++        });
++        assert_true(createParserOptionsCalled, "createParserOptions must be called for setHTMLUnsafe on XML document");
++        assert_not_equals(elem.querySelector("#xml-span"), null);
++      }, "setHTMLUnsafe on XML document does not report violation in report-only mode when createParserOptions has no sanitizer");
++
++      promise_test(async (t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["div"] } };
++        };
++        createHTML = null;
++
++        const parser = new DOMParser();
++        const doc = parser.parseFromString(testPolicy.createHTML("<xml></xml>"), "application/xml");
++        const elem = createXmlElem(doc);
++
++        const violation = await trusted_type_violation_without_exception_for(() => {
++          elem.innerHTML = "<span id='xml-span'></span>";
++        });
++        assert_equals(violation.effectiveDirective, "require-trusted-types-for");
++        assert_equals(violation.disposition, "report");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(elem.querySelector("#xml-span"), null);
++      }, "innerHTML on XML document created by DOMParser does not call createParserOptions and reports violation when createHTML is missing");
++
++      /* -------------------------------------------------------------
++       * Scenario 2: Default policy supplies BOTH createParserOptions
++       * (with a sanitizer) AND createHTML.
++       * In XML documents, createHTML executes and transforms/allows the
++       * string without triggering a CSP violation report.
++       * ----------------------------------------------------------- */
++
++      promise_test(async (t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createHTMLCalled = false;
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = (html) => {
++          createHTMLCalled = true;
++          return html;
++        };
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        await no_trusted_type_violation_for(() => {
++          elem.innerHTML = "<span id='xml-span'></span>";
++        });
++        assert_true(createHTMLCalled, "createHTML should have been called");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(elem.querySelector("#xml-span"), null);
++      }, "innerHTML on XML document executes createHTML, does not call createParserOptions, and does not report violation when default policy provides both");
++
++      promise_test(async (t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createHTMLCalled = false;
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = (html) => {
++          createHTMLCalled = true;
++          return html;
++        };
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        await no_trusted_type_violation_for(() => {
++          elem.outerHTML = "<span id='xml-span'></span>";
++        });
++        assert_true(createHTMLCalled, "createHTML should have been called");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(doc.querySelector("#xml-span"), null);
++      }, "outerHTML on XML document executes createHTML, does not call createParserOptions, and does not report violation when default policy provides both");
++
++      promise_test(async (t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createHTMLCalled = false;
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = (html) => {
++          createHTMLCalled = true;
++          return html;
++        };
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        await no_trusted_type_violation_for(() => {
++          elem.insertAdjacentHTML("beforeend", "<span id='xml-span'></span>");
++        });
++        assert_true(createHTMLCalled, "createHTML should have been called");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(elem.querySelector("#xml-span"), null);
++      }, "insertAdjacentHTML on XML document executes createHTML, does not call createParserOptions, and does not report violation when default policy provides both");
++
++      promise_test(async (t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createHTMLCalled = false;
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = (html) => {
++          createHTMLCalled = true;
++          return html;
++        };
++
++        const doc = createXmlDoc();
++        const range = doc.createRange();
++        range.selectNode(doc.documentElement);
++
++        let fragment;
++        await no_trusted_type_violation_for(() => {
++          fragment = range.createContextualFragment("<span id='xml-span'></span>");
++        });
++        assert_true(createHTMLCalled, "createHTML should have been called");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(fragment.querySelector("#xml-span"), null);
++      }, "createContextualFragment on XML document executes createHTML, does not call createParserOptions, and does not report violation when default policy provides both");
++    </script>
++  </body>
++</html>
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-xml-document-sanitizer-report-only.tentative.html.headers b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-xml-document-sanitizer-report-only.tentative.html.headers
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f0aa88da837407e78892074f1e5ba69364fba81
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-xml-document-sanitizer-report-only.tentative.html.headers
+@@ -0,0 +1,2 @@
++Content-Security-Policy-Report-Only: require-trusted-types-for 'script'
++Content-Security-Policy: connect-src 'none'
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-xml-document-sanitizer.tentative.html b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-xml-document-sanitizer.tentative.html
+index 2cd059934e242746699b2e62970de60432720c20..b19141bc02645347af621935aa7c751a7281c207 100644
+--- a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-xml-document-sanitizer.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-xml-document-sanitizer.tentative.html
+@@ -10,93 +10,424 @@
+   </head>
+   <body>
+     <script>
++      let createHTML = null;
++      let createParserOptions = null;
++
+       trustedTypes.createPolicy("default", {
+-        createHTML: (html) => html,
+-        createParserOptions: (options) => ({
+-          sanitizer: { removeElements: ["div"] },
+-        }),
++        createHTML: (html, ...args) => (createHTML ? createHTML(html, ...args) : null),
++        createParserOptions: (options, ...args) => (createParserOptions ? createParserOptions(options, ...args) : null),
+       });
+ 
+-      const passthrough = trustedTypes.createPolicy("passthrough", {
++      const testPolicy = trustedTypes.createPolicy("test-policy", {
+         createHTML: (html) => html,
+-        createParserOptions: (options) => ({}),
++        createParserOptions: (options) => options,
+       });
+ 
+-      test((t) => {
+-        const doc = document.implementation.createDocument("application/xml", "xml");
++      function createXmlDoc() {
++        return document.implementation.createDocument("application/xml", "xml");
++      }
++
++      function createXmlElem(doc) {
+         const elem = doc.createElement("div");
+         doc.documentElement.appendChild(elem);
++        return elem;
++      }
++
++      /* -------------------------------------------------------------
++       * Scenario 1: Default policy supplies ONLY createParserOptions
++       * (with a sanitizer), but NO createHTML (createHTML returns null).
++       * In XML documents, get trusted type compliant input falls through
++       * to get trusted type compliant string. Because createHTML is not
++       * defined (or returns null), it triggers the CSP violation check,
++       * throwing TypeError in enforcement mode.
++       * ----------------------------------------------------------- */
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
+ 
+         assert_throws_js(TypeError, () => {
+           elem.innerHTML = "<span></span>";
+         });
+-      }, "innerHTML on XML document throws TypeError if default policy provides a sanitizer");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++      }, "innerHTML on XML document throws TypeError without calling createParserOptions if default policy provides only a sanitizer without createHTML");
+ 
+       test((t) => {
+-        const doc = document.implementation.createDocument("application/xml", "xml");
+-        const elem = doc.createElement("div");
+-        doc.documentElement.appendChild(elem);
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
+ 
+         assert_throws_js(TypeError, () => {
+           elem.outerHTML = "<span></span>";
+         });
+-      }, "outerHTML on XML document throws TypeError if default policy provides a sanitizer");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++      }, "outerHTML on XML document throws TypeError without calling createParserOptions if default policy provides only a sanitizer without createHTML");
+ 
+       test((t) => {
+-        const doc = document.implementation.createDocument("application/xml", "xml");
+-        const elem = doc.createElement("div");
+-        doc.documentElement.appendChild(elem);
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
+ 
+         assert_throws_js(TypeError, () => {
+           elem.insertAdjacentHTML("beforeend", "<span></span>");
+         });
+-      }, "insertAdjacentHTML on XML document throws TypeError if default policy provides a sanitizer");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++      }, "insertAdjacentHTML on XML document throws TypeError without calling createParserOptions if default policy provides only a sanitizer without createHTML");
+ 
+       test((t) => {
+-        const doc = document.implementation.createDocument("application/xml", "xml");
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
+         const range = doc.createRange();
+         range.selectNode(doc.documentElement);
+ 
+         assert_throws_js(TypeError, () => {
+           range.createContextualFragment("<span></span>");
+         });
+-      }, "createContextualFragment on XML document throws TypeError if default policy provides a sanitizer");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++      }, "createContextualFragment on XML document throws TypeError without calling createParserOptions if default policy provides only a sanitizer without createHTML");
+ 
+       test((t) => {
+-        const doc = document.implementation.createDocument("application/xml", "xml");
+-        const elem = doc.createElement("div");
+-        doc.documentElement.appendChild(elem);
+-
+-        // setHTMLUnsafe should NOT throw, because it parses as HTML regardless of the document type.
+-        elem.setHTMLUnsafe("<span></span>");
+-        assert_not_equals(elem.querySelector("span"), null);
+-      }, "setHTMLUnsafe on XML document does not throw TypeError even if default policy provides a sanitizer");
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = null;
+ 
+-      test((t) => {
+         const parser = new DOMParser();
+-        const doc = parser.parseFromString("<xml></xml>", "application/xml");
+-        const elem = doc.createElement("div");
+-        doc.documentElement.appendChild(elem);
++        const doc = parser.parseFromString(testPolicy.createHTML("<xml></xml>"), "application/xml");
++        const elem = createXmlElem(doc);
+ 
+         assert_throws_js(TypeError, () => {
+           elem.innerHTML = "<span></span>";
+         });
+-      }, "innerHTML on XML document created by DOMParser throws TypeError if default policy provides a sanitizer");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++      }, "innerHTML on XML document created by DOMParser throws TypeError without calling createParserOptions if default policy provides only a sanitizer without createHTML");
+ 
+       async_test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++
+         const xhr = new XMLHttpRequest();
+         xhr.open("GET", "data:application/xml,<xml></xml>");
+         xhr.onload = t.step_func_done(() => {
++          let createParserOptionsCalled = false;
++          createParserOptions = (options) => {
++            createParserOptionsCalled = true;
++            return { sanitizer: { removeElements: ["span"] } };
++          };
++          createHTML = null;
++
+           const doc = xhr.responseXML;
+-          const elem = doc.createElement("div");
+-          doc.documentElement.appendChild(elem);
++          const elem = createXmlElem(doc);
+ 
+           assert_throws_js(TypeError, () => {
+             elem.innerHTML = "<span></span>";
+           });
++          assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
+         });
+         xhr.send();
+-      }, "innerHTML on XML document from XHR response throws TypeError if default policy provides a sanitizer");
++      }, "innerHTML on XML document from XHR response throws TypeError without calling createParserOptions if default policy provides only a sanitizer without createHTML");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        // setHTMLUnsafe parses as HTML, so it uses createParserOptions and does NOT throw TypeError
++        elem.setHTMLUnsafe("<div id='allowed'><span id='forbidden'></span></div>");
++        assert_true(createParserOptionsCalled, "createParserOptions must be called for setHTMLUnsafe on XML document");
++        assert_not_equals(elem.querySelector("#allowed"), null);
++        assert_equals(elem.querySelector("#forbidden"), null);
++      }, "setHTMLUnsafe on XML document does not throw TypeError and applies createParserOptions sanitizer");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return {};
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        // setHTMLUnsafe parses as HTML, so it uses createParserOptions and does NOT throw TypeError even without a sanitizer
++        elem.setHTMLUnsafe("<div id='allowed'><span id='allowed-child'></span></div>");
++        assert_true(createParserOptionsCalled, "createParserOptions must be called for setHTMLUnsafe on XML document");
++        assert_not_equals(elem.querySelector("#allowed"), null);
++        assert_not_equals(elem.querySelector("#allowed-child"), null);
++      }, "setHTMLUnsafe on XML document does not throw TypeError when createParserOptions has no sanitizer");
++
++      /* -------------------------------------------------------------
++       * Scenario 2: Default policy supplies BOTH createParserOptions
++       * (with a sanitizer) AND createHTML.
++       * In XML documents, the sanitizer cannot be used, but createHTML
++       * executes and transforms the input string without throwing.
++       * ----------------------------------------------------------- */
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createHTMLCalled = false;
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = (html) => {
++          createHTMLCalled = true;
++          return html.replace("cat", "<span id='preserved'>dog</span>");
++        };
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        elem.innerHTML = "<div id='target'>cat</div>";
++        assert_true(createHTMLCalled, "createHTML should have been called for XML sink");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(elem.querySelector("#preserved"), null, "span should not be removed by sanitizer in XML doc");
++        assert_equals(elem.querySelector("#preserved").textContent, "dog");
++      }, "innerHTML on XML document executes createHTML and does not call createParserOptions when default policy provides both");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createHTMLCalled = false;
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = (html) => {
++          createHTMLCalled = true;
++          return html;
++        };
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        elem.outerHTML = "<span id='xml-span'></span>";
++        assert_true(createHTMLCalled, "createHTML should have been called for XML sink");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(doc.querySelector("#xml-span"), null);
++      }, "outerHTML on XML document executes createHTML and does not call createParserOptions when default policy provides both");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createHTMLCalled = false;
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = (html) => {
++          createHTMLCalled = true;
++          return html;
++        };
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        elem.insertAdjacentHTML("beforeend", "<span id='xml-span'></span>");
++        assert_true(createHTMLCalled, "createHTML should have been called for XML sink");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(elem.querySelector("#xml-span"), null);
++      }, "insertAdjacentHTML on XML document executes createHTML and does not call createParserOptions when default policy provides both");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createHTMLCalled = false;
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = (html) => {
++          createHTMLCalled = true;
++          return html;
++        };
++
++        const doc = createXmlDoc();
++        const range = doc.createRange();
++        range.selectNode(doc.documentElement);
++
++        const fragment = range.createContextualFragment("<span id='xml-span'></span>");
++        assert_true(createHTMLCalled, "createHTML should have been called for XML sink");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(fragment.querySelector("#xml-span"), null);
++      }, "createContextualFragment on XML document executes createHTML and does not call createParserOptions when default policy provides both");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createHTMLCalled = false;
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = (html) => {
++          createHTMLCalled = true;
++          return html;
++        };
++
++        const parser = new DOMParser();
++        const doc = parser.parseFromString("<xml></xml>", "application/xml");
++        const elem = createXmlElem(doc);
++
++        elem.innerHTML = "<span id='xml-span'></span>";
++        assert_true(createHTMLCalled, "createHTML should have been called for XML sink");
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++        assert_not_equals(elem.querySelector("#xml-span"), null);
++      }, "innerHTML on XML document created by DOMParser executes createHTML and does not call createParserOptions when default policy provides both");
++
++      async_test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++
++        const xhr = new XMLHttpRequest();
++        xhr.open("GET", "data:application/xml,<xml></xml>");
++        xhr.onload = t.step_func_done(() => {
++          let createHTMLCalled = false;
++          let createParserOptionsCalled = false;
++          createParserOptions = (options) => {
++            createParserOptionsCalled = true;
++            return { sanitizer: { removeElements: ["span"] } };
++          };
++          createHTML = (html) => {
++            createHTMLCalled = true;
++            return html;
++          };
++
++          const doc = xhr.responseXML;
++          const elem = createXmlElem(doc);
++
++          elem.innerHTML = "<span id='xml-span'></span>";
++          assert_true(createHTMLCalled, "createHTML should have been called for XML sink");
++          assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink");
++          assert_not_equals(elem.querySelector("#xml-span"), null);
++        });
++        xhr.send();
++      }, "innerHTML on XML document from XHR response executes createHTML and does not call createParserOptions when default policy provides both");
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        createParserOptions = () => {
++          throw new Error("createParserOptions should not be called on XML document");
++        };
++        createHTML = (html) => html;
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        elem.innerHTML = "<span id='xml-span'></span>";
++        assert_not_equals(elem.querySelector("#xml-span"), null);
++      }, "innerHTML on XML document does not invoke throwing createParserOptions");
++
++      /* -------------------------------------------------------------
++       * Scenario 3: Passing TrustedHTML directly to XML sinks
++       * bypasses default policy and never calls createParserOptions or throws TypeError.
++       * ----------------------------------------------------------- */
++
++      test((t) => {
++        t.add_cleanup(() => {
++          createParserOptions = null;
++          createHTML = null;
++        });
++        let createParserOptionsCalled = false;
++        createParserOptions = (options) => {
++          createParserOptionsCalled = true;
++          return { sanitizer: { removeElements: ["span"] } };
++        };
++        createHTML = null;
++
++        const doc = createXmlDoc();
++        const elem = createXmlElem(doc);
++
++        const trustedHTML = testPolicy.createHTML("<span id='xml-span'></span>");
++        elem.innerHTML = trustedHTML;
++        assert_false(createParserOptionsCalled, "createParserOptions should not be called for XML sink with TrustedHTML");
++        assert_not_equals(elem.querySelector("#xml-span"), null);
++      }, "innerHTML on XML document accepts TrustedHTML without calling createParserOptions or throwing even if createHTML is missing");
+     </script>
+   </body>
+ </html>
+-- 
+2.43.0
+

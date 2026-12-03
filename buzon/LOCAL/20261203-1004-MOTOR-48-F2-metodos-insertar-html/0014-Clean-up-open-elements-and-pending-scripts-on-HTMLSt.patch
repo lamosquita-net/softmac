@@ -1,0 +1,465 @@
+From 0f177c49103b16a42f9dd216710662822cc8d7c3 Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Fri, 9 Oct 2026 14:49:48 -0700
+Subject: [PATCH 14/20] Clean up open elements and pending scripts on
+ HTMLStream abort and EOF
+
+Align HTMLDocumentParser, HTMLTreeBuilder, ScriptLoader, and PendingScript with the WHATWG HTML spec for fragment parser abort and EOF:
+- On StopParsing() for fragment parsers ('abort a parser', fragment case), mark open <script> elements already-started, pop all open elements so elements like <style> finish parsing children, and cancel pending parser-blocking and deferred scripts.
+- At EOF in the 'text' insertion mode, mark an unclosed <script> already-started for fragment parsers, so it never runs even if it is later connected.
+
+Bug: 491743369
+Change-Id: I92f8b6e1fc762a28de590ed32ff98b3e33c6e628
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8529650
+Reviewed-by: Mason Freed <masonf@chromium.org>
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Cr-Commit-Position: refs/heads/main@{#1716036}
+(cherry picked from commit a9561eb7951177599f345dbd2ef3020e6bbec848)
+---
+ .../core/html/parser/html_document_parser.cc  | 24 +++++++
+ .../core/html/parser/html_tree_builder.cc     | 13 +++-
+ .../core/html/parser/html_tree_builder.h      |  2 +-
+ .../renderer/core/script/pending_script.cc    |  7 ++
+ .../renderer/core/script/script_loader.h      |  1 +
+ .../domparsing/tentative/resources/slow.js    |  1 +
+ .../stream-html-abort-unblocks-rendering.html | 68 ++++++++++++++++++
+ .../stream-html-parser-blocking-script.html   | 69 +++++++++++++++++++
+ .../tentative/stream-html-unsafe.html         | 17 +++++
+ .../wpt/domparsing/tentative/stream-html.html | 17 +++++
+ .../unclosed-script-already-started.html      | 61 ++++++++++++++++
+ .../setHTMLUnsafe-runScripts.html             |  6 +-
+ 12 files changed, 281 insertions(+), 5 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-abort-unblocks-rendering.html
+ create mode 100644 third_party/blink/web_tests/external/wpt/domparsing/tentative/unclosed-script-already-started.html
+
+diff --git a/third_party/blink/renderer/core/html/parser/html_document_parser.cc b/third_party/blink/renderer/core/html/parser/html_document_parser.cc
+index 3bb864691fecf4b7b9286cc29117c7322c55488f..34446d73e75100c6669264ade42c11fd4bf1147f 100644
+--- a/third_party/blink/renderer/core/html/parser/html_document_parser.cc
++++ b/third_party/blink/renderer/core/html/parser/html_document_parser.cc
+@@ -69,6 +69,8 @@
+ #include "third_party/blink/renderer/core/probe/core_probes.h"
+ #include "third_party/blink/renderer/core/sanitizer/sanitizer.h"
+ #include "third_party/blink/renderer/core/script/html_parser_script_runner.h"
++#include "third_party/blink/renderer/core/script/script_element_base.h"
++#include "third_party/blink/renderer/core/script/script_loader.h"
+ #include "third_party/blink/renderer/platform/bindings/runtime_call_stats.h"
+ #include "third_party/blink/renderer/platform/heap/cross_thread_handle.h"
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+@@ -507,8 +509,30 @@ void HTMLDocumentParser::Detach() {
+ 
+ void HTMLDocumentParser::StopParsing() {
+   DocumentParser::StopParsing();
++  // https://html.spec.whatwg.org/C/#abort-a-parser, fragment case: flush
++  // pending text, mark every open <script> as "already started" so a partially
++  // parsed script never runs later, pop all open elements, and drop the
++  // pending parser-blocking / deferred scripts (which also unblocks rendering
++  // on them).
+   if (tree_builder_ && IsParsingFragment()) {
++    // Only HTMLStream (streamHTML* etc.) stops a fragment parser mid-parse.
++    CHECK(RuntimeEnabledFeatures::NewHTMLSettingMethodsEnabled());
+     tree_builder_->Flush();
++    if (tree_builder_->OpenElements()->StackDepth() > 0) {
++      for (HTMLStackItem* item = tree_builder_->OpenElements()->TopStackItem();
++           item; item = item->NextItemInStack()) {
++        if (item->IsElementNode() && item->GetElement()->IsScriptElement()) {
++          if (ScriptLoader* loader =
++                  ScriptLoaderFromElement(item->GetElement())) {
++            loader->SetAlreadyStarted();
++          }
++        }
++      }
++      tree_builder_->OpenElements()->PopAll();
++    }
++    if (script_runner_) {
++      script_runner_->Detach();
++    }
+   }
+   task_runner_state_->SetState(
+       HTMLDocumentParserState::DeferredParserState::kNotScheduled);
+diff --git a/third_party/blink/renderer/core/html/parser/html_tree_builder.cc b/third_party/blink/renderer/core/html/parser/html_tree_builder.cc
+index eeda159a9223495682cd82736bd308778c70376a..524693cd7304c8f22b4136bf375b841984e370a6 100644
+--- a/third_party/blink/renderer/core/html/parser/html_tree_builder.cc
++++ b/third_party/blink/renderer/core/html/parser/html_tree_builder.cc
+@@ -56,6 +56,8 @@
+ #include "third_party/blink/renderer/core/inspector/console_message.h"
+ #include "third_party/blink/renderer/core/mathml_names.h"
+ #include "third_party/blink/renderer/core/sanitizer/sanitizer.h"
++#include "third_party/blink/renderer/core/script/script_element_base.h"
++#include "third_party/blink/renderer/core/script/script_loader.h"
+ #include "third_party/blink/renderer/core/svg_names.h"
+ #include "third_party/blink/renderer/core/xlink_names.h"
+ #include "third_party/blink/renderer/core/xml_names.h"
+@@ -2916,7 +2918,16 @@ void HTMLTreeBuilder::ProcessEndOfFile(AtomicHTMLToken* token) {
+       ParseError(token);
+       if (tree_.CurrentStackItem()->MatchesHTMLTag(HTMLTag::kScript)) {
+         // Mark the script element as "already started".
+-        DVLOG(1) << "Not implemented.";
++        // TODO(crbug.com/491743369): This is spec-mandated for all parsers,
++        // but it is a web-visible behavior change for the main document parser
++        // (an unclosed <script src> at EOF currently executes). Apply it to
++        // the main document parser too, behind its own feature flag.
++        if (IsParsingFragment()) {
++          if (ScriptLoader* loader =
++                  ScriptLoaderFromElement(tree_.CurrentElement())) {
++            loader->SetAlreadyStarted();
++          }
++        }
+       }
+       Element* el = tree_.OpenElements()->Top();
+       if (IsA<HTMLTextAreaElement>(el))
+diff --git a/third_party/blink/renderer/core/html/parser/html_tree_builder.h b/third_party/blink/renderer/core/html/parser/html_tree_builder.h
+index 609af7c11af26db2ba794550eda9b1d163b0b20d..f8a465e546248d13c4ffff8edbef0d9bede5cc5f 100644
+--- a/third_party/blink/renderer/core/html/parser/html_tree_builder.h
++++ b/third_party/blink/renderer/core/html/parser/html_tree_builder.h
+@@ -156,7 +156,7 @@ class HTMLTreeBuilder final : public GarbageCollected<HTMLTreeBuilder> {
+   ~HTMLTreeBuilder();
+   void Trace(Visitor*) const;
+ 
+-  const HTMLElementStack* OpenElements() const { return tree_.OpenElements(); }
++  HTMLElementStack* OpenElements() const { return tree_.OpenElements(); }
+ 
+   bool IsParsingFragment() const {
+     return !!fragment_context_.FragmentTarget();
+diff --git a/third_party/blink/renderer/core/script/pending_script.cc b/third_party/blink/renderer/core/script/pending_script.cc
+index 606bb238ec1d43afa55884b540137c30701416e8..b120bd6bf64d1b8eac9f49796a0e597d79b1edaa 100644
+--- a/third_party/blink/renderer/core/script/pending_script.cc
++++ b/third_party/blink/renderer/core/script/pending_script.cc
+@@ -92,6 +92,13 @@ void PendingScript::Dispose() {
+   starting_position_ = TextPosition::BelowRangePosition();
+   parser_blocking_load_start_time_ = base::TimeTicks();
+ 
++  if (element_) {
++    if (auto* resource_manager =
++            element_->GetDocument().GetRenderBlockingResourceManager()) {
++      resource_manager->RemovePendingScript(*element_);
++    }
++  }
++
+   DisposeInternal();
+   element_ = nullptr;
+ }
+diff --git a/third_party/blink/renderer/core/script/script_loader.h b/third_party/blink/renderer/core/script/script_loader.h
+index 2b66903e75c12f95fa44b1ad994afeeecc209f4a..c8b21d9429937b8102c47c1677309f2724aec27f 100644
+--- a/third_party/blink/renderer/core/script/script_loader.h
++++ b/third_party/blink/renderer/core/script/script_loader.h
+@@ -101,6 +101,7 @@ class CORE_EXPORT ScriptLoader final : public ResourceFinishObserver,
+     return parser_inserted_ || was_parser_inserted_for_csp_;
+   }
+   bool AlreadyStarted() const { return already_started_; }
++  void SetAlreadyStarted() { already_started_ = true; }
+   bool IsForceAsync() const { return force_async_; }
+   ScriptTypeAtPrepare GetScriptType() const { return script_type_; }
+ 
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/resources/slow.js b/third_party/blink/web_tests/external/wpt/domparsing/tentative/resources/slow.js
+index 6b18ad4dc2c2216d3b1e6c1cab0261c8923d735a..43addd27542a8f5dafa42b8f4d317ee1f1fe15b2 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/resources/slow.js
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/resources/slow.js
+@@ -1 +1,2 @@
+ window.events.push('slow');
++window.on_slow?.();
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-abort-unblocks-rendering.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-abort-unblocks-rendering.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..a2aa676b1d72d229e7efc0c9c6f259f5beed1a72
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-abort-unblocks-rendering.html
+@@ -0,0 +1,68 @@
++<!doctype html>
++<meta charset="utf-8" />
++<title>Aborting a streamHTMLUnsafe() writer unblocks rendering on its pending parser-blocking script</title>
++<link rel="help" href="https://html.spec.whatwg.org/C/#abort-a-parser" />
++<link rel="help" href="https://html.spec.whatwg.org/C/#render-blocking-mechanism" />
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script>
++  // This test must run from <head>, while the document is still loading and
++  // has no <body>, so that a streamed parser-inserted <script> is implicitly
++  // potentially render-blocking. "Abort a parser" (the fragment case) must
++  // unblock rendering on the pending parser-blocking script; otherwise
++  // rendering - and requestAnimationFrame() - would be held until the slow
++  // script finishes loading.
++  setup({ allow_uncaught_exception: true });
++  assert_true(!document.body, "must run from <head>");
++
++  window.events = [];
++
++  const scriptInserted = new Promise((resolve) => {
++    new MutationObserver((mutations) => {
++      for (const mutation of mutations) {
++        for (const node of mutation.addedNodes) {
++          if (node.localName === "script") {
++            resolve(node);
++          }
++        }
++      }
++    }).observe(document.head, { childList: true });
++  });
++
++  const streamed = (async () => {
++    const writer = document.head
++      .streamAppendHTMLUnsafe({ runScripts: true })
++      .getWriter();
++    await writer.write(
++      "<script blocking='render' src='resources/slow.js?pipe=trickle(d3)&render_blocking_abort=1'><" +
++        "/script>"
++    );
++    const script = await scriptInserted;
++    const loaded = new Promise((resolve) => {
++      script.addEventListener("load", () => resolve("load"));
++      script.addEventListener("error", () => resolve("error"));
++    });
++    const abortTime = performance.now();
++    await writer.abort();
++    return { script, loaded, abortTime };
++  })();
++
++  promise_test(async (t) => {
++    const { script, loaded, abortTime } = await streamed;
++    // Rendering must be unblocked promptly, long before the 3s slow script
++    // would have finished loading.
++    const frameTime = await new Promise((resolve) =>
++      requestAnimationFrame(resolve)
++    );
++    assert_less_than(
++      frameTime - abortTime,
++      2000,
++      "requestAnimationFrame() should fire well before the aborted slow script finishes loading"
++    );
++    assert_array_equals(window.events, [], "the aborted script must not run");
++    // Whether the fetch continues or is cancelled is not observable here.
++    loaded.then(() => {});
++  }, "abort() unblocks rendering on a streamed render-blocking parser-blocking script");
++</script>
++<body>
++</body>
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-parser-blocking-script.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-parser-blocking-script.html
+index dc213d519e5728569b71649722b3526397ca7b18..1063ce856c91918dce3b0e61df15f73d2f5201cc 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-parser-blocking-script.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-parser-blocking-script.html
+@@ -174,4 +174,73 @@
+     assert_false(window.detached_script_ran, "Scripts in detached element should not execute");
+     assert_equals(detachedDiv.querySelector("p").textContent, "text");
+   }, "streamHTMLUnsafe on detached element should parse markup without executing scripts");
++
++  // D5: Unclosed <script> at close never runs; element is in the DOM and marked already started
++  promise_test(async (t) => {
++    window.unclosed_close_ran = false;
++    t.add_cleanup(() => { delete window.unclosed_close_ran; });
++    const placeholder = document.getElementById("placeholder");
++    placeholder.replaceChildren();
++    const writer = placeholder.streamHTMLUnsafe({ runScripts: true }).getWriter();
++
++    await writer.write("<script id='unclosed-script'>window.unclosed_close_ran = true;");
++    await writer.close();
++
++    const script = placeholder.querySelector("#unclosed-script");
++    assert_not_equals(script, null, "Unclosed <script> element is in the DOM");
++    assert_false(window.unclosed_close_ran, "Unclosed <script> must not execute on close()");
++
++    // Because it is marked already started at EOF, modifying it or re-inserting it must not execute it.
++    script.appendChild(document.createTextNode("window.unclosed_close_ran = true;"));
++    assert_false(window.unclosed_close_ran, "Appending text to unclosed <script> after close() must not execute it");
++  }, "Unclosed <script> at close() never runs, stays in the DOM, and is marked already started");
++
++  // D6: A rejected write aborts the parser so a pending blocking script never runs and buffered markup is not inserted
++  for (const rejectKind of ["symbol", "toStringThrow", "displacedRef"]) {
++    promise_test(async (t) => {
++      window.events = [];
++      const placeholder = document.getElementById("placeholder");
++      placeholder.replaceChildren();
++      const ref = document.createElement("span");
++      placeholder.appendChild(ref);
++
++      const writer = ref.streamBeforeHTMLUnsafe({ runScripts: true }).getWriter();
++      await writer.write(
++        "<script src='resources/slow.js?pipe=trickle(d0.2)&d6=" + rejectKind + "'><" + "/script>" +
++        "<p id='buffered-after-blocking'>buffered</p>"
++      );
++
++      if (rejectKind === "symbol") {
++        await promise_rejects_js(t, TypeError, writer.write(Symbol("bad")));
++      } else if (rejectKind === "toStringThrow") {
++        await promise_rejects_js(t, Error, writer.write({ toString() { throw new Error("boom"); } }));
++      } else {
++        ref.remove();
++        await promise_rejects_dom(t, "HierarchyRequestError", writer.write("more"));
++      }
++
++      await new Promise(r => t.step_timeout(r, 350));
++      assert_array_equals(window.events, [], `Pending blocking script must not execute after rejected write (${rejectKind})`);
++      assert_equals(placeholder.querySelector("#buffered-after-blocking"), null, `Buffered markup after blocking script must not be inserted after rejected write (${rejectKind})`);
++    }, `Rejected write (${rejectKind}) stops the parser and prevents pending blocking script and buffered markup from running`);
++  }
++
++  // D7: Abort with an unclosed <script> marks it already started so later DOM mutation does not execute it
++  promise_test(async (t) => {
++    window.aborted_script_ran = false;
++    t.add_cleanup(() => { delete window.aborted_script_ran; });
++    const placeholder = document.getElementById("placeholder");
++    placeholder.replaceChildren();
++    const writer = placeholder.streamHTMLUnsafe({ runScripts: true }).getWriter();
++
++    await writer.write("<script id='aborted-open'>window.aborted_script_ran = true;");
++    await writer.abort();
++
++    const script = placeholder.querySelector("#aborted-open");
++    assert_not_equals(script, null);
++    assert_false(window.aborted_script_ran);
++
++    script.appendChild(document.createTextNode("window.aborted_script_ran = true;"));
++    assert_false(window.aborted_script_ran, "Aborted unclosed <script> is marked already started");
++  }, "Abort with an unclosed <script> marks it already started");
+ </script>
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-unsafe.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-unsafe.html
+index 2d384d5cfcc89d2553a155d6932c3797bdfe4831..dd0d69ae12f33364390d9587d4b6f383580b038a 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-unsafe.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-unsafe.html
+@@ -192,4 +192,21 @@ promise_test(async t => {
+     await writer.write("/script>");
+     assert_false(window.did_eval_script);
+ }, "streamHTMLUnsafe should not execute scripts when disconnected");
++
++promise_test(async t => {
++    const element = document.createElement("div");
++    document.body.append(element);
++    t.add_cleanup(() => element.remove());
++    const writer = element.streamHTMLUnsafe().getWriter();
++    await writer.write("<div id='styled-target-unsafe'>text</div><style>#styled-target-unsafe { color: rgb(0, 128, 0); }");
++    await writer.abort();
++    const style = element.querySelector("style");
++    assert_not_equals(style, null);
++    assert_not_equals(style.sheet, null, "Aborted open <style> element must have a parsed stylesheet");
++    assert_equals(
++        getComputedStyle(element.querySelector("#styled-target-unsafe")).color,
++        "rgb(0, 128, 0)",
++        "Aborted open <style> rules must apply",
++    );
++}, "Aborting streamHTMLUnsafe with an open <style> element pops open elements and applies styles");
+ </script>
+\ No newline at end of file
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html.html
+index 4e142e59827c71b32452b59ae6e32f9bc17cbc23..61e000c20e82164fe025f4e950f5846225118bce 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html.html
+@@ -213,4 +213,21 @@
+     await writer.close();
+     assert_equals(shadow.querySelector("script"), null);
+   }, "streamHTML on ShadowRoot uses safe sanitizer");
++
++  promise_test(async (t) => {
++    const element = document.createElement("div");
++    document.body.append(element);
++    t.add_cleanup(() => element.remove());
++    const writer = element.streamHTML({ sanitizer: { elements: ["div", "style"], attributes: ["id"] } }).getWriter();
++    await writer.write("<div id='styled-target'>text</div><style>#styled-target { color: rgb(255, 0, 0); }");
++    await writer.abort();
++    const style = element.querySelector("style");
++    assert_not_equals(style, null);
++    assert_not_equals(style.sheet, null, "Aborted open <style> element must have a parsed stylesheet");
++    assert_equals(
++      getComputedStyle(element.querySelector("#styled-target")).color,
++      "rgb(255, 0, 0)",
++      "Aborted open <style> rules must apply",
++    );
++  }, "Aborting streamHTML with an open <style> element pops open elements and applies styles");
+ </script>
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/unclosed-script-already-started.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/unclosed-script-already-started.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..7507074abc0645f30794f4403146278621d19031
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/unclosed-script-already-started.html
+@@ -0,0 +1,61 @@
++<!doctype html>
++<meta charset="utf-8" />
++<title>Unclosed &lt;script&gt; at the end of a fragment parse is marked "already started"</title>
++<link rel="help" href="https://html.spec.whatwg.org/C/#parsing-main-incdata" />
++<link rel="help" href="https://html.spec.whatwg.org/C/#html-fragment-parsing-algorithm" />
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++  <div id="container"></div>
++  <script>
++    // "An end-of-file token: Parse error. If the current node is a script
++    // element, then set its already started to true." This applies to fragment
++    // parsing too, so an unclosed <script> produced by a fragment parser must
++    // never execute, even once it is connected or its text changes.
++
++    function assert_never_runs(script, description) {
++      assert_not_equals(script, null, `${description}: script element exists`);
++      assert_false(window.unclosed_ran, `${description}: must not run on insertion`);
++      script.appendChild(document.createTextNode("window.unclosed_ran = true;"));
++      assert_false(window.unclosed_ran, `${description}: must not run when its text changes`);
++      const clone = script.cloneNode(true);
++      container.appendChild(clone);
++      // A clone copies the already started flag.
++      assert_false(window.unclosed_ran, `${description}: clone must not run`);
++    }
++
++    test((t) => {
++      window.unclosed_ran = false;
++      t.add_cleanup(() => { delete window.unclosed_ran; container.replaceChildren(); });
++      const range = document.createRange();
++      range.selectNodeContents(container);
++      const fragment = range.createContextualFragment("<script id=ccf>window.unclosed_ran = true;");
++      container.appendChild(fragment);
++      assert_never_runs(container.querySelector("#ccf"), "createContextualFragment");
++    }, "Unclosed <script> from createContextualFragment() never runs");
++
++    test((t) => {
++      window.unclosed_ran = false;
++      t.add_cleanup(() => { delete window.unclosed_ran; container.replaceChildren(); });
++      container.setHTMLUnsafe("<script id=shu>window.unclosed_ran = true;", { runScripts: true });
++      assert_never_runs(container.querySelector("#shu"), "setHTMLUnsafe({runScripts: true})");
++    }, "Unclosed <script> from setHTMLUnsafe({runScripts: true}) never runs");
++
++    test((t) => {
++      window.unclosed_ran = false;
++      t.add_cleanup(() => { delete window.unclosed_ran; container.replaceChildren(); });
++      const outer = document.createElement("div");
++      outer.innerHTML = "<script id=ih>window.unclosed_ran = true;";
++      container.appendChild(outer);
++      assert_never_runs(container.querySelector("#ih"), "innerHTML then insert");
++    }, "Unclosed <script> from innerHTML never runs once connected");
++
++    test((t) => {
++      // Control: a closed script from setHTMLUnsafe({runScripts: true}) runs.
++      window.unclosed_ran = false;
++      t.add_cleanup(() => { delete window.unclosed_ran; container.replaceChildren(); });
++      container.setHTMLUnsafe("<script>window.unclosed_ran = true;<" + "/script>", { runScripts: true });
++      assert_true(window.unclosed_ran);
++    }, "Control: closed <script> from setHTMLUnsafe({runScripts: true}) runs");
++  </script>
++</body>
+diff --git a/third_party/blink/web_tests/external/wpt/html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html b/third_party/blink/web_tests/external/wpt/html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html
+index 4a47c641d7b89d3e5beef09c75947004bfc2840a..52ebca371335eb067d9ea40a8537cd350764b45e 100644
+--- a/third_party/blink/web_tests/external/wpt/html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html
++++ b/third_party/blink/web_tests/external/wpt/html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-runScripts.html
+@@ -82,7 +82,7 @@
+         window.resolve = resolve;
+         container.setHTMLUnsafe(
+           `<script src="resources/did-run.js" onload="window.resolve()"><` +
+-            +`/script>`,
++            `/script>`,
+           { runScripts: true }
+         );
+ 
+@@ -101,7 +101,7 @@
+         window.resolve = resolve;
+         container.setHTMLUnsafe(
+           `<script async src="resources/did-run.js" onload="window.resolve()"><` +
+-            +`/script>`,
++            `/script>`,
+           { runScripts: true }
+         );
+ 
+@@ -120,7 +120,7 @@
+         window.resolve = resolve;
+         container.setHTMLUnsafe(
+           `<script defer src="resources/did-run.js" onload="window.resolve()"><` +
+-            +`/script>`,
++            `/script>`,
+           { runScripts: true }
+         );
+ 
+-- 
+2.43.0
+

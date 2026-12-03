@@ -1,0 +1,203 @@
+From 14680f5e169c47b7be35518b4158390411c25a40 Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Tue, 6 Oct 2026 07:31:20 -0700
+Subject: [PATCH 05/20] Remove the StreamingSanitizer runtime flag
+
+Bug: 498272014
+Change-Id: I72f231ac366f2fb5cd8ef02cfa49a3ffa731baa3
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8515937
+Reviewed-by: Daniel Vogelheim <vogelheim@chromium.org>
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Cr-Commit-Position: refs/heads/main@{#1712304}
+(cherry picked from commit ec977089027e23f614141c4553ef2289a1d4cdbd)
+---
+ .../blink/renderer/core/dom/document.cc       | 63 ++++---------------
+ .../core/html/parser/fragment_parser.cc       |  2 +-
+ .../html/parser/html_construction_site.cc     |  7 ---
+ .../platform/runtime_enabled_features.json5   |  8 +--
+ 4 files changed, 13 insertions(+), 67 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
+index 4f2f35b46a2dbeba191e56f058277406687be1d1..f0da4f918c688b880c7e3d2c0925709d482d22b3 100644
+--- a/third_party/blink/renderer/core/dom/document.cc
++++ b/third_party/blink/renderer/core/dom/document.cc
+@@ -10312,11 +10312,8 @@ Document* Document::parseHTMLUnsafe(ExecutionContext* context,
+     return nullptr;
+   }
+ 
+-  auto* streaming_sanitizer =
+-      RuntimeEnabledFeatures::StreamingSanitizerEnabled()
+-          ? SanitizerAPI::CreateStreamingSanitizer(
+-                Sanitizer::Mode::kUnsafe, fragment_options, exception_state)
+-          : nullptr;
++  auto* streaming_sanitizer = SanitizerAPI::CreateStreamingSanitizer(
++      Sanitizer::Mode::kUnsafe, fragment_options, exception_state);
+ 
+   if (exception_state.HadException()) {
+     return nullptr;
+@@ -10327,15 +10324,6 @@ Document* Document::parseHTMLUnsafe(ExecutionContext* context,
+   if (exception_state.HadException()) {
+     return nullptr;
+   }
+-  if (!streaming_sanitizer) {
+-    SanitizerAPI::SanitizeInternal(Sanitizer::Mode::kUnsafe,
+-                                   /*context_element*/ doc,
+-                                   /*root_element*/ doc, fragment_options,
+-                                   exception_state);
+-  }
+-  if (exception_state.HadException()) {
+-    return nullptr;
+-  }
+   return doc;
+ }
+ 
+@@ -10354,24 +10342,14 @@ Document* Document::parseHTMLUnsafe(ExecutionContext* context,
+     return nullptr;
+   }
+ 
+-  auto* streaming_sanitizer =
+-      RuntimeEnabledFeatures::StreamingSanitizerEnabled()
+-          ? SanitizerAPI::CreateStreamingSanitizer(
+-                Sanitizer::Mode::kUnsafe, fragment_options, exception_state)
+-          : nullptr;
++  auto* streaming_sanitizer = SanitizerAPI::CreateStreamingSanitizer(
++      Sanitizer::Mode::kUnsafe, fragment_options, exception_state);
+ 
+   if (exception_state.HadException()) {
+     return nullptr;
+   }
+   Document* doc = parseHTMLInternal(context, compliant_html,
+                                     streaming_sanitizer, exception_state);
+-  if (!RuntimeEnabledFeatures::StreamingSanitizerEnabled()) {
+-    CHECK(!streaming_sanitizer);
+-    SanitizerAPI::SanitizeInternal(Sanitizer::Mode::kUnsafe,
+-                                   /*context_element*/ doc,
+-                                   /*root_element*/ doc, fragment_options,
+-                                   exception_state);
+-  }
+   if (exception_state.HadException()) {
+     return nullptr;
+   }
+@@ -10394,11 +10372,8 @@ Document* Document::parseHTMLUnsafe(ExecutionContext* context,
+ 
+   FragmentParserOptions fragment_options(options);
+ 
+-  auto* streaming_sanitizer =
+-      RuntimeEnabledFeatures::StreamingSanitizerEnabled()
+-          ? SanitizerAPI::CreateStreamingSanitizer(
+-                Sanitizer::Mode::kUnsafe, fragment_options, exception_state)
+-          : nullptr;
++  auto* streaming_sanitizer = SanitizerAPI::CreateStreamingSanitizer(
++      Sanitizer::Mode::kUnsafe, fragment_options, exception_state);
+ 
+   if (exception_state.HadException()) {
+     return nullptr;
+@@ -10409,15 +10384,6 @@ Document* Document::parseHTMLUnsafe(ExecutionContext* context,
+   if (exception_state.HadException()) {
+     return nullptr;
+   }
+-  if (!streaming_sanitizer) {
+-    SanitizerAPI::SanitizeInternal(Sanitizer::Mode::kUnsafe,
+-                                   /*context_element*/ doc,
+-                                   /*root_element*/ doc, fragment_options,
+-                                   exception_state);
+-  }
+-  if (exception_state.HadException()) {
+-    return nullptr;
+-  }
+   return doc;
+ }
+ 
+@@ -10427,20 +10393,13 @@ Document* Document::parseHTML(ExecutionContext* context,
+                               SetHTMLOptions* options,
+                               ExceptionState& exception_state) {
+   CHECK(RuntimeEnabledFeatures::SanitizerAPIEnabled());
+-  auto* streaming_sanitizer =
+-      RuntimeEnabledFeatures::StreamingSanitizerEnabled()
+-          ? SanitizerAPI::CreateStreamingSanitizer(
+-                Sanitizer::Mode::kSafe, FragmentParserOptions(options),
+-                exception_state)
+-          : nullptr;
++  auto* streaming_sanitizer = SanitizerAPI::CreateStreamingSanitizer(
++      Sanitizer::Mode::kSafe, FragmentParserOptions(options), exception_state);
++  if (exception_state.HadException()) {
++    return nullptr;
++  }
+   Document* doc =
+       parseHTMLInternal(context, html, streaming_sanitizer, exception_state);
+-  if (!streaming_sanitizer) {
+-    SanitizerAPI::SanitizeInternal(
+-        Sanitizer::Mode::kSafe,
+-        /*context_element*/ doc, /*root_element*/ doc,
+-        FragmentParserOptions(options), exception_state);
+-  }
+   if (exception_state.HadException()) {
+     return nullptr;
+   }
+diff --git a/third_party/blink/renderer/core/html/parser/fragment_parser.cc b/third_party/blink/renderer/core/html/parser/fragment_parser.cc
+index 02a14ff6648a8287acc441dcf87fb9a9119e5f3c..3be138bdcf2613ee4704106df1a5bbe148fcbf3e 100644
+--- a/third_party/blink/renderer/core/html/parser/fragment_parser.cc
++++ b/third_party/blink/renderer/core/html/parser/fragment_parser.cc
+@@ -247,7 +247,7 @@ DocumentFragment* ParseHTMLFragment(const String& markup,
+   }
+ 
+   StreamingSanitizer* streaming_sanitizer = nullptr;
+-  if (should_sanitize && RuntimeEnabledFeatures::StreamingSanitizerEnabled()) {
++  if (should_sanitize) {
+     streaming_sanitizer = SanitizerAPI::CreateStreamingSanitizer(
+         config.sanitizer_mode, options, exception_state);
+   }
+diff --git a/third_party/blink/renderer/core/html/parser/html_construction_site.cc b/third_party/blink/renderer/core/html/parser/html_construction_site.cc
+index 6c63f6ea847ee30e390908716dce73ad06df58d2..e793e0be074de9bf654d13e19e19a69ed6cf8ff1 100644
+--- a/third_party/blink/renderer/core/html/parser/html_construction_site.cc
++++ b/third_party/blink/renderer/core/html/parser/html_construction_site.cc
+@@ -298,10 +298,6 @@ Sanitizer::Action HTMLConstructionSite::SanitizeAndReturnAction(
+ 
+ StreamingSanitizer* HTMLConstructionSite::ActiveSanitizer(
+     Node* node_being_inserted) const {
+-  if (!RuntimeEnabledFeatures::StreamingSanitizerEnabled()) {
+-    return nullptr;
+-  }
+-
+   auto* default_sanitizer = sanitizer_.Get();
+ 
+   if (!RuntimeEnabledFeatures::DeclarativeFragmentEnabled() || IsEmpty()) {
+@@ -759,9 +755,6 @@ static bool IsUnwrappedBySanitizer(StreamingSanitizer* sanitizer,
+ 
+ HTMLConstructionSite::InsertionLocation
+ HTMLConstructionSite::AdjustInsertionLocation(InsertionLocation location) {
+-  if (!RuntimeEnabledFeatures::StreamingSanitizerEnabled()) {
+-    return location;
+-  }
+   if (IsEmpty()) {
+     return location;
+   }
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index a0eb54c82ceb0e0b4a5bfa5f2fd156eddc3b6bce..edcca410eda4a0591f7cff703a6f0073f1704200 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4433,7 +4433,7 @@
+       // streamHTML, appendHTML, etc.
+       name: "NewHTMLSettingMethods",
+       status: "stable",
+-      depends_on: ["SetHTMLCanRunScripts", "StreamingSanitizer", "TrustedTypesCreateParserOptions"]
++      depends_on: ["SetHTMLCanRunScripts", "TrustedTypesCreateParserOptions"]
+     },
+     {
+       // Fix for https://crbug.com/482862753
+@@ -6212,12 +6212,6 @@
+       name: "StorageBucketsLocks",
+       status: "experimental",
+     },
+-    {
+-      // Performs sanitization while parsing instead of post-processing a parsed
+-      // fragment. https://crbug.com/498272014
+-      name: "StreamingSanitizer",
+-      status: "stable",
+-    },
+     {
+       name: "StrictMimeTypesForWorkers",
+       status: "experimental",
+-- 
+2.43.0
+

@@ -1,0 +1,461 @@
+From dee81127070abf89cc727c9bd260add53b2c4b68 Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Fri, 16 Oct 2026 14:20:28 -0700
+Subject: [PATCH 17/20] Defer HTMLStream abort while the fragment parser is
+ running
+
+Align HTMLStream's abort algorithm with "abort a fragment parser" in the
+spec (whatwg/html#12758): if the parser is running when the
+stream is aborted, the abort is deferred until the current run returns,
+so the rest of the current chunk is still parsed and the stack of open
+elements is not popped in the middle of inserting a node.
+
+While a write() is in flight, the WritableStream already queues abort()
+behind it. But after a parser-blocking external script, the parser
+resumes from a task with no write in flight, so abort() called from a
+streamed inline script or a custom element reaction reached
+HTMLSink::abort synchronously, which called StopParsing() and Detach()
+while PumpTokenizer() was on the stack and dropped the rest of the
+chunk.
+
+HTMLDocumentParser::AbortFragmentParser() records the request while a
+pump session is active and PumpTokenizerIfPossible() performs the abort
+once the outermost pump returns. Outside a pump the behavior is
+unchanged.
+
+Adds external/wpt/domparsing/stream-html-reentrancy.html (and its
+resources/slow.js dependency) from web-platform-tests/wpt#61748 at its
+final, non-tentative path.
+
+R=masonf@chromium.org
+
+Bug: 573252239, 491743369
+Change-Id: I9569555cbae7f5be0ca91b3b8ede5b1198a7ad66
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8579128
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Reviewed-by: Mason Freed <masonf@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1721059}
+(cherry picked from commit d3beef4eb13690acd558183d2052eebf486813d6)
+---
+ .../blink/renderer/core/html/html_stream.cc   |  28 ++-
+ .../core/html/parser/html_document_parser.cc  |  36 +++
+ .../core/html/parser/html_document_parser.h   |  14 ++
+ .../external/wpt/domparsing/resources/slow.js |   2 +
+ .../domparsing/stream-html-reentrancy.html    | 217 ++++++++++++++++++
+ 5 files changed, 288 insertions(+), 9 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/domparsing/resources/slow.js
+ create mode 100644 third_party/blink/web_tests/external/wpt/domparsing/stream-html-reentrancy.html
+
+diff --git a/third_party/blink/renderer/core/html/html_stream.cc b/third_party/blink/renderer/core/html/html_stream.cc
+index 47da13162bedd37b8802cdd60b6dcc45bf54855d..8a3c1055d49c4aed634bbe0d9b1995a262c4b498 100644
+--- a/third_party/blink/renderer/core/html/html_stream.cc
++++ b/third_party/blink/renderer/core/html/html_stream.cc
+@@ -32,7 +32,7 @@ namespace blink {
+ namespace {
+ class HTMLSink : public UnderlyingSinkBase {
+  public:
+-  HTMLSink(DocumentParser* parser,
++  HTMLSink(HTMLDocumentParser* parser,
+            ParserRootInsertionPoint* root_insertion_point)
+       : parser_(parser), root_insertion_point_(root_insertion_point) {}
+ 
+@@ -55,7 +55,7 @@ class HTMLSink : public UnderlyingSinkBase {
+     CHECK(parser_);
+     CHECK(root_insertion_point_);
+     if (chunk.V8ValueFor(script_state)->IsSymbol()) {
+-      parser_->StopParsing();
++      Parser().StopParsing();
+       exception_state.ThrowTypeError("Cannot stream symbols into HTML");
+       return ToResolvedUndefinedPromise(script_state);
+     }
+@@ -65,38 +65,48 @@ class HTMLSink : public UnderlyingSinkBase {
+         exception_state);
+ 
+     if (exception_state.HadException()) {
+-      parser_->StopParsing();
++      Parser().StopParsing();
+       return ToResolvedUndefinedPromise(script_state);
+     }
+ 
+     if (root_insertion_point_->ref_node &&
+         root_insertion_point_->ref_node->parentNode() !=
+             root_insertion_point_->target) {
+-      parser_->StopParsing();
++      Parser().StopParsing();
+       exception_state.ThrowDOMException(
+           DOMExceptionCode::kHierarchyRequestError,
+           "The ref_node is no longer a child of the target.");
+       return ToResolvedUndefinedPromise(script_state);
+     }
+ 
+-    parser_->Append(text);
++    Parser().Append(text);
+     return ToResolvedUndefinedPromise(script_state);
+   }
+ 
+   ScriptPromise<IDLUndefined> close(ScriptState* script_state,
+                                     ExceptionState&) override {
+-    parser_->Finish();
++    Parser().Finish();
+     return ToResolvedUndefinedPromise(script_state);
+   }
+ 
+   ScriptPromise<IDLUndefined> abort(ScriptState* script_state,
+                                     ScriptValue reason,
+                                     ExceptionState& exception_state) override {
+-    parser_->StopParsing();
++    // https://html.spec.whatwg.org/C/#html-streaming-methods abortAlgorithm:
++    // "If parser has not been aborted, then abort parser." The abort is
++    // deferred if the parser is currently running, e.g. when a streamed script
++    // aborts the stream while the parser resumes after a parser-blocking
++    // script; the rest of the current chunk is still parsed.
++    parser_->AbortFragmentParser();
+     return ToResolvedUndefinedPromise(script_state);
+   }
+ 
+-  Member<DocumentParser> parser_;
++ private:
++  // Append(), Finish() and StopParsing() are only exposed through the
++  // DocumentParser interface.
++  DocumentParser& Parser() { return *parser_; }
++
++  Member<HTMLDocumentParser> parser_;
+   Member<ParserRootInsertionPoint> root_insertion_point_;
+ };
+ }  // namespace
+@@ -184,7 +194,7 @@ WritableStream* HTMLStream::Create(ScriptState* script_state,
+     return nullptr;
+   }
+ 
+-  DocumentParser* parser = MakeGarbageCollected<HTMLDocumentParser>(
++  auto* parser = MakeGarbageCollected<HTMLDocumentParser>(
+       target->GetDocument().createDocumentFragment(), context_element,
+       parser_content_policy, ParserPrefetchPolicy::kDisallowPrefetching,
+       registry, sanitizer, root_insertion_point);
+diff --git a/third_party/blink/renderer/core/html/parser/html_document_parser.cc b/third_party/blink/renderer/core/html/parser/html_document_parser.cc
+index c722ff0a6c423be05f4c77c6f799eebc3dc08733..99e33d83ccc55f0555ac528d70c94ac767d4de07 100644
+--- a/third_party/blink/renderer/core/html/parser/html_document_parser.cc
++++ b/third_party/blink/renderer/core/html/parser/html_document_parser.cc
+@@ -489,6 +489,7 @@ unsigned HTMLDocumentParser::GetChunkCountForTesting() const {
+ }
+ 
+ void HTMLDocumentParser::Detach() {
++  CHECK(!fragment_parser_abort_requested_);
+   // Deschedule any pending tokenizer pumps.
+   task_runner_state_->SetState(
+       HTMLDocumentParserState::DeferredParserState::kNotScheduled);
+@@ -539,6 +540,28 @@ void HTMLDocumentParser::StopParsing() {
+       HTMLDocumentParserState::DeferredParserState::kNotScheduled);
+ }
+ 
++void HTMLDocumentParser::AbortFragmentParser() {
++  if (IsDetached()) {
++    return;
++  }
++  CHECK(IsParsingFragment());
++  CHECK(task_runner_state_);
++  // <spec>If parser's fragment parser running is true, then set parser's
++  // fragment parser abort requested to true and return.</spec>
++  //
++  // The parser is running while a tokenizer pump is on the stack. This is the
++  // case when a streamed script or a custom element reaction aborts the stream
++  // while the parser resumes after a parser-blocking script, where there is no
++  // in-flight write() for the WritableStream to queue the abort behind.
++  if (task_runner_state_->InPumpSession()) {
++    fragment_parser_abort_requested_ = true;
++    return;
++  }
++  // <spec>Abort parser.</spec>
++  StopParsing();
++  Detach();
++}
++
+ // This kicks off "Once the user agent stops parsing" as described by:
+ // http://www.whatwg.org/specs/web-apps/current-work/multipage/the-end.html#the-end
+ void HTMLDocumentParser::PrepareToStopParsing() {
+@@ -666,6 +689,19 @@ void HTMLDocumentParser::PumpTokenizerIfPossible() {
+     yielded = PumpTokenizer();
+   }
+ 
++  // <spec href="https://html.spec.whatwg.org/C/#run-a-fragment-parser">If
++  // parser's fragment parser abort requested is true, then abort
++  // parser.</spec>
++  //
++  // Nested pumps leave this to the outermost one, so that the whole run of the
++  // parser has returned before the stack of open elements is popped.
++  if (fragment_parser_abort_requested_ &&
++      !task_runner_state_->InPumpSession()) {
++    fragment_parser_abort_requested_ = false;
++    AbortFragmentParser();
++    return;
++  }
++
+   if (yielded) {
+     DCHECK(!task_runner_state_->ShouldComplete());
+     SchedulePumpTokenizer(/*from_finish_append=*/false);
+diff --git a/third_party/blink/renderer/core/html/parser/html_document_parser.h b/third_party/blink/renderer/core/html/parser/html_document_parser.h
+index 95a3310f3050e70ebc2dfba9245015770360d210..8137759ea251a9b78217faef975192654eedbc9b 100644
+--- a/third_party/blink/renderer/core/html/parser/html_document_parser.h
++++ b/third_party/blink/renderer/core/html/parser/html_document_parser.h
+@@ -165,6 +165,15 @@ class CORE_EXPORT HTMLDocumentParser : public ScriptableDocumentParser,
+ 
+   void SetPatchScope(ContainerNode* scope);
+ 
++  // https://html.spec.whatwg.org/C/#abort-a-fragment-parser
++  // Stops and detaches a fragment parser that is fed by an HTMLStream. If the
++  // parser is currently running (e.g. the abort comes from a streamed inline
++  // script or a custom element reaction while the parser resumes after a
++  // parser-blocking script), the abort is deferred until the current run
++  // returns, so that the rest of the current chunk is still parsed and the
++  // stack of open elements is not popped in the middle of inserting a node.
++  void AbortFragmentParser();
++
+  protected:
+   void insert(const String&) final;
+   void Append(const String&) override;
+@@ -339,6 +348,11 @@ class CORE_EXPORT HTMLDocumentParser : public ScriptableDocumentParser,
+   // performance.mark() as a resuming signal is called.
+   bool is_waiting_for_user_timing_ = false;
+   base::TimeTicks time_waiting_for_user_timing_;
++
++  // https://html.spec.whatwg.org/C/#fragment-parser-abort-requested
++  // Set by AbortFragmentParser() while the parser is running; acted upon when
++  // the outermost PumpTokenizerIfPossible() returns.
++  bool fragment_parser_abort_requested_ = false;
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/resources/slow.js b/third_party/blink/web_tests/external/wpt/domparsing/resources/slow.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..43addd27542a8f5dafa42b8f4d317ee1f1fe15b2
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/domparsing/resources/slow.js
+@@ -0,0 +1,2 @@
++window.events.push('slow');
++window.on_slow?.();
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/stream-html-reentrancy.html b/third_party/blink/web_tests/external/wpt/domparsing/stream-html-reentrancy.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..75e61820025ef139d60bcaff459fa103b8a2c8c1
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/domparsing/stream-html-reentrancy.html
+@@ -0,0 +1,217 @@
++<!doctype html>
++<meta charset="utf-8" />
++<title>Re-entrant stream operations from streamed scripts and custom element reactions</title>
++<link rel="help" href="https://html.spec.whatwg.org/#html-streaming-methods" />
++<link rel="help" href="https://html.spec.whatwg.org/#run-a-fragment-parser" />
++<link rel="help" href="https://html.spec.whatwg.org/#abort-a-fragment-parser" />
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<div id="target"></div>
++<script>
++  // An abort requested while the parser is running (from a streamed inline
++  // script or from a custom element reaction) is deferred until the parser
++  // returns: the rest of the current chunk is still parsed, nothing after it
++  // is. Writes and closes issued from inside a streamed script are queued by
++  // the WritableStream and processed, in order, after the current chunk.
++
++  customElements.define("abort-on-connect", class extends HTMLElement {
++    connectedCallback() {
++      window.reaction_log.push("connected");
++      window.current_writer.abort("aborted-from-reaction");
++    }
++  });
++
++  customElements.define("write-on-connect", class extends HTMLElement {
++    connectedCallback() {
++      window.reaction_log.push("connected");
++      window.current_writer.write("<p id='from-reaction'>from reaction</p>");
++    }
++  });
++
++  function ids(target) {
++    return Array.from(target.querySelectorAll("[id]"), (e) => e.id);
++  }
++
++  function parser_blocking_script(name) {
++    return `<script src='resources/slow.js?pipe=trickle(d0.2)&${name}=1'></` + "script>";
++  }
++
++  function after_task(t) {
++    return new Promise((resolve) => t.step_timeout(resolve, 0));
++  }
++
++  for (const method of ["streamHTMLUnsafe", "streamAppendHTMLUnsafe", "streamPrependHTMLUnsafe"]) {
++    promise_test(async (t) => {
++      const target = document.getElementById("target");
++      target.replaceChildren();
++      const writer = target[method]({ runScripts: true }).getWriter();
++      window.current_writer = writer;
++      t.add_cleanup(() => { delete window.current_writer; });
++
++      const abortPromise = new Promise((resolve) => { window.resolve_abort = resolve; });
++      await writer.write(
++        "<p id='a'>a</p>" +
++        "<script>window.abort_promise = window.current_writer.abort('aborted-from-script');" +
++        "window.resolve_abort();</" + "script>" +
++        "<p id='b'>b</p><div id='c'><p id='d'>d</p>"
++      );
++      await abortPromise;
++      assert_array_equals(ids(target), ["a", "b", "c", "d"], "the rest of the chunk is parsed before the deferred abort takes effect");
++      await window.abort_promise;
++      await promise_rejects_exactly(t, "aborted-from-script", writer.write("<p id='e'>e</p>"), "subsequent writes reject with the abort reason");
++      await promise_rejects_exactly(t, "aborted-from-script", writer.closed);
++      assert_array_equals(ids(target), ["a", "b", "c", "d"]);
++    }, `${method}: abort() from a streamed inline script is deferred until the current chunk is parsed`);
++
++    promise_test(async (t) => {
++      const target = document.getElementById("target");
++      target.replaceChildren();
++      const writer = target[method]().getWriter();
++      window.current_writer = writer;
++      window.reaction_log = [];
++      t.add_cleanup(() => { delete window.current_writer; });
++
++      await writer.write(
++        "<p id='a'>a</p><abort-on-connect id='ce'></abort-on-connect><p id='b'>b</p>"
++      );
++      assert_array_equals(window.reaction_log, ["connected"]);
++      assert_array_equals(ids(target), ["a", "ce", "b"], "the rest of the chunk is parsed before the deferred abort takes effect");
++      await promise_rejects_exactly(t, "aborted-from-reaction", writer.write("<p id='c'>c</p>"));
++      await promise_rejects_exactly(t, "aborted-from-reaction", writer.closed);
++      assert_array_equals(ids(target), ["a", "ce", "b"]);
++    }, `${method}: abort() from a custom element reaction is deferred until the current chunk is parsed`);
++
++    promise_test(async (t) => {
++      const target = document.getElementById("target");
++      target.replaceChildren();
++      const writer = target[method]({ runScripts: true }).getWriter();
++      window.current_writer = writer;
++      t.add_cleanup(() => { delete window.current_writer; });
++
++      await writer.write(
++        "<p id='a'>a</p>" +
++        "<script>window.current_writer.write('<p id=\"c\">c</p>'); window.current_writer.close();" +
++        "window.ids_at_script = Array.from(document.getElementById('target').querySelectorAll('[id]'), e => e.id);</" + "script>" +
++        "<p id='b'>b</p>"
++      );
++      assert_array_equals(window.ids_at_script, ["a"], "the re-entrant write is not parsed while the script runs");
++      await writer.closed;
++      assert_array_equals(ids(target), ["a", "b", "c"], "the queued write is parsed after the current chunk, then the stream is closed");
++      await promise_rejects_js(t, TypeError, writer.write("<p id='d'>d</p>"), "the stream is closed");
++    }, `${method}: write() and close() from a streamed inline script are processed after the current chunk`);
++
++    promise_test(async (t) => {
++      const target = document.getElementById("target");
++      target.replaceChildren();
++      const writer = target[method]().getWriter();
++      window.current_writer = writer;
++      window.reaction_log = [];
++      t.add_cleanup(() => { delete window.current_writer; });
++
++      await writer.write(
++        "<p id='a'>a</p><write-on-connect id='ce'></write-on-connect><p id='b'>b</p>"
++      );
++      assert_array_equals(window.reaction_log, ["connected"]);
++      await writer.close();
++      assert_array_equals(ids(target), ["a", "ce", "b", "from-reaction"], "the re-entrant write is queued behind the current chunk");
++    }, `${method}: write() from a custom element reaction is processed after the current chunk`);
++
++    // After a parser-blocking external script, the parser resumes from a task.
++    // There is no write in progress then, so the stream invokes the sink's
++    // algorithms synchronously while the parser is running: an abort is
++    // deferred until the parser returns ("fragment parser abort requested"),
++    // and written input is consumed by the ongoing run. slow.js calls
++    // window.on_slow(); the parser then resumes synchronously in the same task,
++    // so the rest of the chunk has been parsed by the time a timeout fires.
++    promise_test(async (t) => {
++      const target = document.getElementById("target");
++      target.replaceChildren();
++      const writer = target[method]({ runScripts: true }).getWriter();
++      window.current_writer = writer;
++      window.events = [];
++      window.rest_parsed = false;
++      const slowRan = new Promise((resolve) => { window.on_slow = resolve; });
++      t.add_cleanup(() => { delete window.current_writer; delete window.on_slow; });
++
++      await writer.write(
++        "<p id='a'>a</p>" +
++        parser_blocking_script("abort_from_task") +
++        "<script>window.abort_promise = window.current_writer.abort('aborted-from-task');" +
++        "window.ids_at_script = ids(document.getElementById('target'));</" + "script>" +
++        "<p id='b'>b</p>" +
++        "<script>window.rest_parsed = true;</" + "script>"
++      );
++      assert_array_equals(ids(target), ["a"], "the write promise does not wait for the parser-blocking script");
++      await slowRan;
++      await after_task(t);
++      assert_array_equals(window.events, ["slow"]);
++      assert_array_equals(window.ids_at_script, ["a"]);
++      assert_array_equals(ids(target), ["a", "b"], "the rest of the chunk is parsed before the deferred abort takes effect");
++      assert_true(window.rest_parsed, "scripts in the rest of the chunk still run");
++      await window.abort_promise;
++      await promise_rejects_exactly(t, "aborted-from-task", writer.closed);
++      await promise_rejects_exactly(t, "aborted-from-task", writer.write("<p id='c'>c</p>"), "subsequent writes reject with the abort reason");
++      assert_array_equals(ids(target), ["a", "b"]);
++    }, `${method}: abort() from a streamed inline script after a parser-blocking script is deferred until the current chunk is parsed`);
++
++    promise_test(async (t) => {
++      const target = document.getElementById("target");
++      target.replaceChildren();
++      const writer = target[method]({ runScripts: true }).getWriter();
++      window.current_writer = writer;
++      window.events = [];
++      const slowRan = new Promise((resolve) => { window.on_slow = resolve; });
++      t.add_cleanup(() => { delete window.current_writer; delete window.on_slow; });
++
++      await writer.write(
++        "<p id='a'>a</p>" +
++        parser_blocking_script("write_from_task") +
++        "<script>window.write_promise = window.current_writer.write('<p id=\"c\">c</p>');" +
++        "window.ids_at_script = ids(document.getElementById('target'));</" + "script>" +
++        "<p id='b'>b</p>" +
++        "<script>window.ids_at_rest = ids(document.getElementById('target'));</" + "script>"
++      );
++      assert_array_equals(ids(target), ["a"], "the write promise does not wait for the parser-blocking script");
++      await slowRan;
++      await after_task(t);
++      assert_array_equals(window.events, ["slow"]);
++      assert_array_equals(window.ids_at_script, ["a"], "the re-entrant write is not parsed while the script runs");
++      assert_array_equals(window.ids_at_rest, ["a", "b"], "the re-entrant write is parsed after the rest of the chunk");
++      assert_array_equals(ids(target), ["a", "b", "c"], "the re-entrant write is consumed by the ongoing run of the parser");
++      await window.write_promise;
++      await writer.close();
++      assert_array_equals(ids(target), ["a", "b", "c"]);
++    }, `${method}: write() from a streamed inline script after a parser-blocking script is parsed after the current chunk`);
++
++    promise_test(async (t) => {
++      const target = document.getElementById("target");
++      target.replaceChildren();
++      const writer = target[method]({ runScripts: true }).getWriter();
++      window.current_writer = writer;
++      window.events = [];
++      window.rest_parsed = false;
++      const slowRan = new Promise((resolve) => { window.on_slow = resolve; });
++      t.add_cleanup(() => { delete window.current_writer; delete window.on_slow; });
++
++      await writer.write(
++        "<p id='a'>a</p>" +
++        parser_blocking_script("close_from_task") +
++        "<script>window.close_promise = window.current_writer.close();</" + "script>" +
++        "<p id='b'>b</p>" +
++        "<script>window.rest_parsed = true;</" + "script>"
++      );
++      assert_array_equals(ids(target), ["a"], "the write promise does not wait for the parser-blocking script");
++      await slowRan;
++      await after_task(t);
++      assert_array_equals(window.events, ["slow"]);
++      assert_array_equals(ids(target), ["a", "b"], "the rest of the chunk is parsed before the stream is closed");
++      assert_true(window.rest_parsed, "scripts in the rest of the chunk still run");
++      await window.close_promise;
++      await writer.closed;
++      await promise_rejects_js(t, TypeError, writer.write("<p id='c'>c</p>"), "the stream is closed");
++      assert_array_equals(ids(target), ["a", "b"]);
++    }, `${method}: close() from a streamed inline script after a parser-blocking script closes the stream after the current chunk`);
++  }
++</script>
++</body>
+-- 
+2.43.0
+

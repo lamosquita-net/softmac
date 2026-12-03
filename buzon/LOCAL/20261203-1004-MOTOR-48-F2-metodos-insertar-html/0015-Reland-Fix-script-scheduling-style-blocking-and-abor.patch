@@ -1,0 +1,746 @@
+From 9a865d1912b4c7c144ebf03ab0b91ae29968ba7a Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Tue, 13 Oct 2026 06:09:43 -0700
+Subject: [PATCH 15/20] Reland "Fix script scheduling, style blocking, and
+ abort cleanup for HTMLStream"
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+This is a reland of commit f19d15d649bb5bb0f4b2359e5537eb37ce5957cf
+
+Fix flaky failure in stream-html-defer-async-script.html on Debug bots
+by wiring `window.on_slow` and awaiting `window.slow_async.promise` in
+the `async scripts do not block parsing and run in load order` subtest
+so that `slow.js` does not finish during the subsequent abort subtest
+and pollute `window.events`.
+
+Original change's description:
+> Fix script scheduling, style blocking, and abort cleanup for HTMLStream
+>
+> Align HTMLDocumentParser, HTMLTreeBuilder, HTMLParserScriptRunner,
+> ScriptLoader, and PendingScript with the WHATWG HTML spec for
+> streaming fragment parsers:
+> - Do not block streamed inline, parser-blocking, or defer scripts on
+>   script-blocking stylesheets in the live target document.
+> - Keep classic non-async, non-defer external scripts parser-blocking
+>   (kParserBlocking) for the stream, and yield to the event loop before
+>   executing deferred/module scripts at close().
+> - Flush pending text (including kTextMode) at the end of each chunk and
+>   before StopParsing(), so written text is in the DOM when write()
+>   resolves and no text is left buffered in HTMLConstructionSite when a
+>   writer is dropped, aborted, or its write() rejects.
+> - On StopParsing() / Detach() for fragment parsers ("abort a parser",
+>   fragment case), mark open <script> elements already-started, pop all
+>   open elements so elements like <style> finish parsing children, and
+>   cancel pending parser-blocking and deferred scripts, which also
+>   unblocks rendering on them.
+> - At EOF in the "text" insertion mode, mark an unclosed <script>
+>   already-started for fragment parsers, so it never runs even if it is
+>   later connected. The same step for the main document parser is a
+>   web-visible behavior change (an unclosed <script src> at EOF currently
+>   executes) and is left for a separate, flagged CL (see TODO).
+>
+> WPT coverage includes parser-blocking/defer/async script scheduling,
+> abort unblocking rendering, bare text inserted before close(), and an
+> unclosed <script> at close() being marked already-started. The
+> parser-blocking script tests depend on the displaced reference node
+> handling in crrev.com/c/8498307, which this CL is based on.
+>
+> Bug: 491743369
+> Fixed: 568820698
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8498308
+> Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+> Reviewed-by: Mason Freed <masonf@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1716037}
+
+Bug: 491743369, 572938271
+Change-Id: I26da393c542f3ae88c75e1a287f6da403b9913ea
+Fixed: 568820698
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8569537
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Reviewed-by: Philip Jägenstedt <foolip@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1717520}
+(cherry picked from commit 14ffa48cd32cc675c69af618033397899b7b6848)
+---
+ .../core/html/parser/html_document_parser.cc  |   3 +-
+ .../core/script/html_parser_script_runner.cc  |  59 ++--
+ .../core/script/html_parser_script_runner.h   |  18 +-
+ .../domparsing/tentative/resources/slow.css   |   1 +
+ .../stream-html-defer-async-script.html       | 100 ++++++-
+ .../stream-html-parser-blocking-script.html   | 272 ++++++++++++++++++
+ .../stream-html-run-scripts-option.html       |  37 +++
+ 7 files changed, 463 insertions(+), 27 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/domparsing/tentative/resources/slow.css
+
+diff --git a/third_party/blink/renderer/core/html/parser/html_document_parser.cc b/third_party/blink/renderer/core/html/parser/html_document_parser.cc
+index 34446d73e75100c6669264ade42c11fd4bf1147f..c722ff0a6c423be05f4c77c6f799eebc3dc08733 100644
+--- a/third_party/blink/renderer/core/html/parser/html_document_parser.cc
++++ b/third_party/blink/renderer/core/html/parser/html_document_parser.cc
+@@ -394,7 +394,8 @@ HTMLDocumentParser::HTMLDocumentParser(
+   if (parser_content_policy == kAllowScriptingContentAndMarkAsParserInserted) {
+     CHECK(RuntimeEnabledFeatures::NewHTMLSettingMethodsEnabled());
+     script_runner_ = HTMLParserScriptRunner::Create(
+-        ReentryPermit(), &fragment_target->GetDocument(), this);
++        ReentryPermit(), &fragment_target->GetDocument(), this,
++        /*is_parsing_fragment=*/true);
+   }
+ 
+   tree_builder_ = MakeGarbageCollected<HTMLTreeBuilder>(
+diff --git a/third_party/blink/renderer/core/script/html_parser_script_runner.cc b/third_party/blink/renderer/core/script/html_parser_script_runner.cc
+index b12dda9912ff38786de7486a2b0b07230046bfc7..9f59849265c8a45de747d9d9a0cb38113e8589ad 100644
+--- a/third_party/blink/renderer/core/script/html_parser_script_runner.cc
++++ b/third_party/blink/renderer/core/script/html_parser_script_runner.cc
+@@ -136,8 +136,13 @@ void TraceParserBlockingScript(const PendingScript* pending_script,
+ HTMLParserScriptRunner::HTMLParserScriptRunner(
+     HTMLParserReentryPermit* reentry_permit,
+     Document* document,
+-    HTMLParserScriptRunnerHost* host)
+-    : reentry_permit_(reentry_permit), document_(document), host_(host) {
++    HTMLParserScriptRunnerHost* host,
++    bool is_parsing_fragment)
++    : reentry_permit_(reentry_permit),
++      document_(document),
++      host_(host),
++      is_parsing_fragment_(is_parsing_fragment),
++      should_yield_before_executing_deferred_scripts_(is_parsing_fragment) {
+   DCHECK(host_);
+ }
+ 
+@@ -164,7 +169,7 @@ void HTMLParserScriptRunner::Detach() {
+ 
+ bool HTMLParserScriptRunner::IsParserBlockingScriptReady() {
+   DCHECK(ParserBlockingScript());
+-  if (!document_->IsScriptExecutionReady() ||
++  if ((!is_parsing_fragment_ && !document_->IsScriptExecutionReady()) ||
+       document_->IsScriptBlockedUntilPrerenderActivation()) {
+     return false;
+   }
+@@ -193,7 +198,7 @@ void HTMLParserScriptRunner::
+     document_->GetAgent().event_loop()->PerformMicrotaskCheckpoint();
+     // The parser cannot be unblocked as a microtask requested another
+     // resource
+-    if (!document_->IsScriptExecutionReady() ||
++    if ((!is_parsing_fragment_ && !document_->IsScriptExecutionReady()) ||
+         document_->IsScriptBlockedUntilPrerenderActivation()) {
+       return;
+     }
+@@ -371,7 +376,7 @@ void HTMLParserScriptRunner::ExecuteParsingBlockingScripts() {
+   while (HasParserBlockingScript() && IsParserBlockingScriptReady()) {
+     DCHECK(document_);
+     DCHECK(!IsExecutingScript());
+-    DCHECK(document_->IsScriptExecutionReady());
++    DCHECK(is_parsing_fragment_ || document_->IsScriptExecutionReady());
+ 
+     // <spec step="B.9">Let the insertion point be just before the next input
+     // character.</spec>
+@@ -430,7 +435,7 @@ PendingScript* HTMLParserScriptRunner::TryTakeReadyScriptWaitingForParsing(
+   // scripts that will execute when the document has finished parsing has its
+   // ready to be parser-executed set to true and the parser's Document has no
+   // style sheet that is blocking scripts.</spec>
+-  if (!document_->IsScriptExecutionReady() ||
++  if ((!is_parsing_fragment_ && !document_->IsScriptExecutionReady()) ||
+       document_->IsScriptBlockedUntilPrerenderActivation()) {
+     return nullptr;
+   }
+@@ -452,6 +457,24 @@ PendingScript* HTMLParserScriptRunner::TryTakeReadyScriptWaitingForParsing(
+   return waiting_scripts->TakeFirst().Get();
+ }
+ 
++void HTMLParserScriptRunner::ScheduleDeferredScriptExecution() {
++  document_->GetTaskRunner(TaskType::kInternalContinueScriptLoading)
++      ->PostTask(FROM_HERE,
++                 blink::BindOnce(
++                     [](HTMLParserScriptRunner* runner) {
++                       if (!runner->document_) {
++                         return;
++                       }
++                       // Continue execution and potentially resume parser
++                       if (runner->ExecuteScriptsWaitingForParsing()) {
++                         // If all scripts are done, need to notify parser
++                         // The parser will be resumed when it tries again
++                         runner->host_->NotifyScriptLoaded();
++                       }
++                     },
++                     WrapPersistent(this)));
++}
++
+ // <specdef href="https://html.spec.whatwg.org/C/#stop-parsing">
+ //
+ // This will run the developer deferred scripts.
+@@ -461,7 +484,8 @@ bool HTMLParserScriptRunner::ExecuteScriptsWaitingForParsing() {
+ 
+   // If the feature is enabled, execute scripts one at a time with event loop
+   // yields between them to prevent long tasks and improve responsiveness.
+-  if (RuntimeEnabledFeatures::SeparateDeferModuleScriptTasksEnabled()) {
++  if (RuntimeEnabledFeatures::SeparateDeferModuleScriptTasksEnabled() ||
++      is_parsing_fragment_) {
+     // If we're already executing scripts asynchronously, check if we have more
+     // scripts to process.
+     if (scripts_to_execute_after_parsing_.empty()) {
+@@ -469,6 +493,12 @@ bool HTMLParserScriptRunner::ExecuteScriptsWaitingForParsing() {
+       return true;
+     }
+ 
++    if (should_yield_before_executing_deferred_scripts_) {
++      should_yield_before_executing_deferred_scripts_ = false;
++      ScheduleDeferredScriptExecution();
++      return false;
++    }
++
+     DCHECK(!IsExecutingScript());
+     DCHECK(!HasParserBlockingScript());
+     DCHECK(scripts_to_execute_after_parsing_.front()->IsExternalOrModule());
+@@ -497,18 +527,7 @@ bool HTMLParserScriptRunner::ExecuteScriptsWaitingForParsing() {
+     // scripts. This achieves the goal of separating script execution into
+     // individual tasks.
+     if (!scripts_to_execute_after_parsing_.empty()) {
+-      document_->GetTaskRunner(TaskType::kInternalContinueScriptLoading)
+-          ->PostTask(FROM_HERE,
+-                     blink::BindOnce(
+-                         [](HTMLParserScriptRunner* runner) {
+-                           // Continue execution and potentially resume parser
+-                           if (runner->ExecuteScriptsWaitingForParsing()) {
+-                             // If all scripts are done, need to notify parser
+-                             // The parser will be resumed when it tries again
+-                             runner->host_->NotifyScriptLoaded();
+-                           }
+-                         },
+-                         WrapPersistent(this)));
++      ScheduleDeferredScriptExecution();
+       // Return false to keep the parser paused until all scripts complete
+       return false;
+     }
+@@ -584,7 +603,7 @@ void HTMLParserScriptRunner::ProcessScriptElementInternal(
+     // tokenizer, and might cause the tokenizer to output more tokens, resulting
+     // in a reentrant invocation of the parser. ...</spec>
+     PendingScript* pending_script = script_loader->PrepareScript(
+-        reentry_permit_->ScriptNestingLevel() == 1u
++        (reentry_permit_->ScriptNestingLevel() == 1u && !is_parsing_fragment_)
+             ? ScriptLoader::ParserBlockingInlineOption::kAllow
+             : ScriptLoader::ParserBlockingInlineOption::kDeny,
+         script_start_position);
+diff --git a/third_party/blink/renderer/core/script/html_parser_script_runner.h b/third_party/blink/renderer/core/script/html_parser_script_runner.h
+index 967897c7a3294b336c1bf188f369c5d7ace499ea..a488118efcefada4c065efa2d9c2a0a2a990ce19 100644
+--- a/third_party/blink/renderer/core/script/html_parser_script_runner.h
++++ b/third_party/blink/renderer/core/script/html_parser_script_runner.h
+@@ -64,14 +64,16 @@ class HTMLParserScriptRunner final
+  public:
+   static HTMLParserScriptRunner* Create(HTMLParserReentryPermit* reentry_permit,
+                                         Document* document,
+-                                        HTMLParserScriptRunnerHost* host) {
+-    return MakeGarbageCollected<HTMLParserScriptRunner>(reentry_permit,
+-                                                        document, host);
++                                        HTMLParserScriptRunnerHost* host,
++                                        bool is_parsing_fragment = false) {
++    return MakeGarbageCollected<HTMLParserScriptRunner>(
++        reentry_permit, document, host, is_parsing_fragment);
+   }
+ 
+   HTMLParserScriptRunner(HTMLParserReentryPermit*,
+                          Document*,
+-                         HTMLParserScriptRunnerHost*);
++                         HTMLParserScriptRunnerHost*,
++                         bool is_parsing_fragment = false);
+   HTMLParserScriptRunner(const HTMLParserScriptRunner&) = delete;
+   HTMLParserScriptRunner& operator=(const HTMLParserScriptRunner&) = delete;
+   ~HTMLParserScriptRunner() override;
+@@ -140,6 +142,11 @@ class HTMLParserScriptRunner final
+   PendingScript* TryTakeReadyScriptWaitingForParsing(
+       HeapDeque<Member<PendingScript>>* waiting_scripts);
+ 
++  // Posts a task that continues executing the deferred scripts
++  // (ExecuteScriptsWaitingForParsing()) and notifies the host once they are
++  // all done, so that execution yields to the event loop in between.
++  void ScheduleDeferredScriptExecution();
++
+   Member<HTMLParserReentryPermit> reentry_permit_;
+   Member<Document> document_;
+   Member<HTMLParserScriptRunnerHost> host_;
+@@ -150,6 +157,9 @@ class HTMLParserScriptRunner final
+   // Scripts that were deferred by the web developer. This is an ordered list.
+   // https://html.spec.whatwg.org/C/#list-of-scripts-that-will-execute-when-the-document-has-finished-parsing
+   HeapDeque<Member<PendingScript>> scripts_to_execute_after_parsing_;
++
++  const bool is_parsing_fragment_;
++  bool should_yield_before_executing_deferred_scripts_ = false;
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/resources/slow.css b/third_party/blink/web_tests/external/wpt/domparsing/tentative/resources/slow.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..7dcf6073b01a81622ba678a46a678868ccec20f8
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/resources/slow.css
+@@ -0,0 +1 @@
++body { --loaded: 1; }
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-defer-async-script.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-defer-async-script.html
+index b559bac428ab3a4948bf44d41771707f5dbb7d09..1ab50f116f351cb6ef17906db04ee2af9fb13ac7 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-defer-async-script.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-defer-async-script.html
+@@ -15,6 +15,8 @@
+       window.defer_resolver = Promise.withResolvers();
+       window.async_resolver = Promise.withResolvers();
+       window.module_resolver = Promise.withResolvers();
++      window.immediate_resolver = Promise.withResolvers();
++      window.immediate_2_resolver = Promise.withResolvers();
+       function write_script(script, {defer, async, type} = {}) {
+         const script_element = document.createElement("script");
+         if (type)
+@@ -28,14 +30,16 @@
+       }
+       await write_script("window.events.push('defer'); window.defer_resolver.resolve();", {defer: true});
+       assert_array_equals(window.events, []);
+-      await write_script("window.events.push('immediate');");
++      await write_script("window.events.push('immediate'); window.immediate_resolver.resolve();");
++      await window.immediate_resolver.promise;
+       assert_array_equals(window.events, ["immediate"]);
+       await write_script("window.events.push('module');window.module_resolver.resolve();", {type: "module"});
+       assert_array_equals(window.events, ["immediate"]);
+       await write_script("window.events.push('async'); window.async_resolver.resolve();", {async: true});
+       await window.async_resolver.promise;
+       assert_array_equals(window.events, ["immediate", "async"]);
+-      await write_script("window.events.push('immediate-2');");
++      await write_script("window.events.push('immediate-2'); window.immediate_2_resolver.resolve();");
++      await window.immediate_2_resolver.promise;
+       assert_array_equals(window.events, ["immediate", "async", "immediate-2"]);
+       await writer.close();
+       await Promise.all([window.defer_resolver.promise, window.module_resolver.promise]);
+@@ -48,6 +52,98 @@
+       ]);
+     }, `element.${method} with defer/async scripts`);
+ 
++    promise_test(async (t) => {
++      window.events = [];
++      window.done_resolver = Promise.withResolvers();
++      const placeholder = document.getElementById("placeholder");
++      const writable = placeholder[method]({ runScripts: true });
++      const writer = writable.getWriter();
++
++      function write_script(script, {defer, type} = {}) {
++        const script_element = document.createElement("script");
++        if (type)
++          script_element.type = type;
++        if (defer)
++          script_element.defer = true;
++        script_element.src = `data:text/javascript,${encodeURIComponent(script)};{let cache_buster=${Math.random()}}`;
++        return writer.write(script_element.outerHTML);
++      }
++
++      await write_script(
++        "window.events.push('d1'); Promise.resolve().then(() => window.events.push('d1-microtask'));",
++        { defer: true }
++      );
++      await write_script(
++        "window.events.push('d2'); Promise.resolve().then(() => window.events.push('d2-microtask'));",
++        { defer: true }
++      );
++      await write_script(
++        "window.events.push('module'); Promise.resolve().then(() => { window.events.push('module-microtask'); window.done_resolver.resolve(); });",
++        { type: "module" }
++      );
++
++      // Give data: scripts time to finish fetching before close() so they are ready at close() time.
++      await new Promise(resolve => t.step_timeout(resolve, 20));
++      assert_array_equals(window.events, [], "Defer and module scripts must not run before close()");
++
++      await writer.close();
++      assert_array_equals(window.events, [], "Defer and module scripts must run in tasks queued after close() resolves");
++
++      await window.done_resolver.promise;
++      assert_array_equals(window.events, [
++        "d1",
++        "d1-microtask",
++        "d2",
++        "d2-microtask",
++        "module",
++        "module-microtask",
++      ]);
++    }, `element.${method}: defer and module scripts run after close() resolves, one per task`);
++
++    promise_test(async (t) => {
++      window.events = [];
++      const placeholder = document.getElementById("placeholder");
++      const writable = placeholder[method]({ runScripts: true });
++      const writer = writable.getWriter();
++
++      await writer.write(
++        `<script type="importmap">{"imports":{}}<` + `/script>` +
++        `<script type="speculationrules">{"prefetch":[{"source":"list","urls":["/"]}]}<` + `/script>` +
++        `<script defer>window.events.push("inline-defer");<` + `/script>`
++      );
++      assert_array_equals(window.events, ["inline-defer"], "Inline script with defer attribute runs synchronously");
++      await writer.close();
++    }, `element.${method}: inline defer, importmap, and speculationrules scripts`);
++
++    promise_test(async (t) => {
++      window.events = [];
++      window.slow_async = Promise.withResolvers();
++      window.fast_async = Promise.withResolvers();
++      window.on_slow = () => window.slow_async.resolve();
++      t.add_cleanup(() => { delete window.on_slow; });
++      const placeholder = document.getElementById("placeholder");
++      const writable = placeholder[method]({ runScripts: true });
++      const writer = writable.getWriter();
++
++      await writer.write(
++        `<script async src="resources/slow.js?pipe=trickle(d0.3)&async_slow=${method}"><` + `/script>` +
++        `<script async src="data:text/javascript,window.events.push('fast-async');window.fast_async.resolve();"><` + `/script>` +
++        `<p id="after-async">after</p>` +
++        `<script>window.events.push('sync-inline');<` + `/script>`
++      );
++
++      assert_not_equals(placeholder.querySelector("#after-async"), null, "Async scripts must not block subsequent DOM parsing");
++      assert_true(window.events.includes("sync-inline"), "Inline script runs without waiting for async script");
++
++      await window.fast_async.promise;
++      assert_equals(window.events[0], "sync-inline");
++      assert_equals(window.events[1], "fast-async");
++
++      await writer.close();
++      await window.slow_async.promise;
++      assert_array_equals(window.events, ["sync-inline", "fast-async", "slow"]);
++    }, `element.${method}: async scripts do not block parsing and run in load order`);
++
+     promise_test(async (t) => {
+       window.events = [];
+       const placeholder = document.getElementById("placeholder");
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-parser-blocking-script.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-parser-blocking-script.html
+index 1063ce856c91918dce3b0e61df15f73d2f5201cc..62b6f857ad9c33c1c3a91659e854e8c568ea674c 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-parser-blocking-script.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-parser-blocking-script.html
+@@ -175,6 +175,119 @@
+     assert_equals(detachedDiv.querySelector("p").textContent, "text");
+   }, "streamHTMLUnsafe on detached element should parse markup without executing scripts");
+ 
++  // D1: write() doesn't wait for a blocking script
++  promise_test(async (t) => {
++    window.events = [];
++    window.resolvers = Promise.withResolvers();
++    const placeholder = document.getElementById("placeholder");
++    placeholder.replaceChildren();
++    const writer = placeholder.streamHTMLUnsafe({ runScripts: true }).getWriter();
++
++    // slow.js's response is delayed by this much (pipe=trickle(d0.3)).
++    const slowScriptDelayMs = 300;
++    const start = performance.now();
++    await writer.write(
++      "<script src='resources/slow.js?pipe=trickle(d0.3)&d1=1'><" + "/script>" +
++      "<p id='after-blocking'>after</p>" +
++      "<script>window.resolvers.resolve();<" + "/script>"
++    );
++
++    // Immediately after await writer.write(), slow.js has not finished loading.
++    // Only check this if its delay can't have elapsed yet, to avoid flakiness
++    // on slow machines.
++    if (performance.now() - start < slowScriptDelayMs) {
++      assert_array_equals(window.events, [], "Blocking script has not executed yet when write() resolves");
++      assert_equals(placeholder.querySelector("#after-blocking"), null, "Markup after blocking script is not parsed yet when write() resolves");
++    }
++
++    await writer.close();
++    await window.resolvers.promise;
++
++    assert_array_equals(window.events, ["slow"]);
++    assert_not_equals(placeholder.querySelector("#after-blocking"), null);
++  }, "write() resolves without waiting for a parser-blocking script to finish loading");
++
++  // D2: Chunks written while blocked are parsed after the script, in order;
++  // writes from inside the script go after the queued chunks.
++  promise_test(async (t) => {
++    window.events = [];
++    window.resolvers = Promise.withResolvers();
++    const placeholder = document.getElementById("placeholder");
++    placeholder.replaceChildren();
++    const writer = placeholder.streamHTMLUnsafe({ runScripts: true }).getWriter();
++
++    window.on_slow = () => {
++      writer.write("<span id='from-inside-blocking'>inside</span><script>window.resolvers.resolve();<" + "/script>");
++    };
++    t.add_cleanup(() => { delete window.on_slow; });
++
++    await writer.write(`<span id="before">1</span><script src="resources/slow.js?pipe=trickle(d0.2)&d2=1"><` + `/script><span id="same-chunk">2</span>`);
++    await writer.write(`<span id="queued-chunk">3</span>`);
++
++    await window.resolvers.promise;
++    await writer.close();
++
++    const ids = Array.from(placeholder.querySelectorAll("span")).map(s => s.id);
++    assert_array_equals(ids, ["before", "same-chunk", "queued-chunk", "from-inside-blocking"]);
++  }, "Chunks written while blocked are parsed in order before writes initiated from inside the blocking script");
++
++  // D3: An inline script writing to its own stream: its text goes after the rest of the current chunk
++  promise_test(async (t) => {
++    const placeholder = document.getElementById("placeholder");
++    placeholder.replaceChildren();
++    const writer = placeholder.streamHTMLUnsafe({ runScripts: true }).getWriter();
++
++    let nestedWritePromise;
++    window.write_from_inline = () => {
++      nestedWritePromise = writer.write("<span id='nested'>nested</span>");
++    };
++    t.add_cleanup(() => { delete window.write_from_inline; });
++
++    await writer.write(
++      "<span id='first'>first</span>" +
++      "<script>window.write_from_inline();<" + "/script>" +
++      "<span id='rest-of-chunk'>rest</span>"
++    );
++    await nestedWritePromise;
++    await writer.close();
++
++    const ids = Array.from(placeholder.querySelectorAll("span")).map(s => s.id);
++    assert_array_equals(ids, ["first", "rest-of-chunk", "nested"]);
++  }, "Inline script writing to its own stream appends after the remainder of the current chunk");
++
++  // D4: close() while blocked resolves; the rest is parsed after the script, then defer scripts run
++  promise_test(async (t) => {
++    window.events = [];
++    window.defer_done = Promise.withResolvers();
++    const placeholder = document.getElementById("placeholder");
++    placeholder.replaceChildren();
++    const writer = placeholder.streamHTMLUnsafe({ runScripts: true }).getWriter();
++
++    const deferSrc = "data:text/javascript,window.events.push('defer');window.defer_done.resolve();";
++    // slow.js's response is delayed by this much (pipe=trickle(d0.3)).
++    const slowScriptDelayMs = 300;
++    const start = performance.now();
++    await writer.write(
++      `<script defer src="${deferSrc}"><` + `/script>` +
++      `<script src="resources/slow.js?pipe=trickle(d0.3)&d4=1"><` + `/script>` +
++      `<p id="d4-after">after</p>` +
++      `<script>window.events.push('after-blocking');<` + `/script>`
++    );
++
++    await writer.close();
++    // close() resolves while the parser is still blocked on slow.js. Only check
++    // this if its delay can't have elapsed yet, to avoid flakiness on slow
++    // machines.
++    if (performance.now() - start < slowScriptDelayMs) {
++      assert_array_equals(window.events, [], "close() resolves before blocked parser finishes");
++      assert_equals(placeholder.querySelector("#d4-after"), null);
++    }
++
++    await window.defer_done.promise;
++    assert_not_equals(placeholder.querySelector("#d4-after"), null);
++    assert_array_equals(window.events, ["slow", "after-blocking", "defer"]);
++  }, "close() while blocked resolves immediately; remaining tokens and defer scripts run after the blocking script");
++
+   // D5: Unclosed <script> at close never runs; element is in the DOM and marked already started
+   promise_test(async (t) => {
+     window.unclosed_close_ran = false;
+@@ -243,4 +356,163 @@
+     script.appendChild(document.createTextNode("window.aborted_script_ran = true;"));
+     assert_false(window.aborted_script_ran, "Aborted unclosed <script> is marked already started");
+   }, "Abort with an unclosed <script> marks it already started");
++
++  // F4: A blocking script whose src 404s fires error and parsing continues
++  promise_test(async (t) => {
++    window.events = [];
++    window.resolvers = Promise.withResolvers();
++    const placeholder = document.getElementById("placeholder");
++    placeholder.replaceChildren();
++    const writer = placeholder.streamHTMLUnsafe({ runScripts: true }).getWriter();
++
++    await writer.write(
++      "<script src='resources/nonexistent-404.js' onerror=\"window.events.push('error')\"><" + "/script>" +
++      "<p id='after-404'>continued</p>" +
++      "<script>window.events.push('after-404'); window.resolvers.resolve();<" + "/script>"
++    );
++    await writer.close();
++    await window.resolvers.promise;
++
++    assert_array_equals(window.events, ["error", "after-404"]);
++    assert_equals(placeholder.querySelector("#after-404").textContent, "continued");
++  }, "Blocking script whose src 404s fires error event and parsing continues");
++
++  // F5: Live document style sheets don't block streamed inline, blocking, or defer scripts
++  promise_test(async (t) => {
++    window.events = [];
++    window.ext_done = Promise.withResolvers();
++    window.defer_done = Promise.withResolvers();
++    const placeholder = document.getElementById("placeholder");
++    placeholder.replaceChildren();
++
++    const link = document.createElement("link");
++    link.rel = "stylesheet";
++    link.href = "resources/slow.css?pipe=trickle(d2)&f5=1";
++    document.head.appendChild(link);
++    t.add_cleanup(() => link.remove());
++
++    const writer = placeholder.streamHTMLUnsafe({ runScripts: true }).getWriter();
++    await writer.write(
++      "<script defer src=\"data:text/javascript,window.events.push('defer');window.defer_done.resolve();\"><" + "/script>" +
++      "<script>window.events.push('inline');<" + "/script>" +
++      "<script src=\"data:text/javascript,window.events.push('external');window.ext_done.resolve();\"><" + "/script>"
++    );
++
++    assert_true(window.events.includes("inline"), "Streamed inline script is not blocked by pending stylesheet in live document");
++    await window.ext_done.promise;
++    assert_array_equals(window.events, ["inline", "external"]);
++    await writer.close();
++    await window.defer_done.promise;
++    assert_array_equals(window.events, ["inline", "external", "defer"]);
++  }, "Live document script-blocking stylesheets do not block streamed inline, external, or defer scripts");
++
++  // F6: document.currentScript is the <script> element in light DOM and null in a ShadowRoot
++  promise_test(async (t) => {
++    window.captured_current_script = undefined;
++    t.add_cleanup(() => { delete window.captured_current_script; });
++    const placeholder = document.getElementById("placeholder");
++    placeholder.replaceChildren();
++
++    const writer = placeholder.streamHTMLUnsafe({ runScripts: true }).getWriter();
++    await writer.write("<script id='cs-light'>window.captured_current_script = document.currentScript;<" + "/script>");
++    await writer.close();
++
++    assert_equals(window.captured_current_script, placeholder.querySelector("#cs-light"));
++
++    const host = document.createElement("div");
++    placeholder.appendChild(host);
++    const shadow = host.attachShadow({ mode: "open" });
++    const shadowWriter = shadow.streamHTMLUnsafe({ runScripts: true }).getWriter();
++    await shadowWriter.write("<script id='cs-shadow'>window.captured_current_script = document.currentScript;<" + "/script>");
++    await shadowWriter.close();
++
++    assert_equals(window.captured_current_script, null, "document.currentScript must be null inside a ShadowRoot");
++  }, "document.currentScript is the script element in light DOM and null in a ShadowRoot");
++
++  // F7: document.write() from a streamed script
++  promise_test(async (t) => {
++    const iframe = document.createElement("iframe");
++    t.add_cleanup(() => iframe.remove());
++    iframe.srcdoc = "<!doctype html><body><div id='target'>initial</div></body>";
++    await new Promise(resolve => {
++      iframe.addEventListener("load", resolve, { once: true });
++      document.body.appendChild(iframe);
++    });
++
++    const target = iframe.contentDocument.getElementById("target");
++    const extDone = Promise.withResolvers();
++    iframe.contentWindow.extDone = extDone;
++
++    // External streamed script calling document.write() is ignored because ignore-destructive-writes counter > 0
++    const writer1 = target.streamHTMLUnsafe({ runScripts: true }).getWriter();
++    const extCode = "document.write('<p id=destroyed>destroyed</p>'); window.extDone.resolve();";
++    await writer1.write(`<script src="data:text/javascript,${encodeURIComponent(extCode)}"><` + `/script><span id="kept">kept</span>`);
++    await writer1.close();
++    await extDone.promise;
++
++    assert_equals(iframe.contentDocument.getElementById("destroyed"), null, "External script document.write is ignored");
++    assert_not_equals(iframe.contentDocument.getElementById("kept"), null);
++
++    // Inline streamed script calling document.write() on a closed document performs an implicit document.open()
++    const writer2 = target.streamHTMLUnsafe({ runScripts: true }).getWriter();
++    await writer2.write("<script>document.write('<p id=overwritten>overwritten</p>'); document.close();<" + "/script>");
++    await writer2.close();
++
++    assert_not_equals(iframe.contentDocument.getElementById("overwritten"), null, "Inline script document.write implicitly opens document");
++  }, "document.write() from external streamed script is ignored; from inline streamed script implicitly opens document");
++
++  // F8: Two streams block independently
++  promise_test(async (t) => {
++    window.events = [];
++    window.stream1_done = Promise.withResolvers();
++    const placeholder = document.getElementById("placeholder");
++    placeholder.replaceChildren();
++
++    const target1 = document.createElement("div");
++    const target2 = document.createElement("div");
++    placeholder.append(target1, target2);
++
++    const writer1 = target1.streamHTMLUnsafe({ runScripts: true }).getWriter();
++    const writer2 = target2.streamHTMLUnsafe({ runScripts: true }).getWriter();
++
++    await writer1.write(
++      "<script src='resources/slow.js?pipe=trickle(d0.3)&f8=1'><" + "/script>" +
++      "<script>window.events.push('stream1-after'); window.stream1_done.resolve();<" + "/script>"
++    );
++
++    // While writer1 is blocked on slow.js, writer2 should parse and execute its scripts immediately:
++    await writer2.write("<p id='t2-p'>t2</p><script>window.events.push('stream2-inline');<" + "/script>");
++    assert_not_equals(target2.querySelector("#t2-p"), null);
++    assert_array_equals(window.events, ["stream2-inline"], "Second stream is not blocked by first stream");
++
++    await writer2.close();
++    await writer1.close();
++    await window.stream1_done.promise;
++
++    assert_array_equals(window.events, ["stream2-inline", "slow", "stream1-after"]);
++  }, "Two concurrent streams block independently");
++
++  // F12: Iframe removed while blocked: no execution, no crash
++  promise_test(async (t) => {
++    window.iframe_blocked_ran = false;
++    t.add_cleanup(() => { delete window.iframe_blocked_ran; });
++
++    const iframe = document.createElement("iframe");
++    iframe.srcdoc = "<!doctype html><body><div id='target'></div></body>";
++    await new Promise(resolve => {
++      iframe.addEventListener("load", resolve, { once: true });
++      document.body.appendChild(iframe);
++    });
++
++    const target = iframe.contentDocument.getElementById("target");
++    const writer = target.streamHTMLUnsafe({ runScripts: true }).getWriter();
++    await writer.write(
++      "<script src='resources/slow.js?pipe=trickle(d0.2)&f12=1'><" + "/script>" +
++      "<script>parent.iframe_blocked_ran = true;<" + "/script>"
++    );
++
++    iframe.remove();
++    await new Promise(r => t.step_timeout(r, 350));
++    assert_false(window.iframe_blocked_ran, "Scripts in removed iframe must not execute");
++  }, "Removing iframe while stream is blocked on external script does not crash or execute scripts");
+ </script>
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-run-scripts-option.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-run-scripts-option.html
+index f40b1cb163b0f6ff4bd6beeea3edbff9ab505196..c0bc573b8e39edd215a260cbfae401f2343e42ce 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-run-scripts-option.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-run-scripts-option.html
+@@ -53,5 +53,42 @@ for (const method of ["streamAppendHTMLUnsafe", "streamHTMLUnsafe"]) {
+         await writer.close();
+         assert_true(window.did_run);
+     }, `shadowRoot.${method} with runScripts: true`);
++
++    // F9: SVG <script> does not run with runScripts: false
++    promise_test(async t => {
++        const placeholder = document.getElementById("placeholder");
++        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
++        placeholder.append(svg);
++        t.add_cleanup(() => svg.remove());
++        window.did_run = false;
++        const writer = svg[method]({runScripts: false}).getWriter();
++        await writer.write("<script>window.did_run = true;<" + "/script>");
++        await writer.close();
++        assert_false(window.did_run, "SVG <script> must not execute when runScripts is false");
++    }, `svg.${method} with runScripts: false does not execute SVG <script>`);
++
++    // F10: runScripts: true into template contents or a DOMParser document does not execute scripts
++    promise_test(async t => {
++        const template = document.createElement("template");
++        document.body.appendChild(template);
++        t.add_cleanup(() => template.remove());
++        window.did_run = false;
++        const writer = template[method]({runScripts: true}).getWriter();
++        await writer.write("<script>window.did_run = true;<" + "/script><p>in-template</p>");
++        await writer.close();
++        assert_false(window.did_run, "Scripts streamed into <template> must not execute even with runScripts: true");
++        assert_equals(template.content.querySelector("p").textContent, "in-template");
++    }, `template.${method} with runScripts: true does not execute scripts`);
++
++    promise_test(async t => {
++        const parsedDoc = new DOMParser().parseFromString("<!doctype html><body><div id='target'></div></body>", "text/html");
++        const target = parsedDoc.getElementById("target");
++        window.did_run = false;
++        const writer = target[method]({runScripts: true}).getWriter();
++        await writer.write("<script>window.did_run = true;<" + "/script><p>in-domparser</p>");
++        await writer.close();
++        assert_false(window.did_run, "Scripts streamed into a DOMParser document must not execute");
++        assert_equals(target.querySelector("p").textContent, "in-domparser");
++    }, `DOMParser document ${method} with runScripts: true does not execute scripts`);
+ }
+ </script>
+\ No newline at end of file
+-- 
+2.43.0
+
