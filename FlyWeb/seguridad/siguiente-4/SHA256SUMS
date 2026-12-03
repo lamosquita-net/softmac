@@ -50,3 +50,6 @@ e7099cf6812f00e5556720c24cc32f812bf211939b9c92f619c52ba8b2ed5971  brave-core/000
 2e683b29fba160fa2b4b8879fc8185d184e97719f55fad1dfc6453899a57e1cc  chromium/0040-M156-PWA-Defer-modal-dialog-close-on-visibility-chan.patch
 639f8b848c40169af18cc564d6f47727701879965ad3b0ff4a06f0eb7d5f332f  skia/0003-M156-Ganesh-Clamp-coords-in-nearest-decal-subsets.patch
 db863658c57187778fb878ac7714566539316197710abc892f7c8d0d45c19a0c  skia/0004-M156-Keep-nearest-decal-subset-test-edges-within-fp1.patch
+234ebe5afad427cfaabd4043af582dc688b598e99be778fd2229f7b04f49d67a  chromium/0041-M156-WebApps-Post-tab-focus-and-open-work-from-tabbe.patch
+620ca86838e573bc1717661a5d98a7dfdb261044b8b88c2fd3dec4a69f855839  chromium/0042-M156-Layout-Avoid-slot-recalc-in-LayoutText-SecureTe.patch
+dfbf54297142ae505df54240067b7ec87830dc29734d08d481113159e93b8404  chromium/0043-M156-Avoid-animation-registration-when-disposing-a-S.patch

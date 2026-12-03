@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0040` | **`104dca9cb4`** (hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0043` | **`6fce2ee654`** (hasta `0042`: `433d20de5e`; hasta `0041`: `bc123a71f3`; hasta `0040`: `104dca9cb4`; hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | `skia/0001`–`0004` | **`a8dac03f47`** (hasta `0003`: `a98849cbe8`; hasta `0002`: `8c40027f12`; solo `0001`: `046f107200`) |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0007` | **`55d910e9c7`** (hasta `0006`: `1e1078841c`; hasta `0005`: `fe364e062b`; hasta `0004`: `0adf91dc23`; hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -713,12 +713,50 @@ con *shaders* de solo fp16 (fuente de 3×3 con el téxel central como subconjunt
 den falsos fallos.
 - **Cómo entra:** encima de `skia/0003`, limpio con `git am`; da `a8dac03f47`.
 
+## `chromium/0041`: [M156] Aplicaciones web, el *throttle* de apps con pestañas publica el foco y la apertura (crbug 590077504)
+
+**`693ce404b1`** de la **8078** (03-12; Change-Id `I42cdcf00b8…`; bugs 592897691 y 590077504). Merge M156, aplica limpio
+con `git am`. Sustituye a la espera del M159 8154 `de7c473d4a` (estaba en «Pendientes»). Gravedad sin publicar.
+
+- **El fallo:** `TabbedWebAppNavigationThrottle` activaba la pestaña de inicio o abría una pestaña nueva dentro de
+  `WillStartRequest()`, en plena navegación; eso podía cerrar o destruir objetos que la navegación seguía usando (uso
+  tras liberar).
+- **El arreglo:** el foco y la apertura se publican en el bucle de tareas con `WeakPtr`, y la tarea no hace nada si la
+  ventana ya se está cerrando o no quedan pestañas.
+- **Gemelo M159 `de7c473d4a`:** igual en la cabecera y en las pruebas. En el `.cc`, la 156 no tiene el ayudante
+  `IsBrowserClosing()` y el merge lo sustituye por la comprobación equivalente (`IsDeleteScheduled()` y
+  `UnloadController::is_attempting_to_close_browser()`, que existen en la 156); tampoco lleva el cambio de `BUILD.gn` de
+  la 159. Brave no parchea esos ficheros.
+- **Aplica a Mac y Linux.** **Para LOCAL:** `browser_tests --gtest_filter='*WebAppTabStripBrowserTest.*NotSynchronousOnLoadIfNecessary*:*WebAppTabStripBrowserTest.*TaskAfterAllTabsClosed*:*WebAppTabStripBrowserTest.*TaskWhenWindowIsClosing*'`.
+
+## `chromium/0042`: [M156] *Layout*, `LayoutText::SecureText` no recalcula la asignación de *slots* (crbug 589800521)
+
+**`2db516add8`** de la **8078** (03-12; main `f793231228`; Change-Id `Ieff624535c…`; bugs 592896842 y 589800521). Merge
+M156, aplica limpio. Gravedad sin publicar; gemelo M159 aún no visto en la 8154.
+
+- **El fallo:** con `-webkit-text-security` (texto de contraseña), `LayoutText::SecureText()` recorría el árbol plano y
+  forzaba un recálculo síncrono de la asignación de *slots* durante el desmontaje o al cambiar el texto, con el árbol a
+  medio modificar.
+- **El arreglo:** se sube por `ParentOrShadowHostNode()` en vez del árbol plano y no se marca nada mientras
+  `DocumentLifecycle::InDetach()`; `SlotAssignmentRecalcForbiddenScope` pasa a `StyleEngine::DOMRemovalScope`, de modo que
+  `ContainerNode::ParserRemoveChild()` y el resto de quitas lo prohíben. Todas las API existen en la 156; Brave no
+  parchea esos ficheros. Añade cuatro pruebas y un *crashtest*.
+- **Aplica a Mac y Linux.** **Para LOCAL:** `blink_unittests --gtest_filter='LayoutTextTest.*SecureText*:LayoutTextTest.*ShadowHostWithSecureText*:LayoutTextTest.SetDataOnSecureTextWithPendingSlotUnassign'`
+  y el *crashtest* `wpt_internal/css/webkit-text-security/detach-dirty-slot-capitalize-crash.html`.
+
+## `chromium/0043`: [M156] Blink, `CancelAnimation()` no registra animación al desligar un `ScrollableArea` (crbug 589800514)
+
+**`b2dc08033e`** de la **8078** (03-12; main `daa727119b`; Change-Id `I6cc1d1a284…`; bugs 592452385 y 589800514). Merge
+M156, idéntico al commit de main y al gemelo M159 8154 `1168500db3` (estaba en «Pendientes»). Gravedad sin publicar.
+
+- **El fallo:** al desligar un `ScrollableArea`, `CancelAnimation()` lo registraba para un fotograma de animación y
+  escribía en un `Member` desde un prefinalizador de Oilpan.
+- **El arreglo:** una función (`scroll_animator_compositor_coordinator.cc`): `element_detached_` se marca antes de
+  cancelar y no se registra si ya está desligado. Aplica a Mac y Linux (`ProgrammaticScrollPromise` es *stable* en la
+  156). Sin pruebas nuevas.
+
 ## Pendientes
 
-- **8154 `de7c473d4a` [M159] WebApps, el *throttle* de apps con pestañas publica el foco y la apertura** (crbug
-  590077504; Change-Id `I42cdcf00b8…`; 03-12). `TabbedWebAppNavigationThrottle` navegaba o activaba la pestaña de inicio
-  dentro de `WillStartRequest()`, en plena navegación. En la 156 fallan `tabbed_web_app_navigation_throttle.cc`,
-  `BUILD.gn` y la prueba: se espera el merge M156.
 - **8154 `38bd9de436` [M159] NetworkContext, orden de destrucción de `HttpAuthPreferences`** (crbug 589865717; main
   `8e62c4701f`; Change-Id `I0234f1a51c…`; 03-12). Uso tras liberar al destruir el `URLRequestContext` (los túneles de
   proxy nuevos usan preferencias de autenticación ya destruidas). Mac y Linux. En la 156 aplican `network_context.h` y la
@@ -790,13 +828,6 @@ den falsos fallos.
   `SwapPromiseManager::BreakSwapPromises()`. Aplica a Mac y Linux. El código (`swap_promise_manager.cc`,
   `layer_tree_impl.cc`) y `swap_promise_manager_unittest.cc` aplican limpio; solo falla el bloque de includes de
   `layer_tree_impl_unittest.cc`: **se espera el merge M156**, sin prisa (si no llega, la adaptación es trivial).
-
-- **8154 `1168500db3`** [M159] «Avoid animation registration when disposing a ScrollableArea» (main `daa727119b`;
-  crbugs 589800514, 592452421; Change-Id `I6cc1d1a284…`; 03-12). Al desligar un `ScrollableArea`, `CancelAnimation()`
-  lo registraba para un fotograma de animación y escribía en un `Member` desde un prefinalizador de Oilpan. Arreglo
-  mínimo de una función (`scroll_animator_compositor_coordinator.cc`): `element_detached_` se marca antes y no se
-  registra si ya está desligado. Aplica a Mac y Linux (`ProgrammaticScrollPromise` es *stable* en la 156). **Aplica
-  limpio en la 156**, pero es M159: **se espera el merge M156**, sin prisa.
 
 - **8154 `45581f6b21`** [M159] «Resize large images before passing to barcode detector» (main `2ccad2ee93`; crbugs
   589462384, 592648748; Change-Id `Id2c925484b…`). Complemento de `chromium/0002` (**solo Linux**): reduce las imágenes
