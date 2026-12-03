@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0034` | **`7455451437`** (hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0037` | **`69e34048ef`** (hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0004` | **`0adf91dc23`** (hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -522,6 +522,47 @@ espera de la M159 8154 `9ebddc0604`.
   `ScoreLineBreakerUnconsumedLeadingFloats` (`stable`). Brave parchea `runtime_enabled_features.json5`, pero en otras
   líneas: su parche sigue aplicando encima (comprobado).
 - **Aplica a Mac y Linux.** **Para LOCAL:** `blink_unittests --gtest_filter='ScoreLineBreakerTest.*'`.
+
+## `chromium/0035`: [M156] Blink, el analizador ya no usa `ParserSetAttributes` tras el constructor de un elemento personalizado (crbug 590071829)
+
+**`96a6acb4`** de la **8078** (main `e38d0b7aec`; Change-Id `I35d98355e8…`). Merge M156, aplica limpio. Gemelo M159
+8154 `49473e69`, idéntico.
+
+- **El fallo:** al crear `<html>` o `<script>` con `is=` (elemento personalizado integrado), el analizador ejecutaba el
+  constructor síncrono y luego llamaba a `ParserSetAttributes()`, que da por hecho un elemento recién creado y vacío. Si
+  el constructor ya había puesto atributos, hijos o lo había conectado, se sobrescribía `element_data_` sin avisar de
+  los cambios ni de la asignación de *slots*.
+- **El arreglo:** `HTMLConstructionSite::CreateSynchronousCustomElement()`; si corrió un constructor síncrono, los
+  atributos se ponen uno a uno con `setAttribute()`. También comprueba que `attachment_root_` no se quede nulo si el
+  constructor desconecta el analizador. Prueba WPT nueva.
+- **Aplica a Mac y Linux.** **Para LOCAL:** WPT
+  `external/wpt/custom-elements/parser/parser-sets-attributes-after-built-in-html-script-constructor.html`.
+
+## `chromium/0036`: [M156] WebData, los *callbacks* de `WebDataRequest` se destruyen en la secuencia de origen (crbug 590253997)
+
+**`597687da`** de la **8078** (main `8cf0084f6c`; Change-Id `I444c2d8c87…`). Merge M156, aplica limpio. Gemelo M159
+8154 `c1c692ce`, idéntico.
+
+- **El fallo:** si una `WebDataRequest` se cancelaba antes de ejecutarse, su *callback* se destruía en la secuencia de la
+  base de datos y no en la que la creó (a diferencia de `PostTaskAndReply`). Ya había causado otros fallos
+  (547818980, 575395237): objetos ligados al hilo de la interfaz destruidos en otro hilo.
+- **El arreglo:** el destructor de la petición envía el *callback* con `DeleteSoon()` a su secuencia de origen. No cambia
+  ninguna firma. Prueba nueva `WebDatabaseServiceCrossSequenceTest`.
+- **Aplica a Mac y Linux** (autocompletado, contraseñas y demás datos web). **Para LOCAL:**
+  `components_unittests --gtest_filter='WebDatabaseService*'`.
+
+## `chromium/0037`: [M156] RouteMatching, se invalida la `:navigation-source` anterior al sustituir el estado (crbug 590209766)
+
+**`2056ed6a`** de la **8078** (main `61d353f209`; Change-Id `Ib99b9bffa0…`). Merge M156, aplica limpio. Gemelo M159
+8154 `0a4f40a9`, idéntico.
+
+- **El fallo:** si empezaba una navegación anidada con un `NavigationState` aún puesto en el documento (por ejemplo,
+  durante el reinicio del foco), `NavigationState::Create` lo sustituía e invalidaba solo el elemento de origen nuevo; el
+  anterior se quedaba con el estilo de `:navigation-source` sin recalcular.
+- **El arreglo:** guarda el elemento de origen saliente antes de sustituir el estado y lo invalida si es distinto.
+- **Alcance:** `RouteMatching` está en `experimental` en la 156, pero este código va tras
+  `NavigationSourcePseudoClass`, que está en `stable` (`navigation_api.cc`): se alcanza sin bandera. **Aplica a Mac y
+  Linux.** **Para LOCAL:** WPT `external/wpt/css/css-navigation/tentative/navigation-source-nested-navigation.html`.
 
 ## Pendientes
 

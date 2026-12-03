@@ -37,3 +37,6 @@ a08936b0f9980bdf648301fb40c78d1fba82aa4179df576df1d1c3290aec20a7  chromium/0030-
 a8aa6ca90978a7f9943f15e0808c0e98c9c22355c4b818201106555bf08b58ef  chromium/0033-M156-Defer-BytesConsumer-state-change-notifications-.patch
 deac36499c44be550a128a2af9454c4fed7b2320664c6efe07f33f2787732abb  chromium/0034-M156-line-break-Clear-cached-lines-on-unconsumed-lea.patch
 90d7e1e8389403283410adcf4100dc2eeea07996a0922e604a1857418c4e90ba  brave-core/0004-v8-check-predecessor-index-at-Maglev-merge-points-dd.patch
+8feb11110a5d2d9de60eee38427fe2082e8720a223021d5ddd050de8c5d5f603  chromium/0035-M156-Blink-Avoid-ParserSetAttributes-after-custom-el.patch
+dec6ff00a8e8eb4bd1dbd0d79ecdcdffb6f3a9a5c98d8c04c397cafea8c482f5  chromium/0036-M156-Destroy-WebDataRequest-callbacks-on-originating.patch
+b5ac8b5ef20f33aad2f5199296d182e0c9ec5c3d2feb619d3d462b119f4e8504  chromium/0037-M156-RouteMatching-Invalidate-previous-navigation-so.patch
