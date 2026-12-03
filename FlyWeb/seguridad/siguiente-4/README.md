@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0030` | **`8caebf2d85`** (hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0031` | **`fe2a783c89`** (hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0002` | **`efd68fb699`** (solo `0001`: `60723ced36`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -436,6 +436,19 @@ oficial que esperábamos de 8154 `026d7828` (distinto del gemelo de `siguiente-3
   no chocan. En la 156 existen `weak_factory_` y `RenderWidgetHostImpl::GetWeakPtr()`.
 - **Aplica a Mac y Linux.** **Para LOCAL:** `content_unittests --gtest_filter='InputRouterImplTest.*:RenderWidgetHostTest.*'`.
 
+## `chromium/0031`: [M156] Media, se quita `HTMLVideoElement::SourceURL()` (crbug 590196194)
+
+**`d9476e9ad6`** de la **8078** (main `e42e98f332`; Change-Id `I829f985960…`). Merge M156, aplica limpio. Sustituye a la
+espera de la M159 8154 `5dd04582a1`.
+
+- **El fallo:** `SourceURL()` del vídeo devolvía `currentSrc()`; si era una URL `data:`, `WouldTaintCanvasOrigin()` daba
+  el *canvas* por limpio sin preguntar a `HTMLVideoElement::WouldTaintOrigin()`: fuga entre orígenes al pintar un vídeo
+  en *canvas* 2D o WebGL.
+- **El arreglo:** el vídeo hereda `CanvasImageSource::SourceURL()` (vacía) y la otra llamada
+  (`ai_page_content_agent.cc`) pasa a `currentSrc()`. Era la única llamada en todo el árbol; Brave no la usa.
+- El merge M156 no trae la prueba de *canvas* de la M159.
+- **Aplica a Mac y Linux.** **Para LOCAL:** `blink_unittests --gtest_filter='*HTMLVideoElementTest*'`.
+
 ## Pendientes
 
 - **8154 `2c22a8ed4c` [M159] *Workers* con CSP sandbox** (bugs 590348573 y 576714376). Depende de un arreglo previo y de
@@ -463,6 +476,15 @@ oficial que esperábamos de 8154 `026d7828` (distinto del gemelo de `siguiente-3
 
 ## Revisados y no aplicables
 
+- **8154 `d48bf951bb`** [M159] «Validate fetch properties in StyleImageCache before reuse» (main `705df67d30`; crbugs
+  590861493, 591104983; Change-Id `Id471d020f7…`). Una imagen de CSS en caché se reutilizaba aunque el modo CORS, las
+  credenciales, la política de *referrer* o el mundo aislado fueran otros. Aplica a Mac y Linux. El diff aplica en
+  texto, pero **no compilaría**: usa `ResourceLoaderOptions::WorldForCsp()` y `TargetWorld()`, que la 156 no tiene (solo
+  el miembro `world_for_csp`). **Se espera el merge M156**, sin prisa.
+- **8078 `c043607b` / 8154 `4bc4f52398`** «[omnibox] Restrict CrossDeviceTabProvider to HTTP(S) URLs» (583090732): **no
+  se porta**. El proveedor solo se crea con `kOmniboxCrossDeviceTabZeroSuggest`, que en la 156 está `DISABLED`.
+- **8154 `b710ab37ca`** (Offline Pages): solo Android.
+
 - **8154 `3fe0f1cd2f`** [M159] «Validate target frame active state at tab capture redemption time» (main `534eed1dca`;
   crbugs 581357840, 588740521; Change-Id `Ic0be03d06f…`). Un ID de `chrome.tabCapture` caducado podía capturar la página
   nueva de la pestaña tras una navegación (la vieja seguía en la BFCache). Aplica a Mac y Linux (API de extensiones).
@@ -477,11 +499,6 @@ oficial que esperábamos de 8154 `026d7828` (distinto del gemelo de `siguiente-3
   590077500, 592451448; Change-Id `I8aade1a47f…`). Uso tras liberar al abrir diálogos de instalación de aplicaciones
   web. Aplica a Mac y Linux. Toca 16 ficheros y fallan `BUILD.gn` y una prueba: **se espera el merge M156**, sin prisa.
 
-- **8154 `5dd04582a1`** [M159] «[media] Remove HTMLVideoElement::SourceURL() override» (main `e42e98f332`; crbugs
-  590196194, 592451629; Change-Id `I829f985960…`). Fuga entre orígenes: un `<video>` cuyo `currentSrc` es `data:` se
-  saltaba `WouldTaintOrigin()` al pintarlo en *canvas* 2D o WebGL. Aplica a Mac y Linux. El `.h` aplica limpio, pero
-  falla la prueba de `canvas_rendering_context_2d_test.cc` y hay que mirar la otra llamada
-  (`ai_page_content_agent.cc`, fuera del checkout disperso): **se espera el merge M156**, sin prisa.
 - **8154 `45581f6b21`** [M159] «Resize large images before passing to barcode detector» (main `2ccad2ee93`; crbugs
   589462384, 592648748; Change-Id `Id2c925484b…`). Complemento de `chromium/0002` (**solo Linux**): reduce las imágenes
   grandes en el renderer tras la *feature* `kBarcodeDetectorDownscaleOversizedImages`. Es un cambio grande (45 KB):
