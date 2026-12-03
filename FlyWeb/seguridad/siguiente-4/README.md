@@ -11,8 +11,8 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0039` | **`e5a1d5e274`** (hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
-| skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | `skia/0001`–`0002` | **`8c40027f12`** (solo `0001`: `046f107200`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0040` | **`104dca9cb4`** (hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | `skia/0001`–`0003` | **`a98849cbe8`** (hasta `0002`: `8c40027f12`; solo `0001`: `046f107200`) |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0007` | **`55d910e9c7`** (hasta `0006`: `1e1078841c`; hasta `0005`: `fe364e062b`; hasta `0004`: `0adf91dc23`; hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
 
@@ -666,6 +666,44 @@ M159 8154 `fca6689a67` idéntico. Gravedad sin publicar.
 - **Aplica a Mac y Linux** (WebAuthn con llaves USB). **Para LOCAL:** `device_unittests
   --gtest_filter='FidoHidDeviceTest.*'`.
 
+## `chromium/0040`: [M156] Aplicaciones web, el cierre de los diálogos modales por cambio de visibilidad se aplaza (crbug 590077500)
+
+**`e9cd3941dc`** de la **8078** (03-12; main `e1e4f1f13f`; Change-Id `I8aade1a47f…`; bugs 592450969 y 590077500).
+Merge M156, aplica limpio con `git am`. Sustituye a la espera del M159 8154 `a663dc33f2` (estaba en «Pendientes»).
+Gravedad sin publicar.
+
+- **El fallo:** los diálogos modales de aplicaciones web (instalación, acceso directo, lanzamiento…) se cierran solos
+  cuando su pestaña se oculta o queda tapada, y lo hacían de forma síncrona. Al mostrar el diálogo se recalcula la
+  oclusión de la ventana: si la pestaña quedaba tapada, el diálogo se cerraba a mitad de `Show()` y liberaba el gestor
+  de diálogos y el *delegate* que seguían en la pila (uso tras liberar).
+- **El arreglo:** el cierre por visibilidad se publica en el bucle de tareas (`CloseDialogAsIgnoredSoon()` con
+  `GetWeakPtr()`), y el diálogo del flujo de instalación no se abre si la pestaña ya tiene otro diálogo modal activo
+  (`WebContentsModalDialogManager::IsDialogActive()`). Brave no parchea ninguno de los 16 ficheros.
+- **Gemelo M159 `a663dc33f2`:** igual en 14 de los 16 ficheros. Difiere en dos detalles propios de cada rama: en la 156
+  `CloseDialogAsIgnored()` deja de informar «ignorado» (ya lo hace `OnDestroyed()`, que ahora marca
+  `received_user_response_`) y la prueba del flujo de instalación añade un `#include` que la 159 ya tenía.
+- **Aplica a Mac y Linux.** **Para LOCAL:** `browser_tests --gtest_filter='WebAppInstallFlowBrowserTest.OccludedDuringShowClosesDialogSafely:WebAppInstallFlowBrowserTest.DoesNotQueueBehindActiveModalDialog'`
+  y `browser_tests --gtest_filter='*NotSupportedDialogAfterTabSwitching*'` (`web_install_browsertest.cc`, ahora espera
+  al cierre diferido).
+
+## `skia/0003`: [M156] Skia (Ganesh), las coordenadas se recortan en los subconjuntos *nearest* con borde (b/580510188)
+
+**`8aa94375`** de Skia `chrome/m156` (03-12; *cherry-pick* de `a41398cce7`; bugs 592451620 y b/580510188), traído por
+el roll de la 8078 `b3c7b11a9e`. Gemelo M159 `ec865a10`: el código de `GrTextureEffect.cpp` es idéntico. Gravedad sin
+publicar.
+- **El fallo:** con filtrado *nearest* y modo de borde (`kClampToBorder_Nearest`), `GrTextureEffect` no recortaba las
+  coordenadas al rectángulo del subconjunto antes de muestrear; solo comprobaba después con `floor(coord + 0.001) + 0.5`.
+  Por el redondeo a coma fija del muestreador, algunas coordenadas leían téxeles vecinos fuera del subconjunto y pasaban
+  la comprobación: lectura de píxeles que no se debían ver (p. ej. de otra imagen del mismo atlas).
+- **El arreglo:** se activa el recorte al rectángulo con margen de medio téxel también en ese caso, y se mantiene la
+  comprobación de borde. Más pruebas de Ganesh (`GrTextureEffectTest.cpp`, `FilterResultTest.cpp`) y casos comunes en
+  `tests/NearestDecalSubsetTestCases.h`.
+- **Adaptación «[FlyWeb 156]»:** se deja fuera el bloque de `tests/graphite/ImageShaderTest.cpp` (prueba de Graphite):
+  su contexto depende del *reland* de Graphite `20fe3a4b`, que FlyWeb no lleva, y FlyWeb no compila Graphite. El
+  arreglo y las pruebas de Ganesh van tal cual. Nota en el mensaje del commit.
+- **Cómo entra:** encima de `skia/0002`; da `a98849cbe8`. Aplica a Mac y Linux (Ganesh, GL y Metal).
+- **Para LOCAL:** `dm --src tests --match GrTextureEffect FilterResult` si se compilan las pruebas de Skia (opcional).
+
 ## Pendientes
 
 - **8154 `de7c473d4a` [M159] WebApps, el *throttle* de apps con pestañas publica el foco y la apertura** (crbug
@@ -685,6 +723,8 @@ M159 8154 `fca6689a67` idéntico. Gravedad sin publicar.
   abierta a Titín sobre adaptar ya los M159 sencillos).
 - **Roll de V8 en la 8078 (`5231d2c91e`, 03-12):** la 8078 pasa a V8 15.6.75.99, que ya lleva los merges de
   `brave-core/0001`, `0005` y `0006`. Si la base de FlyWeb sube a un 156 posterior a ese roll, esos tres sobran.
+- **Rolls de Skia en la 8078 (`d1f9cc2c1e`, `f99146e058` y `b3c7b11a9e`, 03-12):** llevan Skia m156 hasta `8aa94375`,
+  es decir, `skia/0001`–`0003`. Si la base sube por encima de esos rolls, sobran.
 - **8154 `8c0b3a1b0a` [M159] WebMediaPlayerMS, validez del reproductor tras `PaintCanvasVideoRenderer::Copy`**
   (crbug 591378381; main `77b9ee8df5`; Change-Id `Ifaa39c66c0…`, 03-12). Al copiar un fotograma de *shared image*, la
   rasterización puede vaciar *callbacks* de la GPU que destruyen el reproductor y su compositor (uso tras liberar). Aplica
@@ -741,9 +781,6 @@ M159 8154 `fca6689a67` idéntico. Gravedad sin publicar.
   `SwapPromiseManager::BreakSwapPromises()`. Aplica a Mac y Linux. El código (`swap_promise_manager.cc`,
   `layer_tree_impl.cc`) y `swap_promise_manager_unittest.cc` aplican limpio; solo falla el bloque de includes de
   `layer_tree_impl_unittest.cc`: **se espera el merge M156**, sin prisa (si no llega, la adaptación es trivial).
-- **8154 `a663dc33f2`** [M159] «[PWA] Defer modal dialog close on visibility changes» (main `e1e4f1f13f`; crbugs
-  590077500, 592451448; Change-Id `I8aade1a47f…`). Uso tras liberar al abrir diálogos de instalación de aplicaciones
-  web. Aplica a Mac y Linux. Toca 16 ficheros y fallan `BUILD.gn` y una prueba: **se espera el merge M156**, sin prisa.
 
 - **8154 `45581f6b21`** [M159] «Resize large images before passing to barcode detector» (main `2ccad2ee93`; crbugs
   589462384, 592648748; Change-Id `Id2c925484b…`). Complemento de `chromium/0002` (**solo Linux**): reduce las imágenes
