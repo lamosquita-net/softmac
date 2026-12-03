@@ -168,7 +168,7 @@ for (const f of indice.fallos ?? []) fallos.push(`(construcción) ${f}`)
 if (Array.isArray(indice.esperados)) for (const n of Object.keys(estado)) if (!indice.esperados.includes(n)) { delete estado[n]; console.log(`- ${n} (ya no está en listas.json)`) }
 
 // Google: los que ya estaban se quedan en el catálogo aunque hoy falle la consulta.
-const google = GOOGLE ? await espejoGoogle(SALIDA) : { componentes: [], fallos: [] }
+const google = GOOGLE ? await espejoGoogle(SALIDA) : { componentes: [], fallos: [], avisos: [] }
 fallos.push(...google.fallos)
 
 const cat = [...Object.values(estado), ...google.componentes].map((e) => ({ ID: e.id, Version: e.version, SHA256: e.sha256, Title: e.titulo, Size: e.tamano }))
@@ -176,7 +176,7 @@ escribir(path.join(SALIDA, 'catalog.json'), JSON.stringify(cat, null, 1))
 escribir(path.join(SALIDA, '_estado.json'), JSON.stringify({ firmado: new Date().toISOString(), ublock: indice.ublock,
   componentes: Object.entries(estado).map(([nombre, e]) => ({ nombre, id: e.id, version: e.version })),
   google: google.componentes.map((e) => ({ nombre: e.titulo, id: e.id, version: e.version })),
-  fallos: fallos.length, recursos_pendientes: pendientes }, null, 1))
+  fallos: fallos.length, avisos: google.avisos, recursos_pendientes: pendientes }, null, 1))
 escribir(ESTADO, JSON.stringify(estado, null, 1))
 
 // Subida: primero los CRX, después el catálogo (que nunca apunte a un fichero que aún no está) y al final la limpieza.
@@ -186,6 +186,7 @@ if (SUBIR) {
   rsync(path.join(SALIDA, 'catalog.json'), path.join(SALIDA, '_estado.json'), `${SUBIR}:`)
   rsync('--delete', path.join(SALIDA, 'release') + '/', `${SUBIR}:release/`)
 }
+for (const a of google.avisos) console.error('AVISO ' + a)
 for (const f of fallos) console.error('FALLO ' + f)
 for (const p of pendientes) console.error(`Para aprobar los recursos, tras revisarlos: echo ${p} >> ${APROBADOS}`)
 process.exit(fallos.length ? 1 : 0)

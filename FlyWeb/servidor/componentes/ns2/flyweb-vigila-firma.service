@@ -1,0 +1,8 @@
+# Destino en ns2: ~servidor/.config/systemd/user/flyweb-vigila-firma.service (unidad de USUARIO de «servidor»)
+[Unit]
+Description=FlyWeb: avisar si la firma diaria de componentes de bak falla o se para
+
+[Service]
+Type=oneshot
+ExecStart=%h/bin/flyweb-vigila-firma
+Nice=10

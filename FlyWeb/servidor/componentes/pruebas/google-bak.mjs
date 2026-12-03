@@ -73,7 +73,8 @@ try {
   // (cada firma ECDSA es distinta: mismo contenido, otro SHA-256; Google nunca hace eso)
   comprobar('rechaza la misma versión con otro SHA-256', r, ['misma versión 100 con otro SHA-256'], true)
   r = await correr({ version: '99', crx: crx(zip(99), clave, publicador) })
-  comprobar('rechaza volver a una versión anterior', r, ['anterior a la copiada'], true)
+  comprobar('si Google vuelve atrás, avisa y mantiene la copiada', r, ['Google ha vuelto a 99; se mantiene 100'])
+  if (!r.avisos?.some((a) => a.includes('anterior a la copiada (100)')) || r.componentes.find((c) => c.id === ID)?.version !== '100' || !fs.existsSync(fichero('100')) || fs.existsSync(fichero('99'))) { fallos++; console.log('FALLO el retroceso no deja aviso o cambia la copiada') }
   r = await correr({ version: '101', crx: crx(zip(101), clave, otroPublicador) })
   comprobar('rechaza otro publicador', r, ['falta la prueba del publicador'], true)
   r = await correr({ version: '101', crx: crx(zip(101), otra, publicador) })

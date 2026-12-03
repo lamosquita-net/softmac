@@ -7,7 +7,8 @@
 //
 // Antes de aceptar un CRX: SHA-256 y tamaño iguales a los de la respuesta; CRX3 con todas sus firmas válidas, el ID
 // del componente y la prueba del publicador de Google (la misma clave que exige Chromium 116); versión posterior a la
-// ya copiada (un CRLSet antiguo «des-revocaría» certificados). Widevine queda fuera a propósito.
+// ya copiada (un CRLSet antiguo «des-revocaría» certificados). Si Google vuelve atrás, se sigue sirviendo la copiada
+// (los navegadores no bajan de versión) y queda como AVISO, no como fallo. Widevine queda fuera a propósito.
 import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
@@ -48,11 +49,11 @@ const peticion = () => JSON.stringify({ request: {
 } })
 
 // salida: directorio de salida de firmar.mjs. Lee y escribe <salida>/google.json (lo ya copiado).
-// Devuelve { componentes: [{ id, titulo, version, sha256, tamano }], fallos: [texto] }. Nunca lanza.
+// Devuelve { componentes: [{ id, titulo, version, sha256, tamano }], fallos: [texto], avisos: [texto] }. Nunca lanza.
 export async function espejoGoogle (salida, { fetch = globalThis.fetch, servidor = SERVIDOR, publicador = GOOGLE_PUBLICADOR, log = console.log } = {}) {
   const ESTADO = path.join(salida, 'google.json')
   const estado = fs.existsSync(ESTADO) ? JSON.parse(fs.readFileSync(ESTADO, 'utf8')) : {}
-  const fallos = []
+  const fallos = []; const avisos = []
   let apps = []
   try {
     const r = await fetch(servidor, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: peticion() })
@@ -75,7 +76,10 @@ export async function espejoGoogle (salida, { fetch = globalThis.fetch, servidor
       if (prev && prev.version === v) {
         if (prev.sha256 !== hash) throw new Error(`misma versión ${v} con otro SHA-256`)
         if (fs.existsSync(path.join(salida, 'release', id, fichero(v)))) { log(`= ${titulo.padEnd(46)} sin cambios (${v})`); continue }
-      } else if (prev && comparar(v, prev.version) < 0) throw new Error(`versión ${v} anterior a la copiada (${prev.version})`)
+      } else if (prev && comparar(v, prev.version) < 0) {
+        avisos.push(`google ${titulo}: Google sirve ${v}, anterior a la copiada (${prev.version}); se mantiene ${prev.version}`)
+        log(`! ${titulo.padEnd(46)} Google ha vuelto a ${v}; se mantiene ${prev.version}`); continue
+      }
 
       const base = (u.urls?.url ?? []).map((x) => x.codebase).find((c) => {
         try { const h = new URL(c); return h.protocol === 'https:' && HOSTS.has(h.hostname) } catch { return false }
@@ -97,7 +101,7 @@ export async function espejoGoogle (salida, { fetch = globalThis.fetch, servidor
     } catch (e) { fallos.push(`google ${titulo}: ${e.message}`) }
   }
   fs.writeFileSync(ESTADO + '.tmp', JSON.stringify(estado, null, 1)); fs.renameSync(ESTADO + '.tmp', ESTADO)
-  return { componentes: Object.entries(estado).filter(([id]) => GOOGLE[id]).map(([id, e]) => ({ id, ...e })), fallos }
+  return { componentes: Object.entries(estado).filter(([id]) => GOOGLE[id]).map(([id, e]) => ({ id, ...e })), fallos, avisos }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

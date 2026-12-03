@@ -218,3 +218,12 @@ sudo systemctl start flyweb-firma.service; sudo journalctl -u flyweb-firma -n 30
 
 Comprobación: `https://components.flyweb.lamosquita.net/_estado.json` lista `recursos-20` (ID
 `nilendadbigifkognoeoodppkjkgmppg`) entre los componentes y `recursos_pendientes` queda vacío.
+
+## Actualizar: retroceso de Google como aviso (12-2026)
+
+Solo cambian `firmar.mjs` y `google.mjs`. Si Google vuelve a una versión anterior a la copiada (pasó con Crowd Deny el
+02-12: 2026.11.23.125 → 2026.11.16.121), se sigue sirviendo la copiada, porque los navegadores no bajan de versión.
+Queda en `avisos` de `_estado.json` y ya no hace fallar el servicio. Los fallos de verdad siguen saliendo con 1.
+
+En ns2, `ns2/flyweb-vigila-firma` (timer de usuario de «servidor», 07:30 UTC) lee ese `_estado.json`. Manda un
+correo si hay fallos, si el fichero tiene más de 36 h o no se puede leer, y cuando aparece un aviso nuevo.
