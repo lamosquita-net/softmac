@@ -43,3 +43,5 @@ b5ac8b5ef20f33aad2f5199296d182e0c9ec5c3d2feb619d3d462b119f4e8504  chromium/0037-
 d6c40e66af5658c78eeea4a582e989eaca1648c3434d4c971be9ea570270d5fa  brave-core/0005-v8-synchronize-LiveObjectRange-size-reads-with-slack.patch
 bfd2ee65c18dc8c7e28f701df7b70fe3831cd402ee84856cc1bad127fca0a272  brave-core/0006-v8-recheck-the-deoptimization-mark-in-the-OSR-builti.patch
 cf087089646310f9574c7e415b47bcd440aa5ee01f742d4ca7c223f9d8f677e6  skia/0001-M156-ganesh-Use-64-bit-generation-IDs-in-ClipStack.patch
+4b9809c87bb9415e0a4a807913be3699130fffe20f91ac365074aab7b39b22b0  chromium/0038-M156-Notifications-Guard-inline-reply-lifetime-and-r.patch
+4dabcb0712ffa154c66a195d307ba76ab6292a7020e1bf18a64f66cb5daa44f5  skia/0002-M156-Ganesh-Vulkan-Don-t-readback-on-device-lost.patch
