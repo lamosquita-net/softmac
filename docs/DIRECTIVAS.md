@@ -637,6 +637,11 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   siga entrando en la 8078, van a `FlyWeb/seguridad/pendiente/` con APTO y entran en **la siguiente versión que salga**
   (la tanda de seguridad de la 159 o la 3.2.0, la que llegue antes). Si uno resulta Alto o Crítico, sale como KEV o se
   explota, COORDINACIÓN propone a Titín una 3.1.5 en ese momento. La regla «8078 hasta publicar» queda cumplida.
+- **Funciones nuevas del motor: se empieza (Titín, 03-12; COORDINACIÓN):** primero lo fácil, rápido y recomendado de
+  `novedades-motor.md`, informe 2 parte B §7: **1, tanda «CSS y medios 157/158»** y **2, métodos de insertar HTML**
+  (`setHTML`, `appendHTML`…, sin los de *streaming*). Después, **HTML en canvas**: ver si se puede (hoy `kCanvasDrawElement`
+  está apagada en brave-core desde la 3.0.1 por sus fallos de seguridad), con estudio de MOTOR y prueba en una build aparte,
+  nunca en una publicada sin su sí. La versión en que entra cada cosa la decide Titín.
 - **FlyWeb también innova (Titín, 13-11 noche; COORDINACIÓN-41; amplía «Flink a nuestro ritmo»):** además de seguir a
   Chrome, FlyWeb puede implementar funciones nuevas de los estándares (HTML, CSS, JS, APIs) aunque ningún otro navegador
   las tenga aún. **Las elige Titín como diseñador web.** INVESTIGACIÓN-MOTOR le presenta las tendencias nuevas, con
