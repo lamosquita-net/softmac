@@ -45,3 +45,4 @@ bfd2ee65c18dc8c7e28f701df7b70fe3831cd402ee84856cc1bad127fca0a272  brave-core/000
 cf087089646310f9574c7e415b47bcd440aa5ee01f742d4ca7c223f9d8f677e6  skia/0001-M156-ganesh-Use-64-bit-generation-IDs-in-ClipStack.patch
 4b9809c87bb9415e0a4a807913be3699130fffe20f91ac365074aab7b39b22b0  chromium/0038-M156-Notifications-Guard-inline-reply-lifetime-and-r.patch
 4dabcb0712ffa154c66a195d307ba76ab6292a7020e1bf18a64f66cb5daa44f5  skia/0002-M156-Ganesh-Vulkan-Don-t-readback-on-device-lost.patch
+1292bfd8fe987b4646c5d9bf4faa797ba9a8831aa4ad6dc7a87cf830b69a7c67  chromium/0039-M156-webauthn-Post-FidoHidDevice-cancel-callbacks.patch

@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0038` | **`42e3421ad9`** (hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0039` | **`e5a1d5e274`** (hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | `skia/0001`–`0002` | **`8c40027f12`** (solo `0001`: `046f107200`) |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0006` | **`1e1078841c`** (hasta `0005`: `fe364e062b`; hasta `0004`: `0adf91dc23`; hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -637,8 +637,30 @@ roll de la 8078 `f99146e058`. Gravedad sin publicar.
   en la 156 y por defecto da `false`; en la práctica solo lo implementa Vulkan, así que en Mac (Metal/GL) es inocuo.
 - **Cómo entra:** encima de `skia/0001`, limpio con `git am`; da `8c40027f12`.
 
+## `chromium/0039`: [M156] WebAuthn, `FidoHidDevice` publica de forma asíncrona las respuestas de cancelación (crbug 590513444)
+
+**`e3ff88567f`** de la **8078** (03-12; main `f42b57e58c`; Change-Id `I06c34a17ca…`). Merge M156, aplica limpio; gemelo
+M159 8154 `fca6689a67` idéntico. Gravedad sin publicar.
+
+- **El fallo:** al cancelar una transacción en cola de una llave de seguridad USB (HID), `FidoHidDevice::Cancel()`
+  llamaba a la respuesta de forma síncrona; esa respuesta podía destruir la tarea y la `Ctap2DeviceOperation` que
+  seguían en la pila, y `Ctap2DeviceOperation::Cancel()` / `MakeCredentialTask::Cancel()` tocaban memoria liberada.
+- **El arreglo:** las cancelaciones en cola se publican en el bucle de tareas; `Ctap2DeviceOperation` suelta su
+  *token* antes de cancelar (`std::exchange`) y el contrato de `FidoDevice::Cancel()` prohíbe responder en el acto. No
+  cambia ninguna firma. Brave parchea otros ficheros de `device/fido` (Touch ID en Mac), no estos.
+- **Aplica a Mac y Linux** (WebAuthn con llaves USB). **Para LOCAL:** `device_unittests
+  --gtest_filter='FidoHidDeviceTest.*'`.
+
 ## Pendientes
 
+- **8154 `de7c473d4a` [M159] WebApps, el *throttle* de apps con pestañas publica el foco y la apertura** (crbug
+  590077504; Change-Id `I42cdcf00b8…`; 03-12). `TabbedWebAppNavigationThrottle` navegaba o activaba la pestaña de inicio
+  dentro de `WillStartRequest()`, en plena navegación. En la 156 fallan `tabbed_web_app_navigation_throttle.cc`,
+  `BUILD.gn` y la prueba: se espera el merge M156.
+- **8154 `38bd9de436` [M159] NetworkContext, orden de destrucción de `HttpAuthPreferences`** (crbug 589865717; main
+  `8e62c4701f`; Change-Id `I0234f1a51c…`; 03-12). Uso tras liberar al destruir el `URLRequestContext` (los túneles de
+  proxy nuevos usan preferencias de autenticación ya destruidas). Mac y Linux. Gitiles no dio el diff (000); se revisa en
+  la próxima vuelta y se espera su merge M156.
 - **8154 `d4f2329358` [M159] FileChooser, uso tras liberar con desconexión Mojo reentrante** (crbug 589865723; main
   `f6cb8d42f5`; Change-Id `Iac57a5496f…`; 03-12). `blink::RetainedRef(this)` en vez de `Unretained` + `AddRef/Release`
   manuales, y `file_chooser_` se limpia antes del evento síncrono de `DidChooseFiles()`. Aplica a Mac y Linux. **Aplica
