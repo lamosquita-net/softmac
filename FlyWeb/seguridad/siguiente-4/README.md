@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0028` | **`1c0d2a72ed`** (hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0030` | **`8caebf2d85`** (hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0002` | **`efd68fb699`** (solo `0001`: `60723ced36`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -416,6 +416,26 @@ espera de la M159 8154 `cca7532a`, que caía con *fuzz* 3.
   Brave no toca estos ficheros.
 - **Aplica a Mac y Linux.** **Para LOCAL:** `blink_platform_unittests --gtest_filter='AudioDestinationTest.*'`.
 
+## `chromium/0029`: [M156] Pruebas, `InternalPopupMenuTest` tras el cambio de `WebPagePopupImpl` (crbug 586391223) — solo pruebas
+
+**`8efd98db9a`** de la **8078** (main `183bb4aeae`; Change-Id `I84df8b0ea5…`). Merge M156, aplica limpio.
+
+- Ajusta `internal_popup_menu_test.cc` a la inicialización en dos pasos de `chromium/0026`. No cambia código del
+  navegador. **Para LOCAL:** `blink_unittests --gtest_filter='InternalPopupMenu*'`.
+
+## `chromium/0030`: [M156] Entrada, los ACK de `InputRouterImpl` se protegen contra su destrucción (crbug 591253712)
+
+**`c5a5ec9058`** de la **8078** (main `4e655cdb4c`; Change-Id `I5d42dd903f…`). Merge M156, aplica limpio. Es el merge
+oficial que esperábamos de 8154 `026d7828` (distinto del gemelo de `siguiente-3/0049`).
+
+- **El fallo:** al procesar el ACK de un evento, los avisos a `client_` y a los observadores podían destruir
+  `InputRouterImpl`, `RenderWidgetHostImpl` o el `WebContentsImpl` a mitad de la función: uso tras liberar.
+- **El arreglo:** `DecrementInFlightEventCountIfNeeded()` devuelve si `this` sigue vivo; `WebContentsImpl` comprueba
+  sus `WeakPtr` tras avisar a los observadores de `OnRendererUnresponsive`/`OnRendererResponsive`.
+- Brave parchea `web_contents_impl.cc` cerca de la línea 4737 (`CreateNewWindow`); este cambio está hacia la 11500:
+  no chocan. En la 156 existen `weak_factory_` y `RenderWidgetHostImpl::GetWeakPtr()`.
+- **Aplica a Mac y Linux.** **Para LOCAL:** `content_unittests --gtest_filter='InputRouterImplTest.*:RenderWidgetHostTest.*'`.
+
 ## Pendientes
 
 - **8154 `2c22a8ed4c` [M159] *Workers* con CSP sandbox** (bugs 590348573 y 576714376). Depende de un arreglo previo y de
@@ -439,6 +459,7 @@ espera de la M159 8154 `cca7532a`, que caía con *fuzz* 3.
 - **`siguiente-3/chromium/0049`** (InputRouterImpl y colas, M159; crbug 590071823, CVE-2026-141685): 8078 `ef19fe940a`
   [M156] (02-12 20:44 UTC; Change-Id `I7853b3de8b…`). Comparado fichero a fichero: las líneas `+`/`-` son **idénticas**
   en los 14 ficheros. Nada que corregir.
+- **`chromium/0028`** (WebAudio, merge M156): su gemelo M159 8154 `cc5561ec0a` es **idéntico** en los 4 ficheros.
 
 ## Revisados y no aplicables
 
@@ -472,10 +493,6 @@ espera de la M159 8154 `cca7532a`, que caía con *fuzz* 3.
   `blink_notification_service_impl.cc` (las constantes de mensajes de error son distintas): **se espera el merge
   M156**, sin prisa.
 
-- **8154 `026d7828`** [M159] «[input] Guard InputRouterImpl ACKs against destruction» (591253712; Change-Id
-  `I5d42dd903ff21535e914f1a8abcd3b493113c609`): **se espera su merge M156**.
-  - Dos de los cinco bloques de `components/input/render_input_router.cc` no aplican en la 156.
-  - Toca también `web_contents_impl.cc`, que Brave parchea.
 - **ANGLE M158 `cb3a38f375`** «GL: Read pixels via scratch FBO for MRT» (b/549347571, chromium 584997842,
   **CVE-2026-141787**): **no aplica**.
   - El arreglo va tras la característica `readPixelsViaSingleAttachmentFramebuffer`, que `renderergl_utils.cpp` solo
