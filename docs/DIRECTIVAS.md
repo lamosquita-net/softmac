@@ -114,6 +114,11 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   sirve el espejo (46 anclas; FS.33).
 - **`Sec-Fetch-Storage-Access`, apagada** (Titín, 28-10; nivel 133): revela el estado de las cookies de terceros; manda la
   privacidad (regla 20) sobre la huella del Chrome declarado. Fila FM.49.
+- **IA integrada de Chrome, apagada** (Titín, 03-12): las API que Chrome ofrece a las webs (Prompt, Summarizer, Writer,
+  Rewriter, Proofreader…) siguen apagadas aunque el Chrome declarado las lleve de serie. No aportan hoy, exigen bajar de
+  Google un modelo de varios GB (privacidad, regla 20) y en los Mac que siguen en Mojave no funcionarían. Su ausencia ya
+  existía declarando 156 y no cambia con la 158 ([`version-declarada-158.md`](../FlyWeb/docs/version-declarada-158.md) §3.2).
+  Se revisa si las webs empiezan a usarlas de verdad.
 - **WebGL sin falsear** (Titín, 27-10): en Mojave la cadena del renderizador es la de OpenGL, distinta de la de Chrome 132 en Metal;
   no se iguala con `ANGLE_GL_RENDERER`. Fuente: `gpu-red-129-132.md` (FM.46).
 - **Finch: lo que Chrome cambia por configuración de campo no está en el código** (15-10 y 20-10): la referencia es lo
