@@ -33,3 +33,4 @@ e30fdd5ad9b6d980a2ae32b59eaffb309b11ff4982a3f8e9207ec688ecf29670  chromium/0027-
 a08936b0f9980bdf648301fb40c78d1fba82aa4179df576df1d1c3290aec20a7  chromium/0030-M156-input-Guard-InputRouterImpl-ACKs-against-destru.patch
 27eb4376e4e041e2d3012bc8991e08388e43d3ddfc9d94099f8fe9c34aed7c64  chromium/0031-M156-media-Remove-HTMLVideoElement-SourceURL-overrid.patch
 0d8de4338f6653098afabe6d90a2a841b557ccdd9a431910b14b2cda557d5612  brave-core/0003-v8-limit-recursion-depth-in-HeapObjectShortPrint-28e.patch
+45919ff8a7590232a4282e38ff3663fc984b4a242423696150340de218f851fa  chromium/0032-M156-layout-Prevent-UAF-with-TableConstraintSpaceDat.patch
