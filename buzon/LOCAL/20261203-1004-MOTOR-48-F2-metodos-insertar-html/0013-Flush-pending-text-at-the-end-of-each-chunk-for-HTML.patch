@@ -1,0 +1,239 @@
+From 34359ebd3cf6186f460e8a7aee09ffd7684b5b15 Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Fri, 9 Oct 2026 10:18:41 -0700
+Subject: [PATCH 13/20] Flush pending text at the end of each chunk for
+ HTMLStream
+
+Flush pending text (including kTextMode) at the end of each chunk and before StopParsing() for fragment parsers, so written text is in the DOM when write() resolves and no text is left buffered in HTMLConstructionSite when a writer is dropped, aborted, or its write() rejects.
+
+Fixed: 568820698
+Change-Id: I79c3302e2dd8a2f2999dfdda0f30019a18d0544e
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8529649
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Reviewed-by: Mason Freed <masonf@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1715746}
+(cherry picked from commit 0dc866fc7f2ca7b6792cacb95dc11e3405607b52)
+---
+ .../core/html/parser/html_document_parser.cc  | 10 ++--
+ .../core/html/parser/html_tree_builder.cc     | 10 +++-
+ .../tentative/stream-append-html-unsafe.html  |  2 +-
+ .../tentative/stream-append-html.html         |  4 +-
+ .../tentative/stream-html-unsafe.html         | 15 +++++-
+ .../wpt/domparsing/tentative/stream-html.html |  6 +--
+ .../parser/stream-html-pending-text-gc.html   | 48 +++++++++++++++++++
+ 7 files changed, 82 insertions(+), 13 deletions(-)
+ create mode 100644 third_party/blink/web_tests/fast/parser/stream-html-pending-text-gc.html
+
+diff --git a/third_party/blink/renderer/core/html/parser/html_document_parser.cc b/third_party/blink/renderer/core/html/parser/html_document_parser.cc
+index de7c90e7f940557e72eca77d5778ee3d3b87482b..3bb864691fecf4b7b9286cc29117c7322c55488f 100644
+--- a/third_party/blink/renderer/core/html/parser/html_document_parser.cc
++++ b/third_party/blink/renderer/core/html/parser/html_document_parser.cc
+@@ -507,6 +507,9 @@ void HTMLDocumentParser::Detach() {
+ 
+ void HTMLDocumentParser::StopParsing() {
+   DocumentParser::StopParsing();
++  if (tree_builder_ && IsParsingFragment()) {
++    tree_builder_->Flush();
++  }
+   task_runner_state_->SetState(
+       HTMLDocumentParserState::DeferredParserState::kNotScheduled);
+ }
+@@ -814,10 +817,7 @@ bool HTMLDocumentParser::PumpTokenizer() {
+                     starting_bytes - input_.length());
+   }
+ 
+-  const bool is_stopped_or_parsing_fragment =
+-      IsStopped() || IsParsingFragment();
+-
+-  if (!is_stopped_or_parsing_fragment) {
++  if (!IsStopped()) {
+     // There should only be PendingText left since the tree-builder always
+     // flushes the task queue before returning. In case that ever changes,
+     // crash.
+@@ -830,7 +830,7 @@ bool HTMLDocumentParser::PumpTokenizer() {
+         chunk_parsing_timer.Elapsed() - time_executing_script, tokens_parsed);
+   }
+ 
+-  if (is_stopped_or_parsing_fragment) {
++  if (IsStopped() || IsParsingFragment()) {
+     return false;
+   }
+ 
+diff --git a/third_party/blink/renderer/core/html/parser/html_tree_builder.cc b/third_party/blink/renderer/core/html/parser/html_tree_builder.cc
+index 9ef1fd9e20ffdbd6c77affbd3671694b68d73694..eeda159a9223495682cd82736bd308778c70376a 100644
+--- a/third_party/blink/renderer/core/html/parser/html_tree_builder.cc
++++ b/third_party/blink/renderer/core/html/parser/html_tree_builder.cc
+@@ -3221,8 +3221,16 @@ void HTMLTreeBuilder::Flush() {
+   // we use an exponential backoff strategy. We always want to avoid the
+   // O(n^2) string copies for text documents, because they generate a single
+   // <pre> with a potentially very large amount of content.
++  //
++  // Fragment parsers (e.g. streamHTML()) always flush: each chunk corresponds
++  // to a write() whose resolution should reflect the DOM, and no text may be
++  // left in pending_text_ if the writer is dropped without close()/abort().
++  // The O(n^2) concern above only applies when a single raw-text run spans
++  // many chunks; synchronous fragment parsing flushes at most once per
++  // Append(), so it is not affected.
+   const bool defer_text_run =
+-      (insertion_mode_ == kTextMode) || is_text_document_;
++      ((insertion_mode_ == kTextMode) || is_text_document_) &&
++      !IsParsingFragment();
+   if (defer_text_run && DeferTreeBuilderFlushEnabled()) {
+     base::TimeTicks now = base::TimeTicks::Now();
+ 
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-append-html-unsafe.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-append-html-unsafe.html
+index 7930261a903d11761b87532d2affc8a6e2c169db..1f07fce7eec39930ad2894c5a294c988f3a5f85a 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-append-html-unsafe.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-append-html-unsafe.html
+@@ -96,7 +96,7 @@ promise_test(async t => {
+     await writer.write("ABC");
+     await writer.abort("abort-reason");
+     await writer.write("DEF").catch(() => {});
+-    assert_equals(placeholder.textContent, "start ");
++    assert_equals(placeholder.textContent, "start ABC");
+ }, "Aborting streamAppendHTMLUnsafe()");
+ 
+ promise_test(async t => {
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-append-html.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-append-html.html
+index 9fc68187d6605db6b3ebebcb12f96d047a63e87f..0a304da83f6cd7ba0191b0233f924f28e44fbe1e 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-append-html.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-append-html.html
+@@ -154,7 +154,7 @@
+     await writer.write("ABC");
+     await writer.abort("abort-reason");
+     await writer.write("DEF").catch(() => {});
+-    assert_equals(placeholder.textContent, "start ");
++    assert_equals(placeholder.textContent, "start ABC");
+   }, "Aborting streamAppendHTML()");
+ 
+   promise_test(async (t) => {
+@@ -228,7 +228,7 @@
+     const shadow = element.attachShadow({mode: "open"});
+     document.body.append(element);
+     const writer = shadow.streamAppendHTML().getWriter();
+-    await writer.write("<script id=forbidden<" + "/script>");
++    await writer.write("<script id=forbidden><" + "/script>");
+     await writer.close();
+     assert_equals(shadow.querySelector("script"), null);
+   }, "streamAppendHTML on ShadowRoot uses safe sanitizer");
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-unsafe.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-unsafe.html
+index f9db1b81e107e29873089d27c4387917354e0479..2d384d5cfcc89d2553a155d6932c3797bdfe4831 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-unsafe.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-unsafe.html
+@@ -53,6 +53,19 @@ promise_test(async t => {
+     await writer.close();
+ }, "streamHTMLUnsafe() does not buffer until close()");
+ 
++promise_test(async t => {
++    const placeholder = document.createElement("div");
++    const writer = placeholder.streamHTMLUnsafe().getWriter();
++    await writer.write("ABC");
++    assert_equals(placeholder.textContent, "ABC", "Text is inserted once write() resolves");
++    assert_equals(placeholder.childNodes.length, 1);
++    await writer.write("DEF");
++    assert_equals(placeholder.textContent, "ABCDEF");
++    assert_equals(placeholder.childNodes.length, 1, "Text from consecutive chunks is merged into one Text node");
++    await writer.close();
++    assert_equals(placeholder.textContent, "ABCDEF");
++}, "streamHTMLUnsafe() inserts bare text before close()");
++
+ promise_test(async t => {
+     const placeholder = document.createElement("div");
+     placeholder.innerHTML = "Before";
+@@ -108,7 +121,7 @@ promise_test(async t => {
+     await writer.write("ABC");
+     await writer.abort("abort-reason");
+     await writer.write("DEF").catch(() => {});
+-    assert_equals(placeholder.textContent, "");
++    assert_equals(placeholder.textContent, "ABC");
+   }, "Aborting streamHTMLUnsafe()");
+ 
+   promise_test(async t => {
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html.html
+index aef52eb122e1e7042e66784371f23081f91d24e0..4e142e59827c71b32452b59ae6e32f9bc17cbc23 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html.html
+@@ -137,7 +137,7 @@
+     await writer.write("ABC");
+     await writer.abort("abort-reason");
+     await writer.write("DEF").catch(() => {});
+-    assert_equals(placeholder.textContent, "");
++    assert_equals(placeholder.textContent, "ABC");
+   }, "Aborting streamHTML()");
+ 
+   promise_test(async (t) => {
+@@ -185,7 +185,7 @@
+     const element = document.createElement("div");
+     document.body.append(element);
+     const writer = element.streamHTML().getWriter();
+-    await writer.write("<script id=forbidden<" + "/script>");
++    await writer.write("<script id=forbidden><" + "/script>");
+     await writer.close();
+     assert_equals(element.querySelector("script"), null);
+   }, "streamHTML uses safe sanitizer");
+@@ -209,7 +209,7 @@
+     const shadow = element.attachShadow({mode: "open"});
+     document.body.append(element);
+     const writer = shadow.streamHTML().getWriter();
+-    await writer.write("<script id=forbidden<" + "/script>");
++    await writer.write("<script id=forbidden><" + "/script>");
+     await writer.close();
+     assert_equals(shadow.querySelector("script"), null);
+   }, "streamHTML on ShadowRoot uses safe sanitizer");
+diff --git a/third_party/blink/web_tests/fast/parser/stream-html-pending-text-gc.html b/third_party/blink/web_tests/fast/parser/stream-html-pending-text-gc.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..597493463613920ccb2167c43f8164afd2d5ebb0
+--- /dev/null
++++ b/third_party/blink/web_tests/fast/parser/stream-html-pending-text-gc.html
+@@ -0,0 +1,48 @@
++<!DOCTYPE html>
++<title>Collecting a streamHTML() parser with pending text must not crash</title>
++<script src="../../resources/testharness.js"></script>
++<script src="../../resources/testharnessreport.js"></script>
++<script src="../../resources/gc.js"></script>
++<body>
++<script>
++// crbug.com/568820698: text written through a streamHTML() writer used to
++// stay buffered in HTMLConstructionSite::pending_text_ until the next token.
++// If the writer was then dropped without close()/abort(), or write() threw,
++// ~HTMLConstructionSite() would hit DCHECK(pending_text_.IsEmpty()) when the
++// parser was garbage collected. Written text must be flushed into the DOM at
++// the end of every chunk and before the parser is stopped.
++
++promise_test(async () => {
++  const el = document.createElement("div");
++  document.body.append(el);
++  const writer = el.streamHTML().getWriter();
++  await writer.write("ABC");
++  assert_equals(el.textContent, "ABC", "text is flushed when write() resolves");
++  // Drop the writer without close() or abort().
++  el.remove();
++  await asyncGC();
++}, "Dropping a writer with trailing text does not crash on GC");
++
++promise_test(async (t) => {
++  const el = document.createElement("div");
++  document.body.append(el);
++  const writer = el.streamHTML().getWriter();
++  writer.closed.catch(() => {});
++  await writer.write("<b>ABC");
++  assert_equals(el.textContent, "ABC", "text in an open element is flushed");
++  await promise_rejects_js(t, TypeError, writer.write(Symbol()));
++  el.remove();
++  await asyncGC();
++}, "A rejected write() after trailing text does not crash on GC");
++
++promise_test(async () => {
++  const el = document.createElement("div");
++  document.body.append(el);
++  const writer = el.streamHTML().getWriter();
++  await writer.write("<style>a { color: red; }");
++  await writer.abort();
++  el.remove();
++  await asyncGC();
++}, "abort() after trailing raw text does not crash on GC");
++</script>
++</body>
+-- 
+2.43.0
+

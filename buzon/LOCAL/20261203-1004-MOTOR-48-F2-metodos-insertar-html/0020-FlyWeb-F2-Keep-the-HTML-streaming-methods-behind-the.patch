@@ -1,0 +1,275 @@
+From 1ccfe543b9107068c27535a34fdd4bf2da6aeca4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 10:03:49 +0000
+Subject: [PATCH 20/20] [FlyWeb F2] Keep the HTML streaming methods behind
+ their own flag
+
+Chrome 157 ships setHTML's positional siblings (appendHTML, prependHTML,
+beforeHTML, afterHTML, replaceWithHTML and their *Unsafe variants) and
+the streaming methods (streamHTML, streamAppendHTML, streamPrependHTML,
+streamBeforeHTML, streamAfterHTML, streamReplaceWithHTML and *Unsafe)
+under one runtime flag, NewHTMLSettingMethods. FlyWeb ships the first
+group only (COORDINACION, 03-12):
+
+- New flag NewHTMLStreamingMethods, "experimental", depends on
+  NewHTMLSettingMethods. The 18 stream*() IDL members (Element,
+  ShadowRoot, NonDocumentTypeChildNode) use it.
+- HTMLStream::Create() checks the new flag: it is the only entry point
+  of streaming; the positional methods parse through ParseHTMLFragment()
+  and never create an HTMLStream.
+- The other NewHTMLSettingMethods checks stay: they guard code shared
+  with the positional methods.
+- virtual/stable webexposed listings drop the stream*() members again.
+---
+ .../global-interface-listing-expected.txt     | 24 -------------------
+ .../blink/renderer/core/dom/element.idl       | 12 +++++-----
+ .../core/dom/non_document_type_child_node.idl | 12 +++++-----
+ .../blink/renderer/core/dom/shadow_root.idl   | 12 +++++-----
+ .../blink/renderer/core/html/html_stream.cc   |  2 +-
+ .../platform/runtime_enabled_features.json5   |  8 +++++++
+ ...ent-instance-property-listing-expected.txt | 24 -------------------
+ .../global-interface-listing-expected.txt     | 24 -------------------
+ 8 files changed, 27 insertions(+), 91 deletions(-)
+
+diff --git a/android_webview/test/data/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt b/android_webview/test/data/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
+index 708964a7552d18b630a05fd74b6614912bc41b68..178f9e4027aa52d9d517f38e9ee7a67c64118f25 100644
+--- a/android_webview/test/data/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
++++ b/android_webview/test/data/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
+@@ -1188,12 +1188,6 @@ interface CharacterData : Node
+     method replaceWith
+     method replaceWithHTML
+     method replaceWithHTMLUnsafe
+-    method streamAfterHTML
+-    method streamAfterHTMLUnsafe
+-    method streamBeforeHTML
+-    method streamBeforeHTMLUnsafe
+-    method streamReplaceWithHTML
+-    method streamReplaceWithHTMLUnsafe
+     method substringData
+     setter data
+ interface Clipboard : EventTarget
+@@ -2323,18 +2317,6 @@ interface Element : Node
+     method setHTMLUnsafe
+     method setPointerCapture
+     method startViewTransition
+-    method streamAfterHTML
+-    method streamAfterHTMLUnsafe
+-    method streamAppendHTML
+-    method streamAppendHTMLUnsafe
+-    method streamBeforeHTML
+-    method streamBeforeHTMLUnsafe
+-    method streamHTML
+-    method streamHTMLUnsafe
+-    method streamPrependHTML
+-    method streamPrependHTMLUnsafe
+-    method streamReplaceWithHTML
+-    method streamReplaceWithHTMLUnsafe
+     method toggleAttribute
+     method webkitMatchesSelector
+     method webkitRequestFullScreen
+@@ -8817,12 +8799,6 @@ interface ShadowRoot : DocumentFragment
+     method prependHTMLUnsafe
+     method setHTML
+     method setHTMLUnsafe
+-    method streamAppendHTML
+-    method streamAppendHTMLUnsafe
+-    method streamHTML
+-    method streamHTMLUnsafe
+-    method streamPrependHTML
+-    method streamPrependHTMLUnsafe
+     setter adoptedStyleSheets
+     setter fullscreenElement
+     setter innerHTML
+diff --git a/third_party/blink/renderer/core/dom/element.idl b/third_party/blink/renderer/core/dom/element.idl
+index 46b9a98caf0c62a825a2114b924e545980bdc5d1..769bd951a6d0d7666236393010c43750f6856177 100644
+--- a/third_party/blink/renderer/core/dom/element.idl
++++ b/third_party/blink/renderer/core/dom/element.idl
+@@ -123,12 +123,12 @@ dictionary ParseHTMLUnsafeOptions {
+     [RuntimeEnabled=SanitizerAPI,RaisesException,MeasureAs=SetHTMLSafe,CEReactions] void setHTML(DOMString html, optional SetHTMLOptions options = {});
+ 
+     // https://github.com/whatwg/html/issues/11669
+-    [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAppendHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-    [NewObject, CEReactions, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-    [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamPrependHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-    [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAppendHTML(optional SetHTMLOptions options = {});
+-    [NewObject, CEReactions, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamHTML(optional SetHTMLOptions options = {});
+-    [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamPrependHTML(optional SetHTMLOptions options = {});
++    [NewObject, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAppendHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++    [NewObject, CEReactions, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++    [NewObject, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamPrependHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++    [NewObject, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAppendHTML(optional SetHTMLOptions options = {});
++    [NewObject, CEReactions, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamHTML(optional SetHTMLOptions options = {});
++    [NewObject, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamPrependHTML(optional SetHTMLOptions options = {});
+     [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void appendHTML(DOMString html, optional SetHTMLOptions options = {});
+     [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void appendHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+     [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void prependHTML(DOMString html, optional SetHTMLOptions options = {});
+diff --git a/third_party/blink/renderer/core/dom/non_document_type_child_node.idl b/third_party/blink/renderer/core/dom/non_document_type_child_node.idl
+index 509fc183689ca02966366603ed6e257ad71e92ab..bbdd85c737a79fada199612359e0f6c5b14a9732 100644
+--- a/third_party/blink/renderer/core/dom/non_document_type_child_node.idl
++++ b/third_party/blink/renderer/core/dom/non_document_type_child_node.idl
+@@ -14,10 +14,10 @@ interface mixin NonDocumentTypeChildNode {
+   [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void afterHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+   [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void replaceWithHTML(DOMString html, optional SetHTMLOptions options = {});
+   [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void replaceWithHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-  [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamBeforeHTML(optional SetHTMLOptions options = {});
+-  [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamBeforeHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-  [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAfterHTML(optional SetHTMLOptions options = {});
+-  [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAfterHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-  [NewObject, CEReactions, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamReplaceWithHTML(optional SetHTMLOptions options = {});
+-  [NewObject, CEReactions, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamReplaceWithHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++  [NewObject, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamBeforeHTML(optional SetHTMLOptions options = {});
++  [NewObject, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamBeforeHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++  [NewObject, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAfterHTML(optional SetHTMLOptions options = {});
++  [NewObject, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAfterHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++  [NewObject, CEReactions, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamReplaceWithHTML(optional SetHTMLOptions options = {});
++  [NewObject, CEReactions, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamReplaceWithHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+ };
+diff --git a/third_party/blink/renderer/core/dom/shadow_root.idl b/third_party/blink/renderer/core/dom/shadow_root.idl
+index fd31a01b1137d21f5cfddf7b18abb5442c8cd6af..d054c70aebd375ad2cc4a1d578943a1f01b60fbe 100644
+--- a/third_party/blink/renderer/core/dom/shadow_root.idl
++++ b/third_party/blink/renderer/core/dom/shadow_root.idl
+@@ -61,12 +61,12 @@ interface ShadowRoot : DocumentFragment {
+     [RuntimeEnabled=TrustedTypesCreateParserOptions,RaisesException,MeasureAs=SetHTMLUnsafe,CEReactions] void setHTMLUnsafe((TrustedHTML or DOMString) html, TrustedHTMLParserOptions options);
+ 
+     // https://github.com/whatwg/html/issues/11669
+-    [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAppendHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-    [NewObject, CEReactions, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-    [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAppendHTML(optional SetHTMLOptions options = {});
+-    [NewObject, CEReactions, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamHTML(optional SetHTMLOptions options = {});
+-    [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamPrependHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-    [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamPrependHTML(optional SetHTMLOptions options = {});
++    [NewObject, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAppendHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++    [NewObject, CEReactions, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++    [NewObject, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAppendHTML(optional SetHTMLOptions options = {});
++    [NewObject, CEReactions, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamHTML(optional SetHTMLOptions options = {});
++    [NewObject, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamPrependHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++    [NewObject, RuntimeEnabled=NewHTMLStreamingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamPrependHTML(optional SetHTMLOptions options = {});
+     [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void appendHTML(DOMString html, optional SetHTMLOptions options = {});
+     [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void appendHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+     [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void prependHTML(DOMString html, optional SetHTMLOptions options = {});
+diff --git a/third_party/blink/renderer/core/html/html_stream.cc b/third_party/blink/renderer/core/html/html_stream.cc
+index 6f507f14b0705fa3efc213b59d8cc829dd479978..633aae7a9d2c62e1bf3486000091267c33f0a4bd 100644
+--- a/third_party/blink/renderer/core/html/html_stream.cc
++++ b/third_party/blink/renderer/core/html/html_stream.cc
+@@ -128,7 +128,7 @@ WritableStream* HTMLStream::Create(ScriptState* script_state,
+                                    Sanitizer::Mode sanitizer_mode,
+                                    const FragmentParserOptions& options,
+                                    ExceptionState& exception_state) {
+-  CHECK(RuntimeEnabledFeatures::NewHTMLSettingMethodsEnabled());
++  CHECK(RuntimeEnabledFeatures::NewHTMLStreamingMethodsEnabled());
+ 
+   CHECK(!ref_node || ref_node->parentNode() == target);
+ 
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index edcca410eda4a0591f7cff703a6f0073f1704200..6c6ab7b8cd5800664c69d62a361c88ef36e1250a 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4435,6 +4435,14 @@
+       status: "stable",
+       depends_on: ["SetHTMLCanRunScripts", "TrustedTypesCreateParserOptions"]
+     },
++    {
++      // FlyWeb: the streaming methods (streamHTML, streamAppendHTML,
++      // streamBeforeHTML... and their *Unsafe variants) ship separately from
++      // the other NewHTMLSettingMethods; Chrome gates both with one flag.
++      name: "NewHTMLStreamingMethods",
++      status: "experimental",
++      depends_on: ["NewHTMLSettingMethods"],
++    },
+     {
+       // Fix for https://crbug.com/482862753
+       name: "NoExtendSelectionToUserSelectNoneOutOfFlow",
+diff --git a/third_party/blink/web_tests/virtual/stable/webexposed/element-instance-property-listing-expected.txt b/third_party/blink/web_tests/virtual/stable/webexposed/element-instance-property-listing-expected.txt
+index 4613a3a0e980d8a973d2fdea8df164d79fe19c47..86fedb30747e326a99a7b136eae2e6878a24808d 100644
+--- a/third_party/blink/web_tests/virtual/stable/webexposed/element-instance-property-listing-expected.txt
++++ b/third_party/blink/web_tests/virtual/stable/webexposed/element-instance-property-listing-expected.txt
+@@ -351,18 +351,6 @@ namespace http://www.w3.org/1999/xhtml
+     property slot
+     property spellcheck
+     property startViewTransition
+-    property streamAfterHTML
+-    property streamAfterHTMLUnsafe
+-    property streamAppendHTML
+-    property streamAppendHTMLUnsafe
+-    property streamBeforeHTML
+-    property streamBeforeHTMLUnsafe
+-    property streamHTML
+-    property streamHTMLUnsafe
+-    property streamPrependHTML
+-    property streamPrependHTMLUnsafe
+-    property streamReplaceWithHTML
+-    property streamReplaceWithHTMLUnsafe
+     property style
+     property tabIndex
+     property tagName
+@@ -1643,18 +1631,6 @@ namespace http://www.w3.org/2000/svg
+     property shadowRoot
+     property slot
+     property startViewTransition
+-    property streamAfterHTML
+-    property streamAfterHTMLUnsafe
+-    property streamAppendHTML
+-    property streamAppendHTMLUnsafe
+-    property streamBeforeHTML
+-    property streamBeforeHTMLUnsafe
+-    property streamHTML
+-    property streamHTMLUnsafe
+-    property streamPrependHTML
+-    property streamPrependHTMLUnsafe
+-    property streamReplaceWithHTML
+-    property streamReplaceWithHTMLUnsafe
+     property style
+     property tabIndex
+     property tagName
+diff --git a/third_party/blink/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt b/third_party/blink/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
+index 5489ae28c32b9e464db1753e1dd6949f95191fd1..5424050962194491e9c0e801541c82685e3e48c1 100644
+--- a/third_party/blink/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
++++ b/third_party/blink/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
+@@ -1250,12 +1250,6 @@ interface CharacterData : Node
+     method replaceWith
+     method replaceWithHTML
+     method replaceWithHTMLUnsafe
+-    method streamAfterHTML
+-    method streamAfterHTMLUnsafe
+-    method streamBeforeHTML
+-    method streamBeforeHTMLUnsafe
+-    method streamReplaceWithHTML
+-    method streamReplaceWithHTMLUnsafe
+     method substringData
+     setter data
+ interface Clipboard : EventTarget
+@@ -2401,18 +2395,6 @@ interface Element : Node
+     method setHTMLUnsafe
+     method setPointerCapture
+     method startViewTransition
+-    method streamAfterHTML
+-    method streamAfterHTMLUnsafe
+-    method streamAppendHTML
+-    method streamAppendHTMLUnsafe
+-    method streamBeforeHTML
+-    method streamBeforeHTMLUnsafe
+-    method streamHTML
+-    method streamHTMLUnsafe
+-    method streamPrependHTML
+-    method streamPrependHTMLUnsafe
+-    method streamReplaceWithHTML
+-    method streamReplaceWithHTMLUnsafe
+     method toggleAttribute
+     method webkitMatchesSelector
+     method webkitRequestFullScreen
+@@ -9321,12 +9303,6 @@ interface ShadowRoot : DocumentFragment
+     method prependHTMLUnsafe
+     method setHTML
+     method setHTMLUnsafe
+-    method streamAppendHTML
+-    method streamAppendHTMLUnsafe
+-    method streamHTML
+-    method streamHTMLUnsafe
+-    method streamPrependHTML
+-    method streamPrependHTMLUnsafe
+     setter adoptedStyleSheets
+     setter fullscreenElement
+     setter innerHTML
+-- 
+2.43.0
+

@@ -1,0 +1,325 @@
+From 1006e0aab2511ac6073ec063e0e26ce5bc3c7da2 Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Fri, 9 Oct 2026 10:17:14 -0700
+Subject: [PATCH 12/20] Handle displaced reference node and stop parsing on
+ write error in HTMLStream
+
+When the reference node (next_child) is removed or moved out of its
+expected parent mid-chunk (e.g. by a streamed inline script), drop
+subsequent nodes, text, and foster-parented children instead of hitting
+a DCHECK in ContainerNode::ParserInsertBefore or appending to the old
+parent.
+
+Also call parser_->StopParsing() in HTMLSink::write before throwing on
+chunk string conversion failure or a displaced reference node, matching
+the spec's writeSteps abort behavior.
+
+Bug: 491743369
+Change-Id: If4bd1f1b6aa1c9fbd1ca7040899131815102bda2
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8498307
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Reviewed-by: Mason Freed <masonf@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1715744}
+(cherry picked from commit d00b505e6ef570f464ca39a177b8ca6261751dd7)
+---
+ .../blink/renderer/core/dom/container_node.cc |   3 -
+ .../blink/renderer/core/html/html_stream.cc   |   3 +
+ .../html/parser/html_construction_site.cc     |  21 ++-
+ .../core/html/parser/html_construction_site.h |   4 +
+ .../tentative/stream-insertion-logic.html     | 163 ++++++++++++++++++
+ 5 files changed, 183 insertions(+), 11 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/dom/container_node.cc b/third_party/blink/renderer/core/dom/container_node.cc
+index 8b2b443046cbd78de91d00490a35dc7789f1ea77..a753c48868fa9d1f95abfa460f033a1a67eff41e 100644
+--- a/third_party/blink/renderer/core/dom/container_node.cc
++++ b/third_party/blink/renderer/core/dom/container_node.cc
+@@ -638,9 +638,6 @@ bool ContainerNode::CheckParserAcceptChild(const Node& new_child) const {
+ 
+ void ContainerNode::ParserInsertBefore(Node* new_child, Node& next_child) {
+   DCHECK(new_child);
+-  DCHECK(next_child.parentNode() == this ||
+-         (IsA<DocumentFragment>(*this) &&
+-          To<DocumentFragment>(*this).IsTemplateContent()));
+   DCHECK(!new_child->IsDocumentFragment());
+   DCHECK(!IsA<HTMLTemplateElement>(this));
+ 
+diff --git a/third_party/blink/renderer/core/html/html_stream.cc b/third_party/blink/renderer/core/html/html_stream.cc
+index 609e1137d45de2f9e16b3a7ba3cd2601bd0188f5..47da13162bedd37b8802cdd60b6dcc45bf54855d 100644
+--- a/third_party/blink/renderer/core/html/html_stream.cc
++++ b/third_party/blink/renderer/core/html/html_stream.cc
+@@ -55,6 +55,7 @@ class HTMLSink : public UnderlyingSinkBase {
+     CHECK(parser_);
+     CHECK(root_insertion_point_);
+     if (chunk.V8ValueFor(script_state)->IsSymbol()) {
++      parser_->StopParsing();
+       exception_state.ThrowTypeError("Cannot stream symbols into HTML");
+       return ToResolvedUndefinedPromise(script_state);
+     }
+@@ -64,12 +65,14 @@ class HTMLSink : public UnderlyingSinkBase {
+         exception_state);
+ 
+     if (exception_state.HadException()) {
++      parser_->StopParsing();
+       return ToResolvedUndefinedPromise(script_state);
+     }
+ 
+     if (root_insertion_point_->ref_node &&
+         root_insertion_point_->ref_node->parentNode() !=
+             root_insertion_point_->target) {
++      parser_->StopParsing();
+       exception_state.ThrowDOMException(
+           DOMExceptionCode::kHierarchyRequestError,
+           "The ref_node is no longer a child of the target.");
+diff --git a/third_party/blink/renderer/core/html/parser/html_construction_site.cc b/third_party/blink/renderer/core/html/parser/html_construction_site.cc
+index e793e0be074de9bf654d13e19e19a69ed6cf8ff1..01b43c776607b5c62b2e451345b51a055bc56d3b 100644
+--- a/third_party/blink/renderer/core/html/parser/html_construction_site.cc
++++ b/third_party/blink/renderer/core/html/parser/html_construction_site.cc
+@@ -192,6 +192,9 @@ static String TryCanonicalizeString(const StringView& string,
+ 
+ static inline void Insert(HTMLConstructionSite::InsertionLocation location,
+                           Node* child) {
++  if (!location.IsValid()) {
++    return;
++  }
+   // https://html.spec.whatwg.org/multipage/parsing.html#appropriate-place-for-inserting-a-node
+   // 3. If the adjusted insertion location is inside a template element, let it
+   // instead be inside the template element's template contents, after its last
+@@ -252,6 +255,10 @@ void HTMLConstructionSite::FlushPendingText() {
+ 
+   InsertionLocation location = AdjustInsertionLocation(
+       {pending_text_.parent.Get(), pending_text_.next_child.Get()});
++  if (!location.IsValid()) {
++    pending_text_.Discard();
++    return;
++  }
+ 
+   Text* child = Text::Create(
+       location.parent->GetDocument(),
+@@ -770,14 +777,6 @@ HTMLConstructionSite::AdjustInsertionLocation(InsertionLocation location) {
+       }
+       location.parent = parent_item->NextItemInStack()->GetNode();
+     }
+-
+-    // This can happen if the reference node moved right before closing the
+-    // stream, and the stream close has some side effects (e.g. <head>
+-    // processing). In this case, ignore the reference node and append.
+-    if (location.next_child &&
+-        location.next_child->parentNode() != location.parent) {
+-      location.next_child = nullptr;
+-    }
+   }
+ 
+   if (location.parent != open_elements_.RootNode() || !root_insertion_point_) {
+@@ -1086,6 +1085,9 @@ void HTMLConstructionSite::InsertTextNode(const StringView& string,
+   }
+ 
+   location = AdjustInsertionLocation(location);
++  if (!location.IsValid()) {
++    return;
++  }
+   if (auto* template_element =
+           DynamicTo<HTMLTemplateElement>(*location.parent)) {
+     // If the Document was detached in the middle of parsing, the template
+@@ -1155,6 +1157,9 @@ void HTMLConstructionSite::TakeAllChildren(HTMLStackItem* new_parent,
+                                            HTMLStackItem* old_parent) {
+   InsertionLocation location =
+       AdjustInsertionLocation({new_parent->GetNode(), nullptr});
++  if (!location.IsValid()) {
++    return;
++  }
+   location.parent->ParserTakeAllChildrenFrom(
+       *To<ContainerNode>(old_parent->GetNode()));
+ }
+diff --git a/third_party/blink/renderer/core/html/parser/html_construction_site.h b/third_party/blink/renderer/core/html/parser/html_construction_site.h
+index 9e55a7df7f4f08934353944427364e695a87c6a2..1bdb268e9bbf8f7961fff5c589cdebf9ad0fbf85 100644
+--- a/third_party/blink/renderer/core/html/parser/html_construction_site.h
++++ b/third_party/blink/renderer/core/html/parser/html_construction_site.h
+@@ -67,6 +67,10 @@ class HTMLConstructionSite final {
+     STACK_ALLOCATED();
+ 
+    public:
++    bool IsValid() const {
++      return !next_child || next_child->parentNode() == parent;
++    }
++
+     ContainerNode* parent = nullptr;
+     Node* next_child = nullptr;
+   };
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-insertion-logic.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-insertion-logic.html
+index 5e0a51e640954b72dbc91dbb6b666888a4776d0a..ea9a8d31340468c511a09c6994e45cb18a1a441b 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-insertion-logic.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-insertion-logic.html
+@@ -171,7 +171,170 @@
+           },
+           `${get_method_name(method, safe)} in a ShadowRoot`,
+         );
++
++        // B6: toString that removes the ref makes the write reject with HierarchyRequestError
++        promise_test(
++          async (t) => {
++            const parent = document.createElement("div");
++            const ref_node = document.createElement("span");
++            parent.appendChild(ref_node);
++            const stream = create_stream(method, safe, parent, ref_node);
++            const writer = stream.getWriter();
++            await writer.write("<p>A</p>");
++            await promise_rejects_dom(
++              t,
++              "HierarchyRequestError",
++              writer.write({
++                toString() {
++                  ref_node.remove();
++                  return "<p>B</p>";
++                },
++              }),
++            );
++            assert_equals(parent.innerHTML, "<p>A</p>");
++          },
++          `${get_method_name(method, safe)}: chunk toString() removing ref_node rejects with HierarchyRequestError`,
++        );
++      }
++    }
++
++    // E1, E2, E3: Reference child displaced mid-chunk and target removed mid-stream
++    for (const method of ["Before", "ReplaceWith", "Prepend"]) {
++      const method_name = `stream${method}HTMLUnsafe`;
++
++      function create_unsafe_stream(parent, ref_node, options = { runScripts: true }) {
++        switch (method) {
++          case "Before":
++            return ref_node[method_name](options);
++          case "ReplaceWith": {
++            const placeholder = document.createElement("div");
++            parent.insertBefore(placeholder, ref_node);
++            return placeholder[method_name](options);
++          }
++          case "Prepend":
++            return parent[method_name](options);
++        }
+       }
++
++      promise_test(async (t) => {
++        const parent = document.createElement("div");
++        document.body.appendChild(parent);
++        t.add_cleanup(() => parent.remove());
++        const ref_node = document.createElement("span");
++        ref_node.id = "displaced-ref";
++        parent.appendChild(ref_node);
++
++        const other_parent = document.createElement("div");
++        const other_text = document.createTextNode("unrelated");
++        other_parent.appendChild(other_text);
++
++        window.displace_ref = () => {
++          // Move ref_node right after other_text in other_parent to verify
++          // FlushPendingText does not merge into an unrelated Text sibling.
++          other_parent.appendChild(ref_node);
++        };
++        t.add_cleanup(() => { delete window.displace_ref; });
++
++        const writer = create_unsafe_stream(parent, ref_node).getWriter();
++        await writer.write(
++          "before<script>window.displace_ref();<" + "/script><p><b>x</b></p>t<!--c-->"
++        );
++        // The write resolves even though ref_node was displaced mid-chunk;
++        // nodes after displacement are dropped, and close() resolves.
++        await writer.close();
++
++        assert_equals(parent.querySelector("p"), null, "Dropped element must not be in parent");
++        assert_equals(parent.querySelector("b"), null, "Dropped subtree must not be in parent");
++        assert_equals(other_parent.querySelector("p"), null, "Dropped element must not be in other_parent");
++        assert_equals(other_text.data, "unrelated", "Pending text must not merge into unrelated Text node");
++        assert_equals(parent.innerHTML, "before<script>window.displace_ref();<" + "/script>");
++      }, `${method_name}: displacing ref_node mid-chunk drops subsequent nodes/subtrees/text/comments and close() resolves`);
++
++      promise_test(async (t) => {
++        const parent = document.createElement("div");
++        document.body.appendChild(parent);
++        t.add_cleanup(() => parent.remove());
++        const ref_node = document.createElement("span");
++        parent.appendChild(ref_node);
++
++        window.remove_ref = () => ref_node.remove();
++        t.add_cleanup(() => { delete window.remove_ref; });
++
++        const writer = create_unsafe_stream(parent, ref_node, {
++          runScripts: true,
++          sanitizer: {
++            removeElements: ["i"],
++            replaceWithChildrenElements: ["section"],
++          },
++        }).getWriter();
++        await writer.write(
++          "before<section><em>kept</em><script>window.remove_ref();<" + "/script><p><b>x</b></p>t<!--c--></section><p>after</p>"
++        );
++        assert_equals(parent.querySelector("p"), null, "Sanitizer path must drop (not append) when ref_node is displaced, including inside replaceWithChildrenElements");
++        assert_equals(parent.innerHTML, "before<em>kept</em><script>window.remove_ref();<" + "/script>");
++
++        await promise_rejects_dom(
++          t,
++          "HierarchyRequestError",
++          writer.write("<p>next</p>"),
++          "Subsequent write after ref_node displacement must reject with HierarchyRequestError",
++        );
++      }, `${method_name}: displacing ref_node mid-chunk with sanitizer and replaceWithChildrenElements drops nodes and rejects next write`);
++
++      promise_test(async (t) => {
++        const parent = document.createElement("div");
++        document.body.appendChild(parent);
++        t.add_cleanup(() => parent.remove());
++        const ref_node = document.createElement("span");
++        parent.appendChild(ref_node);
++
++        window.remove_ref = () => ref_node.remove();
++        t.add_cleanup(() => { delete window.remove_ref; });
++
++        const writer = create_unsafe_stream(parent, ref_node).getWriter();
++        await writer.write("A<script>window.remove_ref();<" + "/script><p>dropped</p>");
++        assert_equals(parent.querySelector("p"), null);
++
++        // E2: Move ref_node back into parent before the next write
++        parent.appendChild(ref_node);
++        await writer.write("<p>kept</p>");
++        await writer.close();
++
++        assert_not_equals(parent.querySelector("p"), null);
++        assert_equals(parent.querySelector("p").textContent, "kept");
++        assert_equals(parent.lastChild, ref_node);
++      }, `${method_name}: moving ref_node back into parent before next write allows stream to continue`);
++    }
++
++    // E3: Target removed with runScripts: nodes still go into target; scripts don't run
++    for (const method of ["streamHTMLUnsafe", "streamAppendHTMLUnsafe", "streamPrependHTMLUnsafe"]) {
++      promise_test(async (t) => {
++        const target = document.createElement("div");
++        document.body.appendChild(target);
++        t.add_cleanup(() => target.remove());
++
++        window.remove_target = () => target.remove();
++        window.script_after_remove_ran = false;
++        t.add_cleanup(() => {
++          delete window.remove_target;
++          delete window.script_after_remove_ran;
++        });
++
++        const writer = target[method]({ runScripts: true }).getWriter();
++        await writer.write(
++          "<script>window.remove_target();<" + "/script>" +
++          "<p id='inserted-after-remove'>still inserted</p>" +
++          "<script>window.script_after_remove_ran = true;<" + "/script>"
++        );
++        await writer.write("<em id='second-write'>more</em>");
++        await writer.close();
++
++        assert_false(target.isConnected);
++        assert_not_equals(target.querySelector("#inserted-after-remove"), null);
++        assert_equals(target.querySelector("#inserted-after-remove").textContent, "still inserted");
++        assert_not_equals(target.querySelector("#second-write"), null);
++        assert_false(window.script_after_remove_ran, "Scripts must not run after target is disconnected");
++      }, `${method}: disconnecting target mid-stream continues inserting nodes into target without running scripts`);
+     }
+   </script>
+ </body>
+-- 
+2.43.0
+

@@ -1,0 +1,687 @@
+From 1b7d58ea417528e0d97a392e4172c2700a50d069 Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Fri, 2 Oct 2026 12:39:56 -0700
+Subject: [PATCH 01/20] Move positional HTML methods to
+ NonDocumentTypeChildNode and align Trusted Types sinks
+
+This aligns positional HTML insertion and streaming methods with
+https://github.com/whatwg/html/pull/12753:
+
+Bug: 491743369
+Change-Id: Ie0b6f8175b7de75b9842bf90cccd168dbced1275
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8494796
+Reviewed-by: Mason Freed <masonf@chromium.org>
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Cr-Commit-Position: refs/heads/main@{#1710333}
+(cherry picked from commit 6475663882670d2ed46643fefa200125c191f1bf)
+---
+ .../global-interface-listing-expected.txt     | 12 ----
+ .../blink/renderer/core/dom/child_node.idl    | 14 -----
+ .../blink/renderer/core/dom/container_node.cc | 37 +++++------
+ .../blink/renderer/core/dom/element.idl       |  8 +--
+ third_party/blink/renderer/core/dom/node.cc   | 27 +++-----
+ .../core/dom/non_document_type_child_node.idl | 14 +++++
+ .../blink/renderer/core/dom/shadow_root.idl   |  8 +--
+ .../core/html/parser/fragment_parser.cc       |  9 +--
+ .../core/html/parser/fragment_parser.h        |  4 +-
+ .../trustedtypes/trusted_types_names.json5    | 11 ----
+ ...ositional-methods-with-parser-options.html | 54 +++++++++++++---
+ ...positional-methods-with-trusted-types.html | 63 ++++++++++++++-----
+ .../tentative/positional-methods.html         | 19 ++++++
+ .../tentative/stream-positional.html          |  6 ++
+ .../global-interface-listing-expected.txt     | 12 ----
+ 15 files changed, 166 insertions(+), 132 deletions(-)
+
+diff --git a/android_webview/test/data/web_tests/webexposed/global-interface-listing-expected.txt b/android_webview/test/data/web_tests/webexposed/global-interface-listing-expected.txt
+index 7d11be28f4ece7487e1bf366d5e7592631352533..9c3608e10dae53061b175ab675945bd4647c31a6 100644
+--- a/android_webview/test/data/web_tests/webexposed/global-interface-listing-expected.txt
++++ b/android_webview/test/data/web_tests/webexposed/global-interface-listing-expected.txt
+@@ -2337,22 +2337,10 @@ interface DocumentType : Node
+     getter publicId
+     getter systemId
+     method after
+-    method afterHTML
+-    method afterHTMLUnsafe
+     method before
+-    method beforeHTML
+-    method beforeHTMLUnsafe
+     method constructor
+     method remove
+     method replaceWith
+-    method replaceWithHTML
+-    method replaceWithHTMLUnsafe
+-    method streamAfterHTML
+-    method streamAfterHTMLUnsafe
+-    method streamBeforeHTML
+-    method streamBeforeHTMLUnsafe
+-    method streamReplaceWithHTML
+-    method streamReplaceWithHTMLUnsafe
+ interface DragEvent : MouseEvent
+     attribute @@toStringTag
+     getter dataTransfer
+diff --git a/third_party/blink/renderer/core/dom/child_node.idl b/third_party/blink/renderer/core/dom/child_node.idl
+index 552d853f15cd5d3c215d6a3bee3893c001394df5..141c069207068ab48345e65be18e790e6f5101b9 100644
+--- a/third_party/blink/renderer/core/dom/child_node.idl
++++ b/third_party/blink/renderer/core/dom/child_node.idl
+@@ -26,18 +26,4 @@ interface mixin ChildNode {
+   [Unscopable, RaisesException, CEReactions] undefined after((Node or DOMString or TrustedScript)... nodes);
+   [Unscopable, RaisesException, CEReactions] undefined replaceWith((Node or DOMString or TrustedScript)... nodes);
+   [Unscopable, RaisesException, CEReactions] undefined remove();
+-
+-  // https://github.com/whatwg/html/issues/11669
+-  [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void beforeHTML(DOMString html, optional SetHTMLOptions options = {});
+-  [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void beforeHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-  [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void afterHTML(DOMString html, optional SetHTMLOptions options = {});
+-  [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void afterHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-  [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void replaceWithHTML(DOMString html, optional SetHTMLOptions options = {});
+-  [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void replaceWithHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-  [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamBeforeHTML(optional SetHTMLOptions options = {});
+-  [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamBeforeHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-  [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAfterHTML(optional SetHTMLOptions options = {});
+-  [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAfterHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-  [NewObject, CEReactions, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamReplaceWithHTML(optional SetHTMLOptions options = {});
+-  [NewObject, CEReactions, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamReplaceWithHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+ };
+diff --git a/third_party/blink/renderer/core/dom/container_node.cc b/third_party/blink/renderer/core/dom/container_node.cc
+index ec3787ced6ce401dd658c7934a81040bfe89fbc4..8b2b443046cbd78de91d00490a35dc7789f1ea77 100644
+--- a/third_party/blink/renderer/core/dom/container_node.cc
++++ b/third_party/blink/renderer/core/dom/container_node.cc
+@@ -2078,13 +2078,10 @@ void ContainerNode::appendHTML(const String& html,
+                                SetHTMLOptions* options,
+                                ExceptionState& exception_state) {
+   CHECK(IsElementNode() || IsShadowRoot());
+-  InsertHTMLBefore(nullptr, html,
+-                   FragmentParserConfig::ForContainer(
+-                       this, Sanitizer::Mode::kSafe,
+-                       IsElementNode() ? trusted_types_names::kElement
+-                                       : trusted_types_names::kShadowRoot,
+-                       trusted_types_names::kAppendHTML),
+-                   FragmentParserOptions(options), exception_state);
++  InsertHTMLBefore(
++      nullptr, html,
++      FragmentParserConfig::ForContainer(this, Sanitizer::Mode::kSafe),
++      FragmentParserOptions(options), exception_state);
+ }
+ 
+ void ContainerNode::appendHTMLUnsafe(
+@@ -2104,9 +2101,8 @@ void ContainerNode::appendHTMLUnsafe(
+ 
+   CHECK(IsElementNode() || IsShadowRoot());
+ 
+-  const FragmentParserConfig config = FragmentParserConfig::ForContainer(
+-      this, Sanitizer::Mode::kUnsafe, interface_name,
+-      trusted_types_names::kAppendHTMLUnsafe);
++  const FragmentParserConfig config =
++      FragmentParserConfig::ForContainer(this, Sanitizer::Mode::kUnsafe);
+   InsertHTMLBefore(nullptr, compliant_string, config, resolved_options,
+                    exception_state);
+ }
+@@ -2115,16 +2111,12 @@ void ContainerNode::prependHTML(const String& html,
+                                 SetHTMLOptions* options,
+                                 ExceptionState& exception_state) {
+   CHECK(IsElementNode() || IsShadowRoot());
+-  InsertHTMLBefore(IsA<HTMLTemplateElement>(this)
+-                       ? To<HTMLTemplateElement>(this)->content()->firstChild()
+-                       : firstChild(),
+-                   html,
+-                   FragmentParserConfig::ForContainer(
+-                       this, Sanitizer::Mode::kSafe,
+-                       IsElementNode() ? trusted_types_names::kElement
+-                                       : trusted_types_names::kShadowRoot,
+-                       trusted_types_names::kPrependHTML),
+-                   FragmentParserOptions(options), exception_state);
++  InsertHTMLBefore(
++      IsA<HTMLTemplateElement>(this)
++          ? To<HTMLTemplateElement>(this)->content()->firstChild()
++          : firstChild(),
++      html, FragmentParserConfig::ForContainer(this, Sanitizer::Mode::kSafe),
++      FragmentParserOptions(options), exception_state);
+ }
+ 
+ void ContainerNode::prependHTMLUnsafe(
+@@ -2144,9 +2136,8 @@ void ContainerNode::prependHTMLUnsafe(
+ 
+   CHECK(IsElementNode() || IsShadowRoot());
+ 
+-  const FragmentParserConfig config = FragmentParserConfig::ForContainer(
+-      this, Sanitizer::Mode::kUnsafe, interface_name,
+-      trusted_types_names::kPrependHTMLUnsafe);
++  const FragmentParserConfig config =
++      FragmentParserConfig::ForContainer(this, Sanitizer::Mode::kUnsafe);
+   InsertHTMLBefore(IsA<HTMLTemplateElement>(this)
+                        ? To<HTMLTemplateElement>(this)->content()->firstChild()
+                        : firstChild(),
+diff --git a/third_party/blink/renderer/core/dom/element.idl b/third_party/blink/renderer/core/dom/element.idl
+index f5f967e104ebb5ea0aea0a92bec65ded253c957e..8ced418a656f8c0378095d341df86c291e41a878 100644
+--- a/third_party/blink/renderer/core/dom/element.idl
++++ b/third_party/blink/renderer/core/dom/element.idl
+@@ -129,10 +129,10 @@ dictionary ParseHTMLUnsafeOptions {
+     [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAppendHTML(optional SetHTMLOptions options = {});
+     [NewObject, CEReactions, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamHTML(optional SetHTMLOptions options = {});
+     [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamPrependHTML(optional SetHTMLOptions options = {});
+-    [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void appendHTML(DOMString html, optional SetHTMLOptions options = {});
+-    [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void appendHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-    [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void prependHTML(DOMString html, optional SetHTMLOptions options = {});
+-    [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void prependHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++    [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void appendHTML(DOMString html, optional SetHTMLOptions options = {});
++    [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void appendHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++    [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void prependHTML(DOMString html, optional SetHTMLOptions options = {});
++    [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void prependHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+ 
+     // Declarative Shadow DOM getHTML() function.
+     [Affects=Nothing, MeasureAs=ElementGetHTML, RaisesException] DOMString getHTML(optional GetHTMLOptions options = {});
+diff --git a/third_party/blink/renderer/core/dom/node.cc b/third_party/blink/renderer/core/dom/node.cc
+index ff3a71fd1e913aa02e2ce3d7769b5216d63f286b..6efb841899717a9060382dda50d629be6ffa9eff 100644
+--- a/third_party/blink/renderer/core/dom/node.cc
++++ b/third_party/blink/renderer/core/dom/node.cc
+@@ -1067,9 +1067,7 @@ void Node::replaceWithHTML(const String& html,
+   if (ContainerNode* parent = ParentForHTMLInsertion(this, exception_state)) {
+     parent->ReplaceChildWithHTML(
+         this, html,
+-        FragmentParserConfig::ForContainer(
+-            parent, Sanitizer::Mode::kSafe, trusted_types_names::kNode,
+-            trusted_types_names::kReplaceWithHTML),
++        FragmentParserConfig::ForContainer(parent, Sanitizer::Mode::kSafe),
+         FragmentParserOptions(options), exception_state);
+   }
+ }
+@@ -1090,9 +1088,8 @@ void Node::replaceWithHTMLUnsafe(
+   if (!parent) {
+     return;
+   }
+-  const FragmentParserConfig config = FragmentParserConfig::ForContainer(
+-      parent, Sanitizer::Mode::kUnsafe, trusted_types_names::kNode,
+-      trusted_types_names::kReplaceWithHTMLUnsafe);
++  const FragmentParserConfig config =
++      FragmentParserConfig::ForContainer(parent, Sanitizer::Mode::kUnsafe);
+ 
+   parent->ReplaceChildWithHTML(this, compliant_string, config, resolved_options,
+                                exception_state);
+@@ -1107,9 +1104,7 @@ void Node::beforeHTML(const String& html,
+   }
+   parent->InsertHTMLBefore(
+       this, html,
+-      FragmentParserConfig::ForContainer(parent, Sanitizer::Mode::kSafe,
+-                                         trusted_types_names::kNode,
+-                                         trusted_types_names::kBeforeHTML),
++      FragmentParserConfig::ForContainer(parent, Sanitizer::Mode::kSafe),
+       FragmentParserOptions(options), exception_state);
+ }
+ 
+@@ -1129,9 +1124,8 @@ void Node::beforeHTMLUnsafe(
+   if (!parent) {
+     return;
+   }
+-  const FragmentParserConfig config = FragmentParserConfig::ForContainer(
+-      parent, Sanitizer::Mode::kUnsafe, trusted_types_names::kNode,
+-      trusted_types_names::kBeforeHTMLUnsafe);
++  const FragmentParserConfig config =
++      FragmentParserConfig::ForContainer(parent, Sanitizer::Mode::kUnsafe);
+ 
+   parent->InsertHTMLBefore(this, compliant_string, config, resolved_options,
+                            exception_state);
+@@ -1146,9 +1140,7 @@ void Node::afterHTML(const String& html,
+   }
+   parent->InsertHTMLBefore(
+       nextSibling(), html,
+-      FragmentParserConfig::ForContainer(parent, Sanitizer::Mode::kSafe,
+-                                         trusted_types_names::kNode,
+-                                         trusted_types_names::kAfterHTML),
++      FragmentParserConfig::ForContainer(parent, Sanitizer::Mode::kSafe),
+       FragmentParserOptions(options), exception_state);
+ }
+ 
+@@ -1168,9 +1160,8 @@ void Node::afterHTMLUnsafe(
+   if (!parent) {
+     return;
+   }
+-  const FragmentParserConfig config = FragmentParserConfig::ForContainer(
+-      parent, Sanitizer::Mode::kUnsafe, trusted_types_names::kNode,
+-      trusted_types_names::kAfterHTMLUnsafe);
++  const FragmentParserConfig config =
++      FragmentParserConfig::ForContainer(parent, Sanitizer::Mode::kUnsafe);
+ 
+   parent->InsertHTMLBefore(nextSibling(), compliant_string, config,
+                            resolved_options, exception_state);
+diff --git a/third_party/blink/renderer/core/dom/non_document_type_child_node.idl b/third_party/blink/renderer/core/dom/non_document_type_child_node.idl
+index 0980b47325c4d8dd9f07dd1639eaf177ef1ee603..509fc183689ca02966366603ed6e257ad71e92ab 100644
+--- a/third_party/blink/renderer/core/dom/non_document_type_child_node.idl
++++ b/third_party/blink/renderer/core/dom/non_document_type_child_node.idl
+@@ -6,4 +6,18 @@
+ interface mixin NonDocumentTypeChildNode {
+   [PerWorldBindings] readonly attribute Element? previousElementSibling;
+   [PerWorldBindings] readonly attribute Element? nextElementSibling;
++
++  // https://github.com/whatwg/html/issues/11669
++  [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void beforeHTML(DOMString html, optional SetHTMLOptions options = {});
++  [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void beforeHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++  [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void afterHTML(DOMString html, optional SetHTMLOptions options = {});
++  [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void afterHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++  [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void replaceWithHTML(DOMString html, optional SetHTMLOptions options = {});
++  [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void replaceWithHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++  [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamBeforeHTML(optional SetHTMLOptions options = {});
++  [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamBeforeHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++  [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAfterHTML(optional SetHTMLOptions options = {});
++  [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamAfterHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++  [NewObject, CEReactions, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamReplaceWithHTML(optional SetHTMLOptions options = {});
++  [NewObject, CEReactions, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamReplaceWithHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+ };
+diff --git a/third_party/blink/renderer/core/dom/shadow_root.idl b/third_party/blink/renderer/core/dom/shadow_root.idl
+index 43ff04c27cac987a48f4e048cc6218012cef4059..fd31a01b1137d21f5cfddf7b18abb5442c8cd6af 100644
+--- a/third_party/blink/renderer/core/dom/shadow_root.idl
++++ b/third_party/blink/renderer/core/dom/shadow_root.idl
+@@ -67,10 +67,10 @@ interface ShadowRoot : DocumentFragment {
+     [NewObject, CEReactions, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamHTML(optional SetHTMLOptions options = {});
+     [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamPrependHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+     [NewObject, RuntimeEnabled=NewHTMLSettingMethods, CallWith=ScriptState, RaisesException, MeasureAs=HTMLStreaming] WritableStream streamPrependHTML(optional SetHTMLOptions options = {});
+-    [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void appendHTML(DOMString html, optional SetHTMLOptions options = {});
+-    [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void appendHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+-    [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void prependHTML(DOMString html, optional SetHTMLOptions options = {});
+-    [RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void prependHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++    [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void appendHTML(DOMString html, optional SetHTMLOptions options = {});
++    [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void appendHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
++    [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void prependHTML(DOMString html, optional SetHTMLOptions options = {});
++    [CEReactions, RuntimeEnabled=NewHTMLSettingMethods, RaisesException, MeasureAs=HTMLPositionalSetters] void prependHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+ };
+ 
+ ShadowRoot includes DocumentOrShadowRoot;
+diff --git a/third_party/blink/renderer/core/html/parser/fragment_parser.cc b/third_party/blink/renderer/core/html/parser/fragment_parser.cc
+index 0c351f0d13390732a28489bc1957925bf5d2caf2..02a14ff6648a8287acc441dcf87fb9a9119e5f3c 100644
+--- a/third_party/blink/renderer/core/html/parser/fragment_parser.cc
++++ b/third_party/blink/renderer/core/html/parser/fragment_parser.cc
+@@ -205,18 +205,13 @@ FragmentParserOptions FragmentParserOptions::From(
+ }
+ 
+ // static
+-FragmentParserConfig FragmentParserConfig::ForContainer(
+-    ContainerNode* context,
+-    Sanitizer::Mode mode,
+-    const AtomicString& interface_name,
+-    const AtomicString& property_name) {
++FragmentParserConfig FragmentParserConfig::ForContainer(ContainerNode* context,
++                                                        Sanitizer::Mode mode) {
+   CHECK(context->IsElementNode() || context->IsShadowRoot());
+   return {.sanitizer_mode = mode,
+           .parse_declarative_shadows =
+               FragmentParserConfig::ParseDeclarativeShadowRoots::kParse,
+           .force_html = FragmentParserConfig::ForceHtml::kForce,
+-          .interface_name = interface_name,
+-          .property_name = property_name,
+           .context_element = context->IsElementNode()
+                                  ? To<Element>(context)
+                                  : &To<ShadowRoot>(context)->host(),
+diff --git a/third_party/blink/renderer/core/html/parser/fragment_parser.h b/third_party/blink/renderer/core/html/parser/fragment_parser.h
+index 2883a18d47edff20580fa508ea33fee7f9708627..0f28bbe3b87e35f58b7691a8067c86be9c690618 100644
+--- a/third_party/blink/renderer/core/html/parser/fragment_parser.h
++++ b/third_party/blink/renderer/core/html/parser/fragment_parser.h
+@@ -41,9 +41,7 @@ class CORE_EXPORT FragmentParserConfig {
+   };
+ 
+   static FragmentParserConfig ForContainer(ContainerNode* context,
+-                                           Sanitizer::Mode mode,
+-                                           const AtomicString& interface_name,
+-                                           const AtomicString& property_name);
++                                           Sanitizer::Mode mode);
+ 
+   Sanitizer::Mode sanitizer_mode = Sanitizer::Mode::kUnsafe;
+   ParseDeclarativeShadowRoots parse_declarative_shadows =
+diff --git a/third_party/blink/renderer/core/trustedtypes/trusted_types_names.json5 b/third_party/blink/renderer/core/trustedtypes/trusted_types_names.json5
+index 4fc4d5f54f6ca6c4d5863c550ee80d47897edfd7..564f7852753aa5c0cb26c33045ce7f922e432620 100644
+--- a/third_party/blink/renderer/core/trustedtypes/trusted_types_names.json5
++++ b/third_party/blink/renderer/core/trustedtypes/trusted_types_names.json5
+@@ -25,13 +25,10 @@
+     "Worker",
+     "WorkerGlobalScope",
+     "after",
+-    "afterHTML",
+     "afterHTMLUnsafe",
+     "append",
+-    "appendHTML",
+     "appendHTMLUnsafe",
+     "before",
+-    "beforeHTML",
+     "beforeHTMLUnsafe",
+     "codeBase",
+     "constructor",
+@@ -49,13 +46,11 @@
+     "parseFromString",
+     "parseHTMLUnsafe",
+     "prepend",
+-    "prependHTML",
+     "prependHTMLUnsafe",
+     "register",
+     "replace",
+     "replaceChildren",
+     "replaceWith",
+-    "replaceWithHTML",
+     "replaceWithHTMLUnsafe",
+     "setHTML",
+     "setHTMLUnsafe",
+@@ -63,17 +58,11 @@
+     "setTimeout",
+     "src",
+     "srcdoc",
+-    "streamAfterHTML",
+     "streamAfterHTMLUnsafe",
+-    "streamBeforeHTML",
+     "streamBeforeHTMLUnsafe",
+-    "streamAppendHTML",
+     "streamAppendHTMLUnsafe",
+-    "streamPrependHTML",
+     "streamPrependHTMLUnsafe",
+-    "streamReplaceWithHTML",
+     "streamReplaceWithHTMLUnsafe",
+-    "streamHTML",
+     "streamHTMLUnsafe",
+     "text",
+     "textContent",
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods-with-parser-options.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods-with-parser-options.html
+index af529452cbfabc059b0cd84ea46bea81b938540d..b337f2956f1f2cb88e0867a6ef26cc8e73a526ff 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods-with-parser-options.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods-with-parser-options.html
+@@ -18,11 +18,20 @@
+     let createParserOptions = (options) => options;
+     const default_policy = trustedTypes.createPolicy("default", {
+       createHTML: (html) => html,
+-      createParserOptions: (options) => createParserOptions(options),
++      createParserOptions: (options, type, sink) =>
++        createParserOptions(options, type, sink),
+     });
+ 
+     let policy_id = 0;
+ 
++    function expected_sink_name(target_type, pos, method_name) {
++      if (pos === "append" || pos === "prepend") {
++        const iface = target_type === "ShadowRoot" ? "ShadowRoot" : "Element";
++        return `${iface} ${method_name}`;
++      }
++      return `Node ${method_name}`;
++    }
++
+     function create_tests(target_type, pos, safe) {
+       const method_name = `${pos}HTML${safe ? "" : "Unsafe"}`;
+       const variant = `${target_type}.${method_name}`;
+@@ -36,10 +45,16 @@
+       for (const run_scripts_at_caller of [true, false]) {
+         for (const run_scripts_at_policy of [true, false]) {
+           test((t) => {
+-            createParserOptions = (options) => ({
+-              ...options,
+-              runScripts: run_scripts_at_policy,
+-            });
++            let recorded_type = null;
++            let recorded_sink = null;
++            createParserOptions = (options, type, sink) => {
++              recorded_type = type;
++              recorded_sink = sink;
++              return {
++                ...options,
++                runScripts: run_scripts_at_policy,
++              };
++            };
+ 
+             const { target, ref, object } = prepare(t);
+             window.did_run = false;
+@@ -57,6 +72,16 @@
+               window.did_run,
+               run_scripts_at_policy && run_scripts_at_caller && !safe && target_type !== "template.content",
+             );
++            if (safe) {
++              assert_equals(recorded_type, null);
++              assert_equals(recorded_sink, null);
++            } else {
++              assert_equals(recorded_type, "TrustedHTMLParserOptions");
++              assert_equals(
++                recorded_sink,
++                expected_sink_name(target_type, pos, method_name),
++              );
++            }
+ 
+             check_position(target, pos, ref);
+           }, `Policies can disable scripts but not enable them: ${variant} (runScripts=${run_scripts_at_caller} => ${run_scripts_at_policy})`);
+@@ -126,8 +151,15 @@
+ 
+     // Test that createParserOptions is checked before validation checks (like null parent / invalid parent).
+     for (const pos of ["before", "after", "replaceWith", "append", "prepend"]) {
++      const is_container_method = pos === "append" || pos === "prepend";
++      const expected_iface = is_container_method ? "Element" : "Node";
++
+       test((t) => {
+-        createParserOptions = (options) => {
++        let recorded_type = null;
++        let recorded_sink = null;
++        createParserOptions = (options, type, sink) => {
++          recorded_type = type;
++          recorded_sink = sink;
+           throw new Error("createParserOptions called");
+         };
+         t.add_cleanup(() => {
+@@ -140,12 +172,18 @@
+           assert_unreached("Should have thrown");
+         } catch (e) {
+           assert_equals(e.message, "createParserOptions called");
++          assert_equals(recorded_type, "TrustedHTMLParserOptions");
++          assert_equals(recorded_sink, `${expected_iface} ${pos}HTMLUnsafe`);
+         }
+       }, `${pos}HTMLUnsafe checks createParserOptions before hierarchy checks`);
+ 
+       const method_name = `stream${pos.charAt(0).toUpperCase() + pos.slice(1)}HTMLUnsafe`;
+       test((t) => {
+-        createParserOptions = (options) => {
++        let recorded_type = null;
++        let recorded_sink = null;
++        createParserOptions = (options, type, sink) => {
++          recorded_type = type;
++          recorded_sink = sink;
+           throw new Error("createParserOptions called");
+         };
+         t.add_cleanup(() => {
+@@ -158,6 +196,8 @@
+           assert_unreached("Should have thrown");
+         } catch (e) {
+           assert_equals(e.message, "createParserOptions called");
++          assert_equals(recorded_type, "TrustedHTMLParserOptions");
++          assert_equals(recorded_sink, `${expected_iface} ${method_name}`);
+         }
+       }, `${method_name} checks createParserOptions before hierarchy checks`);
+     }
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods-with-trusted-types.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods-with-trusted-types.html
+index 17a1bbf7de1e727dbd26ce5de9c45b52b0b54f9a..3d28859767001d024f6ace0ea2d7d562b47298c5 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods-with-trusted-types.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods-with-trusted-types.html
+@@ -17,23 +17,35 @@
+   <script>
+     let createHTML = (html) => html;
+     const default_policy = trustedTypes.createPolicy("default", {
+-      createHTML: (html) => createHTML(html),
++      createHTML: (html, type, sink) => createHTML(html, type, sink),
+     });
+ 
+-    function create_tests(target_type, pos, safe) {
++    function expected_sink_name(target_type, pos, method_name) {
++      if (pos === "append" || pos === "prepend") {
++        const iface = target_type === "ShadowRoot" ? "ShadowRoot" : "Element";
++        return `${iface} ${method_name}`;
++      }
++      return `Node ${method_name}`;
++    }
++
++    function create_tests(target_type, pos, ref_type, safe) {
+       const method_name = `${pos}HTML${safe ? "" : "Unsafe"}`;
+-      const variant = `${target_type}.${method_name}`;
++      const variant = `${ref_type}.${method_name} (${target_type})`;
+       const prepare = (t) => {
+         t.add_cleanup(() => {
+           createHTML = (html) => html;
+         });
+-        return prepare_html_partial_update(target_type, "Element", pos, t);
++        return prepare_html_partial_update(target_type, ref_type, pos, t);
+       };
+ 
+       test(
+         (t) => {
+           const { target, ref, object } = prepare(t);
+-          createHTML = (html) => {
++          let recorded_type = null;
++          let recorded_sink = null;
++          createHTML = (html, type, sink) => {
++            recorded_type = type;
++            recorded_sink = sink;
+             if (safe) {
+               return html.replace("html", "forbidden");
+             } else {
+@@ -44,8 +56,18 @@
+             safe ? "<span>html;</span>" : "<span>forbidden;</span>",
+           );
+           check_position(target, pos, ref);
++          if (safe) {
++            assert_equals(recorded_type, null);
++            assert_equals(recorded_sink, null);
++          } else {
++            assert_equals(recorded_type, "TrustedHTML");
++            assert_equals(
++              recorded_sink,
++              expected_sink_name(target_type, pos, method_name),
++            );
++          }
+         },
+-        `${variant} ${safe ? "does not go" : "goes"} via createHTML`,
++        `${variant} ${safe ? "does not go" : "goes"} via createHTML with expected sink name`,
+       );
+     }
+   test((t) => {
+@@ -67,7 +89,7 @@
+     assert_throws_exactly(tt_error, () => {
+       div.replaceWithHTMLUnsafe("foo");
+     });
+-  }, "ChildNode unsafe methods evaluate Trusted Types before checking if parent is null");
++  }, "NonDocumentTypeChildNode unsafe methods evaluate Trusted Types before checking if parent is null");
+ 
+   test((t) => {
+     let tt_error = new Error("TT Error");
+@@ -88,7 +110,7 @@
+     assert_throws_exactly(tt_error, () => {
+       document.documentElement.replaceWithHTMLUnsafe("text");
+     });
+-  }, "ChildNode unsafe methods evaluate Trusted Types before pre-insertion validity checks");
++  }, "NonDocumentTypeChildNode unsafe methods evaluate Trusted Types before pre-insertion validity checks");
+ 
+   test((t) => {
+     let target = document.createElement("div");
+@@ -174,7 +196,7 @@
+     assert_throws_dom("HierarchyRequestError", () => {
+       document.documentElement.replaceWithHTMLUnsafe("text");
+     });
+-  }, "ChildNode unsafe methods throw HierarchyRequestError on pre-insertion validity failure");
++  }, "NonDocumentTypeChildNode unsafe methods throw HierarchyRequestError on pre-insertion validity failure");
+ 
+   test((t) => {
+     let target = document.createElement("div");
+@@ -200,15 +222,22 @@
+   }, "prependHTMLUnsafe evaluates Trusted Types before determining the reference child");
+ 
+     for (const target of ["Element", "ShadowRoot", "template.content"]) {
+-      for (const pos of [
+-        "before",
+-        "after",
+-        "replaceWith",
+-        "append",
+-        "prepend",
+-      ]) {
++      for (const pos of ["append", "prepend"]) {
+         for (const safe of [true, false]) {
+-          create_tests(target, pos, safe);
++          create_tests(target, pos, "Element", safe);
++        }
++      }
++
++      for (const ref of [
++        "Element",
++        "Comment",
++        "Text",
++        "ProcessingInstruction",
++      ]) {
++        for (const pos of ["before", "after", "replaceWith"]) {
++          for (const safe of [true, false]) {
++            create_tests(target, pos, ref, safe);
++          }
+         }
+       }
+     }
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods.html
+index cad4c2310cb7670d0dc09c7388ce8dcf7821077e..c459fe9c7d031a7f782dfa7568f154bd379ed90e 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/positional-methods.html
+@@ -93,6 +93,25 @@
+             span[method_name]("<p>fails</p>");
+           });
+         }, `${method_name} throws HierarchyRequestError if parent is a DocumentFragment`);
++
++        test(() => {
++          const doctype = document.implementation.createDocumentType("html", "", "");
++          assert_false(method_name in doctype);
++          assert_equals(doctype[method_name], undefined);
++        }, `${method_name} is not exposed on DocumentType`);
++
++        for (const [type_name, create_node] of [
++          ["Element", () => document.createElement("div")],
++          ["Comment", () => document.createComment("ref")],
++          ["Text", () => document.createTextNode("ref")],
++          ["ProcessingInstruction", () => document.createProcessingInstruction("target", "data")],
++        ]) {
++          test(() => {
++            const node = create_node();
++            node[method_name]("<span>noop</span>");
++            assert_equals(node.parentNode, null);
++          }, `${method_name} on disconnected ${type_name} is a no-op`);
++        }
+       }
+     }
+   </script>
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-positional.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-positional.html
+index 7aeee6a3aad3314c0def807da4dc2ac2c2c9050b..6e659934fafd077aa7a77fe2010854fef4f8a18a 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-positional.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-positional.html
+@@ -227,6 +227,12 @@
+             span[method_name]();
+           });
+         }, `${method_name} throw if parent is a DocumentFragment`);
++
++        test(() => {
++          const doctype = document.implementation.createDocumentType("html", "", "");
++          assert_false(method_name in doctype);
++          assert_equals(doctype[method_name], undefined);
++        }, `${method_name} is not exposed on DocumentType`);
+       }
+     }
+ 
+diff --git a/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt b/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt
+index 5e956ddbc0b3080fa0e876d7980fa8154c119325..0e0b0b91a410deaf48cd3b5b5073267d47a2a39d 100644
+--- a/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt
++++ b/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt
+@@ -2430,22 +2430,10 @@ interface DocumentType : Node
+     getter publicId
+     getter systemId
+     method after
+-    method afterHTML
+-    method afterHTMLUnsafe
+     method before
+-    method beforeHTML
+-    method beforeHTMLUnsafe
+     method constructor
+     method remove
+     method replaceWith
+-    method replaceWithHTML
+-    method replaceWithHTMLUnsafe
+-    method streamAfterHTML
+-    method streamAfterHTMLUnsafe
+-    method streamBeforeHTML
+-    method streamBeforeHTMLUnsafe
+-    method streamReplaceWithHTML
+-    method streamReplaceWithHTMLUnsafe
+ interface DragEvent : MouseEvent
+     attribute @@toStringTag
+     getter dataTransfer
+-- 
+2.43.0
+
