@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0032` | **`8589bc8c9f`** (hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0034` | **`7455451437`** (hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0003` | **`3cea548fc5`** (hasta `0002`: `efd68fb699`; solo `0001`: `60723ced36`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -478,6 +478,32 @@ espera de la M159 8154 `5dd04582a1`.
 - **Gemelo M159:** 8154 `5007ea092d`, idéntico en los 7 ficheros.
 - **Aplica a Mac y Linux.** **Para LOCAL:** `blink_unittests --gtest_filter='ConstraintSpaceBuilderTest.*'`.
 
+## `chromium/0033`: [M156] Carga, `BytesConsumer` aplaza los avisos de cambio de estado durante una lectura en dos fases (crbug 574804521)
+
+**`ce60adb6ce`** de la **8078** (main `20e69aa449`; Change-Id `Iac655bc60d…`). Merge M156, aplica limpio.
+
+- **El fallo:** `BufferingBytesConsumer`, `ResponseBodyLoader::DelegatingBytesConsumer` y
+  `RawResource::PreloadBytesConsumerClient` podían recibir un `OnStateChange()` reentrante en plena lectura en dos fases
+  (`BeginRead`/`EndRead`) y usar un búfer ya liberado.
+- **El arreglo:** se lleva la cuenta de la lectura activa y los avisos se aplazan hasta `EndRead()`; tras
+  `kDeferBytesConsumerStateChangeInTwoPhaseRead` (encendida por defecto). Brave no toca estos ficheros.
+- **Gemelo M159:** 8154 `b8d049e367`; igual salvo `response_body_loader.cc` y su prueba, que en la 156 tienen otro
+  código alrededor. Vale el merge M156.
+- **Aplica a Mac y Linux.** **Para LOCAL:**
+  `blink_platform_unittests --gtest_filter='BufferingBytesConsumerTest.*:RawResourceTest.*:ResponseBodyLoaderTest.*'`.
+
+## `chromium/0034`: [M156] Saltos de línea, se limpian las líneas en caché con *floats* iniciales sin consumir (crbug 591026415)
+
+**`729292e7f5`** de la **8078** (main `79d47f1fa9`; Change-Id `Idcf19bed46…`). Merge M156, aplica limpio. Sustituye a la
+espera de la M159 8154 `9ebddc0604`.
+
+- **El fallo:** con `text-wrap: pretty`, si la primera línea retrocedía antes de consumir todos los *floats* iniciales,
+  una línea en caché podía quedarse con un *break token* de un `LayoutObject` destruido.
+- **El arreglo:** en ese caso se para el ajuste por puntuación y se limpian las líneas en caché; tras la *feature*
+  `ScoreLineBreakerUnconsumedLeadingFloats` (`stable`). Brave parchea `runtime_enabled_features.json5`, pero en otras
+  líneas: su parche sigue aplicando encima (comprobado).
+- **Aplica a Mac y Linux.** **Para LOCAL:** `blink_unittests --gtest_filter='ScoreLineBreakerTest.*'`.
+
 ## Pendientes
 
 - **8154 `2c22a8ed4c` [M159] *Workers* con CSP sandbox** (bugs 590348573 y 576714376). Depende de un arreglo previo y de
@@ -504,11 +530,6 @@ espera de la M159 8154 `5dd04582a1`.
 - **`chromium/0028`** (WebAudio, merge M156): su gemelo M159 8154 `cc5561ec0a` es **idéntico** en los 4 ficheros.
 
 ## Revisados y no aplicables
-
-- **8154 `9ebddc0604`** [M159] «[line-break] Clear cached lines on unconsumed leading floats» (crbugs 591026415,
-  592453319; Change-Id `Idcf19bed46…`). Un *break token* podía quedar apuntando a un `LayoutObject` destruido con
-  `text-wrap: pretty` y *floats* al principio. Aplica a Mac y Linux. Falla `inline_layout_algorithm.cc` (y añade una
-  *feature* en `runtime_enabled_features.json5`): **se espera el merge M156**, sin prisa.
 
 - **Cinco CVE Altos de la 158 en Dawn** (boletín del 01-12; no están en las ramas de Chromium porque vienen en rolls de
   Dawn): 577360270 (CVE-2026-141853, recurso sin inicializar), 579210203 (CVE-2026-141893, condición de carrera),
