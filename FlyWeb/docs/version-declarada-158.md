@@ -21,7 +21,7 @@ Marcas: **[V]** leído; **[I]** inferencia; **[S]** sin comprobar; **[M]** solo 
 ## 1. Conclusión
 
 1. **F1+F2 declarando 156 es peor que no tenerlas** (§2).
-   - Las dos traen funciones que **un Chrome 156 no puede tener**: unas 12 comprobables con una línea de JavaScript.
+   - Las dos traen funciones que **un Chrome 156 no puede tener**: unas 10 comprobables con una línea de JavaScript.
    - Es la clase de incoherencia que buscan los detectores publicados (FP-Scanner, FP-Inconsistent).
    - Que falte una función nueva es posible en un Chrome real (kill switch, política de empresa); **tener una función
      del futuro no lo es**.
