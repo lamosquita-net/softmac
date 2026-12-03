@@ -1,4 +1,4 @@
-From d4882761a38d366dc9dedd456b165f48da5acd76 Mon Sep 17 00:00:00 2001
+From 15718536366bc9b35c5f8baa8554868f4bfec080 Mon Sep 17 00:00:00 2001
 From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
 Date: Thu, 3 Dec 2026 08:36:46 +0000
 Subject: [PATCH] v8: check predecessor index at Maglev merge points
@@ -16,7 +16,7 @@ ProcessMergePointPredecessors out of the predecessor array.
  create mode 100644 patches/v8/test-mjsunit-sandbox-regress-581676353.js.patch
 
 diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
-index 6dc3db15..5be355bc 100644
+index 0d89cacf..acea3892 100644
 --- a/patches/v8/FLYWEB-SECURITY.md
 +++ b/patches/v8/FLYWEB-SECURITY.md
 @@ -1,3 +1,21 @@

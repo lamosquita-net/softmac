@@ -1,4 +1,4 @@
-From e179cca6cdf8290b4fc03820815782e1738daa28 Mon Sep 17 00:00:00 2001
+From 3e7712684c640c5c01f48274a5794cac93eb5647 Mon Sep 17 00:00:00 2001
 From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
 Date: Thu, 3 Dec 2026 05:15:42 +0000
 Subject: [PATCH] v8: limit recursion depth in HeapObjectShortPrint
@@ -15,7 +15,7 @@ native stack.
  create mode 100644 patches/v8/src-diagnostics-objects-printer.cc.patch
 
 diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
-index ebef40ad..6dc3db15 100644
+index 53f31dec..0d89cacf 100644
 --- a/patches/v8/FLYWEB-SECURITY.md
 +++ b/patches/v8/FLYWEB-SECURITY.md
 @@ -1,3 +1,19 @@

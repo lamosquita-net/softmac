@@ -1,4 +1,4 @@
-From b147318ae566236db132953fa35109810d4a408d Mon Sep 17 00:00:00 2001
+From 941642adc14a07abed67d93f80d248a041119b5e Mon Sep 17 00:00:00 2001
 From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
 Date: Wed, 2 Dec 2026 15:03:09 +0000
 Subject: [PATCH] v8: reset Float64BinaryNode range on partial truncation
@@ -18,7 +18,7 @@ Adds mjsunit regress-577558169.js.
  create mode 100644 patches/v8/test-mjsunit-regress-regress-577558169.js.patch
 
 diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
-index 44591545..ebef40ad 100644
+index f0c44b53..53f31dec 100644
 --- a/patches/v8/FLYWEB-SECURITY.md
 +++ b/patches/v8/FLYWEB-SECURITY.md
 @@ -1,3 +1,21 @@

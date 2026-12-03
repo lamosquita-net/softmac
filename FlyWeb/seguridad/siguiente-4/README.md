@@ -13,7 +13,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 |---|---|---|---|
 | chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0034` | **`7455451437`** (hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
-| brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0004` | **`f799a67781`** (hasta `0003`: `3cea548fc5`; hasta `0002`: `efd68fb699`; solo `0001`: `60723ced36`) |
+| brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0004` | **`0adf91dc23`** (hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
 
 **Sobre el árbol de LOCAL.** El árbol de Chromium de la 3.2.3 (`local/323-chromium`) se montó sobre
@@ -237,20 +237,23 @@ gemelo M159 es la 8154 `385b64ebd5`.
 
 ## `brave-core/0001`: V8, ThinStrings en `EvacuateShortcutCandidate` del recolector (crbug 585624822)
 
-V8 **15.9 `00015afca0`** (main `ac54686f25`). La 15.6 aún no tiene merge. Gravedad sin publicar.
+**Merge oficial a la 15.6 `ddfc97705d`** (15.6.75.97, main `ac54686f25`; bugs 590971902 y 585624822), que la 8078
+recibe con el roll `f4dff354d2`. Gravedad sin publicar. **Desde el 03-12 sustituye a nuestro porte** del merge 15.9
+`00015afca0` (antiguo `0001-…-0.patch`): el código de `scavenger.cc` es idéntico línea a línea; el merge añade además
+la prueba `HeapTest.ScavengerShortcutFlatConsToThinString` de `heap-unittest.cc`, que aplica limpia en la 15.6 y usa
+API que existen en ella. `0002`–`0004` no cambian de contenido (solo se reexportan encima).
 
 - **El fallo:** al recoger la generación joven, el atajo de las `ConsString` planas movía el primer *string* sin pasar
   por el trato especial de las `ThinString`. Dos referencias al mismo objeto podían acabar apuntando a objetos
   distintos.
 - **El arreglo:** ese primer *string* pasa por `ScavengeObject` sin atajo, y `EvacuateThinString` deja puntero de
   reenvío como el resto.
-- **Porte:** nuevo `patches/v8/src-heap-scavenger.cc.patch` más su entrada en `patches/v8/FLYWEB-SECURITY.md`.
-  - El último bloque cae con *fuzz* 2, porque la 15.6 tiene un `DCHECK_NE` más antes de la llamada. He comprobado a
-    mano que cae en la llamada a `EvacuateObject`.
-  - La prueba de `heap-unittest.cc` no se porta, porque no aplica.
-  - **Época de caché:** sin cambios (solo toca el recolector).
-- **Para D8-LINUX:** `d8` con mjsunit `string*` y una pasada con `--stress-scavenge=100`.
-- **Gemelo M158:** V8 15.8 `8256c23897` (02-12). En `scavenger.cc` es idéntico a este porte. La 15.6 sigue sin merge.
+- **Porte:** `patches/v8/src-heap-scavenger.cc.patch` (igual que antes), nuevo
+  `patches/v8/test-unittests-heap-heap-unittest.cc.patch` y su entrada en `patches/v8/FLYWEB-SECURITY.md`.
+  **Época de caché:** sin cambios (solo toca el recolector).
+- **Para D8-LINUX:** `d8` con mjsunit `string*` y una pasada con `--stress-scavenge=100`; `v8_unittests
+  --gtest_filter='HeapTest.ScavengerShortcutFlatConsToThinString'`.
+- **Gemelos:** V8 15.8 `8256c23897` y 15.9 `00015afca0`, iguales en `scavenger.cc`.
 
 ## `chromium/0018`: [M158] viz, no reutilizar el *backing* de un *render pass* si su zona dibujada no es `output_rect` (crbug 574788416, **CVE-2026-141827**)
 
