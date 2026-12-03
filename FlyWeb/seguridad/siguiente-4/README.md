@@ -13,7 +13,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 |---|---|---|---|
 | chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0034` | **`7455451437`** (hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | — | — |
-| brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0003` | **`3cea548fc5`** (hasta `0002`: `efd68fb699`; solo `0001`: `60723ced36`) |
+| brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0004` | **`f799a67781`** (hasta `0003`: `3cea548fc5`; hasta `0002`: `efd68fb699`; solo `0001`: `60723ced36`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
 
 **Sobre el árbol de LOCAL.** El árbol de Chromium de la 3.2.3 (`local/323-chromium`) se montó sobre
@@ -296,6 +296,22 @@ con desplazamiento de línea.
 - `SharedWorkerConnectorImpl::Create()` cambia de firma, y el merge actualiza todas sus llamadas
   (`browser_interface_binders.cc`, `storage_access_handle.cc` y la prueba). Brave no usa estas clases.
 - **Aplica a Mac y Linux.** **Para LOCAL:** `content_unittests --gtest_filter='SharedWorkerServiceImplTest.*'`.
+
+## `brave-core/0004`: V8, Maglev comprueba el índice de predecesor en los puntos de unión (crbug 581676353, **CVE-2026-141828**, Medio)
+
+V8 15.8 **`dde423cbb0`** (main `0a81625b98`). Sin merge a la 15.6. Aplica tal cual sobre la 15.6 con `0001`–`0003`.
+
+- **El fallo:** en `ProcessMergePointPredecessors` de Maglev, el bucle que parte aristas recorre los destinos de salto e
+  indexa los predecesores con un contador que baja desde `predecessor_count() - 1`. Con *bytecode* corrompido dentro del
+  *sandbox* puede haber más `BasicBlockRef` huérfanos que predecesores: el índice se hace negativo y `predecessor_at()`
+  lee y escribe fuera de la Zone.
+- **El arreglo:** `SBXCHECK_GE(predecessor_index, 0)` en cada vuelta. `SBXCHECK_GE`, `%GetBytecode`, `%InstallBytecode`
+  y `--verify-bytecode-full` (los usa la prueba) existen en la 15.6.
+- Segundo de los 13 Medios de V8 del boletín del 01-12. Quedan por mirar en texto `8f8da5c31b`, `c292af6c15`,
+  `3b82dd063c`, `a12049bc97`, `a48ee922c8`, `4b4dc90e50` y `84ebd31a24`; fallan `aea5d8e485`, `bac26ebbe7`,
+  `1db26676c2` y `f1b3ff97d9`.
+- **Para D8-LINUX:** compilar `d8` (con *sandbox*) y pasar mjsunit `sandbox/regress-581676353` y `maglev/*`. Sin cambio
+  de *cache epoch*.
 
 ## `brave-core/0003`: V8, `HeapObjectShortPrint` limita la recursión (crbug 582140839, **CVE-2026-141865**, Medio)
 

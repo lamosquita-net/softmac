@@ -36,3 +36,4 @@ a08936b0f9980bdf648301fb40c78d1fba82aa4179df576df1d1c3290aec20a7  chromium/0030-
 45919ff8a7590232a4282e38ff3663fc984b4a242423696150340de218f851fa  chromium/0032-M156-layout-Prevent-UAF-with-TableConstraintSpaceDat.patch
 a8aa6ca90978a7f9943f15e0808c0e98c9c22355c4b818201106555bf08b58ef  chromium/0033-M156-Defer-BytesConsumer-state-change-notifications-.patch
 deac36499c44be550a128a2af9454c4fed7b2320664c6efe07f33f2787732abb  chromium/0034-M156-line-break-Clear-cached-lines-on-unconsumed-lea.patch
+79a70b08ed4cb76ec665494d563271c7b88caeed852f0fd1adcd10bdf1a08de8  brave-core/0004-v8-check-predecessor-index-at-Maglev-merge-points-dd.patch
