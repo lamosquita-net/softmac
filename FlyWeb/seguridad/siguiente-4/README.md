@@ -566,6 +566,11 @@ espera de la M159 8154 `9ebddc0604`.
 
 ## Pendientes
 
+- **8154 `8c0b3a1b0a` [M159] WebMediaPlayerMS, validez del reproductor tras `PaintCanvasVideoRenderer::Copy`**
+  (crbug 591378381; main `77b9ee8df5`; Change-Id `Ifaa39c66c0…`, 03-12). Al copiar un fotograma de *shared image*, la
+  rasterización puede vaciar *callbacks* de la GPU que destruyen el reproductor y su compositor (uso tras liberar). Aplica
+  a Mac y Linux (WebRTC/`getUserMedia` en `<video>`). En la 156 `CopyFrame()` recibe el `PaintCanvasVideoRenderer` del
+  reproductor y fallan los 4 bloques de `web_media_player_ms_compositor.cc` y 2 de las pruebas: se espera el merge M156.
 - **V8 `19e0ce82c7` (main), «[heap] Synchronize LiveObjectRange size reads with slack tracking»** (crbug 585624829,
   Change-Id `I71310c9316…`; merges 15.8 `3655547eed` y 15.9 `c84452baaa`, 03-12). Carrera entre el barrido concurrente
   y el ajuste de *slack tracking*: el barrido podía leer un tamaño de objeto ya encogido. Gravedad sin publicar. En la
