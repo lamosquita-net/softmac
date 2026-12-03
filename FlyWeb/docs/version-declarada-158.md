@@ -128,7 +128,7 @@ Se han tomado las funciones que pasan a `stable` en Mac en cada hito [V: json5].
 | Espacios de color `srgb-linear`/`display-p3-linear` | no | `getContext('2d',{colorSpace:'srgb-linear'})` y `getContextAttributes()` | M (`novedades-motor.md`) |
 | WebTransport `headers` y `reliability` | no | `'reliability' in WebTransport.prototype` | S (red: QUIC, principio 13) |
 | Fledge y `AdInterestGroup` **retirados** | ausentes (Brave) | — | **coherente**: en 157 ya no están |
-| APIs de IA integrada (`LanguageModel`, `Summarizer`, `Translator`, `LanguageDetector`, `Writer`, `Rewriter`) | **no** (FlyWeb no las expone) | `typeof LanguageModel` | **no es de la 158**: en Mac ya son `stable` en la 156 y la 157 [V: json5], así que hoy, declarando 156, ya se nota. Encenderlas o no lo decide Titín por privacidad (regla 20). Lo vio LOCAL-25 con CfT 158 (03-12) |
+| APIs de IA integrada (`LanguageModel`, `Summarizer`, `Translator`, `LanguageDetector`, `Writer`, `Rewriter`) | **no** (FlyWeb no las expone) | `typeof LanguageModel` | **no es de la 158**: en Mac ya son `stable` en la 156 y la 157 [V: json5], así que hoy, declarando 156, ya se nota. **Se quedan apagadas**: directiva «IA integrada de Chrome, apagada» (Titín, 03-12) en [`DIRECTIVAS.md`](../../docs/DIRECTIVAS.md). Lo vio LOCAL-25 con CfT 158 (03-12) |
 | Fuentes con eje `ital` variable, `::view-transition` como destino de eventos | no | difícil (pintura) | S |
 
 **Declarando 158**, además:

@@ -9,7 +9,7 @@
      Abrir desde http://127.0.0.1; no carga nada de fuera. Cada línea dice ok o FALLO.
      Pasarla también en un Chrome 158 real de Mac (Stable 158.0.8127.10x): todo lo que allí sale ok tiene que salir ok
      aquí, salvo las líneas «NO a propósito», que en Chrome 158 salen FALLO porque él sí lo tiene (HiC y compañía
-     llegan con la próxima base; las APIs de IA, según decida Titín), y la de la marca «Google Chrome». -->
+     llegan con la próxima base; las APIs de IA, apagadas por directiva del 03-12), y la de la marca «Google Chrome». -->
 <style>
   :root { color-scheme: light; font: 15px/1.5 -apple-system, sans-serif; }
   body { margin: 2em; max-width: 60em; }
@@ -141,7 +141,7 @@ idéntico entre 156 y 158; esto lo confirma en el cable.</p>
   prueba('WebTransport reliability / draining NO a propósito', () =>
     typeof WebTransport === 'undefined' ||
     (!('reliability' in WebTransport.prototype) && !('draining' in WebTransport.prototype)));
-  prueba('APIs de IA (LanguageModel, Summarizer, Translator) NO a propósito; lo decide Titín (regla 20)', () =>
+  prueba('APIs de IA (LanguageModel, Summarizer, Translator) NO a propósito (DIRECTIVAS, 03-12: apagadas)', () =>
     typeof LanguageModel === 'undefined' && typeof Summarizer === 'undefined' && typeof Translator === 'undefined');
   prueba('LoAF styleDuration NO a propósito', () =>
     typeof PerformanceLongAnimationFrameTiming === 'undefined' ||
