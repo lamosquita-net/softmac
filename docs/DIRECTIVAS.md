@@ -642,6 +642,12 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   (`setHTML`, `appendHTML`…, sin los de *streaming*). Después, **HTML en canvas**: ver si se puede (hoy `kCanvasDrawElement`
   está apagada en brave-core desde la 3.0.1 por sus fallos de seguridad), con estudio de MOTOR y prueba en una build aparte,
   nunca en una publicada sin su sí. La versión en que entra cada cosa la decide Titín.
+- **Vigilancia de motores y V8 (Titín, 03-12; COORDINACIÓN):** INVESTIGACIÓN-MOTOR sigue vigilando las novedades de todos
+  los motores (Blink, Gecko, WebKit) **y de los motores de JavaScript** (V8, SpiderMonkey, JavaScriptCore, con TC39), con un
+  informe en cada Chrome estable. **No nos alejamos de la versión de Chromium** (parches de seguridad y rendimiento: V8 sigue
+  al Chromium de la base). Pero si un Chrome más nuevo trae algo de V8 que interese, **se trae con parches** a nuestra base:
+  INVESTIGACIÓN-MOTOR lo propone con coste y riesgo, Titín marca sí o no, MOTOR lo porta. Sustituye al «no subir V8 por
+  funciones» de `novedades-motor.md`.
 - **FlyWeb también innova (Titín, 13-11 noche; COORDINACIÓN-41; amplía «Flink a nuestro ritmo»):** además de seguir a
   Chrome, FlyWeb puede implementar funciones nuevas de los estándares (HTML, CSS, JS, APIs) aunque ningún otro navegador
   las tenga aún. **Las elige Titín como diseñador web.** INVESTIGACIÓN-MOTOR le presenta las tendencias nuevas, con
