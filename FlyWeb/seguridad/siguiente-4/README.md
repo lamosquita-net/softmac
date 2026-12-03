@@ -566,6 +566,11 @@ espera de la M159 8154 `9ebddc0604`.
 
 ## Pendientes
 
+- **V8 `19e0ce82c7` (main), «[heap] Synchronize LiveObjectRange size reads with slack tracking»** (crbug 585624829,
+  Change-Id `I71310c9316…`; merges 15.8 `3655547eed` y 15.9 `c84452baaa`, 03-12). Carrera entre el barrido concurrente
+  y el ajuste de *slack tracking*: el barrido podía leer un tamaño de objeto ya encogido. Gravedad sin publicar. En la
+  15.6 aplican 9 de sus 10 ficheros; falla un bloque de `sweeper.cc`. Es código de sincronización del recolector: se
+  espera su merge a la 15.6 (el de ThinStrings, del mismo lote 5856248xx, llegó en una semana).
 - **8154 `2c22a8ed4c` [M159] *Workers* con CSP sandbox** (bugs 590348573 y 576714376). Depende de un arreglo previo y de
   refactorizaciones que la 156 no tiene: se espera el merge M156.
 - Las pruebas de `raster_decoder_unittest.cc` del gemelo M156 de `siguiente-3/chromium/0062` (8078 `53eef8bb25`). El
