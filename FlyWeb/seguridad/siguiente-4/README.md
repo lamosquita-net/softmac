@@ -659,8 +659,10 @@ M159 8154 `fca6689a67` idéntico. Gravedad sin publicar.
   `BUILD.gn` y la prueba: se espera el merge M156.
 - **8154 `38bd9de436` [M159] NetworkContext, orden de destrucción de `HttpAuthPreferences`** (crbug 589865717; main
   `8e62c4701f`; Change-Id `I0234f1a51c…`; 03-12). Uso tras liberar al destruir el `URLRequestContext` (los túneles de
-  proxy nuevos usan preferencias de autenticación ya destruidas). Mac y Linux. Gitiles no dio el diff (000); se revisa en
-  la próxima vuelta y se espera su merge M156.
+  proxy nuevos usan preferencias de autenticación ya destruidas). Mac y Linux. En la 156 aplican `network_context.h` y la
+  prueba, pero falla `network_context.cc`; además Brave parchea `network_context.cc`
+  (`patches/services-network-network_context.cc.patch`), así que habrá que comprobar su parche encima: se espera el
+  merge M156.
 - **8154 `d4f2329358` [M159] FileChooser, uso tras liberar con desconexión Mojo reentrante** (crbug 589865723; main
   `f6cb8d42f5`; Change-Id `Iac57a5496f…`; 03-12). `blink::RetainedRef(this)` en vez de `Unretained` + `AddRef/Release`
   manuales, y `file_chooser_` se limpia antes del evento síncrono de `DidChooseFiles()`. Aplica a Mac y Linux. **Aplica
