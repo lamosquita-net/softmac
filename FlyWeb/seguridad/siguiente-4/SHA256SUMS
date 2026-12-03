@@ -49,3 +49,4 @@ cf087089646310f9574c7e415b47bcd440aa5ee01f742d4ca7c223f9d8f677e6  skia/0001-M156
 e7099cf6812f00e5556720c24cc32f812bf211939b9c92f619c52ba8b2ed5971  brave-core/0007-v8-unbox-radix-as-Smi-in-Number.prototype.toString-a.patch
 2e683b29fba160fa2b4b8879fc8185d184e97719f55fad1dfc6453899a57e1cc  chromium/0040-M156-PWA-Defer-modal-dialog-close-on-visibility-chan.patch
 639f8b848c40169af18cc564d6f47727701879965ad3b0ff4a06f0eb7d5f332f  skia/0003-M156-Ganesh-Clamp-coords-in-nearest-decal-subsets.patch
+db863658c57187778fb878ac7714566539316197710abc892f7c8d0d45c19a0c  skia/0004-M156-Keep-nearest-decal-subset-test-edges-within-fp1.patch
