@@ -175,15 +175,13 @@ HiC**. Siguen llegando a la rama M159 hasta el **01-12**, así que la función n
 Todavía no hay boletín de la 159, así que esos bugs no tienen CVE asignado. Por el patrón de §3.2, espero **otros 4–6
 CVE de HiC** cuando salga [I].
 
-**De paso, dos arreglos de la rama M159 que no son de HiC** y que no veo en ningún lote nuestro [V: `grep` en
-`FlyWeb/seguridad/`]:
+**De paso, dos arreglos de la rama M159 que no son de HiC** y que ya lleva SEGURIDAD-PORTES [V: sus notas en
+`buzon/COORDINACION/`]:
 
-- **c8cf2d086b** («[canvas] Preserve origin tainting across filter resolution», 580863819 y 576610811, 01-12): un
-  `url()` en `ctx.filter` ejecuta código que reinicia el canvas y le quita la marca de origen después de dibujar algo de
-  otro origen. **Afecta al canvas 2D normal, con HiC apagado** [I].
-- **6822a96d13** (GPU: reinicio del estado *subimage* de ES2 y límite de `row_bytes` en la lectura, 01-12).
-
-Van como aviso a SEGURIDAD-PORTES, fuera de este estudio.
+- **c8cf2d086b** («[canvas] Preserve origin tainting across filter resolution», 580863819 y 576610811, 01-12).
+  - Afecta al canvas 2D normal, con HiC apagado.
+  - Está pendiente en siguiente-4, a la espera de su merge M156.
+- **6822a96d13** (GPU, reinicio del estado *subimage* de ES2): salió en la 3.2.3 como `siguiente-3/chromium/0062`.
 
 ## 4. Coste y riesgo
 
