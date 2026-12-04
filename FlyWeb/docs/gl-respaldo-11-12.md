@@ -70,3 +70,8 @@ Se mantiene lo estimado:
 
 **Propuesta:** hacer los parches (a, b, c, f) para la 3.3.0 si Titín la quiere allí. Si el riesgo 1 aparece en el 11,5,
 se queda fuera y no retrasa la versión.
+
+**Hecho (04-12, sí de Titín):**
+- Tres parches de Chromium, sin compilar, en `buzon/LOCAL/20261205-0100-MOTOR-48-gl-respaldo-11-12/`.
+- Base: `local/323-chromium` `4b0cda78`; árbol resultante `00b3cc39b0`.
+- (a) y (f) van juntos en `gl::IsANGLEOpenGLFallbackAllowed()` (`ui/gl/gl_utils`), que (b) también usa.
