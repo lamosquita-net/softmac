@@ -1,1 +1,32 @@
-{"permissions":{"allow":["mcp__claude-code-remote__add_repo"]}}
+{
+  "permissions": {
+    "allow": [
+      "mcp__claude-code-remote__add_repo"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "SendMessage",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/encargos.py\" post-send",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/encargos.py\" stop",
+            "timeout": 45
+          }
+        ]
+      }
+    ]
+  }
+}
