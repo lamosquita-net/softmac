@@ -1,0 +1,179 @@
+From 1a652561b6697d8498a63479f5624e362ad4a65e Mon Sep 17 00:00:00 2001
+From: Rakina Zata Amni <rakina@chromium.org>
+Date: Mon, 30 Nov 2026 04:42:20 -0800
+Subject: [PATCH] [M156] Protect in-flight BFCache restores from cache-size
+ pruning
+
+Original change's description:
+> Protect in-flight BFCache restores from cache-size pruning
+>
+> Evicting a cached RenderFrameHost that is currently being restored by
+> an in-flight NavigationRequest synchronously resets that request via
+> RestartBackForwardCachedNavigationAsync(). When triggered inside
+> OnVisibilityChanged() (for example after an intervening commit cleared
+> pending_entry_ while showing a modal dialog or laying out an infobar)
+> or when a cached renderer acknowledges a visibility lifecycle update,
+> resetting the NavigationRequest can drop the last reference to an
+> initiator SiteInstance and terminate an unused renderer process beneath
+> synchronous UI observers.
+>
+> Skip any entry currently being restored by the primary main frame's
+> in-flight NavigationRequest in EnforceCacheSizeLimitInternal(),
+> including prioritized_entry_ eviction under critical memory pressure,
+> while still allowing unrelated cached entries to be pruned.
+>
+> Fixed: 590077507
+> Change-Id: I7208430a618dcefc3f41a1de5dc383a00d86fcc8
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8854578
+> Commit-Queue: Rakina Zata Amni <rakina@chromium.org>
+> Reviewed-by: Fergal Daly <fergal@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1756335}
+
+(cherry picked from commit 83a2c6a32a48caf668e0bfa6b3579f8d46091910)
+
+Bug: 591216181,590077507
+Change-Id: I7208430a618dcefc3f41a1de5dc383a00d86fcc8
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8873548
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2480}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../back_forward_cache_impl.cc                | 14 ++++
+ .../back_forward_cache_impl_unittest.cc       | 73 +++++++++++++++++++
+ 2 files changed, 87 insertions(+)
+
+diff --git a/content/browser/back_forward_cache/back_forward_cache_impl.cc b/content/browser/back_forward_cache/back_forward_cache_impl.cc
+index 2c5c525763..b71c4cd361 100644
+--- a/content/browser/back_forward_cache/back_forward_cache_impl.cc
++++ b/content/browser/back_forward_cache/back_forward_cache_impl.cc
+@@ -1449,6 +1449,13 @@ size_t BackForwardCacheImpl::EnforceCacheSizeLimitInternal(
+   using NotRestoredReason = BackForwardCacheMetrics::NotRestoredReason;
+   using Level = BackForwardCachePrioritizedEntryExperimentLevel;
+ 
++  NavigationRequest* in_flight_request =
++      web_contents_->GetPrimaryFrameTree().root()->navigation_request();
++  RenderFrameHostImpl* restoring_rfh =
++      in_flight_request
++          ? in_flight_request->GetRenderFrameHostRestoredFromBackForwardCache()
++          : nullptr;
++
+   size_t count = 0;
+   bool did_evict_any_entry = false;
+   auto prioritized_level = GetBackForwardCachePrioritizedEntryExperimentLevel();
+@@ -1470,6 +1477,11 @@ size_t BackForwardCacheImpl::EnforceCacheSizeLimitInternal(
+     if (rfh->is_evicted_from_back_forward_cache()) {
+       continue;
+     }
++    // Skip the entry if an in-flight navigation is currently restoring it, so
++    // cache-size pruning never cancels or restarts an active BFCache restore.
++    if (rfh == restoring_rfh) {
++      continue;
++    }
+     // Skip the entry if it doesn't have foregrounded progress and the eviction
+     // is against foreground limit.
+     if (reason == NotRestoredReason::kForegroundCacheLimit &&
+@@ -1508,6 +1520,8 @@ size_t BackForwardCacheImpl::EnforceCacheSizeLimitInternal(
+   if (
+       // the prioritized entry is set
+       prioritized_entry_ != entries_.end() &&
++      // it is not currently being restored by an in-flight navigation
++      prioritized_entry_->get()->render_frame_host() != restoring_rfh &&
+       // the cache limit is 0 (e.g. due to critical memory pressure)
+       limit == 0 &&
+       // the level is `prioritize-unless-should-clear-all-and-no-eviction`
+diff --git a/content/browser/back_forward_cache/back_forward_cache_impl_unittest.cc b/content/browser/back_forward_cache/back_forward_cache_impl_unittest.cc
+index 5cdadc67c2..4bf048eab4 100644
+--- a/content/browser/back_forward_cache/back_forward_cache_impl_unittest.cc
++++ b/content/browser/back_forward_cache/back_forward_cache_impl_unittest.cc
+@@ -10,6 +10,7 @@
+ #include "base/run_loop.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/test/scoped_feature_list.h"
++#include "content/browser/renderer_host/navigation_request.h"
+ #include "content/public/browser/web_contents_delegate.h"
+ #include "content/public/browser/web_contents_observer.h"
+ #include "content/public/test/back_forward_cache_util.h"
+@@ -571,6 +572,78 @@ TEST_F(BackForwardCacheVisibilityPressureTest, VisibilityChangeUnderPressure) {
+   EXPECT_EQ(bfcache_impl.GetEntries().size(), 1u);
+ }
+ 
++TEST_F(BackForwardCacheVisibilityPressureTest,
++       InFlightRestoreEntryNotEvictedByCacheSizeLimit) {
++  NavigationSimulator::NavigateAndCommitFromBrowser(contents(), GetNextUrl());
++  base::WeakPtr<RenderFrameHostImpl> rfh0 =
++      contents()->GetPrimaryMainFrame()->GetWeakPtr();
++  NavigationSimulator::NavigateAndCommitFromBrowser(contents(), GetNextUrl());
++  base::WeakPtr<RenderFrameHostImpl> rfh1 =
++      contents()->GetPrimaryMainFrame()->GetWeakPtr();
++  NavigationSimulator::NavigateAndCommitFromBrowser(contents(), GetNextUrl());
++  base::WeakPtr<RenderFrameHostImpl> rfh2 =
++      contents()->GetPrimaryMainFrame()->GetWeakPtr();
++  NavigationSimulator::NavigateAndCommitFromBrowser(contents(), GetNextUrl());
++
++  auto& bfcache_impl = contents()->GetController().GetBackForwardCache();
++  ASSERT_EQ(bfcache_impl.GetEntries().size(), 3u);
++  ASSERT_EQ(bfcache_impl.GetEntries().front()->render_frame_host(), rfh2.get());
++  ASSERT_EQ(bfcache_impl.GetEntries().back()->render_frame_host(), rfh0.get());
++
++  contents()->WasShown();
++  SimulateMemoryPressure(base::MEMORY_PRESSURE_LEVEL_MODERATE);
++  ASSERT_EQ(bfcache_impl.GetEntries().size(), 3u);
++
++  // Start a history navigation back to the oldest entry (`rfh0`, offset -3).
++  auto simulator = NavigationSimulator::CreateHistoryNavigation(
++      -3, contents(), /*is_renderer_initiated=*/false);
++  simulator->Start();
++
++  NavigationRequest* in_flight_request =
++      contents()->GetPrimaryFrameTree().root()->navigation_request();
++  ASSERT_TRUE(in_flight_request);
++  ASSERT_EQ(in_flight_request->GetRenderFrameHostRestoredFromBackForwardCache(),
++            rfh0.get());
++
++  // Clear `pending_entry_` while the restore NavigationRequest remains active
++  // on the primary main FrameTreeNode.
++  contents()->GetController().DiscardNonCommittedEntries();
++  ASSERT_FALSE(contents()->GetController().GetPendingEntry());
++  ASSERT_TRUE(contents()->GetPrimaryFrameTree().root()->HasNavigation());
++
++  // Hide the tab (background moderate limit = 1). Without a pending entry,
++  // `WasHidden()` synchronously runs `EnforceCacheSizeLimit()`, which must
++  // evict the excess non-restoring entry (`rfh1`) while keeping `rfh2` (within
++  // limit 1) and skipping the in-flight restoring entry (`rfh0`).
++  contents()->WasHidden();
++
++  ASSERT_TRUE(rfh2);
++  EXPECT_FALSE(rfh2->is_evicted_from_back_forward_cache());
++  ASSERT_TRUE(rfh1);
++  EXPECT_TRUE(rfh1->is_evicted_from_back_forward_cache());
++  ASSERT_TRUE(rfh0);
++  EXPECT_FALSE(rfh0->is_evicted_from_back_forward_cache());
++  EXPECT_EQ(contents()->GetPrimaryFrameTree().root()->navigation_request(),
++            in_flight_request);
++
++  // Under critical memory pressure (limit = 0), all non-restoring entries
++  // (`rfh2` and `rfh1`) are evicted and destroyed, while the in-flight
++  // restoring entry `rfh0` remains un-evicted and the restore request is not
++  // reset or restarted.
++  SimulateMemoryPressure(base::MEMORY_PRESSURE_LEVEL_CRITICAL);
++
++  EXPECT_FALSE(rfh2);
++  EXPECT_FALSE(rfh1);
++  ASSERT_TRUE(rfh0);
++  EXPECT_FALSE(rfh0->is_evicted_from_back_forward_cache());
++  EXPECT_EQ(bfcache_impl.GetEntries().size(), 1u);
++  EXPECT_EQ(contents()->GetPrimaryFrameTree().root()->navigation_request(),
++            in_flight_request);
++
++  simulator->Commit();
++  EXPECT_EQ(contents()->GetPrimaryMainFrame(), rfh0.get());
++}
++
+ TEST_F(BackForwardCacheMemoryPressureStatefulTest,
+        SubsequentNavigationEnforcesPressureLimit) {
+   // Navigate to fill cache with 3 entries. (Requires 4 navigations).
+-- 
+2.43.0
+
