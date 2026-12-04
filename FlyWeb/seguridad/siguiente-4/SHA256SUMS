@@ -76,3 +76,4 @@ c3bb38b8fcf44a133c1afb61596f8b9660517b3a1427c95c11133e82401e94b8  chromium/0060-
 26d6348b6934ebb88133bc695614991441d0c26e3955842e6670c25f3421c177  chromium/0061-M156-Check-WebMediaPlayerMS-validity-during-frame-co.patch
 f6f1c52374f41f575f95051dc3763ca084cf396cc5b6f9f27f201385d233da9e  brave-core/0011-v8-avoid-re-fetching-accessors-from-LookupIterator-a.patch
 23e13c3c942e0844c5c9820005904539764dae9bd63a78bab60efc65b301dfaa  brave-core/0012-v8-use-TrustedHeapLayout-InYoungGeneration-for-Array.patch
+ce00094cc3fd7785f420d3d1012b66806cdfb785b43a7c1d71c9a46eaa48edf3  brave-core/0013-v8-kFlyWebCacheEpoch-41-42-for-FlyWeb-3.3.0.patch
