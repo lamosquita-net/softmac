@@ -10,9 +10,9 @@ Datos de hoy (04-12). Fuentes: `runtime_enabled_features.json5` y `css_propertie
    `corner-shape`, select personalizable) y una más probablemente también (`font-variant-position`). Se quedan fuera de la espera.
 2. **Solo dos funciones tienen hito publicado a futuro:** las abreviaturas `corner-*` (hito 160) y `color-mix()` con varios colores
    (hito 161). Las demás: «sin fecha».
-3. **Los hitos de chromestatus no son fiables por sí solos.** Tres fichas tienen hito ya vencido (`revert-rule` 148, `font-width`
-   154, esquinas 139) y la función no se comportaba como enviada: unas ya estaban (`revert-rule`), otra no (`font-width`). Aquí
-   cuenta lo que dice la bandera en la rama, no el estado «Proposed» de la ficha (casi todo aparece como «Proposed»).
+3. **Los hitos de chromestatus no valen sin mirar la bandera.** Tres fichas llevan un hito ya pasado: `revert-rule` (148) y
+   `corner-shape` (139) **se cumplieron** (están en la 156), pero `font-width` descriptor (154) **no**: la propiedad no existe en la
+   156. Además casi todas las fichas dicen «Proposed» aunque la función esté enviada. Aquí cuenta lo que dice la bandera en la rama.
 4. Calendario publicado: 159 estable el 08-12-2026, 160 el 05-01-2027, 161 el 19-01-2027, 162 el 02-02-2027.
 
 ## Tabla
@@ -20,7 +20,7 @@ Datos de hoy (04-12). Fuentes: `runtime_enabled_features.json5` y `css_propertie
 |---|---|---|---|---|---|
 | `color-mix()` con varios colores | FF y Safari: enviada | `CSSColorMixVariadic`: no existe en 156/158/159; **experimental** en la 160 beta y en main [P] | «Proposed», hito de envío **161**, sin intent to ship | **Hito 161 → estable 19-01-2027**, sin confirmar (bandera aún experimental) [I] | intent de implementación sí; intent to ship no |
 | Abreviaturas `corner`, `corner-top`… (no `corner-shape`) | FF positiva; Safari en desarrollo | `CSSCornersShorthand`: experimental en 156/158/159; **estable en la 160 beta y en main** [P] | hito **160**, con intent to ship publicado | **Chrome 160 estable → 05-01-2027** (la más firme) | intent to ship publicado (contenido sin leer [N]) |
-| `:heading` | FF y Safari la tienen | nada: sin bandera ni entrada con ese nombre; el parser de selectores de main no la menciona [P] | ninguna (la entrada de `headingoffset`/`headingreset` es otra cosa: «In development», experimental desde la 156) | sin fecha | ninguna |
+| `:heading` | según el informe 2 (no he vuelto a comprobar su estado en FF y Safari) [N] | nada: sin bandera ni entrada con ese nombre; el parser de selectores de main no la menciona [P] | ninguna (la entrada de `headingoffset`/`headingreset` es otra cosa: «In development», experimental desde la 156) | sin fecha | ninguna |
 | `hanging-punctuation` | Safari: enviada; FF sin señal | propiedad detrás de `CSSHangingPunctuation`, estado **`test`** (ni experimental) en 156 a main [P] | «Proposed», **sin hito**, intent publicado | sin fecha | intent publicado; sin movimiento desde 08-2025 |
 | `font-width` (descriptor y `FontFace.width`) | FF enviada; Safari sin señal | la propiedad `font-width` no existe en ninguna rama [P] | descriptor: hito **154, vencido** (no está en la 156); propiedad: «On hold» | sin fecha (el hito 154 no vale) | intent to ship publicado en su día; «On hold» |
 | `font-variant-position` | FF y Safari: enviada | **propiedad declarada sin bandera en la 156** (`normal`/`sub`/`super`) [P]; la ficha dice «developer trial» | «In developer trial», sin hito | probablemente **ya está**; comprobar con una página de prueba en la 156 [I/N] | — |
@@ -33,9 +33,11 @@ Ya en Chrome, no hay que esperar [P]: `revert-rule` (`CSSRevertRule` estable en 
 y `corner-*-shape` (estables, sin bandera desde la 139), select personalizable (`appearance: base-select`; solo siguen experimentales
 sus extras: ventana de múltiple, estilos nuevos), `if()` (informe 2, parte B §6).
 
-**Criterio «dos motores en estable» (marcado, no aplicado):** lo cumplen hoy `color-mix()` varios colores, `font-variant-position`,
-`:heading`, `chunks/windows` no (FF sí, Safari no), `import defer` no (FF no), `hanging-punctuation` no, `font-width` descriptor no.
-Solo `color-mix()` y `font-variant-position` tienen a los dos; las dos tienen además un camino en Chrome.
+**Criterio «dos motores en estable» (marcado, no aplicado).** Contando solo a Firefox y Safari (Chrome no la tiene), la cumplen
+**dos** funciones: `color-mix()` con varios colores (FF y Safari enviadas) y `font-variant-position` (ídem). No la cumplen: `chunks/windows`
+(Safari en desarrollo), `import defer` (FF solo «positiva»), `hanging-punctuation` (FF sin señal), `font-width` (Safari sin señal),
+grid lanes (FF «under consideration»), esquinas abreviadas (Safari en desarrollo), `Promise.allKeyed` (Safari no). `:heading`: sin
+comprobar [N]. Las dos que la cumplen son también las que Chrome ya tiene a la vista (hito 161) o probablemente ya trae.
 
 ## Modo diseñador (estudio, sin compilar)
 - **Qué encendería.** Banderas de Blink por nombre: `CSSGridLanesLayout`, `CSSMixins`, `CSSBorderRadiusSideShorthands`, `CSSColorMixVariadic`
