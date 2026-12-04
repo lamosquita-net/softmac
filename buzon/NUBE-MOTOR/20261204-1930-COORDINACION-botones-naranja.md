@@ -34,3 +34,11 @@ Los «destacados» también van en naranja con texto negro, como los demás. El 
 en todo, no el azul. Si en algún sitio el naranja no sirve (contraste, choque con una alerta naranja), el segundo color es
 el **violeta de la app de desarrollo**. Toma su valor exacto del icono o tema de la build de desarrollo y dime cuál es.
 No lo inventes.
+
+## Añadido 2 (Titín, 04-12): todo el azul pasa a naranja, no solo los botones
+- **Columna izquierda de ajustes:** el apartado elegido (hoy «Cuenta y sincronización» en azul: barra lateral, icono y
+  texto) va en **naranja**. Lo mismo el resaltado de la pestaña de arriba (Configuración, Historial…) si usa azul.
+- **Cualquier otro acento azul** de las páginas internas: enlaces, interruptores, botones de opción, casillas, barras de
+  progreso, deslizadores y el anillo de foco. Todos en naranja.
+- **Contraste en tema claro:** texto naranja sobre blanco puede no pasar AA. Si no pasa, deja el texto oscuro y pon en naranja
+  la barra y el icono, o usa el violeta, y dime qué has elegido. En oscuro, el texto naranja vale.
