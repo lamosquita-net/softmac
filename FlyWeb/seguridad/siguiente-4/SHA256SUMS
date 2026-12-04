@@ -66,3 +66,4 @@ afacdd0dfe5cabeccc5539d85334c5d090ca8e9b097a7ad5f7ced6a7681f27be  chromium/0051-
 c519c4b9d45705a70d808d51fce1ac80857dd50422996936866fadb5d2c3191d  chromium/0054-M156-Gardener-Expect-Crash-for-insert-paragraph-afte.patch
 1dfb598d9342b51d47d97b364527f3cc8d89c40bdbef17ea0582236893c91d27  chromium/0055-M156-DOM-CHECK-against-PseudoElements-in-ContainerNo.patch
 3c0ff327e68d59e8c1221f82137933cb91c66e122ec932ddd4a7a74f0591827a  brave-core/0008-v8-ensure-materialized-frame-slots-are-HeapObjects-c.patch
+1a3cb6c96f875c1006ca8f7261701b7ac0fa65be811444d1beb2bd098995c39c  chromium/0056-M156-media-Close-active-MediaSource-and-player-befor.patch
