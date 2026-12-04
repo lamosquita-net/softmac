@@ -1,0 +1,45 @@
+From 85823aa1a7cfa81d6e17d37cb8ab59f89d1dc973 Mon Sep 17 00:00:00 2001
+From: MOTOR-48 <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 23:06:00 +0000
+Subject: [PATCH] flyweb: FlySync subpage grows with its content (device list
+ overlap)
+
+settings-subpage#setup is a cr-view-manager view: position absolute with
+top and bottom 0, so it took the height of the settings window (963 px at
+1000x1019) while its content measured 1932 px. With four devices the
+account buttons and the FlySync settings painted outside the card, over
+the grey background, from the first load on (LOCAL-25, 05-12).
+
+Give the open views of the FlySync page index position: initial, as
+Chromium's privacy_page_index and performance_page_index do for tall
+views. The closing view keeps its absolute position for the transition.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ .../settings/brave_sync_page/brave_sync_page_index.html  | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/browser/resources/settings/brave_sync_page/brave_sync_page_index.html b/browser/resources/settings/brave_sync_page/brave_sync_page_index.html
+index cb4d033a4812747afeec38b255322febe7dbd985..bb8bbe307b3280c29c83e4828b189abfb4cdac21 100644
+--- a/browser/resources/settings/brave_sync_page/brave_sync_page_index.html
++++ b/browser/resources/settings/brave_sync_page/brave_sync_page_index.html
+@@ -3,6 +3,15 @@
+   cr-view-manager[show-all] [slot=view][data-parent-view-id] {
+     display: none;
+   }
++
++  /* FlyWeb: the FlySync subpage (account, device list, sync settings) is
++     taller than the window. cr-view-manager places views with
++     position: absolute and top/bottom 0, so the card took the height of the
++     window and its content painted outside it. Let the open view grow with its
++     content, as Chromium's privacy and performance pages do. */
++  cr-view-manager [slot=view]:not(.closing) {
++    position: initial;
++  }
+ </style>
+ 
+ <cr-view-manager id="viewManager" class="cr-centered-card-container"
+-- 
+2.43.0
+
