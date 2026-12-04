@@ -669,6 +669,14 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
     siguiente, no se porta poco a poco (estudio §7). La 3.2.4 de seguridad sale sin F1+F2 y declarando 156. **V8 sigue al
     Chromium de la base** (#1302): declarar 158 con V8 15.6 vale porque la 158 no trae funciones JS nuevas; la regla 18
     («cada nivel N lleva la V8 de Chrome N») queda sustituida por esto.
+  - **3.3.0 (Titín, 04-12):** F1+F2 + declarar 158 + los parches de seguridad acumulados (siguiente-4) + arreglos. **La
+    3.2.4 de solo seguridad no sale**: lo de siguiente-4 no es crítico ni se aprovecha y va en la 3.3.0, con una
+    compilación menos. Si aparece algo «in the wild» o Crítico, la 3.2.4 vuelve. Fecha y contenido final, cuando MOTOR
+    cierre la huella TLS (extensiones 0x12e0 y 0xca34) y el respaldo OpenGL de macOS 11–12.
+  - **Funciones que solo tienen Firefox o Safari, se esperan (Titín, 04-12):** `color-mix()` multicolor, `revert-rule`,
+    `:heading`, `hanging-punctuation`, `chunks/windows`, `Promise.allKeyed`, `import defer`… no se portan de serie: ninguna
+    versión de Chrome las tiene y delatarían la versión declarada. Llegan cuando Chrome las encienda. El **modo
+    diseñador** (encenderlas solo para quien lo active) se estudia, sin compilar ni fecha.
 - **FlyWeb también innova (Titín, 13-11 noche; COORDINACIÓN-41; amplía «Flink a nuestro ritmo»):** además de seguir a
   Chrome, FlyWeb puede implementar funciones nuevas de los estándares (HTML, CSS, JS, APIs) aunque ningún otro navegador
   las tenga aún. **Las elige Titín como diseñador web.** INVESTIGACIÓN-MOTOR le presenta las tendencias nuevas, con
