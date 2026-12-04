@@ -54,3 +54,6 @@ db863658c57187778fb878ac7714566539316197710abc892f7c8d0d45c19a0c  skia/0004-M156
 620ca86838e573bc1717661a5d98a7dfdb261044b8b88c2fd3dec4a69f855839  chromium/0042-M156-Layout-Avoid-slot-recalc-in-LayoutText-SecureTe.patch
 dfbf54297142ae505df54240067b7ec87830dc29734d08d481113159e93b8404  chromium/0043-M156-Avoid-animation-registration-when-disposing-a-S.patch
 cdbb408d7fca3c36fde71fb623827ab3daf7afee8477e17add88cdcf5ec04042  chromium/0044-M156-Handle-CanvasResourceDispatcher-destruction-in-.patch
+b6aed10dd53165e5a5a2806d1f78b6403c04788e17d2a64335c51de5ea97df48  chromium/0045-M156-Fix-UAF-in-ContextualSearchboxHandler-and-Compo.patch
+902e94d8eadf57a2e36dd1761468f65cec977da025753f094600931afa390b25  chromium/0046-M156-Store-mime_type_-by-value-in-PasswordProtection.patch
+23b6cdaaceec42e18682c1d24392aa83b92b005cc2b50cc4438e535ce67c25ce  chromium/0047-M156-webcodecs-Defer-media_encoder_-deletion-via-Del.patch
