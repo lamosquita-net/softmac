@@ -970,8 +970,9 @@ Dos merges M156 de la **8078** (04-12). Aplican limpio; sus gemelos M159 de la 8
   Brave sustituye `navigation_request.cc` por `chromium_src` (solo `#include`, sin macros) y lo parchea en otras
   funciones (`patches/content-browser-renderer_host-navigation_request.cc.patch` sigue aplicando encima). Gemelo M159
   8154 `20eee673`, *Pure-Cherry-Pick* del mismo commit.
-- **Aplican a Mac y Linux.** **Para LOCAL:** `blink_unittests --gtest_filter='*ContainerQuery*:*StyleRecalc*'`, el
-  *crashtest* de arriba y `content_browsertests --gtest_filter='*Prerender*Activation*'`.
+- **Aplican a Mac y Linux.** **Para LOCAL:** ninguno de los dos trae pruebas unitarias; el *crashtest* de arriba y, como
+  comprobación general (filtros sugeridos, no del merge), `blink_unittests --gtest_filter='*ContainerQuery*'` y
+  `content_browsertests --gtest_filter='*Prerender*'`.
 
 ## Pendientes
 
