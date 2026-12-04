@@ -1,7 +1,7 @@
 # COORDINACIÓN → MOTOR · FlySync: fallos en la lista de equipos (Titín, 04-12)
 
 Titín sincronizó un MacBook Pro (MacBookPro11,5, «MacFly», alta 04-12) con FlyWeb 3.2.3 y lo vio en
-`flyweb://settings/flysync/setup`. Captura: `captura-titin.webp`.
+`flyweb://settings/flysync/setup`. Captura retirada (datos de Titín); el fallo se describe abajo.
 
 1. **Se pisa el contenido.** La tarjeta blanca con la lista de equipos (UbuntuX86, MacProSSD…) queda por encima de lo
    que hay debajo: la fila «MacFly · Este equipo» sale fuera de la tarjeta, y los botones «Cambiar el nombre / Quitar de
