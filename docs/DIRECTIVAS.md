@@ -118,7 +118,9 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   Rewriter, Proofreader…) siguen apagadas aunque el Chrome declarado las lleve de serie. No aportan hoy, exigen bajar de
   Google un modelo de varios GB (privacidad, regla 20) y en los Mac que siguen en Mojave no funcionarían. Su ausencia ya
   existía declarando 156 y no cambia con la 158 ([`version-declarada-158.md`](../FlyWeb/docs/version-declarada-158.md) §3.2).
-  Se revisa si las webs empiezan a usarlas de verdad.
+  **Tampoco en el futuro** (Titín, 03-12): descargar una IA de Google deja la privacidad en manos de lo que Google decida,
+  y además ocupa mucho y gasta muchos recursos; su uso no se considera una ventaja. **Se declara en la web**, con nuestras
+  razones y las ventajas de no llevarla (portada y página de privacidad).
 - **WebGL sin falsear** (Titín, 27-10): en Mojave la cadena del renderizador es la de OpenGL, distinta de la de Chrome 132 en Metal;
   no se iguala con `ANGLE_GL_RENDERER`. Fuente: `gpu-red-129-132.md` (FM.46).
 - **Finch: lo que Chrome cambia por configuración de campo no está en el código** (15-10 y 20-10): la referencia es lo
@@ -449,6 +451,16 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   Para agentes nuevos de la nube, el método preferido es **un agente por tarea** con encargo escrito, que se releva solo si
   la tarea es larga; si la COORDINACIÓN local no puede abrirlos, deja el texto y los abre Titín. Pasar todo a Ubuntu: no.
 - **COORDINACIÓN en local y sin cartero (Titín, 21-11 noche, «sí, las dos»; propuesta de ARQUITECTURA, #1184):** la COORDINACIÓN se queda en la MacPro7,1 y **el cartero se retira**. Ajustes: (1) toda orden con contenido a un local va también por escrito en `buzon/<PAPEL>/` con su línea en `ENTREGADO.md`; (2) la COORDINACIÓN hace `git fetch` de `buzon` al empezar cada turno (el vigilante de 30 min es solo ayuda); (3) se vigila la rama `buzon` entera, no solo `buzon/COORDINACION/`. Horas con `date -u`. Se revisa al cerrar la 3.2.1.
+- **Encargos a otros agentes: solo cuentan con acuse (Titín, 04-12; COORDINACIÓN-66):** (1) un encargo está comunicado
+  solo cuando el agente lo confirma (mensaje o nota en `buzon/COORDINACION/`); hasta entonces, a Titín se le dice «enviado,
+  sin confirmar», nunca «encargado». (2) Se escribe **siempre directamente** al agente con `SendMessage`, también a los de
+  la nube, **y** se deja la nota en el buzón (canales del 21-11); la nota sola no vale: MOTOR e INVESTIGACIÓN no revisan el
+  buzón por su cuenta. (3) Si un envío falla: `ListAgents` y un reintento; si sigue fallando, se le dice a Titín en ese
+  momento, con el texto listo para que lo pegue él. (4) Sin confirmación, se revisa al empezar cada turno; a las **2 h** sin
+  respuesta, aviso a Titín («MOTOR-48 no contesta a X»). (5) En cada estado que se le da a Titín, cada encargo va marcado
+  como confirmado, enviado sin confirmar o pendiente de enviar. Caso: el 04-12 cinco encargos a MOTOR-48 (WPT y JA4, lista
+  de FlySync, GL en macOS 11–12, colores naranja, sin 3.2.4) y uno a INVESTIGACIÓN-MOTOR-10 se quedaron solo en el buzón
+  tras un `SendMessage` fallido, y se le dijeron a Titín como encargados.
 - **Contenido de la 3.2.3, cerrado (Titín, 01-12, «sí, cerrar contenido»; COORDINACIÓN-66):** versión de
   seguridad y arreglos, **Mac y Linux a la vez** con el guion único (`FlyWeb/tools/release-3x/`). **FlyWeb 3.2.3,
   build 52** (Titín, 01-12, «sí, 3.2.3 build 52»; Linux ya usó el 51). Entra:
@@ -476,6 +488,11 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   los mensajes de la página de FlySync (avisos «¿Has sido tú?», errores y estados) salen en **pastilla naranja con texto
   negro**, igual en tema claro y oscuro. Fuera el recuadro de línea roja y el texto rojo: «el rojo, y más en línea, vibra
   sobre el color oscuro». Naranja: el mismo del aviso naranja que ya lleva FlyWeb. Lo prepara MOTOR-47 con la ruta FlySync.
+- **Colores de FlyWeb en la interfaz (Titín, 04-12):** el color destacado es el **naranja**, no el azul de Brave ni de
+  Chromium. Si el naranja no sirve en algún sitio (contraste, choque con un aviso), el segundo color es el **violeta**, el de
+  la app de desarrollo. **Botones de las páginas internas** (3.3.0): relleno naranja y texto negro, también los destacados.
+  Dentro de las alertas naranjas, el principal invertido (relleno negro, texto naranja) y el secundario con contorno y texto
+  negros. Al pasar el ratón o con el foco, un resplandor suave alrededor. Titín lo revisa a ojo antes de publicarlo.
 - **El flujo de las aprobaciones: Titín acuerda con la COORDINACIÓN y ella traslada (Titín, 27-11; COORDINACIÓN-66; lo ha
   tenido que repetir varias veces):** «yo hablo contigo, coordinación, llegamos a un acuerdo y tú trasladas». Lo acordado con la
   COORDINACIÓN **no se le vuelve a preguntar** en el chat de ningún agente: subir, publicar, instalar o escribir en ns1/ns2, y
@@ -667,6 +684,14 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
     siguiente, no se porta poco a poco (estudio §7). La 3.2.4 de seguridad sale sin F1+F2 y declarando 156. **V8 sigue al
     Chromium de la base** (#1302): declarar 158 con V8 15.6 vale porque la 158 no trae funciones JS nuevas; la regla 18
     («cada nivel N lleva la V8 de Chrome N») queda sustituida por esto.
+  - **3.3.0 (Titín, 04-12):** F1+F2 + declarar 158 + los parches de seguridad acumulados (siguiente-4) + arreglos. **La
+    3.2.4 de solo seguridad no sale**: lo de siguiente-4 no es crítico ni se aprovecha y va en la 3.3.0, con una
+    compilación menos. Si aparece algo «in the wild» o Crítico, la 3.2.4 vuelve. Fecha y contenido final, cuando MOTOR
+    cierre la huella TLS (extensiones 0x12e0 y 0xca34) y el respaldo OpenGL de macOS 11–12.
+  - **Funciones que solo tienen Firefox o Safari, se esperan (Titín, 04-12):** `color-mix()` multicolor, `revert-rule`,
+    `:heading`, `hanging-punctuation`, `chunks/windows`, `Promise.allKeyed`, `import defer`… no se portan de serie: ninguna
+    versión de Chrome las tiene y delatarían la versión declarada. Llegan cuando Chrome las encienda. El **modo
+    diseñador** (encenderlas solo para quien lo active) se estudia, sin compilar ni fecha.
 - **FlyWeb también innova (Titín, 13-11 noche; COORDINACIÓN-41; amplía «Flink a nuestro ritmo»):** además de seguir a
   Chrome, FlyWeb puede implementar funciones nuevas de los estándares (HTML, CSS, JS, APIs) aunque ningún otro navegador
   las tenga aún. **Las elige Titín como diseñador web.** INVESTIGACIÓN-MOTOR le presenta las tendencias nuevas, con

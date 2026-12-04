@@ -16,7 +16,8 @@
 <main>
 <section class="banda naranja"><div class="columna">
 <p>FlyWeb es un navegador para Mac Intel con macOS 10.14 Mojave o superior, basado en Chromium 156 y Brave,
-sin los servicios de Brave. Aquí tienes lo que hace distinto y qué hacer si algo no va. Si no encuentras la
+sin los servicios de Brave. También hay versión para Linux (Ubuntu y Debian); esta ayuda habla del Mac, pero casi
+todo vale igual. Aquí tienes lo que hace distinto y qué hacer si algo no va. Si no encuentras la
 respuesta, <a href="#informar">escríbenos</a>.</p>
 
 <p class="mono">Las páginas internas del navegador empiezan por <code>flyweb://</code>. Las direcciones de esta ayuda
@@ -51,6 +52,7 @@ instala nada que no lleve nuestra firma y la de desarrollador de Apple.</p>
   arrástrala a Aplicaciones encima de la anterior. Tus marcadores, contraseñas e historial se conservan.</li>
   <li>Si la actualización falla, haz lo mismo: descarga la versión actual de la <a href="../">página principal</a> e
   instálala encima.</li>
+  <li><strong>En Linux</strong> las actualizaciones llegan con las del sistema, desde nuestro repositorio de apt.</li>
 </ul>
 <p>Las novedades de la última versión están en la <a href="../#novedades">página principal</a>, y las de todas en
 <a href="../novedades.html">novedades</a>.</p>
@@ -116,10 +118,11 @@ servidor, no desde Brave: la lista general (las de Brave, EasyList y EasyPrivacy
   entrar en una que solo funciona sin cifrar.</li>
   <li><strong>El candado</strong> de la barra de direcciones indica que la conexión con esa web está cifrada. No dice
   que la web sea de fiar: comprueba siempre el nombre antes de escribir una contraseña.</li>
-  <li><strong>Parches del motor de JavaScript.</strong> Chromium 116 ya no recibe parches de seguridad de Google, así
-  que FlyWeb porta los importantes a su motor de JavaScript. Desde la 1.6 el compilador JIT viene activado, como en
-  Chrome; a cambio, revisamos cada día los fallos del motor que se aprovechan y publicamos los parches urgentes en una
-  actualización en menos de 48 horas. El compilador Maglev sigue apagado.</li>
+  <li><strong>Parches de seguridad.</strong> FlyWeb se basa en Chromium 156 y lleva sus arreglos de seguridad. Cuando
+  Google deja de publicarlos para esa versión, FlyWeb porta los importantes de las versiones nuevas de Chrome: del motor
+  web, del motor de JavaScript y de los gráficos. Revisamos cada día los fallos que se están aprovechando y publicamos los
+  urgentes en una actualización en menos de 48 horas. El motor de JavaScript funciona como en Chrome, con sus
+  compiladores activados (JIT y Maglev).</li>
 </ul>
 </div></section>
 <section class="banda blanca"><div class="columna">
@@ -136,9 +139,12 @@ directo a Google si lo activas.</p>
   <code>flyweb://settings/security</code>.</li>
   <li><strong>Limpieza de enlaces:</strong> FlyWeb quita parámetros de seguimiento de las direcciones y evita algunas
   redirecciones de rastreo y las páginas AMP de Google.</li>
-  <li><strong>Versión de macOS:</strong> a las webs que la preguntan, FlyWeb les dice como mínimo la 10.15.7 (la mínima
-  compatible con Chrome 127), aunque tu Mac tenga una anterior: una versión tan rara ayudaba a identificarte.</li>
+  <li><strong>Versión de macOS:</strong> a las webs que la preguntan, FlyWeb les dice como mínimo la 13.7.8 (la última de
+  macOS 13, el mínimo que pide la versión de Chrome que declara FlyWeb), aunque tu Mac tenga una anterior, como Mojave: una
+  versión que Chrome ya no admite ayudaría a identificarte.</li>
   <li><strong>Ubicación:</strong> si una web te la pide y la permites, la calcula macOS, no un servicio de Google.</li>
+  <li><strong>Sin inteligencia artificial integrada:</strong> FlyWeb no descarga modelos de IA de Google ni los ofrece a
+  las webs. <a href="../privacidad.html#sin-ia">Por qué</a>.</li>
 </ul>
 <p>Todo el detalle, en la <a href="../privacidad.html">página de privacidad</a>.</p>
 </div></section>
@@ -227,8 +233,8 @@ FlyWeb, y no se consultan servicios de Google para ello. Para verlas o borrarlas
 <code>flyweb://settings/content</code>. Para una web concreta, pulsa el candado de la barra de direcciones › Configuración
 del sitio.</p>
 <p>Además del permiso de FlyWeb, macOS tiene el suyo: si la cámara, el micrófono o la ubicación no funcionan aunque los
-hayas permitido en la web, ve a Preferencias del Sistema › Seguridad y privacidad › Privacidad y activa FlyWeb en el
-apartado correspondiente.</p>
+hayas permitido en la web, ve a Preferencias del Sistema › Seguridad y privacidad › Privacidad (en macOS 13 o
+superior, Ajustes del Sistema › Privacidad y seguridad) y activa FlyWeb en el apartado correspondiente.</p>
 </div></section>
 <section class="banda blanca"><div class="columna">
 <h2 id="descargas">Descargas</h2>
@@ -244,8 +250,9 @@ o avisar antes de guardar un fichero:</p>
 <h2 id="extensiones">Extensiones</h2>
 <p>Las extensiones se instalan desde la <a href="https://chromewebstore.google.com/">Chrome Web Store</a> y se
 actualizan desde allí. Se gestionan en <code>flyweb://extensions</code>.</p>
-<p>Ten en cuenta que las extensiones ven FlyWeb como Chromium 156 (en la 1.15, como Chromium 116). Las que exigen una versión
-más reciente no se pueden instalar, o se quedan en la última versión que admitía FlyWeb. <strong>Desactiva «Contraseñas en
+<p>Ten en cuenta que las extensiones ven FlyWeb como la versión de Chrome que declara (la ves en
+<code>flyweb://settings/help</code>). Las que exigen una versión más reciente no se pueden instalar, o se quedan en la
+última versión que admitía FlyWeb. <strong>Desactiva «Contraseñas en
 iCloud»</strong> si la tienes: <a href="#no-guarda-contrasenas">te quita el gestor de contraseñas</a>. Si una extensión cambia tus ajustes (buscador, página de
 inicio), FlyWeb te avisa y puedes deshacerlo desde el aviso.</p>
 </div></section>
@@ -256,7 +263,7 @@ inicio), FlyWeb te avisa y puedes deshacerlo desde el aviso.</p>
   <a href="#seguridad">Seguridad</a>), así que las aplicaciones web pesadas van como en Chrome. Si una web que usas a
   menudo no va, <a href="#informar">avísanos</a>.</li>
   <li><strong>Vídeo:</strong> FlyWeb pide a YouTube y a otras webs el vídeo en H.264, que los Mac antiguos decodifican
-  por hardware. El vídeo gasta mucha menos CPU, a cambio de un máximo de 1080p.</li>
+  por hardware (no ofrece VP9 ni AV1). El vídeo gasta mucha menos CPU, a cambio de un máximo de 1080p.</li>
   <li><strong>Ahorro de memoria y de energía:</strong> en Ajustes (busca «memoria» en el buscador de
   <code>flyweb://settings</code>). Con el ahorro de memoria, las pestañas que llevan tiempo sin usarse se descargan y se
   vuelven a cargar al abrirlas.</li>
@@ -264,13 +271,14 @@ inicio), FlyWeb te avisa y puedes deshacerlo desde el aviso.</p>
 </div></section>
 <section class="banda naranja"><div class="columna">
 <h2 id="compatibilidad">Webs que avisan de navegador antiguo</h2>
-<p>FlyWeb se basa en Chromium 116, pero incorpora las funciones web de versiones posteriores de Chrome. A ese
-conjunto lo llamamos <em>nivel de motor</em>. Cada versión tiene el nivel de un Chrome (con su motor de JavaScript) y
-se presenta a las webs como ese Chrome: tu nivel aparece en <code>flyweb://settings/help</code> (por ejemplo, «motor
-125» es el nivel de Chrome 125). Algunas webs, como Gmail, Drive o Docs, pueden mostrar una barra que dice que el
-navegador es antiguo; puedes cerrarla y seguir usándolas. Si una web te hacía esperar en una comprobación de «¿eres un robot?» o no te dejaba entrar, vuelve a probar: desde la
-1.11.1 FlyWeb se presenta igual que Chrome 127 y suele dejar de pasar. Los avisos irán desapareciendo a medida que el motor suba de nivel.</p>
-<p>FlyWeb funciona en macOS 10.13 y 10.14 en Mac Intel. En macOS 10.15 a 12 debería funcionar, pero no lo probamos.</p>
+<p>FlyWeb se basa en Chromium 156 y se presenta a las webs como el Chrome de su <em>nivel de motor</em>, con las
+mismas funciones web y la misma huella, para que no lo confundan con un robot. Tu nivel aparece en
+<code>flyweb://settings/help</code> (por ejemplo, «motor 156» es el nivel de Chrome 156). Cuando FlyWeb incorpora
+funciones de un Chrome más nuevo, pasa a presentarse como ese Chrome. Si una web avisa de que el navegador es antiguo,
+normalmente puedes cerrar el aviso y seguir usándola; si no te deja entrar, <a href="#informar">avísanos</a>.</p>
+<p>FlyWeb funciona en Mac Intel con macOS 10.14 Mojave o superior. En macOS 10.15 a 12 funciona, pero solo Mojave está
+garantizado. Con High Sierra (10.13), la última versión es la
+<a href="../descargas/FlyWeb-1.15.2.dmg">1.15.2</a>.</p>
 </div></section>
 <section class="banda blanca"><div class="columna">
 <h2 id="drm">Netflix y contenido protegido</h2>
@@ -332,16 +340,16 @@ asunto «Seguridad» y cuéntanos:</p>
 <ul>
   <li>la versión de FlyWeb y de macOS (<code>flyweb://settings/help</code>);</li>
   <li>qué has visto y cómo reproducirlo, con una web de ejemplo si es posible;</li>
-  <li>si el fallo ya lo tiene Chrome corregido en una versión posterior a la 116, el número de CVE.</li>
+  <li>si el fallo ya lo tiene Chrome corregido en una versión posterior a la de FlyWeb, el número de CVE.</li>
 </ul>
 <p>Te pedimos que no lo publiques hasta que lo hayamos corregido. FlyWeb es un proyecto pequeño: no tenemos programa de
 recompensas ni plazos garantizados, pero lo leemos.</p>
 <h2>Cómo tratamos los parches</h2>
 <ul>
-  <li><strong>Chromium 116 ya no recibe parches de Google.</strong> FlyWeb lleva a su motor de JavaScript los que importan.
-  Revisamos cada día los fallos que se están aprovechando y nuestro objetivo es publicar los urgentes en menos de 48
-  horas, en una actualización automática.</li>
-  <li><strong>No es Chrome actual.</strong> La base del navegador es de 2023, así que no todo arreglo posterior de Google
+  <li><strong>Cuando Google deja de parchear nuestra versión de Chromium</strong>, FlyWeb porta los arreglos que importan
+  (motor web, motor de JavaScript y gráficos). Revisamos cada día los fallos que se están aprovechando y nuestro objetivo
+  es publicar los urgentes en menos de 48 horas, en una actualización automática.</li>
+  <li><strong>No es el último Chrome.</strong> La base es Chromium 156, así que no todo arreglo posterior de Google
   está incluido. Lo que hemos revisado y lo que no aplica a FlyWeb está en el
   <a href="https://github.com/lamosquita-net/softmac/blob/main/FlyWeb/docs/cve-triage.md">registro público de
   fallos</a>.</li>
