@@ -849,3 +849,43 @@ func TestAutorDeLosEventos(t *testing.T) {
 		t.Fatalf("contrasena-cambiada: %v", d)
 	}
 }
+
+// aparatos/modelo: el aparato del token corrige su propio modelo (el Linux de la 3.2.2-50 entró como «Mac»).
+func TestAparatosModelo(t *testing.T) {
+	b := nuevoBanco(t, nil)
+	a, m := nuevoMac("Mac de Ana"), nuevoMac("UbuntuX86")
+	b.crearCuenta(a, emailA, clave)
+	b.entrar(m, emailA, clave)
+	modeloDe := func(quien *mac) string {
+		t.Helper()
+		r := b.conToken(a, "/aparatos/listar", map[string]any{})
+		esperar(t, r, 200, "listar")
+		for _, x := range r.cuerpo["aparatos"].([]any) {
+			if d := x.(map[string]any); d["id"] == quien.aparato {
+				return d["modelo"].(string)
+			}
+		}
+		t.Fatalf("no está el aparato %s", quien.aparato)
+		return ""
+	}
+	antesA := modeloDe(a)
+	esperar(t, b.conToken(m, "/aparatos/modelo", map[string]string{"modelo": "Linux x86_64"}), 200, "modelo")
+	if got := modeloDe(m); got != "Linux x86_64" {
+		t.Fatalf("modelo de m: %q", got)
+	}
+	if got := modeloDe(a); got != antesA {
+		t.Fatalf("ha cambiado el modelo de otro aparato: %q", got)
+	}
+	// Repetirlo con el mismo modelo no falla.
+	esperar(t, b.conToken(m, "/aparatos/modelo", map[string]string{"modelo": "Linux x86_64"}), 200, "modelo repetido")
+	// Sin token, o con un modelo no válido, no.
+	sinToken := *m
+	sinToken.token = ""
+	if r := b.conToken(&sinToken, "/aparatos/modelo", map[string]string{"modelo": "Mac"}); r.codigo == 200 {
+		t.Fatalf("sin token: %d", r.codigo)
+	}
+	esperar(t, b.conToken(m, "/aparatos/modelo", map[string]string{"modelo": ""}), http.StatusBadRequest, "modelo vacío")
+	if got := modeloDe(m); got != "Linux x86_64" {
+		t.Fatalf("modelo de m tras las llamadas malas: %q", got)
+	}
+}

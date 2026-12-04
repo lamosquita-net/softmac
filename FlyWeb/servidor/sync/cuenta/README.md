@@ -58,6 +58,7 @@ guion, espacios y minúsculas).
 | `aparatos/quitar` | prueba `aparatos-quitar` | `aparato` | `{}` |
 | `aparatos/renovar` | prueba `aparatos-renovar` | `aparato secreto` (sin el secreto, 403), o `modelo nombre` para darse de alta (Mac unido con las 24 palabras; avisa) | `cuenta aparato token [secreto, solo al darse de alta]` |
 | `aparatos/renombrar` | prueba `aparatos-renombrar` | `aparato nombre` | `{}` |
+| `aparatos/modelo` | token (solo el aparato del token) | `modelo` | `{}` (sin aviso ni evento: el modelo lo pone el programa; 3.2.3, `UpdateModelIfChanged`) |
 | `eventos` | token o prueba `eventos` (si vienen las dos, cuenta la prueba) | `desde` (último `n` leído) | `estado [cuenta] [email, solo con prueba: S2] [borrado] eventos: [n tipo fecha datos]` |
 | `no-he-sido-yo` | prueba `no-he-sido-yo` | `{}` | `{}` |
 | `cuenta/borrar` | prueba `cuenta-borrar` | `{}` | `{}` |
