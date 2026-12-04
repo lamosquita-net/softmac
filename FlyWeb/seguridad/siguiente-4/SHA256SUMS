@@ -86,3 +86,4 @@ e4e0ded684c60c9c3a8dcf296fee3ca44752f9d6d709ca09fecbd4bceb9562c0  chromium/0066-
 eb788f6a592c819d1fba0d42e3be4fd29acb6d165fd938b1697b96bf53f46f9a  chromium/0068-M156-grid-Prevent-stale-subgrid-fragments-from-measu.patch
 6896ad42593d743e617ecd795734bfe4e48345800e2704f70dd4e8d05f8ad1d0  chromium/0069-M156-grid-lanes-Skip-final-baseline-alignment-during.patch
 db4bb4b5b1eab972360ba876e47be23f01cca5ef1ef6b72f39da40507bf40ff3  brave-core/0014-v8-prevent-clearing-non-nullable-WasmDispatchTables-.patch
+98a62ac4ff8852a0cc81dd9695c098d558faa0ff5c442d43da995e4017b7a5bf  chromium/0070-M156-mime-handler-Restrict-container-policy-override.patch

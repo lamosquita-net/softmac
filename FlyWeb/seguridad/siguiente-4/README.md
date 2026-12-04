@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0069` | **`8391afafc7`** (hasta `0068`: `6677029f81`; hasta `0067`: `fe88f957ad`; hasta `0066`: `ec3d6ddbef`; hasta `0065`: `fe6d28e98f`; hasta `0064`: `5cfae1714e`; hasta `0063`: `8a3572e903`; hasta `0062`: `a0cf8e96d4`; hasta `0061`: `fbfb7ed4b3`; hasta `0060`: `6afee65651`; hasta `0059`: `a8fcf4c5b7`; hasta `0058`: `67a2981e9b`; hasta `0057`: `fceb0cc8c6`; hasta `0056`: `5942a0bc1e`; hasta `0055`: `b976d21a6a`; hasta `0054`: `224cfa7280`; hasta `0053`: `c2ea7dc1b7`; hasta `0052`: `48e6dd87a1`; hasta `0051`: `5ab3986283`; hasta `0050`: `fa3b99553e`; hasta `0049`: `cf12098ce8`; hasta `0048`: `7e584cf7eb`; hasta `0047`: `1d96551306`; hasta `0046`: `bd007f56a6`; hasta `0045`: `e321b0bfbd`; hasta `0044`: `1f5c3241c4`; hasta `0043`: `6fce2ee654`; hasta `0042`: `433d20de5e`; hasta `0041`: `bc123a71f3`; hasta `0040`: `104dca9cb4`; hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0070` | **`8605445305`** (hasta `0069`: `8391afafc7`; hasta `0068`: `6677029f81`; hasta `0067`: `fe88f957ad`; hasta `0066`: `ec3d6ddbef`; hasta `0065`: `fe6d28e98f`; hasta `0064`: `5cfae1714e`; hasta `0063`: `8a3572e903`; hasta `0062`: `a0cf8e96d4`; hasta `0061`: `fbfb7ed4b3`; hasta `0060`: `6afee65651`; hasta `0059`: `a8fcf4c5b7`; hasta `0058`: `67a2981e9b`; hasta `0057`: `fceb0cc8c6`; hasta `0056`: `5942a0bc1e`; hasta `0055`: `b976d21a6a`; hasta `0054`: `224cfa7280`; hasta `0053`: `c2ea7dc1b7`; hasta `0052`: `48e6dd87a1`; hasta `0051`: `5ab3986283`; hasta `0050`: `fa3b99553e`; hasta `0049`: `cf12098ce8`; hasta `0048`: `7e584cf7eb`; hasta `0047`: `1d96551306`; hasta `0046`: `bd007f56a6`; hasta `0045`: `e321b0bfbd`; hasta `0044`: `1f5c3241c4`; hasta `0043`: `6fce2ee654`; hasta `0042`: `433d20de5e`; hasta `0041`: `bc123a71f3`; hasta `0040`: `104dca9cb4`; hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | `skia/0001`–`0004` | **`a8dac03f47`** (hasta `0003`: `a98849cbe8`; hasta `0002`: `8c40027f12`; solo `0001`: `046f107200`) |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0014` | **`9d108c01c9`** (hasta `0013`: `ef3fb71624`; hasta `0012`: `e26773f469`; hasta `0011`: `ce2c0282fb`; hasta `0010`: `f189901e5b`; hasta `0009`: `83560eabb0`; hasta `0008`: `feb7300533`; hasta `0007`: `55d910e9c7`; hasta `0006`: `1e1078841c`; hasta `0005`: `fe364e062b`; hasta `0004`: `0adf91dc23`; hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -1186,15 +1186,45 @@ gravedad no está publicada y Brave no parchea esos ficheros. Los gemelos M159 d
     un merge limpio e inocuo.
   - **Para LOCAL:** la WPT `css/css-grid/grid-lanes/baseline/grid-lanes-baseline-min-max-container-query.html`.
 
+## `chromium/0070`: [M156] Gestor MIME (visor de PDF), la política de permisos solo se sustituye en la carga del propio gestor (crbug 589112215)
+
+**`d9641d1e3c`** de la **8078** (04-12; main `055faeb992`; bugs 592897819 y 589112215; Change-Id `I9a06099d7b…`).
+Sustituye la espera del M159 `b383bd892b`, que es **idéntico**. Verificado con `git am` (árbol `8605445305`). Gravedad
+sin publicar.
+
+- **El fallo:** `ChromeContentBrowserClient::GetContainerPolicyOverrideForCommit()` solo miraba el marco. Aplicaba la
+  política de permisos del gestor MIME a cualquier navegación dentro del marco del gestor, y no solo a la carga inicial
+  de la extensión registrada.
+- **El arreglo:**
+  - La política solo se sustituye en la primera navegación a la URL y el origen de la extensión registrada.
+  - `MimeHandlerStreamManager::IsExtensionFrameTreeNodeIdForUrl()` exige el esquema de extensión.
+  - Cada declaración pasa a `self_if_matches` en vez de `matches_all_origins`.
+  - Afecta a Mac y Linux.
+- **Montaje:** a la prueba `chrome_content_browser_client_unittest.cc` le entra con *fuzz* el bloque de *includes*,
+  porque el contexto siguiente es distinto en la 156. Los *includes* caen justo tras `url/origin.h`, como en el merge.
+  Va como commit con autor y fechas originales y nota «[FlyWeb 156]»; no hay cambio de código. Las API de la prueba
+  existen en la 156: el *fixture* `ChromeContentBrowserClientMimeHandlerFilePickerTest`,
+  `GetClaimedStreamInfoForTesting()` y `SetDidExtensionFinishNavigation()`.
+- **Brave:** sustituye `chrome_content_browser_client.cc` por `chromium_src`, pero sus macros
+  (`HandleNewTabURLRewrite`…) no tocan esa función.
+- **Para LOCAL:** `unit_tests --gtest_filter='ChromeContentBrowserClientMimeHandlerContainerPolicyTest.*'` y las pruebas
+  de `mime_handler_stream_manager_unittest.cc` (`MimeHandlerStreamManagerTest.*`).
+
 ## Pendientes
 
-- **8154 `b383bd892b` [M159] Gestor MIME (visor de PDF), la política de permisos solo se sustituye en la carga del
-  propio gestor** (crbug 589112215; main `055faeb992`; Change-Id `I9a06099d7b…`, 04-12). `GetContainerPolicyOverrideForCommit()`
-  aplicaba su política de permisos a cualquier navegación dentro del marco del gestor MIME, y no solo a la de la
-  extensión registrada. Ahora exige su URL y origen (`kExtensionScheme`), y cada declaración pasa a `self_if_matches`.
-  Gravedad sin publicar; Mac y Linux. **Aplica limpio en la 156.** Brave sustituye `chrome_content_browser_client.cc` por
-  `chromium_src`, pero sus macros (`HandleNewTabURLRewrite`…) no tocan esa función. Se espera su merge M156; diff en el
-  scratchpad `n2240/m`.
+- **8154 `a748245a68` [M159] MimeHandlerView, `PostMessageSupport` protegido durante la creación del contexto**
+  (crbug 590071828; main ver mensaje; Change-Id del merge, 04-12).
+  - **El fallo:** `MainWorldScriptContext()` sobre un marco sin contexto aún lo crea y puede ejecutar *script* de la
+    página. Ese *script* puede quitar el elemento del *plugin* o destruir el contenedor: uso tras liberar en
+    `SetActive()` o marco desligado en `PostJavaScriptMessage()` (*renderer*).
+  - **El arreglo:** `WeakPtr` antes de esa llamada y nueva comprobación del marco destino.
+  - **Estado en la 156:** gravedad sin publicar; Mac y Linux. El código y la prueba aplican limpio; solo falla el
+    `BUILD.gn` del objetivo de pruebas, que añade dependencias. Se espera su merge M156. Diff en el scratchpad
+    `n2346/v`.
+- **8154 `7cb256bd64` [M159] Burbuja de descargas, Ctrl/Cmd+C no copia filas sin fichero válido** (crbug 574522445).
+  - **El fallo:** en una fila de Background Fetch completada se copiaba `file:///` (la raíz) al portapapeles.
+  - **Estado en la 156:** es un fallo de lógica de poca gravedad. Aplica limpio. Se espera su merge M156; diff en el
+    scratchpad `n2346/d`.
 - **8154 `e82aa398cb` [M159] Pantalla completa, los *popovers* se ocultan después de añadir el elemento a la capa
   superior** (crbug 591946354; main `b1bfc0c667`; Change-Id `I17a3d7a271…`, 04-12). `GoFullscreen()` llamaba a
   `HideAllPopoversUntil()`, que lanza `beforetoggle` de forma síncrona, antes de añadir el elemento a la capa superior.
@@ -1432,3 +1462,5 @@ gravedad no está publicada y Brave no parchea esos ficheros. Los gemelos M159 d
   solo Android. **8154 `3dfe9df04c`** (Lens, región): arreglo de lógica de elegibilidad en Google Lens; no es de
   memoria ni de seguridad del navegador. **8154 `e269134f6f`**: roll de ANGLE M159 con `be55a7fd49` (el mismo apaño
   para Mali); **8154 `9d925535cb`**: roll de Dawn.
+- **8154 `9162651ca1`** (tooltip del botón de Focus en pestañas verticales: interfaz), **`e960679585`** (Cronet),
+  **`eab2e054f2`** (roll de V8 M159 a 15.9.128.59, con el arreglo de 32 bits): no aplican.
