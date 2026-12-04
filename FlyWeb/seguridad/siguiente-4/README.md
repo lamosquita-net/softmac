@@ -1188,6 +1188,23 @@ gravedad no está publicada y Brave no parchea esos ficheros. Los gemelos M159 d
 
 ## Pendientes
 
+- **8154 `b383bd892b` [M159] Gestor MIME (visor de PDF), la política de permisos solo se sustituye en la carga del
+  propio gestor** (crbug 589112215; main `055faeb992`; Change-Id `I9a06099d7b…`, 04-12). `GetContainerPolicyOverrideForCommit()`
+  aplicaba su política de permisos a cualquier navegación dentro del marco del gestor MIME, y no solo a la de la
+  extensión registrada. Ahora exige su URL y origen (`kExtensionScheme`), y cada declaración pasa a `self_if_matches`.
+  Gravedad sin publicar; Mac y Linux. **Aplica limpio en la 156.** Brave sustituye `chrome_content_browser_client.cc` por
+  `chromium_src`, pero sus macros (`HandleNewTabURLRewrite`…) no tocan esa función. Se espera su merge M156; diff en el
+  scratchpad `n2240/m`.
+- **8154 `e82aa398cb` [M159] Pantalla completa, los *popovers* se ocultan después de añadir el elemento a la capa
+  superior** (crbug 591946354; main `b1bfc0c667`; Change-Id `I17a3d7a271…`, 04-12). `GoFullscreen()` llamaba a
+  `HideAllPopoversUntil()`, que lanza `beforetoggle` de forma síncrona, antes de añadir el elemento a la capa superior.
+  Desde ese evento, el *script* podía mover el elemento a otro documento, que acababa en la capa superior del documento
+  viejo. Gravedad sin publicar; Mac y Linux. **Aplica limpio en la 156**, con su prueba y su WPT. Se espera su merge M156;
+  diff en el scratchpad `n2240/f`.
+- **8154 `08892fdf2b` [M159] PWA, cierre síncrono del diálogo de instalación** (crbug 584656604; main `53a8bfa013`;
+  Change-Id `Ib7e8040db5…`, 04-12). Si el *callback* de aceptación fallaba de forma síncrona, cerraba el diálogo y
+  `AdvanceToNextStepOrClose()` usaba el delegado ya destruido. En la 156 **no aplica**: falla
+  `web_app_install_flow_dialog_delegate.cc`, que es distinto. Se espera su merge M156; diff en el scratchpad `n2240/p`.
 - **8154 `9b4af43751` [M159] Blink, el *realm* de `WindowProxy` se conserva durante la conversión de argumentos**
   (crbug 583907057; main `1966696b6f`; Change-Id `I2885ecb632…`, 04-12).
   - **El fallo:** un `WindowProxy` se reutiliza entre navegaciones y cambios de marco. Si el contexto del receptor se
@@ -1408,3 +1425,10 @@ gravedad no está publicada y Brave no parchea esos ficheros. Los gemelos M159 d
 - **Roll de ANGLE M156 8078 `30d54e63e7`** (`0e47c3f287..250a40ec48`): un solo commit, `250a40ec48` «GL: Harden
   flushQueriesBeforeDeletingOrUnbindingFbo guards». Es un apaño para el *driver* de ARM Mali que solo se activa con
   `isMali` (`ANGLE_FEATURE_CONDITION` en `renderergl_utils.cpp`). No aplica en Mac ni en Linux x86_64.
+- **V8 15.8 `58c0a82c41` / 15.9 `eb933d2d9f`** «[wasm] Fix 32-bit stack check address wraparound» (587037183):
+  solo afecta a 32 bits. Los cambios van en ARM32 e IA32, y la parte común de `isolate.cc` solo cambia algo si la pila
+  queda por debajo de `gap`, lo que no pasa en 64 bits. FlyWeb solo publica x86_64: no aplica. No hay merge a la 15.6.
+- **8078 `799d5b9494` / 8154 `88c7cb98de`** (FuchsiaCdm): solo Fuchsia. **8154 `526e3216ec`** (DigitalGoods, TWA):
+  solo Android. **8154 `3dfe9df04c`** (Lens, región): arreglo de lógica de elegibilidad en Google Lens; no es de
+  memoria ni de seguridad del navegador. **8154 `e269134f6f`**: roll de ANGLE M159 con `be55a7fd49` (el mismo apaño
+  para Mali); **8154 `9d925535cb`**: roll de Dawn.
