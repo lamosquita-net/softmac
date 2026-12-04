@@ -1,0 +1,67 @@
+From 65bdd9784cb71c8b8cea5383b84df1a8fe24f32e Mon Sep 17 00:00:00 2001
+From: MOTOR-48 <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 22:26:04 +0000
+Subject: [PATCH] =?UTF-8?q?flyweb:=20FlySync=20notices=20like=20=C2=ABHech?=
+ =?UTF-8?q?o.=C2=BB=20clear=20themselves=20after=208=20seconds?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Before, the pill stayed under the account buttons until the next action.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ .../brave_sync_page/flyweb_sync_account.ts    | 22 +++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/browser/resources/settings/brave_sync_page/flyweb_sync_account.ts b/browser/resources/settings/brave_sync_page/flyweb_sync_account.ts
+index a7242639b3579297f524aef6b4aff8d673d16e4d..d41e37bbee777075cb6a0593a1c43338e35be833 100644
+--- a/browser/resources/settings/brave_sync_page/flyweb_sync_account.ts
++++ b/browser/resources/settings/brave_sync_page/flyweb_sync_account.ts
+@@ -171,6 +171,7 @@ export class SettingsFlyWebSyncAccountElement
+   static get observers() {
+     return [
+       'onPasswordChanged_(password_)',
++      'onInfoChanged_(info_)',
+     ]
+   }
+ 
+@@ -209,6 +210,7 @@ export class SettingsFlyWebSyncAccountElement
+   private finishAfterWords_ = false
+   private strengthTimer_ = 0
+   private strengthSeq_ = 0
++  private infoTimer_ = 0
+ 
+   override connectedCallback() {
+     super.connectedCallback()
+@@ -218,6 +220,26 @@ export class SettingsFlyWebSyncAccountElement
+     this.loadStatus_()
+   }
+ 
++  // FlyWeb 3.3 (Titín, 04-12): «Hecho.» and the other short notices go away
++  // on their own after a while, as the toasts do; before, the pill stayed
++  // under the account buttons until the next action.
++  private onInfoChanged_(info: string) {
++    window.clearTimeout(this.infoTimer_)
++    this.infoTimer_ = 0
++    if (info) {
++      this.infoTimer_ = window.setTimeout(() => {
++        this.infoTimer_ = 0
++        this.info_ = ''
++      }, 8000)
++    }
++  }
++
++  override disconnectedCallback() {
++    super.disconnectedCallback()
++    window.clearTimeout(this.infoTimer_)
++    this.infoTimer_ = 0
++  }
++
+   // The subpage was opened: §11 polls the account events «al abrir la
+   // página», and the device list is loaded again.
+   refresh() {
+-- 
+2.43.0
+
