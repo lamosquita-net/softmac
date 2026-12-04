@@ -53,3 +53,4 @@ db863658c57187778fb878ac7714566539316197710abc892f7c8d0d45c19a0c  skia/0004-M156
 234ebe5afad427cfaabd4043af582dc688b598e99be778fd2229f7b04f49d67a  chromium/0041-M156-WebApps-Post-tab-focus-and-open-work-from-tabbe.patch
 620ca86838e573bc1717661a5d98a7dfdb261044b8b88c2fd3dec4a69f855839  chromium/0042-M156-Layout-Avoid-slot-recalc-in-LayoutText-SecureTe.patch
 dfbf54297142ae505df54240067b7ec87830dc29734d08d481113159e93b8404  chromium/0043-M156-Avoid-animation-registration-when-disposing-a-S.patch
+cdbb408d7fca3c36fde71fb623827ab3daf7afee8477e17add88cdcf5ec04042  chromium/0044-M156-Handle-CanvasResourceDispatcher-destruction-in-.patch
