@@ -7,7 +7,8 @@ Nada urgente. PR #1296, commits `572317a9` y `e56f45d7`.
   del M159 `b383bd892b`, que es idéntico. A la prueba le entra con *fuzz* el bloque de *includes* (nota «[FlyWeb 156]»;
   sin cambio de código). Árbol `0001`–`0070` → `8605445305`, verificado con `git am`. Sin compilar. LOCAL:
   `unit_tests --gtest_filter='ChromeContentBrowserClientMimeHandlerContainerPolicyTest.*'` y
-  `extensions_unittests --gtest_filter='MimeHandlerStreamManagerTest.IsExtensionHostForUrl'`.
+  `MimeHandlerStreamManagerTest.IsExtensionHostForUrl` (objetivo `extensions/browser/mime_handler:unit_tests`; no he
+  comprobado en qué binario de pruebas acaba).
 - **Pendientes nuevos, M159 sin merge M156:**
   - 8154 `a748245a68` (crbug 590071828): MimeHandlerView, uso tras liberar en el *renderer* al crear el contexto. El
     código aplica limpio; solo falla el `BUILD.gn` de la prueba.
