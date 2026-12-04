@@ -61,3 +61,4 @@ cdd346f07885a8e70c5959fe46f10a9d15a6a67574fecc45bc2978af826dfb62  chromium/0048-
 dd8ddabc352b78bf015658b179cbc9c2324ac434ff720e4b58eb46861f794ff1  chromium/0049-M156-Require-HTTPS-for-Optimization-Guide-model-down.patch
 c78c35cc8a32553cc1020e512b4d6fc5aedde3b26fddf07b3cbc3dbf38f991b0  chromium/0050-M156-Make-ShowCreatedPopupWidgetInterceptor-safe-whe.patch
 afacdd0dfe5cabeccc5539d85334c5d090ca8e9b097a7ad5f7ced6a7681f27be  chromium/0051-M156-Close-popup-widgets-whose-creator-frame-isn-t-f.patch
+38aad536fc2260df75c1f570437ce7904744ee59ae88a91edc413c3c7c322faf  chromium/0052-M156-ruby-Propagate-ruby-annotations-by-box-ancestry.patch
