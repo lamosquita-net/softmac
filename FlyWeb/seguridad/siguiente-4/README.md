@@ -796,7 +796,8 @@ con `git am`. Sustituye a la espera del M159 8154 `de7c473d4a` (estaba en «Pend
 ## `chromium/0042`: [M156] *Layout*, `LayoutText::SecureText` no recalcula la asignación de *slots* (crbug 589800521)
 
 **`2db516add8`** de la **8078** (03-12; main `f793231228`; Change-Id `Ieff624535c…`; bugs 592896842 y 589800521). Merge
-M156, aplica limpio. Gravedad sin publicar; gemelo M159 aún no visto en la 8154.
+M156, aplica limpio. Gravedad sin publicar. Gemelo M159: 8154 `60d155d54a` (04-12; mismo commit de main), **idéntico**
+en los 5 ficheros (líneas `+`/`-` comparadas fichero a fichero).
 
 - **El fallo:** con `-webkit-text-security` (texto de contraseña), `LayoutText::SecureText()` recorría el árbol plano y
   forzaba un recálculo síncrono de la asignación de *slots* durante el desmontaje o al cambiar el texto, con el árbol a
@@ -1051,6 +1052,14 @@ Dos merges M156 de la **8078** (04-12). Aplican limpio.
   reproductor y fallan los 4 bloques de `web_media_player_ms_compositor.cc` y 2 de las pruebas: se espera el merge M156.
   **04-12:** tras `chromium/0061` (que pasa `CopyFrame()` a `base::WeakPtr<WebMediaPlayerMS>`), este M159 ya **aplica
   limpio** en la 156 (`git apply --check`); se sigue esperando su merge M156, salvo que Titín decida otra cosa.
+- **8154 `8a863451d8` [M159] SimpleCache, limpieza al detectar un problema con `_1` en `Close()`** (crbug 590196565;
+  main `5e41950444`; Change-Id `I6dd0827070…`, 04-12). En `SimpleSynchronousEntry::Close()`, si la comprobación de
+  cabecera y clave de un fichero fallaba, `DoomInternal()` renombraba la entrada a `_todelete_` dentro del mismo bucle que
+  iba cerrando los ficheros, y uno de los dos quedaba atrás sin borrar. El arreglo separa el bucle: primero comprueba
+  todos los ficheros y luego los cierra todos. Trae la prueba `DiskCacheEntryTest.SimpleRenamedFileCleanup`. Gravedad sin
+  publicar. Es la caché de disco de todas las plataformas. **Aplica limpio en la 156** (`git apply --check` del diff de
+  main, por ser *Pure-Cherry-Pick*; las API de la prueba existen) y Brave no parchea `net/disk_cache`. Es M159: se espera
+  su merge M156, salvo que Titín decida otra cosa (pregunta (a)). Diff en el scratchpad `n1442c/main-5e419504.diff`.
 - **8154 `2c22a8ed4c` [M159] *Workers* con CSP sandbox** (bugs 590348573 y 576714376). Depende de un arreglo previo y de
   refactorizaciones que la 156 no tiene: se espera el merge M156.
 - Las pruebas de `raster_decoder_unittest.cc` del gemelo M156 de `siguiente-3/chromium/0062` (8078 `53eef8bb25`). El
@@ -1073,6 +1082,8 @@ Dos merges M156 de la **8078** (04-12). Aplican limpio.
   [M156] (02-12 20:44 UTC; Change-Id `I7853b3de8b…`). Comparado fichero a fichero: las líneas `+`/`-` son **idénticas**
   en los 14 ficheros. Nada que corregir.
 - **`chromium/0028`** (WebAudio, merge M156): su gemelo M159 8154 `cc5561ec0a` es **idéntico** en los 4 ficheros.
+- **`chromium/0042`** (*Layout*, `SecureText`, merge M156): su gemelo M159 8154 `60d155d54a` (04-12) es **idéntico** en
+  los 5 ficheros.
 
 ## Revisados y no aplicables
 
@@ -1182,3 +1193,5 @@ Dos merges M156 de la **8078** (04-12). Aplican limpio.
   bloqueado aquí; se ha pedido su log a COORDINACIÓN.
 - **8154** `bbf82693fb`, `8a482373bb`, `a74c27cd03` (*contextual tasks*), `37393d71fa` (omnibox), `794d1dbe` (Android
   Desktop), `ba0251a862` (XTB), `fe8307cb`, `68b8b828`, `9d19cce015` (pruebas), `e120f68d95` (vuelve un `CHECK` a `DCHECK`), XTB, PGO y *orderfiles*: funcionales, de pruebas o de Android.
+- **8154 `dcefde5abf`** [M159] «ash: Guard re-entrant bubble handling in AshMessagePopupCollection» (588314324): solo
+  ChromeOS (ash). **8154 `b417ffaa28`**: LKGM de ChromeOS.
