@@ -1,0 +1,117 @@
+From e58a1f6dc2aaa2c0930a352fc2ae875eb0522e15 Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 07:01:12 +0000
+Subject: [PATCH] v8: ensure materialized frame slots are HeapObjects
+ (c292af6c15, crbug 581085117)
+
+Port of the V8 15.8 merge c292af6c15 (main 63841e8e21; CVE-2026-141876,
+Medium) as patches/v8/src-deoptimizer-deoptimizer.cc.patch. The new
+sandbox regression test is left out: it needs HEAP_NUMBER_TYPE in the
+sandbox testing maps, which V8 15.6 does not have.
+---
+ patches/v8/FLYWEB-SECURITY.md                 | 20 ++++++
+ .../v8/src-deoptimizer-deoptimizer.cc.patch   | 64 +++++++++++++++++++
+ 2 files changed, 84 insertions(+)
+ create mode 100644 patches/v8/src-deoptimizer-deoptimizer.cc.patch
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index d0300a34..54890507 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,23 @@
++# FlyWeb: release after 3.2.3 (softmac `seguridad/siguiente-4`), V8 fix c292af6c15 (crbug 581085117, CVE-2026-141876, Medium), ported from the M158 merge
++
++SEGURIDAD-PORTES-33, 04-12-2026 (softmac `FlyWeb/seguridad/siguiente-4/brave-core/0008`). V8 15.8 c292af6c15
++(cherry-pick of main 63841e8e21; bugs 584998312 and 581085117). Published in the Stable 158.0.8127.107 bulletin as
++CVE-2026-141876, Medium. No 15.6 merge. The code applies as is on 15.6 with `brave-core/0001`–`0007`.
++
++- **The bug:** StandardFrames and TypedFrames share the stack slot at `kContextOrFrameTypeOffset` and tell a Context from
++  a frame-type marker by HeapObject vs Smi. A materialized Context corrupted in-sandbox into a Smi-valued HeapNumber
++  before lazy deoptimization is unboxed by `TranslatedValue::GetValue()` to a Smi, which can write a frame-type marker
++  into an unoptimized frame's context slot (stack walking then misreads the frame).
++- **The fix:** `PushTranslatedContext()` SBXCHECKs that the unoptimized frame's context slot is a HeapObject, and
++  `Deoptimizer::MaterializeHeapObjects()` SBXCHECKs every materialized value. The other two `"context"` pushes (builtin
++  continuation and construct stub frames) are unchanged, as upstream.
++- **Test left out:** `mjsunit/sandbox/regress/regress-581085117.js` needs `Sandbox.getInstanceTypeIdFor('HEAP_NUMBER_TYPE')`
++  and the HeapNumber `value` field offset, which the 15.6 sandbox testing maps (`src/sandbox/testing.cc`) do not have.
++
++**Cache epoch:** no change (deoptimizer C++ only; no bytecode or snapshot change).
++
++To check (D8-LINUX): build `d8` (sandbox on) and run mjsunit `sandbox/*`, `deopt*` and `compiler/deopt*`.
++
+ # FlyWeb: release after 3.2.3 (softmac `seguridad/siguiente-4`), V8 fix a48ee922c8 (crbug 581561962, CVE-2026-141730, Medium), ported from the M158 merge
+ 
+ SEGURIDAD-PORTES-33, 03-12-2026 (softmac `FlyWeb/seguridad/siguiente-4/brave-core/0007`). V8 15.8 a48ee922c8
+diff --git a/patches/v8/src-deoptimizer-deoptimizer.cc.patch b/patches/v8/src-deoptimizer-deoptimizer.cc.patch
+new file mode 100644
+index 00000000..6e877128
+--- /dev/null
++++ b/patches/v8/src-deoptimizer-deoptimizer.cc.patch
+@@ -0,0 +1,64 @@
++diff --git a/src/deoptimizer/deoptimizer.cc b/src/deoptimizer/deoptimizer.cc
++index 95bde97653fb1e9f61ac6a0463aa54c3045d40b9..fad332307c643e8ee1344cf0df3e2f87564e25cb 100644
++--- a/src/deoptimizer/deoptimizer.cc
+++++ b/src/deoptimizer/deoptimizer.cc
++@@ -178,11 +178,18 @@ class FrameWriter {
++     DebugPrintOutputValue(cp, "caller's constant_pool\n");
++   }
++ 
++-  void PushTranslatedValue(const TranslatedFrame::iterator& iterator,
++-                           const char* debug_hint = "") {
+++  Tagged<Object> PushTranslatedValue(const TranslatedFrame::iterator& iterator,
+++                                     const char* debug_hint = "") {
++     CHECK_GE(top_offset_, kSystemPointerSize);
++     top_offset_ -= kSystemPointerSize;
++-    WriteTranslatedValueAt(top_offset_, iterator, debug_hint);
+++    return WriteTranslatedValueAt(top_offset_, iterator, debug_hint);
+++  }
+++
+++  void PushTranslatedContext(const TranslatedFrame::iterator& iterator) {
+++    Tagged<Object> obj = PushTranslatedValue(iterator, "context");
+++    // The context slot of a StandardFrame shares its offset with the frame
+++    // type marker of a TypedFrame, so it must never contain a Smi marker.
+++    SBXCHECK(IsHeapObject(obj));
++   }
++ 
++   void PushFeedbackVectorForMaterialization(
++@@ -227,9 +234,9 @@ class FrameWriter {
++     return output_address;
++   }
++ 
++-  void WriteTranslatedValueAt(unsigned offset,
++-                              const TranslatedFrame::iterator& iterator,
++-                              const char* debug_hint) {
+++  Tagged<Object> WriteTranslatedValueAt(
+++      unsigned offset, const TranslatedFrame::iterator& iterator,
+++      const char* debug_hint) {
++     Tagged<Object> obj = iterator->GetRawValue();
++     frame_->SetFrameSlot(offset, obj.ptr());
++     if (trace_scope_ != nullptr) {
++@@ -238,6 +245,7 @@ class FrameWriter {
++     }
++     deoptimizer_->QueueValueForMaterialization(output_address(offset), obj,
++                                                iterator);
+++    return obj;
++   }
++ 
++   void DebugPrintOutputValue(intptr_t value, const char* debug_hint = "") {
++@@ -2208,7 +2216,7 @@ void Deoptimizer::DoComputeUnoptimizedFrame(TranslatedFrame* translated_frame,
++     }
++   }
++   // Read the context from the translations.
++-  frame_writer.PushTranslatedValue(context_pos, "context");
+++  frame_writer.PushTranslatedContext(context_pos);
++ 
++   // The function was mentioned explicitly in the BEGIN_FRAME.
++   frame_writer.PushTranslatedValue(function_iterator, "function");
++@@ -3184,6 +3192,7 @@ void Deoptimizer::MaterializeHeapObjects() {
++ 
++   for (auto& materialization : values_to_materialize_) {
++     DirectHandle<Object> value = materialization.value_->GetValue();
+++    SBXCHECK(IsHeapObject(*value));
++ 
++     if (verbose_tracing_enabled()) {
++       PrintF(trace_scope()->file(),
+-- 
+2.43.0
+
