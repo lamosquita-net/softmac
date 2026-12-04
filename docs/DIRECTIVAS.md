@@ -478,6 +478,11 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   los mensajes de la página de FlySync (avisos «¿Has sido tú?», errores y estados) salen en **pastilla naranja con texto
   negro**, igual en tema claro y oscuro. Fuera el recuadro de línea roja y el texto rojo: «el rojo, y más en línea, vibra
   sobre el color oscuro». Naranja: el mismo del aviso naranja que ya lleva FlyWeb. Lo prepara MOTOR-47 con la ruta FlySync.
+- **Colores de FlyWeb en la interfaz (Titín, 04-12):** el color destacado es el **naranja**, no el azul de Brave ni de
+  Chromium. Si el naranja no sirve en algún sitio (contraste, choque con un aviso), el segundo color es el **violeta**, el de
+  la app de desarrollo. **Botones de las páginas internas** (3.3.0): relleno naranja y texto negro, también los destacados.
+  Dentro de las alertas naranjas, el principal invertido (relleno negro, texto naranja) y el secundario con contorno y texto
+  negros. Al pasar el ratón o con el foco, un resplandor suave alrededor. Titín lo revisa a ojo antes de publicarlo.
 - **El flujo de las aprobaciones: Titín acuerda con la COORDINACIÓN y ella traslada (Titín, 27-11; COORDINACIÓN-66; lo ha
   tenido que repetir varias veces):** «yo hablo contigo, coordinación, llegamos a un acuerdo y tú trasladas». Lo acordado con la
   COORDINACIÓN **no se le vuelve a preguntar** en el chat de ningún agente: subir, publicar, instalar o escribir en ns1/ns2, y
