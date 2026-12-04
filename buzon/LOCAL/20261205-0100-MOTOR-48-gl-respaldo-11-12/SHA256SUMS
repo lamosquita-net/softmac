@@ -1,0 +1,3 @@
+977a65e5eb20ed3546e43558f99953ec9e483cd3849ea9c2a61186b1ceb78f69  0001-FlyWeb-ui-gl-allow-ANGLE-OpenGL-as-a-fallback-before.patch
+779ef674dc6acc6d0ce3332a236e5bc513ce320df34c93722b485989ad4be79c  0002-FlyWeb-content-gpu-hardware-GL-GPU-mode-before-macOS.patch
+c3440b6a09bf6cd1f58ebcc9ae975c57467ad53c490f4ebb13fe43c2a205b34c  0003-FlyWeb-gpu-no-Graphite-or-WebGPU-when-ANGLE-runs-on-.patch
