@@ -1164,6 +1164,14 @@ gravedad no está publicada y Brave no parchea esos ficheros. Los gemelos M159 d
 
 ## Pendientes
 
+- **8154 `9b4af43751` [M159] Blink, el *realm* de `WindowProxy` se conserva durante la conversión de argumentos**
+  (crbug 583907057; main `1966696b6f`; Change-Id `I2885ecb632…`, 04-12).
+  - **El fallo:** un `WindowProxy` se reutiliza entre navegaciones y cambios de marco. Si el contexto del receptor se
+    buscaba después de convertir los argumentos de Web IDL, el valor devuelto se podía envolver en el *realm* de después
+    de la navegación, o fallar tras pasar a un marco remoto.
+  - **El arreglo:** el generador de *bindings* (`bind_gen/interface.py`) captura ese contexto antes de convertir.
+  - **Estado en la 156:** gravedad sin publicar; afecta a Mac y Linux. Fallan 3 de los 8 bloques de `interface.py`
+    (el generador es distinto en la 156); el resto aplica. Se espera su merge M156. Diff en el scratchpad `n2133/w`.
 - **8154 `d770b7ab26` libvpx, dos arreglos del codificador VP9** (cherry-pick a la M159 de libvpx `062d1edcd8`,
   «Check mv_limits for reuse part MV in NEWMV search», bug 591187675, y `9b43d01d84`, «Fix dynamic SVC when LAST is the
   inter-layer ref», bug 590961992). Gravedad sin publicar. Afectan a la codificación VP9, por ejemplo en WebRTC, en Mac
@@ -1251,6 +1259,7 @@ gravedad no está publicada y Brave no parchea esos ficheros. Los gemelos M159 d
 - **`chromium/0028`** (WebAudio, merge M156): su gemelo M159 8154 `cc5561ec0a` es **idéntico** en los 4 ficheros.
 - **`chromium/0042`** (*Layout*, `SecureText`, merge M156): su gemelo M159 8154 `60d155d54a` (04-12) es **idéntico** en
   los 5 ficheros.
+- **`chromium/0062`** (`DiscardableSharedMemory`, merge M156): su gemelo M159 8154 `f8ed9e4a03` (04-12) es **idéntico**.
 - **`chromium/0063`** (XSLT, merge M156): su gemelo M159 8154 `daca3e8d18` (04-12) es **idéntico**.
 - **`chromium/0064`–`0066`** (merges M156): sus gemelos M159 8154 `a6991483e3`, `9b9bc843b1` y `2327dc9421` son **idénticos**.
 - **`chromium/0067`–`0069`** (merges M156): sus gemelos M159 8154 `eb3e2fcf8b`, `2e4e6096f9` y `f34ff3854a` son **idénticos**.
@@ -1372,3 +1381,6 @@ gravedad no está publicada y Brave no parchea esos ficheros. Los gemelos M159 d
 - **Skia m156 `57fd53b`** «[graphite] Keep scratch textures until last read», en el roll 8078 `3b4ec4db09`: Graphite; no
   aplica (no hay `skia/0005`). **8154 `c9e0f38d8a`**: roll de Dawn (WebGPU apagado).
 - **8154 `c77cf59bef`** (prueba de Android, *deflake*). No aplica.
+- **Roll de ANGLE M156 8078 `30d54e63e7`** (`0e47c3f287..250a40ec48`): un solo commit, `250a40ec48` «GL: Harden
+  flushQueriesBeforeDeletingOrUnbindingFbo guards». Es un apaño para el *driver* de ARM Mali que solo se activa con
+  `isMali` (`ANGLE_FEATURE_CONDITION` en `renderergl_utils.cpp`). No aplica en Mac ni en Linux x86_64.
