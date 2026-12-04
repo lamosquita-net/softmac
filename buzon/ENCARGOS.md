@@ -16,5 +16,5 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261204-2200 · INVESTIGACIÓN-MOTOR-10 · buzon/NUBE-INVESTIGACION-MOTOR/20261204-1900-COORDINACION-fechas-chrome-firefox-safari.md · confirmado 20261204-2222 buzon/COORDINACION/20261204-2222-INVESTIGACION-MOTOR-10-fechas-chrome-y-modo-disenador.md
 - 20261204-2226 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261204-1900-COORDINACION-sin-324-va-en-330.md · confirmado 20261204-2228 buzon/COORDINACION/20261204-2228-SEGURIDAD-PORTES-33-acuse-sin-324.md
 - 20261204-2229 · LOCAL-25 · buzon/LOCAL/20261204-2240-COORDINACION-comprobaciones-motor-48.md · confirmado 20261204-2229 mensaje de LOCAL-25
-- 20261204-2244 · LOCAL-25 · buzon/LOCAL/20261205-0110-MOTOR-48-flysync-solape-cuenta-prueba.md · enviado
+- 20261204-2244 · LOCAL-25 · buzon/LOCAL/20261205-0110-MOTOR-48-flysync-solape-cuenta-prueba.md · confirmado 20261204-2244 mensaje de LOCAL-25
 - 20261204-2244 · SEGURIDAD-PORTES-33 · buzon/LOCAL/20261205-0100-MOTOR-48-gl-respaldo-11-12 · enviado
