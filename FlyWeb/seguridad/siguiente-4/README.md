@@ -13,7 +13,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 |---|---|---|---|
 | chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0061` | **`fbfb7ed4b3`** (hasta `0060`: `6afee65651`; hasta `0059`: `a8fcf4c5b7`; hasta `0058`: `67a2981e9b`; hasta `0057`: `fceb0cc8c6`; hasta `0056`: `5942a0bc1e`; hasta `0055`: `b976d21a6a`; hasta `0054`: `224cfa7280`; hasta `0053`: `c2ea7dc1b7`; hasta `0052`: `48e6dd87a1`; hasta `0051`: `5ab3986283`; hasta `0050`: `fa3b99553e`; hasta `0049`: `cf12098ce8`; hasta `0048`: `7e584cf7eb`; hasta `0047`: `1d96551306`; hasta `0046`: `bd007f56a6`; hasta `0045`: `e321b0bfbd`; hasta `0044`: `1f5c3241c4`; hasta `0043`: `6fce2ee654`; hasta `0042`: `433d20de5e`; hasta `0041`: `bc123a71f3`; hasta `0040`: `104dca9cb4`; hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | `skia/0001`–`0004` | **`a8dac03f47`** (hasta `0003`: `a98849cbe8`; hasta `0002`: `8c40027f12`; solo `0001`: `046f107200`) |
-| brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0011` | **`ce2c0282fb`** (hasta `0010`: `f189901e5b`; hasta `0009`: `83560eabb0`; hasta `0008`: `feb7300533`; hasta `0007`: `55d910e9c7`; hasta `0006`: `1e1078841c`; hasta `0005`: `fe364e062b`; hasta `0004`: `0adf91dc23`; hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
+| brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0012` | **`e26773f469`** (hasta `0011`: `ce2c0282fb`; hasta `0010`: `f189901e5b`; hasta `0009`: `83560eabb0`; hasta `0008`: `feb7300533`; hasta `0007`: `55d910e9c7`; hasta `0006`: `1e1078841c`; hasta `0005`: `fe364e062b`; hasta `0004`: `0adf91dc23`; hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
 
 **Sobre el árbol de LOCAL.** El árbol de Chromium de la 3.2.3 (`local/323-chromium`) se montó sobre
@@ -307,6 +307,32 @@ con desplazamiento de línea.
 - `SharedWorkerConnectorImpl::Create()` cambia de firma, y el merge actualiza todas sus llamadas
   (`browser_interface_binders.cc`, `storage_access_handle.cc` y la prueba). Brave no usa estas clases.
 - **Aplica a Mac y Linux.** **Para LOCAL:** `content_unittests --gtest_filter='SharedWorkerServiceImplTest.*'`.
+
+## `brave-core/0012`: V8 (sandbox), la edad de las extensiones de `ArrayBuffer` se mira fuera del sandbox (crbug 580248117, **CVE-2026-141703**, Medio)
+
+V8 15.8 **`8f8da5c31b`** (main `1fe7d7f83d`; bugs 584998373, 429538831 y 580248117). Sin merge a la 15.6. Aplica tal cual
+sobre la 15.6 con `0001`–`0011`, **con su prueba**.
+
+- **El fallo (salida del sandbox):** `JSArrayBuffer::CreateExtension()` y
+  `IsolateForPointerCompression::GetExternalPointerTableSpaceFor()` decidían si un objeto es joven mirando las marcas del
+  `MemoryChunk`, que están dentro del sandbox. Corrompiéndolas, una `ArrayBufferExtension` podía quedar con una
+  generación del barrido distinta de su espacio en la `ExternalPointerTable`, y el barrido joven podía liberar una
+  extensión aún en uso (uso tras liberar fuera del sandbox).
+- **El arreglo:** `TrustedHeapLayout::InYoungGeneration()` nuevo, que mira el espacio dueño en el `BasePage` (fuera del
+  sandbox; con *sticky mark bits*, las marcas de confianza de la página y el mapa de marcado), y se usa en esos dos
+  sitios. Añade puntos de sincronización solo de pruebas en `ArrayBufferSweeper` y `CreateExtension()`, y la prueba
+  `sandbox/regress/regress-580248117.js` (se salta en compilaciones sin puntos de sincronización de pruebas, en
+  `mjsunit.status`). Todas las API que usa existen en la 15.6 (`BasePage::owner_identity()`,
+  `MutablePage::trusted_main_thread_flags_`, `MarkBitFromAddress(isolate, bitmap, address)`,
+  `SYNCHRONIZATION_POINT_TEST_ONLY`, `%BlockAt`, el campo `extension` de `JS_ARRAY_BUFFER_TYPE` en el mapa del sandbox).
+- `mjsunit.status` ya lleva un parche de FlyWeb: su `.patch` se regenera contra 15.6.75.66 (`917584bd`); los otros ocho
+  `.patch` son nuevos.
+- **Época de caché:** sin cambio (solo C++ del *heap* y del sandbox).
+- **Para D8-LINUX:** `d8`, mjsunit `sandbox/regress/regress-580248117` (necesita `v8_enable_sandbox`,
+  `--sandbox-testing` y puntos de sincronización de pruebas) y `mjsunit/*` con `--stress-scavenge`.
+- Séptimo de los 13 Medios de V8 del boletín del 01-12. Queda en texto `84ebd31a24`. **`4b4dc90e50` ya no aplica en
+  texto:** le falla un bloque de `src/heap/sweeper.cc` encima de `0005` (LiveObjectRange). Fallan también `aea5d8e485`,
+  `bac26ebbe7`, `1db26676c2` y `f1b3ff97d9`.
 
 ## `brave-core/0011`: V8 (sandbox), los *accessors* se leen una sola vez del `LookupIterator` (crbug 581436208, **CVE-2026-141821**, Medio)
 
@@ -1222,3 +1248,5 @@ Dos merges M156 de la **8078** (04-12). Aplican limpio.
   Desktop), `ba0251a862` (XTB), `fe8307cb`, `68b8b828`, `9d19cce015` (pruebas), `e120f68d95` (vuelve un `CHECK` a `DCHECK`), XTB, PGO y *orderfiles*: funcionales, de pruebas o de Android.
 - **8154 `dcefde5abf`** [M159] «ash: Guard re-entrant bubble handling in AshMessagePopupCollection» (588314324): solo
   ChromeOS (ash). **8154 `b417ffaa28`**: LKGM de ChromeOS.
+- **8154 `8522025d38`** [M159] «[WebGL] Reset SharedGpuContext in DrawingBufferTest::TearDown» (585643287): solo pruebas
+  (`drawing_buffer_test.cc`). **8154 `b95ad6c693`**: XTB.
