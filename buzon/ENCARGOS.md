@@ -1,0 +1,18 @@
+# Registro de encargos (DIRECTIVAS, «Encargos a otros agentes: solo cuentan con acuse», Titín 04-12-2026)
+
+Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.py` al cerrar cada turno):
+
+`- AAAAMMDD-HHMM · DESTINO · buzon/<PAPEL>/<nota> · enviado`
+`- AAAAMMDD-HHMM · DESTINO · buzon/<PAPEL>/<nota> · confirmado AAAAMMDD-HHMM <respuesta>`
+
+- `enviado`: SendMessage con éxito y nota en el buzón, sin acuse todavía. A las 2 h sin acuse, se avisa a Titín.
+- `confirmado`: el agente ha contestado (mensaje o nota en `buzon/COORDINACION/`); se cambia la misma línea.
+
+## Encargos
+- 20261204-2200 · MOTOR-48 · buzon/NUBE-MOTOR/20261204-1300-COORDINACION-wpt-inset-y-ja4-158.md · confirmado 20261204-2222 buzon/COORDINACION/20261204-2300-MOTOR-48-inset-y-ja4.md
+- 20261204-2200 · MOTOR-48 · buzon/NUBE-MOTOR/20261204-1400-COORDINACION-flysync-lista-equipos · confirmado 20261204-2226 buzon/LOCAL/20261204-2330-MOTOR-48-flysync-lista-equipos
+- 20261204-2200 · MOTOR-48 · buzon/NUBE-MOTOR/20261204-1800-COORDINACION-gl-respaldo-macos-11-12.md · enviado
+- 20261204-2200 · MOTOR-48 · buzon/NUBE-MOTOR/20261204-1930-COORDINACION-botones-naranja.md · enviado
+- 20261204-2200 · INVESTIGACIÓN-MOTOR-10 · buzon/NUBE-INVESTIGACION-MOTOR/20261204-1900-COORDINACION-fechas-chrome-firefox-safari.md · confirmado 20261204-2222 buzon/COORDINACION/20261204-2222-INVESTIGACION-MOTOR-10-fechas-chrome-y-modo-disenador.md
+- 20261204-2230 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261204-1900-COORDINACION-sin-324-va-en-330.md · enviado
+- 20261204-2240 · LOCAL-25 · buzon/LOCAL/20261204-2240-COORDINACION-comprobaciones-motor-48.md · enviado
