@@ -1,0 +1,136 @@
+From 18df10672d82941ac24913766d67fa4e69d2e6c6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 22:26:09 +0000
+Subject: [PATCH] FlySync server: /aparatos/modelo, a device fixes its own
+ model with its token
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The 3.2.3 client already sends it (UpdateModelIfChanged) and got a 404, so a
+Linux that joined as «Mac» with 3.2.2-50 kept showing «Mac».
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ FlyWeb/servidor/sync/cuenta/README.md      |  1 +
+ FlyWeb/servidor/sync/cuenta/cuenta_test.go | 40 ++++++++++++++++++++++
+ FlyWeb/servidor/sync/cuenta/gestion.go     | 29 ++++++++++++++++
+ FlyWeb/servidor/sync/cuenta/servicio.go    |  1 +
+ 4 files changed, 71 insertions(+)
+
+diff --git a/FlyWeb/servidor/sync/cuenta/README.md b/FlyWeb/servidor/sync/cuenta/README.md
+index f56f581d7615028596598d2f4dee2b2ec2df9d19..c6dfbf3d6b864fec6776aeb2703f137f3a02cab4 100644
+--- a/FlyWeb/servidor/sync/cuenta/README.md
++++ b/FlyWeb/servidor/sync/cuenta/README.md
+@@ -58,6 +58,7 @@ guion, espacios y minúsculas).
+ | `aparatos/quitar` | prueba `aparatos-quitar` | `aparato` | `{}` |
+ | `aparatos/renovar` | prueba `aparatos-renovar` | `aparato secreto` (sin el secreto, 403), o `modelo nombre` para darse de alta (Mac unido con las 24 palabras; avisa) | `cuenta aparato token [secreto, solo al darse de alta]` |
+ | `aparatos/renombrar` | prueba `aparatos-renombrar` | `aparato nombre` | `{}` |
++| `aparatos/modelo` | token (solo el aparato del token) | `modelo` | `{}` (sin aviso ni evento: el modelo lo pone el programa; 3.2.3, `UpdateModelIfChanged`) |
+ | `eventos` | token o prueba `eventos` (si vienen las dos, cuenta la prueba) | `desde` (último `n` leído) | `estado [cuenta] [email, solo con prueba: S2] [borrado] eventos: [n tipo fecha datos]` |
+ | `no-he-sido-yo` | prueba `no-he-sido-yo` | `{}` | `{}` |
+ | `cuenta/borrar` | prueba `cuenta-borrar` | `{}` | `{}` |
+diff --git a/FlyWeb/servidor/sync/cuenta/cuenta_test.go b/FlyWeb/servidor/sync/cuenta/cuenta_test.go
+index 5d4b8140238fc4594a9221ea15f8f040ec093898..81ee09c0622f30328428672a1a9758a7a0eca477 100644
+--- a/FlyWeb/servidor/sync/cuenta/cuenta_test.go
++++ b/FlyWeb/servidor/sync/cuenta/cuenta_test.go
+@@ -849,3 +849,43 @@ func TestAutorDeLosEventos(t *testing.T) {
+ 		t.Fatalf("contrasena-cambiada: %v", d)
+ 	}
+ }
++
++// aparatos/modelo: el aparato del token corrige su propio modelo (el Linux de la 3.2.2-50 entró como «Mac»).
++func TestAparatosModelo(t *testing.T) {
++	b := nuevoBanco(t, nil)
++	a, m := nuevoMac("Mac de Ana"), nuevoMac("UbuntuX86")
++	b.crearCuenta(a, emailA, clave)
++	b.entrar(m, emailA, clave)
++	modeloDe := func(quien *mac) string {
++		t.Helper()
++		r := b.conToken(a, "/aparatos/listar", map[string]any{})
++		esperar(t, r, 200, "listar")
++		for _, x := range r.cuerpo["aparatos"].([]any) {
++			if d := x.(map[string]any); d["id"] == quien.aparato {
++				return d["modelo"].(string)
++			}
++		}
++		t.Fatalf("no está el aparato %s", quien.aparato)
++		return ""
++	}
++	antesA := modeloDe(a)
++	esperar(t, b.conToken(m, "/aparatos/modelo", map[string]string{"modelo": "Linux x86_64"}), 200, "modelo")
++	if got := modeloDe(m); got != "Linux x86_64" {
++		t.Fatalf("modelo de m: %q", got)
++	}
++	if got := modeloDe(a); got != antesA {
++		t.Fatalf("ha cambiado el modelo de otro aparato: %q", got)
++	}
++	// Repetirlo con el mismo modelo no falla.
++	esperar(t, b.conToken(m, "/aparatos/modelo", map[string]string{"modelo": "Linux x86_64"}), 200, "modelo repetido")
++	// Sin token, o con un modelo no válido, no.
++	sinToken := *m
++	sinToken.token = ""
++	if r := b.conToken(&sinToken, "/aparatos/modelo", map[string]string{"modelo": "Mac"}); r.codigo == 200 {
++		t.Fatalf("sin token: %d", r.codigo)
++	}
++	esperar(t, b.conToken(m, "/aparatos/modelo", map[string]string{"modelo": ""}), http.StatusBadRequest, "modelo vacío")
++	if got := modeloDe(m); got != "Linux x86_64" {
++		t.Fatalf("modelo de m tras las llamadas malas: %q", got)
++	}
++}
+diff --git a/FlyWeb/servidor/sync/cuenta/gestion.go b/FlyWeb/servidor/sync/cuenta/gestion.go
+index df4234aadfc23dea0acfc2af13274a3e09fe251c..3611c067bee8b43576f0cebf6b98b10d0cfe5ce7 100644
+--- a/FlyWeb/servidor/sync/cuenta/gestion.go
++++ b/FlyWeb/servidor/sync/cuenta/gestion.go
+@@ -209,6 +209,35 @@ func (s *Servicio) aparatosRenombrar(p *peticion) (int, any) {
+ 	return http.StatusOK, struct{}{}
+ }
+ 
++// aparatos/modelo: el aparato del token corrige su propio modelo (3.2.3: `UpdateModelIfChanged`; la 3.2.2-50 de Linux
++// se dio de alta como «Mac»). Solo con el token y solo el suyo: no toca otros aparatos ni avisa, porque el modelo
++// lo pone el programa y no la persona.
++func (s *Servicio) aparatosModelo(p *peticion) (int, any) {
++	var q pedirAparato
++	if !p.leer(&q) || !validoModelo(q.Modelo) {
++		return malaPeticion()
++	}
++	ap, err := s.porToken(p)
++	if err != nil {
++		return interno()
++	}
++	if ap == nil {
++		return malToken()
++	}
++	if ap.modelo == q.Modelo {
++		return http.StatusOK, struct{}{}
++	}
++	err = s.alm.enTx(p.ctx, func(tx *sql.Tx) error {
++		_, err := tx.ExecContext(p.ctx, `UPDATE cuenta_aparatos SET modelo = ? WHERE cuenta = ? AND id = ?`,
++			q.Modelo, ap.cuenta, ap.id)
++		return err
++	})
++	if err != nil {
++		return interno()
++	}
++	return http.StatusOK, struct{}{}
++}
++
+ // --- eventos (§6.2): con el token o con la prueba de cadena (aunque el token esté invalidado) ---
+ 
+ type eventoListado struct {
+diff --git a/FlyWeb/servidor/sync/cuenta/servicio.go b/FlyWeb/servidor/sync/cuenta/servicio.go
+index 1eb862c54b6b8020d0e21658a091fb89c2055b5d..47b21c38903e9db743e0733a263660863ec87656 100644
+--- a/FlyWeb/servidor/sync/cuenta/servicio.go
++++ b/FlyWeb/servidor/sync/cuenta/servicio.go
+@@ -181,6 +181,7 @@ func (s *Servicio) Router() http.Handler {
+ 		"/aparatos/quitar":                   s.aparatosQuitar,
+ 		"/aparatos/renovar":                  s.aparatosRenovar,
+ 		"/aparatos/renombrar":                s.aparatosRenombrar,
++		"/aparatos/modelo":                   s.aparatosModelo,
+ 		"/eventos":                           s.eventos,
+ 		"/no-he-sido-yo":                     s.noHeSidoYo,
+ 		"/cuenta/borrar":                     s.cuentaBorrar,
+-- 
+2.43.0
+
