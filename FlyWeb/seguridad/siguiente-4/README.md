@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0056` | **`5942a0bc1e`** (hasta `0055`: `b976d21a6a`; hasta `0054`: `224cfa7280`; hasta `0053`: `c2ea7dc1b7`; hasta `0052`: `48e6dd87a1`; hasta `0051`: `5ab3986283`; hasta `0050`: `fa3b99553e`; hasta `0049`: `cf12098ce8`; hasta `0048`: `7e584cf7eb`; hasta `0047`: `1d96551306`; hasta `0046`: `bd007f56a6`; hasta `0045`: `e321b0bfbd`; hasta `0044`: `1f5c3241c4`; hasta `0043`: `6fce2ee654`; hasta `0042`: `433d20de5e`; hasta `0041`: `bc123a71f3`; hasta `0040`: `104dca9cb4`; hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0058` | **`67a2981e9b`** (hasta `0057`: `fceb0cc8c6`; hasta `0056`: `5942a0bc1e`; hasta `0055`: `b976d21a6a`; hasta `0054`: `224cfa7280`; hasta `0053`: `c2ea7dc1b7`; hasta `0052`: `48e6dd87a1`; hasta `0051`: `5ab3986283`; hasta `0050`: `fa3b99553e`; hasta `0049`: `cf12098ce8`; hasta `0048`: `7e584cf7eb`; hasta `0047`: `1d96551306`; hasta `0046`: `bd007f56a6`; hasta `0045`: `e321b0bfbd`; hasta `0044`: `1f5c3241c4`; hasta `0043`: `6fce2ee654`; hasta `0042`: `433d20de5e`; hasta `0041`: `bc123a71f3`; hasta `0040`: `104dca9cb4`; hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | `skia/0001`–`0004` | **`a8dac03f47`** (hasta `0003`: `a98849cbe8`; hasta `0002`: `8c40027f12`; solo `0001`: `046f107200`) |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0010` | **`f189901e5b`** (hasta `0009`: `83560eabb0`; hasta `0008`: `feb7300533`; hasta `0007`: `55d910e9c7`; hasta `0006`: `1e1078841c`; hasta `0005`: `fe364e062b`; hasta `0004`: `0adf91dc23`; hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -952,6 +952,27 @@ Merge M156 de la **8078** **`b5eb48cefe`** (04-12; main `ee991c0e78`; bugs 59289
   toca. **Aplica a Mac y Linux.**
 - **Para LOCAL:** `blink_unittests --gtest_filter='*HTMLVideoElementTest.PosterLazyLoadDoesNotDefer*:*HTML*Element*:*LazyLoadMedia*'`.
 
+## `chromium/0057`–`0058`: [M156] Estilo y prerenderizado: recálculo reanudado de contenedores y `NavigationRequest` destruida (crbugs 589815788, 591378379)
+
+Dos merges M156 de la **8078** (04-12). Aplican limpio; sus gemelos M159 de la 8154 son idénticos.
+
+- **`0057`** = **`62ad18a8`** (main `9725dc2718`; bugs 592898007 y 589815788; Change-Id `I134175c0f2…`): al reanudar en
+  `Element::RecalcStyle()` el recálculo de estilo saltado de un contenedor (*container queries*), se marca
+  `SetChildNeedsStyleRecalc()` para recorrer los hijos aunque el `child_change` guardado no lo pida; antes podía quedar
+  un subárbol sin recalcular si se impedía el salto en un contenedor y se permitía en otro más abajo (*crash* en el
+  diseño). Más el *crashtest* WPT `container-queries/crashtests/chrome-bug-589815788-crash.html`. Brave no toca
+  `element.cc`. Gemelo M159 8154 `2de38342`, idéntico.
+- **`0058`** = **`d0637c01`** (main `a4e391b7c4`; bugs 593322283 y 591378379; Change-Id `Ic1a74c0dff…`):
+  `NavigationRequest::OnPrerenderingActivationChecksComplete()` comprueba un `WeakPtr` tras `ReserveHostToActivate()` y
+  sale si la `NavigationRequest` ya no existe (**uso tras liberar** en el proceso del navegador si la reserva la
+  destruye). Es un *Pure-Cherry-Pick*: gitiles dio 000 con el diff del merge y se montó con el de main (mismo contenido;
+  en la 156 entra con desplazamiento de −122 líneas). `ReservedPrerenderHostInfo` y `weak_factory_` existen en la 156.
+  Brave sustituye `navigation_request.cc` por `chromium_src` (solo `#include`, sin macros) y lo parchea en otras
+  funciones (`patches/content-browser-renderer_host-navigation_request.cc.patch` sigue aplicando encima). Gemelo M159
+  8154 `20eee673`, *Pure-Cherry-Pick* del mismo commit.
+- **Aplican a Mac y Linux.** **Para LOCAL:** `blink_unittests --gtest_filter='*ContainerQuery*:*StyleRecalc*'`, el
+  *crashtest* de arriba y `content_browsertests --gtest_filter='*Prerender*Activation*'`.
+
 ## Pendientes
 
 - **8154 `c6b3f0a2e5`** [M159] «[FSA] Check moved directory contents against blocklist» (main `cdc0603dae`; crbug
@@ -959,6 +980,10 @@ Merge M156 de la **8078** **`b5eb48cefe`** (04-12; main `ee991c0e78`; bugs 59289
   destino contra la lista de rutas sensibles, no lo que contiene (p. ej. meter cosas en `.git/objects`). Aplica limpio en
   la 156 y `kFileSystemAccessWriteBlocklistCheck` está activa, pero **Brave apaga por defecto la API
   (`kFileSystemAccessAPI`)**: alcance reducido. Se espera el merge M156.
+
+- **8154 `91b3d54b`** [M159] «Promote skipped size container to reattach layout tree» (crbugs 592897441 y 591937780;
+  Change-Id `Ib4dc1a9c86…`; 04-12). Recálculo de estilo de contenedores saltados, como `0057`. Sin merge M156 todavía:
+  se espera.
 
 - **8154 `bed66dbbe1`** [M159] «Don't blur form controls synchronously on <fieldset> changes» (main `f47429fe36`; crbug
   591240690; Change-Id `I743f670972…`; 04-12). `HTMLFieldSetElement` llamaba a `blur()` de forma síncrona en mitad de
@@ -980,7 +1005,8 @@ Merge M156 de la **8078** **`b5eb48cefe`** (04-12; main `ee991c0e78`; bugs 59289
   limpio en la 156** (`RetainedRef` existe en `wtf/functional.h`), pero es M159: se espera su merge M156 (pregunta
   abierta a Titín sobre adaptar ya los M159 sencillos).
 - **Roll de V8 en la 8078 (`5231d2c91e`, 03-12):** la 8078 pasa a V8 15.6.75.99, que ya lleva los merges de
-  `brave-core/0001`, `0005` y `0006`. Si la base de FlyWeb sube a un 156 posterior a ese roll, esos tres sobran.
+  `brave-core/0001`, `0005` y `0006`. Si la base de FlyWeb sube a un 156 posterior a ese roll, esos tres sobran. El
+  04-12 llegó otro roll (8078 `a84190f9`) hasta la **15.6.75.101**, que lleva también `brave-core/0010`.
 - **Rolls de Skia en la 8078 (`d1f9cc2c1e`, `f99146e058`, `b3c7b11a9e` y `5461d7c1a5`, 03-12):** llevan Skia m156 hasta
   `fab8f48d`, es decir, `skia/0001`–`0004`. Si la base sube por encima de esos rolls, sobran.
 - **8154 `8c0b3a1b0a` [M159] WebMediaPlayerMS, validez del reproductor tras `PaintCanvasVideoRenderer::Copy`**
