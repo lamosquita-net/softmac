@@ -82,3 +82,6 @@ f50c0fc72d2ad4df13a5bb99a396c4e8ff265b024f3152ff2be897d99eb99fa7  chromium/0063-
 169f5a7c8e915dcd9c0574bb980f973eb40185323223ba4403d84a66d1caa158  chromium/0064-M156-Preserve-zero-sign-in-CSSNumericLiteralValue-Eq.patch
 a9c911de218cea0db48c32acc316a27fe377f82f0eb4c2b9af2d86b3ecb82d36  chromium/0065-M156-macOS-Scope-allow-file-issue-extension-GPU-sand.patch
 e4e0ded684c60c9c3a8dcf296fee3ca44752f9d6d709ca09fecbd4bceb9562c0  chromium/0066-M156-content-Guard-RenderWidgetHostImpl-OnWheelEvent.patch
+21e00b5c45a59fdecb45cc8a76f2aee9134d1151b137eba8e53997a554a0d1d5  chromium/0067-M156-bluetooth-Scope-and-guard-device_chooser_contro.patch
+eb788f6a592c819d1fba0d42e3be4fd29acb6d165fd938b1697b96bf53f46f9a  chromium/0068-M156-grid-Prevent-stale-subgrid-fragments-from-measu.patch
+6896ad42593d743e617ecd795734bfe4e48345800e2704f70dd4e8d05f8ad1d0  chromium/0069-M156-grid-lanes-Skip-final-baseline-alignment-during.patch

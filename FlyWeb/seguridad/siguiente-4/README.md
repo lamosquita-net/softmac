@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0066` | **`ec3d6ddbef`** (hasta `0065`: `fe6d28e98f`; hasta `0064`: `5cfae1714e`; hasta `0063`: `8a3572e903`; hasta `0062`: `a0cf8e96d4`; hasta `0061`: `fbfb7ed4b3`; hasta `0060`: `6afee65651`; hasta `0059`: `a8fcf4c5b7`; hasta `0058`: `67a2981e9b`; hasta `0057`: `fceb0cc8c6`; hasta `0056`: `5942a0bc1e`; hasta `0055`: `b976d21a6a`; hasta `0054`: `224cfa7280`; hasta `0053`: `c2ea7dc1b7`; hasta `0052`: `48e6dd87a1`; hasta `0051`: `5ab3986283`; hasta `0050`: `fa3b99553e`; hasta `0049`: `cf12098ce8`; hasta `0048`: `7e584cf7eb`; hasta `0047`: `1d96551306`; hasta `0046`: `bd007f56a6`; hasta `0045`: `e321b0bfbd`; hasta `0044`: `1f5c3241c4`; hasta `0043`: `6fce2ee654`; hasta `0042`: `433d20de5e`; hasta `0041`: `bc123a71f3`; hasta `0040`: `104dca9cb4`; hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0069` | **`8391afafc7`** (hasta `0068`: `6677029f81`; hasta `0067`: `fe88f957ad`; hasta `0066`: `ec3d6ddbef`; hasta `0065`: `fe6d28e98f`; hasta `0064`: `5cfae1714e`; hasta `0063`: `8a3572e903`; hasta `0062`: `a0cf8e96d4`; hasta `0061`: `fbfb7ed4b3`; hasta `0060`: `6afee65651`; hasta `0059`: `a8fcf4c5b7`; hasta `0058`: `67a2981e9b`; hasta `0057`: `fceb0cc8c6`; hasta `0056`: `5942a0bc1e`; hasta `0055`: `b976d21a6a`; hasta `0054`: `224cfa7280`; hasta `0053`: `c2ea7dc1b7`; hasta `0052`: `48e6dd87a1`; hasta `0051`: `5ab3986283`; hasta `0050`: `fa3b99553e`; hasta `0049`: `cf12098ce8`; hasta `0048`: `7e584cf7eb`; hasta `0047`: `1d96551306`; hasta `0046`: `bd007f56a6`; hasta `0045`: `e321b0bfbd`; hasta `0044`: `1f5c3241c4`; hasta `0043`: `6fce2ee654`; hasta `0042`: `433d20de5e`; hasta `0041`: `bc123a71f3`; hasta `0040`: `104dca9cb4`; hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | `skia/0001`–`0004` | **`a8dac03f47`** (hasta `0003`: `a98849cbe8`; hasta `0002`: `8c40027f12`; solo `0001`: `046f107200`) |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0013` | **`ef3fb71624`** (hasta `0012`: `e26773f469`; hasta `0011`: `ce2c0282fb`; hasta `0010`: `f189901e5b`; hasta `0009`: `83560eabb0`; hasta `0008`: `feb7300533`; hasta `0007`: `55d910e9c7`; hasta `0006`: `1e1078841c`; hasta `0005`: `fe364e062b`; hasta `0004`: `0adf91dc23`; hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -1134,8 +1134,41 @@ Gravedad sin publicar. Brave no parchea estos ficheros. Los tres gemelos M159 de
     `OnKeyboardEventAck()`. Afecta a Mac y Linux.
   - **Para LOCAL:** `content_unittests --gtest_filter='RenderWidgetHostTest.DestroyingHostDuringHandleWheelEvent'`.
 
+## `chromium/0067`–`0069`: [M156] Web Bluetooth, *subgrid* y *grid-lanes* (crbugs 591240686, 591927073, 592157376)
+
+Tres merges M156 de la **8078** del 04-12. Aplican limpio y están verificados con `git am` (árbol `8391afafc7`). La
+gravedad no está publicada y Brave no parchea esos ficheros. Los gemelos M159 de la 8154 son **idénticos**:
+`eb3e2fcf8b`, `2e4e6096f9` y `f34ff3854a`.
+
+- **`0067`, 8078 `accc356538`** (main `633d6dde07`; bugs 592897243 y 591240686; Change-Id `I84e2740bef…`).
+  - **El fallo:** `WebBluetoothServiceImpl::OnGetDevice()` vaciaba siempre `device_chooser_controller_`. Un *callback*
+    retrasado de una petición `requestDevice()` anterior, ya sustituida, podía destruir el selector activo de la
+    siguiente. Al cerrar ese selector se podía destruir el `RenderFrameHost` y el propio servicio, y la llamada siguiente
+    a `render_frame_host().IsActive()` usaba memoria liberada en el proceso del navegador.
+  - **El arreglo:** un identificador por petición (`device_chooser_request_id_`), y además se comprueba un `WeakPtr`.
+  - **Para LOCAL:** `content_unittests --gtest_filter='WebBluetoothServiceImplTest.StaleOnGetDeviceDoesNotResetActiveChooser:WebBluetoothServiceImplTest.DestroyedDuringOnGetDeviceReset'`.
+- **`0068`, 8078 `094976e142`** (main `1ecf6bae23`; bugs 593321895, 591927073 y 575916165; Change-Id `I5c9d3ab7c0…`).
+  - **El fallo:** un elemento de *grid* medido directamente por su *subgrid* podía sustituir su fragmento guardado
+    mientras el *subgrid* en caché seguía apuntando al viejo (fragmentos obsoletos en el *layout*).
+  - **El arreglo:** se marca cuándo el padre de un elemento es un *subgrid* y entonces se desactivan los efectos
+    secundarios del *layout*.
+  - **Contrapartida, dicha por Google:** empeora el rendimiento de `nested-grid-subgrid-resize.html`, que pasa a
+    `[ Skip Timeout ]` en `TestExpectations`.
+  - **Para LOCAL:** la prueba `fast/css-grid-layout/subgrid-item-remeasure-stale-fragment.html`.
+- **`0069`, 8078 `c261dd2611`** (main `4c4246662b`; bugs 592896815 y 592157376; Change-Id `I35a682c856…`).
+  - **El fallo:** en *grid-lanes*, `CompleteFinalBaselineAlignment()` también se ejecutaba al calcular los tamaños
+    mínimo y máximo, y dejaba referencias a fragmentos obsoletos.
+  - **Alcance:** en la 156 `CSSGridLanesLayout` es `experimental`, así que no se alcanza por defecto. Se lleva por ser
+    un merge limpio e inocuo.
+  - **Para LOCAL:** la WPT `css/css-grid/grid-lanes/baseline/grid-lanes-baseline-min-max-container-query.html`.
+
 ## Pendientes
 
+- **8154 `d770b7ab26` libvpx, dos arreglos del codificador VP9** (cherry-pick a la M159 de libvpx `062d1edcd8`,
+  «Check mv_limits for reuse part MV in NEWMV search», bug 591187675, y `9b43d01d84`, «Fix dynamic SVC when LAST is the
+  inter-layer ref», bug 590961992). Gravedad sin publicar. Afectan a la codificación VP9, por ejemplo en WebRTC, en Mac
+  y Linux. **La 156 usa la misma base de libvpx (`6f89cfbcc9`)**, así que entrarían tal cual. Se espera su *roll* M156;
+  cuando llegue, irán como `libvpx/0001`–`0002`.
 - **8154 `0c3cd0867a` [M159] Entrada, uso tras liberar y punteros colgantes al repartir eventos de ratón** (crbug
   592265120; main `4801122fe3`; Change-Id `Id989bd0b0d…`, 04-12). En el proceso del navegador, el reparto síncrono de un
   evento de ratón podía destruir el *router*, la vista raíz o la vista destino a mitad de camino.
@@ -1220,6 +1253,7 @@ Gravedad sin publicar. Brave no parchea estos ficheros. Los tres gemelos M159 de
   los 5 ficheros.
 - **`chromium/0063`** (XSLT, merge M156): su gemelo M159 8154 `daca3e8d18` (04-12) es **idéntico**.
 - **`chromium/0064`–`0066`** (merges M156): sus gemelos M159 8154 `a6991483e3`, `9b9bc843b1` y `2327dc9421` son **idénticos**.
+- **`chromium/0067`–`0069`** (merges M156): sus gemelos M159 8154 `eb3e2fcf8b`, `2e4e6096f9` y `f34ff3854a` son **idénticos**.
 
 ## Revisados y no aplicables
 
