@@ -446,8 +446,10 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   brave-core/0001, V8 585624828) es la **3.2.1**, que tendrá que volver a subir `kFlyWebCacheEpoch` por el de V8. Nada más
   entra en la 3.2.0 sin que lo diga Titín. Su paso de D8-LINUX se puede quitar del encargo de la 3.2.0 o pasarse aparte.
 - **Canales con la COORDINACIÓN en local (Titín, 21-11; COORDINACIÓN-57):** la COORDINACIÓN corre en la 7,1. Órdenes a la
-  nube: `SendMessage` y copia escrita en `buzon/NUBE-<PAPEL>/` (p. ej. `NUBE-MOTOR`, `NUBE-SEGURIDAD-PORTES`); cada agente de
-  la nube la lee al empezar cada turno. Respuestas e informes de la nube: **siempre por escrito** en `buzon/COORDINACION/`.
+  nube: `SendMessage` y copia escrita en `buzon/NUBE-<PAPEL>/` (p. ej. `NUBE-MOTOR`, `NUBE-SEGURIDAD-PORTES`); **corrección
+  (Titín, 05-12): los agentes de la nube NO leen `buzon/NUBE-<PAPEL>/`**; lo que les llega es el `SendMessage`. Esa
+  carpeta es solo archivo escrito del encargo: una nota ahí sin mensaje directo es un encargo no enviado (ver «Encargos a
+  otros agentes: solo cuentan con acuse», 04-12). Respuestas e informes de la nube: **siempre por escrito** en `buzon/COORDINACION/`.
   Para agentes nuevos de la nube, el método preferido es **un agente por tarea** con encargo escrito, que se releva solo si
   la tarea es larga; si la COORDINACIÓN local no puede abrirlos, deja el texto y los abre Titín. Pasar todo a Ubuntu: no.
 - **COORDINACIÓN en local y sin cartero (Titín, 21-11 noche, «sí, las dos»; propuesta de ARQUITECTURA, #1184):** la COORDINACIÓN se queda en la MacPro7,1 y **el cartero se retira**. Ajustes: (1) toda orden con contenido a un local va también por escrito en `buzon/<PAPEL>/` con su línea en `ENTREGADO.md`; (2) la COORDINACIÓN hace `git fetch` de `buzon` al empezar cada turno (el vigilante de 30 min es solo ayuda); (3) se vigila la rama `buzon` entera, no solo `buzon/COORDINACION/`. Horas con `date -u`. Se revisa al cerrar la 3.2.1.
@@ -692,6 +694,10 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
     `:heading`, `hanging-punctuation`, `chunks/windows`, `Promise.allKeyed`, `import defer`… no se portan de serie: ninguna
     versión de Chrome las tiene y delatarían la versión declarada. Llegan cuando Chrome las encienda. El **modo
     diseñador** (encenderlas solo para quien lo active) se estudia, sin compilar ni fecha.
+  - **Huella TLS con 158 (Titín, 05-12):** **Trust Anchor IDs (0xca34) se queda apagada**, como la tiene Brave; sin parche.
+    `server_padding` (0x12e0) también queda como está: es un experimento de variations que no llevan todos los Chrome 158
+    (LOCAL-25: sin él, la CfT da `t13d1517h2_8daaf6152771_cb7bf5808d99`). Estudio en
+    `buzon/COORDINACION/20261204-2300-MOTOR-48-inset-y-ja4.md`.
 - **FlyWeb también innova (Titín, 13-11 noche; COORDINACIÓN-41; amplía «Flink a nuestro ritmo»):** además de seguir a
   Chrome, FlyWeb puede implementar funciones nuevas de los estándares (HTML, CSS, JS, APIs) aunque ningún otro navegador
   las tenga aún. **Las elige Titín como diseñador web.** INVESTIGACIÓN-MOTOR le presenta las tendencias nuevas, con
