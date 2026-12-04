@@ -209,6 +209,35 @@ func (s *Servicio) aparatosRenombrar(p *peticion) (int, any) {
 	return http.StatusOK, struct{}{}
 }
 
+// aparatos/modelo: el aparato del token corrige su propio modelo (3.2.3: `UpdateModelIfChanged`; la 3.2.2-50 de Linux
+// se dio de alta como «Mac»). Solo con el token y solo el suyo: no toca otros aparatos ni avisa, porque el modelo
+// lo pone el programa y no la persona.
+func (s *Servicio) aparatosModelo(p *peticion) (int, any) {
+	var q pedirAparato
+	if !p.leer(&q) || !validoModelo(q.Modelo) {
+		return malaPeticion()
+	}
+	ap, err := s.porToken(p)
+	if err != nil {
+		return interno()
+	}
+	if ap == nil {
+		return malToken()
+	}
+	if ap.modelo == q.Modelo {
+		return http.StatusOK, struct{}{}
+	}
+	err = s.alm.enTx(p.ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(p.ctx, `UPDATE cuenta_aparatos SET modelo = ? WHERE cuenta = ? AND id = ?`,
+			q.Modelo, ap.cuenta, ap.id)
+		return err
+	})
+	if err != nil {
+		return interno()
+	}
+	return http.StatusOK, struct{}{}
+}
+
 // --- eventos (§6.2): con el token o con la prueba de cadena (aunque el token esté invalidado) ---
 
 type eventoListado struct {
