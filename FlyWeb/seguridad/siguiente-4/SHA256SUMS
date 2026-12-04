@@ -71,3 +71,4 @@ a7babccbd5dc7660de169bcdb9e9d3566aa1971d06d1c5d945efb4ab5d687304  brave-core/000
 2fd1e8341110af1d2d57ee26cf87813ba0d2edd3843697103b59d0ccaef32033  brave-core/0010-v8-turn-dead-speculative-Div-Mod-into-DeadValue-M156.patch
 cb64702fcc2753ecbce6485ac39c350948d6f8456af4553246753958b87b2889  chromium/0057-M156-Mark-resumed-elements-for-skipped-style-recalc-.patch
 5283e2d9db2c99a36b3cbaba4a8e46c1b7282ed94524207681ffbf44424237b6  chromium/0058-M156-Prerender-Add-WeakPtr-check-after-ReserveHostTo.patch
+f4eb2a9dd607d3bead6c66bc1216838dffd478d864ebcb39dc37147e204e282a  chromium/0059-M156-Promote-skipped-size-container-to-reattach-layo.patch
