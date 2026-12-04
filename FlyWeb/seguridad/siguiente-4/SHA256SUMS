@@ -57,3 +57,7 @@ cdbb408d7fca3c36fde71fb623827ab3daf7afee8477e17add88cdcf5ec04042  chromium/0044-
 b6aed10dd53165e5a5a2806d1f78b6403c04788e17d2a64335c51de5ea97df48  chromium/0045-M156-Fix-UAF-in-ContextualSearchboxHandler-and-Compo.patch
 902e94d8eadf57a2e36dd1761468f65cec977da025753f094600931afa390b25  chromium/0046-M156-Store-mime_type_-by-value-in-PasswordProtection.patch
 23b6cdaaceec42e18682c1d24392aa83b92b005cc2b50cc4438e535ce67c25ce  chromium/0047-M156-webcodecs-Defer-media_encoder_-deletion-via-Del.patch
+cdd346f07885a8e70c5959fe46f10a9d15a6a67574fecc45bc2978af826dfb62  chromium/0048-M156-logo-Do-not-follow-symbolic-or-hard-links-in-Lo.patch
+dd8ddabc352b78bf015658b179cbc9c2324ac434ff720e4b58eb46861f794ff1  chromium/0049-M156-Require-HTTPS-for-Optimization-Guide-model-down.patch
+c78c35cc8a32553cc1020e512b4d6fc5aedde3b26fddf07b3cbc3dbf38f991b0  chromium/0050-M156-Make-ShowCreatedPopupWidgetInterceptor-safe-whe.patch
+afacdd0dfe5cabeccc5539d85334c5d090ca8e9b097a7ad5f7ced6a7681f27be  chromium/0051-M156-Close-popup-widgets-whose-creator-frame-isn-t-f.patch

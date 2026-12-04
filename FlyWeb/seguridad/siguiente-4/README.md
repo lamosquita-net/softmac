@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0047` | **`1d96551306`** (hasta `0046`: `bd007f56a6`; hasta `0045`: `e321b0bfbd`; hasta `0044`: `1f5c3241c4`; hasta `0043`: `6fce2ee654`; hasta `0042`: `433d20de5e`; hasta `0041`: `bc123a71f3`; hasta `0040`: `104dca9cb4`; hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0051` | **`5ab3986283`** (hasta `0050`: `fa3b99553e`; hasta `0049`: `cf12098ce8`; hasta `0048`: `7e584cf7eb`; hasta `0047`: `1d96551306`; hasta `0046`: `bd007f56a6`; hasta `0045`: `e321b0bfbd`; hasta `0044`: `1f5c3241c4`; hasta `0043`: `6fce2ee654`; hasta `0042`: `433d20de5e`; hasta `0041`: `bc123a71f3`; hasta `0040`: `104dca9cb4`; hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | `skia/0001`–`0004` | **`a8dac03f47`** (hasta `0003`: `a98849cbe8`; hasta `0002`: `8c40027f12`; solo `0001`: `046f107200`) |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0007` | **`55d910e9c7`** (hasta `0006`: `1e1078841c`; hasta `0005`: `fe364e062b`; hasta `0004`: `0adf91dc23`; hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -798,27 +798,53 @@ abierta a COORDINACIÓN); inocuo si no. **Para LOCAL:** `components_unittests --
 `VideoEncoder::ContinueConfigureWithGpuFactories` destruían el codificador desde sus propias *callbacks*: uso tras
 liberar. Mac y Linux. **Para LOCAL:** `blink_unittests --gtest_filter='VideoEncoderTest.*'`.
 
+## `chromium/0048`: [M156] Logotipos del buscador, `LogoCache` no sigue enlaces simbólicos ni duros (crbug 582744956)
+
+**`9faa56c7c3`** de la **8078** (04-12; main `36b80cfcea`; Change-Id `I0fc83907d5…`). Merge M156, idéntico al M159 8154
+`34e3dcd498` (estaba en «Pendientes»). La caché de logotipos leía, escribía y borraba con funciones que siguen enlaces;
+ahora abre el directorio con `O_NOFOLLOW`/`O_DIRECTORY` y trabaja con `openat()`/`unlinkat()` (ficheros nuevos
+`logo_cache_dir*`). Ataque local; es dudoso que FlyWeb use esa caché (la NTP de Brave no muestra *doodles*), pero es
+inocuo. **Para LOCAL:** `components_unittests --gtest_filter='LogoCacheTest.*:LogoCacheDirTest.*'`.
+
+## `chromium/0049`: [M156] Optimization Guide, HTTPS obligatorio para descargar modelos (crbug 582925773)
+
+**`65b8e8fab2`** de la **8078** (04-12; main `c5717603e7`; Change-Id `Ib25cd41b84…`). Merge M156 (sustituye a la espera
+del M159 8154 `3601aecd28`). `PredictionManager::StartModelDownload()` solo comprobaba que la URL fuera válida
+(aceptaba `http://` y `file://`); ahora `IsValidModelDownloadURL()` exige HTTPS. Importa solo si FlyWeb descarga modelos
+de Optimization Guide (pregunta abierta a COORDINACIÓN); inocuo si no. **Para LOCAL:** `components_unittests
+--gtest_filter='ModelUtilTest.*:PredictionManagerTest.*'`.
+
+## `chromium/0050`: [M156] Pruebas, `ShowCreatedPopupWidgetInterceptor` sobrevive al cierre del *popup* (crbug 575312381) — solo pruebas
+
+**`af0f41351e`** de la **8078** (04-12; Change-Id `I41fcaeffac…`). Merge M156 del M159 8154 `c510667766`: preparación de
+pruebas (`site_per_process_browsertest.cc`) para 0051 y para el arreglo de *popups* huérfanos que vendrá después. Sin
+cambios de código.
+
+## `chromium/0051`: [M156] Contenido, se cierran los *popups* cuyo marco creador no tiene el foco (crbug 573982579)
+
+**`7c0658eb99`** de la **8078** (04-12; main `03d7cb3447`; Change-Id `I1b96d169e6…`; bugs 592451785 y 573982579). Merge
+M156, idéntico al M159 8154 `8bfeec1526` (estaba en «Pendientes»). Gravedad sin publicar.
+
+- **El fallo:** un *popup* (p. ej. el de un `<select>`) creado por un marco sin foco podía recibir las pulsaciones de
+  teclado destinadas a otro marco, quizá de otro sitio (en Aura, el `RenderWidgetHostViewAura` raíz reenvía las teclas
+  al *popup*).
+- **El arreglo:** `WebContentsImpl::ShowCreatedWidget()` no muestra un *popup* si su creador no es el marco con foco, y
+  `SetFocusedFrame()` cierra los *popups* de otros marcos; *feature* `kPopupWidgetRequiresFocusedCreator` (activa por
+  defecto). Afecta sobre todo a Linux (Aura); la parte de `WebContentsImpl` es común a Mac.
+- **Brave:** el parche `content-browser-web_contents-web_contents_impl.cc.patch` (toca `CreateNewWindow`) **sigue
+  aplicando** encima; su `chromium_src/content/common/features.cc` no toca la *feature* nueva.
+- **Para LOCAL:** `content_browsertests --gtest_filter='RenderWidgetHostSitePerProcessTest.*:*Popup*'`.
+
 ## Pendientes
 
-- **8154 `8bfeec1526`** [M159] «Close popup widgets whose creator frame isn't focused» (main `03d7cb3447`; crbug
-  573982579; Change-Id `I1b96d169e6…`; 04-12). Un *popup* (p. ej. de `<select>`) creado por un marco sin foco podía
-  recibir las pulsaciones de teclado de otro marco, quizá de otro sitio. `WebContentsImpl` deja de mostrar *popups* cuyo
-  creador no tiene el foco y los cierra al cambiar de marco (*feature* `kPopupWidgetRequiresFocusedCreator`, activa por
-  defecto). El reenvío de teclas es de Aura (Linux); la parte de `WebContentsImpl` es común. En la 156 fallan
-  `content/common/features.cc/.h` y **Brave parchea `web_contents_impl.cc`**: se espera el merge M156 y habrá que
-  comprobar el parche de Brave encima.
+- **8154 `bed66dbbe1`** [M159] «Don't blur form controls synchronously on <fieldset> changes» (main `f47429fe36`; crbug
+  591240690; Change-Id `I743f670972…`; 04-12). `HTMLFieldSetElement` llamaba a `blur()` de forma síncrona en mitad de
+  una mutación del DOM. Mac y Linux. En la 156 aplica todo salvo `xml_document_parser_sim_test.cc`; añade una entrada a
+  `runtime_enabled_features.json5`, que Brave también parchea: se espera el merge M156.
+
 - **8154 `7a296207a3`** [M159] «Swap/copy pending updates before executing them in LocalFrameView» (main `f817c8449e`;
   crbug 589815785; Change-Id `I4307a2f396…`; 04-12). Invalidación de iteradores al ejecutar las actualizaciones pendientes
   de `LocalFrameView`. Mac y Linux. **Aplica limpio en la 156**; se espera el merge M156.
-- **8154 `3601aecd28`** [M159] «Require HTTPS for Optimization Guide model download URLs» (main `c5717603e7`; crbug
-  582925773; Change-Id `Ib25cd41b84…`; 04-12). Solo importa si FlyWeb descarga modelos de Optimization Guide (Brave apaga
-  `kOptimizationHints` y la ejecución en servidor, no la descarga de modelos); se espera el merge M156.
-
-- **8154 `34e3dcd498`** [M159] «[logo] Do not follow symbolic or hard links in LogoCache» (main `36b80cfcea`; crbug
-  582744956; Change-Id `I0fc83907d5…`; 04-12). La caché de logotipos del buscador seguía enlaces simbólicos y duros (ataque
-  local). Es dudoso que FlyWeb la use (la NTP de Brave no muestra *doodles*). **Aplica limpio en la 156** (8 ficheros, 3
-  nuevos); se espera el merge M156.
-
 - **8154 `38bd9de436` [M159] NetworkContext, orden de destrucción de `HttpAuthPreferences`** (crbug 589865717; main
   `8e62c4701f`; Change-Id `I0234f1a51c…`; 03-12). Uso tras liberar al destruir el `URLRequestContext` (los túneles de
   proxy nuevos usan preferencias de autenticación ya destruidas). Mac y Linux. En la 156 aplican `network_context.h` y la
