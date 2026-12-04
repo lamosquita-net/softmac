@@ -77,3 +77,5 @@ c3bb38b8fcf44a133c1afb61596f8b9660517b3a1427c95c11133e82401e94b8  chromium/0060-
 f6f1c52374f41f575f95051dc3763ca084cf396cc5b6f9f27f201385d233da9e  brave-core/0011-v8-avoid-re-fetching-accessors-from-LookupIterator-a.patch
 23e13c3c942e0844c5c9820005904539764dae9bd63a78bab60efc65b301dfaa  brave-core/0012-v8-use-TrustedHeapLayout-InYoungGeneration-for-Array.patch
 ce00094cc3fd7785f420d3d1012b66806cdfb785b43a7c1d71c9a46eaa48edf3  brave-core/0013-v8-kFlyWebCacheEpoch-41-42-for-FlyWeb-3.3.0.patch
+e348b3addea3abda5ede8f40d947d31ce1d72f25991b114facdf328f93f1696d  chromium/0062-M156-Use-a-fixed-width-shared-state-in-DiscardableSh.patch
+f50c0fc72d2ad4df13a5bb99a396c4e8ff265b024f3152ff2be897d99eb99fa7  chromium/0063-M156-XSLT-Avoid-calling-CheckLoaded-while-loading-ch.patch
