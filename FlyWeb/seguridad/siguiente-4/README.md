@@ -319,9 +319,8 @@ de V8 que se añada a `siguiente-4` queda cubierto por esta misma subida.
 - Solo toca `src/utils/version.cc` (`kFlyWebCacheEpoch = 42` y su comentario), regenerado contra 15.6.75.66 (`917584bd`),
   y la entrada de `FLYWEB-SECURITY.md`.
 - Si después se añaden parches de V8 (`0014`+), van detrás de este sin conflicto: no tocan `version.cc`.
-- **Para D8-LINUX/LOCAL:** con la 3.3.0 instalada encima de la 3.2.3, `chrome://version` o `d8 -e 'print(version())'` no
-  cambian, pero las cachés de código de la 3.2.3 se descartan (en `about:histograms`, `V8.CodeCacheRejectReason` con
-  *version mismatch* en el primer arranque).
+- **Para LOCAL:** instalar la 3.3.0 encima de un perfil de la 3.2.3 con páginas ya visitadas y comprobar que arranca y
+  carga esas páginas sin cuelgues (la caché de código vieja se descarta en vez de reutilizarse).
 
 ## `brave-core/0012`: V8 (sandbox), la edad de las extensiones de `ArrayBuffer` se mira fuera del sandbox (crbug 580248117, **CVE-2026-141703**, Medio)
 
