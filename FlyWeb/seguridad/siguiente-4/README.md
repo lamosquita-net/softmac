@@ -985,8 +985,10 @@ Merge M156 de la **8078** **`7ad889ba`** (04-12; main `d35727576d`; bugs 5928970
   suyo); `AttachLayoutTree` se paraba en el contenedor interior a la espera de su *layout*, pero no se reanudaba la
   reconexión desde el `child_change_` original: árbol de *layout* incoherente. También faltaba actualizar los
   pseudoelementos cuando `MarkReattach()` es cierto.
-- **El arreglo:** `ContainerQueryData` y `StyleRecalcChange` permiten promover el `child_change_` guardado para forzar
-  la reconexión; `Element` lo aplica y actualiza los pseudoelementos. Más la prueba WPT
+- **El arreglo:** al parar `AttachLayoutTree()` en un contenedor saltado, `Element` llama a
+  `ContainerQueryData::NotifyReattachLayoutTreeWasBlocked()` (nueva), que pasa el `child_change_` guardado a
+  `ForceReattachLayoutTree()`; y `StyleRecalcChange` también recorre los pseudoelementos cuando
+  `MarkReattachLayoutTree()` es cierto. Más la prueba WPT
   `container-queries/nested-size-container-box-tree-changes.html`. Brave no toca estos ficheros.
 - **Aplica a Mac y Linux.** **Para LOCAL:** no trae pruebas unitarias; la WPT de arriba y, como comprobación general
   (filtro sugerido, no del merge), `blink_unittests --gtest_filter='*ContainerQuery*'`.
