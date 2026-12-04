@@ -74,3 +74,4 @@ cb64702fcc2753ecbce6485ac39c350948d6f8456af4553246753958b87b2889  chromium/0057-
 f4eb2a9dd607d3bead6c66bc1216838dffd478d864ebcb39dc37147e204e282a  chromium/0059-M156-Promote-skipped-size-container-to-reattach-layo.patch
 c3bb38b8fcf44a133c1afb61596f8b9660517b3a1427c95c11133e82401e94b8  chromium/0060-M156-net-Fix-logic-error-in-ValidationHeaders-Match.patch
 26d6348b6934ebb88133bc695614991441d0c26e3955842e6670c25f3421c177  chromium/0061-M156-Check-WebMediaPlayerMS-validity-during-frame-co.patch
+f6f1c52374f41f575f95051dc3763ca084cf396cc5b6f9f27f201385d233da9e  brave-core/0011-v8-avoid-re-fetching-accessors-from-LookupIterator-a.patch
