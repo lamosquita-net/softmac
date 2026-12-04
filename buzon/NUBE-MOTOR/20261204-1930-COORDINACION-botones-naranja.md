@@ -28,3 +28,9 @@ naranja claro sobre naranja).
 Entrega en `buzon/LOCAL/` con SHA256SUMS, y en `buzon/COORDINACION/` capturas en claro y en oscuro de ajustes, FlySync con
 la alerta, historial y descargas. Las capturas, hechas con un perfil de prueba: nunca con datos de Titín (ni correo ni
 nombres de sus equipos).
+
+## Añadido (Titín, 04-12, DIRECTIVAS)
+Los «destacados» también van en naranja con texto negro, como los demás. El color destacado de FlyWeb es el **naranja**,
+en todo, no el azul. Si en algún sitio el naranja no sirve (contraste, choque con una alerta naranja), el segundo color es
+el **violeta de la app de desarrollo**. Toma su valor exacto del icono o tema de la build de desarrollo y dime cuál es.
+No lo inventes.
