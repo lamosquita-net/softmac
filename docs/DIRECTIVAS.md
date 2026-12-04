@@ -451,6 +451,16 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
   Para agentes nuevos de la nube, el método preferido es **un agente por tarea** con encargo escrito, que se releva solo si
   la tarea es larga; si la COORDINACIÓN local no puede abrirlos, deja el texto y los abre Titín. Pasar todo a Ubuntu: no.
 - **COORDINACIÓN en local y sin cartero (Titín, 21-11 noche, «sí, las dos»; propuesta de ARQUITECTURA, #1184):** la COORDINACIÓN se queda en la MacPro7,1 y **el cartero se retira**. Ajustes: (1) toda orden con contenido a un local va también por escrito en `buzon/<PAPEL>/` con su línea en `ENTREGADO.md`; (2) la COORDINACIÓN hace `git fetch` de `buzon` al empezar cada turno (el vigilante de 30 min es solo ayuda); (3) se vigila la rama `buzon` entera, no solo `buzon/COORDINACION/`. Horas con `date -u`. Se revisa al cerrar la 3.2.1.
+- **Encargos a otros agentes: solo cuentan con acuse (Titín, 04-12; COORDINACIÓN-66):** (1) un encargo está comunicado
+  solo cuando el agente lo confirma (mensaje o nota en `buzon/COORDINACION/`); hasta entonces, a Titín se le dice «enviado,
+  sin confirmar», nunca «encargado». (2) Se escribe **siempre directamente** al agente con `SendMessage`, también a los de
+  la nube, **y** se deja la nota en el buzón (canales del 21-11); la nota sola no vale: MOTOR e INVESTIGACIÓN no revisan el
+  buzón por su cuenta. (3) Si un envío falla: `ListAgents` y un reintento; si sigue fallando, se le dice a Titín en ese
+  momento, con el texto listo para que lo pegue él. (4) Sin confirmación, se revisa al empezar cada turno; a las **2 h** sin
+  respuesta, aviso a Titín («MOTOR-48 no contesta a X»). (5) En cada estado que se le da a Titín, cada encargo va marcado
+  como confirmado, enviado sin confirmar o pendiente de enviar. Caso: el 04-12 cinco encargos a MOTOR-48 (WPT y JA4, lista
+  de FlySync, GL en macOS 11–12, colores naranja, sin 3.2.4) y uno a INVESTIGACIÓN-MOTOR-10 se quedaron solo en el buzón
+  tras un `SendMessage` fallido, y se le dijeron a Titín como encargados.
 - **Contenido de la 3.2.3, cerrado (Titín, 01-12, «sí, cerrar contenido»; COORDINACIÓN-66):** versión de
   seguridad y arreglos, **Mac y Linux a la vez** con el guion único (`FlyWeb/tools/release-3x/`). **FlyWeb 3.2.3,
   build 52** (Titín, 01-12, «sí, 3.2.3 build 52»; Linux ya usó el 51). Entra:
