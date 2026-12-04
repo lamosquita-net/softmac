@@ -160,6 +160,19 @@ aclarar Titín.
   - BoringSSL 2ea3200c → ea9f3a34: de los 110 commits, en el ClientHello solo cambia la validación de los Trust Anchor
     IDs del borrador 06 (304dad3: longitud máxima; mismo código de extensión) [V].
   - **JA4 esperado: el mismo que el de 156** [I] [M].
+  - **Corrección (04-12, tras la medida de LOCAL-25).** Chrome 156 y 158 de verdad sí tienen el mismo JA4. FlyWeb no:
+    el estudio comparó Chromium con Chromium y se dejó fuera brave-core y los experimentos de variations. LOCAL-25 vio
+    dos extensiones de más en CfT 158 (TCP y QUIC):
+    - **0xca34 = Trust Anchor IDs** (`TLSEXT_TYPE_trust_anchors` en `include/openssl/tls1.h`, código provisional del
+      borrador). `kTLSTrustAnchorIDs` está **activa de serie** en la 156 y en la 158 [V: `net/base/features.cc`]. La
+      apaga brave-core (`chromium_src/net/base/features.cc`, «As 1.98»). **FlyWeb ya difiere de un Chrome 156**; no
+      lo causa declarar 158.
+    - **0x12e0 = `server_padding`** (`TLSEXT_TYPE_server_padding`, 4832; pide al servidor relleno en
+      EncryptedExtensions). Lo activa `kAddTLSServerHandshakePadding`, **apagada de serie** en la 156 y en la 158
+      [V]. Solo la enciende el experimento `PqcBandwidthExperiment` (`fieldtrial_testing_config.json`, igual en las
+      dos, con `AddTLSServerHandshakePaddingBytes: 0`). CfT la manda porque está en ese grupo de variations. **No
+      todos los Chrome 158 la mandan**, y no sabemos qué parte de la población [N].
+    - Detalle y propuesta: `buzon/COORDINACION/20261204-2300-MOTOR-48-inset-y-ja4.md`.
 - **HTTP/2 (huella «akamai»).** `http_network_session.cc` (los SETTINGS iniciales) es idéntico [V]. `spdy_session.cc`
   solo cambia cómo se drena una sesión [V]. **Esperado: igual** [M].
 - **QUIC.** `quic_context.*` es idéntico [V]. No he revisado los parámetros de transporte de QUICHE [N].
