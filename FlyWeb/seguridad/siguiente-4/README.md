@@ -1207,13 +1207,13 @@ sin publicar.
   `GetClaimedStreamInfoForTesting()` y `SetDidExtensionFinishNavigation()`.
 - **Brave:** sustituye `chrome_content_browser_client.cc` por `chromium_src`, pero sus macros
   (`HandleNewTabURLRewrite`…) no tocan esa función.
-- **Para LOCAL:** `unit_tests --gtest_filter='ChromeContentBrowserClientMimeHandlerContainerPolicyTest.*'` y las pruebas
-  de `mime_handler_stream_manager_unittest.cc` (`MimeHandlerStreamManagerTest.*`).
+- **Para LOCAL:** `unit_tests --gtest_filter='ChromeContentBrowserClientMimeHandlerContainerPolicyTest.*'` y
+  `MimeHandlerStreamManagerTest.IsExtensionHostForUrl` (gana una comprobación).
 
 ## Pendientes
 
 - **8154 `a748245a68` [M159] MimeHandlerView, `PostMessageSupport` protegido durante la creación del contexto**
-  (crbug 590071828; main ver mensaje; Change-Id del merge, 04-12).
+  (crbug 590071828; main `51eb070eea`; Change-Id `I2d63b46fba…`, 04-12).
   - **El fallo:** `MainWorldScriptContext()` sobre un marco sin contexto aún lo crea y puede ejecutar *script* de la
     página. Ese *script* puede quitar el elemento del *plugin* o destruir el contenedor: uso tras liberar en
     `SetActive()` o marco desligado en `PostJavaScriptMessage()` (*renderer*).
