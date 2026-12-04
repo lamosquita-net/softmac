@@ -79,3 +79,6 @@ f6f1c52374f41f575f95051dc3763ca084cf396cc5b6f9f27f201385d233da9e  brave-core/001
 ce00094cc3fd7785f420d3d1012b66806cdfb785b43a7c1d71c9a46eaa48edf3  brave-core/0013-v8-kFlyWebCacheEpoch-41-42-for-FlyWeb-3.3.0.patch
 e348b3addea3abda5ede8f40d947d31ce1d72f25991b114facdf328f93f1696d  chromium/0062-M156-Use-a-fixed-width-shared-state-in-DiscardableSh.patch
 f50c0fc72d2ad4df13a5bb99a396c4e8ff265b024f3152ff2be897d99eb99fa7  chromium/0063-M156-XSLT-Avoid-calling-CheckLoaded-while-loading-ch.patch
+169f5a7c8e915dcd9c0574bb980f973eb40185323223ba4403d84a66d1caa158  chromium/0064-M156-Preserve-zero-sign-in-CSSNumericLiteralValue-Eq.patch
+a9c911de218cea0db48c32acc316a27fe377f82f0eb4c2b9af2d86b3ecb82d36  chromium/0065-M156-macOS-Scope-allow-file-issue-extension-GPU-sand.patch
+e4e0ded684c60c9c3a8dcf296fee3ca44752f9d6d709ca09fecbd4bceb9562c0  chromium/0066-M156-content-Guard-RenderWidgetHostImpl-OnWheelEvent.patch

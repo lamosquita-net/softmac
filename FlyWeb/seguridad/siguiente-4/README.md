@@ -11,7 +11,7 @@ La 3.2.3 = la 3.2.2 más `seguridad/siguiente-3` en su punta `10d2c1f8a8` (PR #1
 
 | Repo | Base | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0063` | **`8a3572e903`** (hasta `0062`: `a0cf8e96d4`; hasta `0061`: `fbfb7ed4b3`; hasta `0060`: `6afee65651`; hasta `0059`: `a8fcf4c5b7`; hasta `0058`: `67a2981e9b`; hasta `0057`: `fceb0cc8c6`; hasta `0056`: `5942a0bc1e`; hasta `0055`: `b976d21a6a`; hasta `0054`: `224cfa7280`; hasta `0053`: `c2ea7dc1b7`; hasta `0052`: `48e6dd87a1`; hasta `0051`: `5ab3986283`; hasta `0050`: `fa3b99553e`; hasta `0049`: `cf12098ce8`; hasta `0048`: `7e584cf7eb`; hasta `0047`: `1d96551306`; hasta `0046`: `bd007f56a6`; hasta `0045`: `e321b0bfbd`; hasta `0044`: `1f5c3241c4`; hasta `0043`: `6fce2ee654`; hasta `0042`: `433d20de5e`; hasta `0041`: `bc123a71f3`; hasta `0040`: `104dca9cb4`; hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
+| chromium | árbol **`23e4ab7290`** (`siguiente-3/chromium/0001`–`0062` con la corrección de `0002` del 01-12, sobre `a8a41143c0`; antes `3e8e2f5282`) | `chromium/0001`–`0066` | **`ec3d6ddbef`** (hasta `0065`: `fe6d28e98f`; hasta `0064`: `5cfae1714e`; hasta `0063`: `8a3572e903`; hasta `0062`: `a0cf8e96d4`; hasta `0061`: `fbfb7ed4b3`; hasta `0060`: `6afee65651`; hasta `0059`: `a8fcf4c5b7`; hasta `0058`: `67a2981e9b`; hasta `0057`: `fceb0cc8c6`; hasta `0056`: `5942a0bc1e`; hasta `0055`: `b976d21a6a`; hasta `0054`: `224cfa7280`; hasta `0053`: `c2ea7dc1b7`; hasta `0052`: `48e6dd87a1`; hasta `0051`: `5ab3986283`; hasta `0050`: `fa3b99553e`; hasta `0049`: `cf12098ce8`; hasta `0048`: `7e584cf7eb`; hasta `0047`: `1d96551306`; hasta `0046`: `bd007f56a6`; hasta `0045`: `e321b0bfbd`; hasta `0044`: `1f5c3241c4`; hasta `0043`: `6fce2ee654`; hasta `0042`: `433d20de5e`; hasta `0041`: `bc123a71f3`; hasta `0040`: `104dca9cb4`; hasta `0039`: `e5a1d5e274`; hasta `0038`: `42e3421ad9`; hasta `0037`: `69e34048ef`; hasta `0036`: `56e1d3d1a0`; hasta `0035`: `216132728f`; hasta `0034`: `7455451437`; hasta `0033`: `ff54b41ad2`; hasta `0032`: `8589bc8c9f`; hasta `0031`: `fe2a783c89`; hasta `0030`: `8caebf2d85`; hasta `0029`: `62b6fda8a4`; hasta `0028`: `1c0d2a72ed`; hasta `0027`: `2a0e43d9e7`; hasta `0026`: `eaf3b421e1`; hasta `0025`: `9092c73a3c`; hasta `0024`: `1d687d3a19`; hasta `0023`: `57ad24c867`; hasta `0022`: `10abf3e014`; hasta `0021`: `a9a537e423`; hasta `0020`: `21576148db`; hasta `0019`: `d8d9af88ab`; hasta `0018`: `ac123ed188`; hasta `0017`: `de9075b1a0`; hasta `0016`: `a6d1a06903`; hasta `0015`: `b462ae7add`; hasta `0014`: `823458a3dd`; hasta `0013`: `7adb34551a`; hasta `0012`: `edad5b2fac`; hasta `0011`: `6af50bc940`; hasta `0010`: `3703a68251`; hasta `0009`: `3192ef7067`; hasta `0008`: `877947ccfe`; hasta `0007`: `d44cbfbd6d`; hasta `0006`: `83b27f78e1`; hasta `0005`: `ac8fff6975`; hasta `0004`: `dedd636256`; hasta `0003`: `8f2834371f`; hasta `0002`: `f8b3b8e229`; solo `0001`: `6e42b5ede4`) |
 | skia | árbol `c92005e8ce` (`siguiente-3/skia/0001`–`0004`) | `skia/0001`–`0004` | **`a8dac03f47`** (hasta `0003`: `a98849cbe8`; hasta `0002`: `8c40027f12`; solo `0001`: `046f107200`) |
 | brave-core | árbol `b7c3f24a29` (`siguiente-3/brave-core/0001`–`0023`) | `brave-core/0001`–`0013` | **`ef3fb71624`** (hasta `0012`: `e26773f469`; hasta `0011`: `ce2c0282fb`; hasta `0010`: `f189901e5b`; hasta `0009`: `83560eabb0`; hasta `0008`: `feb7300533`; hasta `0007`: `55d910e9c7`; hasta `0006`: `1e1078841c`; hasta `0005`: `fe364e062b`; hasta `0004`: `0adf91dc23`; hasta `0003`: `d19e1ee67e`; hasta `0002`: `de8449b1ff`; solo `0001`: `cee4abea58`; antes de cambiar `0001` por el merge M156, el 03-12: `f799a67781`) |
 | leveldb (`third_party/leveldatabase/src`) | `7ee830d02b` (el de la 156, sin parches de FlyWeb ni de Brave) | `leveldb/0001` | `a79c687227` |
@@ -1100,14 +1100,42 @@ publicar. Brave no parchea esos ficheros.
   llamada (la hace ya `ProcessingInstruction` al acabar). Trae la WPT `xml/xslt/import-stylesheet-child-load-reentrancy.html`.
   Mac y Linux. Gemelo M159 8154 `daca3e8d18`, **idéntico**. **Para LOCAL:** esa WPT.
 
+## `chromium/0064`–`0066`: [M156] CSS +0/−0, permiso del *sandbox* de la GPU en macOS y `OnWheelEventAck` (crbugs 590200884, 41485470, 590106538)
+
+Tres merges M156 de la **8078** del 04-12. Aplican limpio y se han verificado con `git am` (árbol `ec3d6ddbef`).
+Gravedad sin publicar. Brave no parchea estos ficheros. Los tres gemelos M159 de la 8154 son **idénticos**:
+`a6991483e3`, `9b9bc843b1` y `2327dc9421`.
+
+- **`0064`, 8078 `e26ef0f44f`** (main `c82cf954b7`; bugs 593322996 y 590200884; Change-Id `I9b77a7ce28…`). Sustituye la
+  espera del M159 `a6991483e3`.
+  - **El fallo:** `CSSNumericLiteralValue::Equals()` daba por iguales +0 y −0, aunque `CustomHash()` los distingue.
+    Dentro de un `calc()` donde el signo importa (dividir por `-0px`), una colisión en la caché de propiedades casadas
+    hacía que una declaración reutilizara el estilo de otra.
+  - **El arreglo:** se compara también `std::signbit()`. Toca `calculation_expression_node.cc`,
+    `calculation_value.cc` y `math_extras.h`.
+  - **Para LOCAL:** `blink_unittests --gtest_filter='MatchedPropertiesCacheTest.Calc*SignedZeroNotEquated'`.
+- **`0065`, 8078 `aafc3ec15e`** (main `5be6f5e84c`; bugs 41485470, 562398047 y 353750118; Change-Id `I75bd27e701…`).
+  - **El cambio:** en el perfil del *sandbox* de la GPU de macOS (`sandbox/policy/mac/gpu.sb`), el permiso
+    `file-issue-extension` de clase `com.apple.app-sandbox.read` sobre todo el disco era incondicional. Metal lo usa para
+    que `MTLCompilerService` lea ficheros fuente. Ahora solo se concede en macOS 14 y con el ejecutable bajo `/Volumes/`.
+    Es un endurecimiento: en macOS 10.14, 10.15, 12 y 15 el permiso desaparece.
+  - **Comprobado en la 156:** `executable-path`, `os-version` y `string-prefix?` están definidos en `common.sb`. El mismo
+    `gpu.sb` ya usa `(if (and (>= os-version 1400) …))`, que funciona en 10.14.
+  - **Riesgo propio de FlyWeb:** Chrome 156 no admite macOS 10.14, así que Google no lo ha probado ahí. Si Metal pidiera
+    esa extensión en Mojave o Catalina, la GPU fallaría al compilar *shaders* de Metal. FlyWeb usa OpenGL en Mojave
+    (`docs/gpu-red-129-132.md`), así que el riesgo parece bajo, pero hay que probarlo.
+  - **Para LOCAL:** en la 5,1/6,1 (Mojave), en una Catalina (MacBook Pro 2012, con las dos GPU) y en la A1398 (Monterey),
+    abrir `chrome://gpu` y una página WebGL, y comprobar que el proceso de la GPU no cae.
+- **`0066`, 8078 `c6a8a7d814`** (main `d73df716f7`; bugs 592896892 y 590106538; Change-Id `Ia1762e8df8…`).
+  - **El fallo:** `HandleWheelEvent()` puede abrir interfaz del navegador, como la burbuja de zoom con Ctrl+rueda, que
+    cierra un *popup* y borra su `RenderWidgetHostImpl`. `OnWheelEventAck()` leía después `view_` del objeto liberado:
+    uso tras liberar en el proceso del navegador.
+  - **El arreglo:** se comprueba un `WeakPtr` tras `HandleWheelEvent()`, como ya hacían `OnMouseEventAck()` y
+    `OnKeyboardEventAck()`. Afecta a Mac y Linux.
+  - **Para LOCAL:** `content_unittests --gtest_filter='RenderWidgetHostTest.DestroyingHostDuringHandleWheelEvent'`.
+
 ## Pendientes
 
-- **8154 `a6991483e3` [M159] CSS, `CSSNumericLiteralValue::Equals()` distingue +0 y −0** (crbug 590200884; main
-  `c82cf954b7`; Change-Id `I9b77a7ce28…`, 04-12). `Equals()` daba por iguales +0 y −0 aunque `CustomHash()` los distingue;
-  dentro de un `calc()` donde el signo importa (dividir por `-0px`), una colisión en la caché de propiedades casadas hacía
-  que una declaración reutilizara el estilo de otra. Se compara también `std::signbit()`. Gravedad sin publicar; Mac y
-  Linux. **Aplica limpio en la 156** (5 ficheros, con su prueba en `matched_properties_cache_test.cc`). Es M159: se espera
-  su merge M156. Diff en el scratchpad `n1810/c2`.
 - **8154 `0c3cd0867a` [M159] Entrada, uso tras liberar y punteros colgantes al repartir eventos de ratón** (crbug
   592265120; main `4801122fe3`; Change-Id `Id989bd0b0d…`, 04-12). En el proceso del navegador, el reparto síncrono de un
   evento de ratón podía destruir el *router*, la vista raíz o la vista destino a mitad de camino.
@@ -1191,6 +1219,7 @@ publicar. Brave no parchea esos ficheros.
 - **`chromium/0042`** (*Layout*, `SecureText`, merge M156): su gemelo M159 8154 `60d155d54a` (04-12) es **idéntico** en
   los 5 ficheros.
 - **`chromium/0063`** (XSLT, merge M156): su gemelo M159 8154 `daca3e8d18` (04-12) es **idéntico**.
+- **`chromium/0064`–`0066`** (merges M156): sus gemelos M159 8154 `a6991483e3`, `9b9bc843b1` y `2327dc9421` son **idénticos**.
 
 ## Revisados y no aplicables
 
@@ -1308,3 +1337,4 @@ publicar. Brave no parchea esos ficheros.
   FlyWeb usa Ganesh. No aplica.
 - **Skia m156 `57fd53b`** «[graphite] Keep scratch textures until last read», en el roll 8078 `3b4ec4db09`: Graphite; no
   aplica (no hay `skia/0005`). **8154 `c9e0f38d8a`**: roll de Dawn (WebGPU apagado).
+- **8154 `c77cf59bef`** (prueba de Android, *deflake*). No aplica.
