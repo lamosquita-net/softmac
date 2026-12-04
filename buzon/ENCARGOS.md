@@ -18,3 +18,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261204-2229 · LOCAL-25 · buzon/LOCAL/20261204-2240-COORDINACION-comprobaciones-motor-48.md · confirmado 20261204-2229 mensaje de LOCAL-25
 - 20261204-2244 · LOCAL-25 · buzon/LOCAL/20261205-0110-MOTOR-48-flysync-solape-cuenta-prueba.md · confirmado 20261204-2244 mensaje de LOCAL-25
 - 20261204-2244 · SEGURIDAD-PORTES-33 · buzon/LOCAL/20261205-0100-MOTOR-48-gl-respaldo-11-12 · enviado
+- 20261204-2303 · MOTOR-48 · buzon/COORDINACION/20261205-0010-LOCAL-25-flysync-solape · enviado
