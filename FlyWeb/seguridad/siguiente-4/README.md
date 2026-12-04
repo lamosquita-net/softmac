@@ -143,6 +143,14 @@ ficheros.
 - la WPT `css/css-contain/content-visibility/content-visibility-top-layer-pending-slot-assignment-crash.html`;
 - `inspector-protocol/debugger/domdebugger-append-attribute-mutation-during-pause.js`.
 
+- **Merge M156 de `0011` (8078 `fe2586efd2`, 04-12): no sustituye a `0011`.** Llegó el merge oficial a la 156 del arreglo
+  de `AtomicString` (crbug 580509784). El código de `AppendAttributeInternal()` es igual, pero la rama 8078 **no lleva**
+  el arreglo anterior `4b95848e77` (copia de `new_value` y nueva búsqueda del índice en `SetAttributeInternal()`), que
+  FlyWeb sí lleva desde la 3.1.4 (`3.1.4/chromium/0001`). Por eso el merge M156 no aplica sobre nuestra base (su bloque
+  de comentario en `SetAttributeInternal()` choca con el de `4b95848e77`) y su salida esperada de
+  `domdebugger-append-attribute-mutation-during-pause` (`new-attr-reentrant: inner-val`) es la de un árbol sin ese
+  arreglo; con él, la correcta es la de la 158 (`outer-val`), que es la que lleva `0011`. Se queda `0011`.
+
 ## `chromium/0013`: [FlyWeb 156] la prueba `CueTimelineTest` de `siguiente-3/chromium/0054` compila en la 156 (solo pruebas)
 
 LOCAL-25 lo avisó al probar la 3.2.3 (`buzon/COORDINACION/20261202-0510-LOCAL-25-entrega-3.2.3.md`, aviso 1). El
