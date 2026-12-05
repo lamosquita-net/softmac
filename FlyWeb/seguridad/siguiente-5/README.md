@@ -10,11 +10,11 @@ gravedad. Los arreglos de Linux se preparan igual que los de Mac.
 
 ## Base
 
-Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`).
+Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la corrección de `0006` y `0009` del 05-12 en `ef7bfbe9`).
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`4aa7bc51ce`** (`siguiente-4/chromium/0001`–`0075`) | `chromium/0001` | **`e1e2f887a7`** |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001` | **`1ed4eb552b`** (sobre la base anterior: `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | — | — |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -23,7 +23,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`).
 ## `chromium/0001`: [M156] Wayland, la ventana puede destruirse al aplicar peticiones de estado (crbug 578051265) — **solo Linux**
 
 8078 **`fe5052611d`** (05-12; main `9048986b1d`; Change-Id `I4a59ca4833…`). Aplica limpio; va como commit con autor y
-fechas originales. Verificado con `git am` (árbol `e1e2f887a7`). Su gemelo M159 8154 `3fae056d2b` es **idéntico**.
+fechas originales. Verificado con `git am` (árbol `1ed4eb552b`; sobre la base anterior, `e1e2f887a7`). Su gemelo M159 8154 `3fae056d2b` es **idéntico**.
 Gravedad sin publicar. Brave no toca estos ficheros.
 
 - **El fallo:** `WaylandWindow::MaybeApplyLatestStateRequest()` repite peticiones de estado reentrantes y procesa
