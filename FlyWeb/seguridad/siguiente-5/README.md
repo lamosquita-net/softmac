@@ -1,0 +1,169 @@
+# Seguridad: tanda siguiente-5 (después de la primera candidata de la 3.3.0)
+
+Lo que llega después del cierre de `siguiente-4` para la 3.3.0 (Titín, 05-12; COORDINACIÓN-66, nota
+`buzon/NUBE-SEGURIDAD-PORTES/20261205-0936-COORDINACION-cierre-siguiente-4-330`) se prepara aquí. Lo prepara
+SEGURIDAD-PORTES (-33). **En qué versión entra lo decide Titín**; hasta entonces, sin fusionar y sin versión. Lo que sea
+«in the wild» (KEV) o Crítico aplicable a Mac o Linux se avisa enseguida a COORDINACIÓN.
+
+Criterio (DIRECTIVAS #1314): los merges oficiales M156 se llevan; los M159 sin merge M156 se esperan, salvo que suba su
+gravedad. Los arreglos de Linux se preparan igual que los de Mac.
+
+## Base
+
+Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`).
+
+| Repo | Base (árbol) | Parches | Árbol resultante |
+|---|---|---|---|
+| chromium | **`4aa7bc51ce`** (`siguiente-4/chromium/0001`–`0075`) | `chromium/0001` | **`e1e2f887a7`** |
+| libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
+| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | — | — |
+| skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
+| leveldb | `a79c687227` (`siguiente-4/leveldb/0001`) | — | — |
+
+## `chromium/0001`: [M156] Wayland, la ventana puede destruirse al aplicar peticiones de estado (crbug 578051265) — **solo Linux**
+
+8078 **`fe5052611d`** (05-12; main `9048986b1d`; Change-Id `I4a59ca4833…`). Aplica limpio; va como commit con autor y
+fechas originales. Verificado con `git am` (árbol `e1e2f887a7`). Su gemelo M159 8154 `3fae056d2b` es **idéntico**.
+Gravedad sin publicar. Brave no toca estos ficheros.
+
+- **El fallo:** `WaylandWindow::MaybeApplyLatestStateRequest()` repite peticiones de estado reentrantes y procesa
+  *sequence points* después de que `OnStateUpdate()` del delegado vuelva. Las dos cosas pueden volver a llamar a
+  `OnStateUpdate()`, que puede destruir la ventana (uso tras liberar en el navegador).
+- **El arreglo:** se sale enseguida si la ventana ya no existe, también en `WaylandToplevelWindow` y en
+  `WaylandPopup::OnSequencePoint()`, como ya hacía `WaylandBubble`.
+- **Alcance:** solo Linux, en sesiones Wayland (`ozone_platform_wayland`). Es otro arreglo que el pendiente 8154
+  `605bc384c4` (crbug 589323186), que sigue sin aplicar.
+- **Para LOCAL o D8-LINUX:** `--gtest_filter='*WaylandWindowTest.DeleteWindowFromReentrantStateUpdate*:*WaylandWindowTest.DeleteWindowFromStateUpdateDuringSequencePoint*'`
+  (pruebas parametrizadas).
+
+## `libvpx/0001`–`0002`: libvpx, dos arreglos del codificador VP9 (crbugs 591187675, 590961992)
+
+La 8078 los recibe con el roll **`7d68e494df`** [M156] (05-12; Change-Id `I08e7bdffaa…`), que mueve libvpx
+`bb981e8c2d`…`2eb729d981` (rama m156 de libvpx). Son los M159 que esperábamos (8154 `d770b7ab26`; main de libvpx
+`062d1edcd8` y `9b43d01d84`), con el **mismo `patch-id`**.
+
+- **Base:** nuestro árbol usa libvpx **`6f89cfbcc9`** (rama principal de libvpx), no `bb981e8c2d` como la 8078. Las
+  dos llevan los arreglos que la 8078 tenía antes de este roll: «vp9: Fix base_mv usage…» y «vp8: clear cached
+  resolution on thread restart failure», este último como `ed2a5b572f` en nuestra rama. Por eso no hace falta cambiar
+  de base.
+- **`0001`** = libvpx `936a46381` (main `062d1edcd8`): «vp9: Check mv_limits for reuse part MV in NEWMV search» (bug
+  591187675).
+- **`0002`** = libvpx `2eb729d98` (main `9b43d01d84`): «vp9: Fix dynamic SVC when LAST is the inter-layer ref» (bug
+  590961992).
+- Aplican limpios sobre `6f89cfbcc9` con `git am` (árbol `acbc1ffa01`). Afectan a la codificación VP9 (WebRTC,
+  `MediaRecorder`) en Mac y Linux. Gravedad sin publicar.
+- **Montaje:** se aplican dentro de `src/third_party/libvpx/source/libvpx`, como `leveldb/0001` en `siguiente-4`. El
+  roll toca además `README.chromium` y `vpx_version.h`; esos solo cambian el número de versión y no se llevan.
+
+
+## Pendientes
+
+Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
+
+- **8154 `605bc384c4` [M159] Wayland, `WaylandToplevelWindow` no activa *bubbles* mientras oculta la ventana** (crbug
+  589323186; main #1755087). **Solo Linux** (sesiones Wayland). No aplica sobre la 156: fallan
+  `wayland_toplevel_window.{cc,h}` y `wayland_window.cc` (adaptado en la 159). Va a **`siguiente-5`** (COORDINACIÓN-66,
+  05-12, punto 4). Diff en el scratchpad `n0950`.
+- **8154 `82c41291a2` [M159] File System Access, `DeserializeHandle()` mira la lista de rutas sensibles** (crbugs
+  587682577 y 584014474; main `975ab82c91`; Change-Id `I9b3f821e44…`, 05-12).
+  - **El fallo:** al leer de IndexedDB un *handle* guardado fuera del sandbox, se creaban permisos y *tokens* de
+    transferencia sin consultar la lista de rutas sensibles. Un registro plantado en disco podía dar un *handle* a un
+    directorio restringido, como la carpeta de usuario.
+  - **El arreglo:** comprueba la lista sobre la raíz del permiso y sobre la ruta destino (bandera de emergencia
+    `kFileSystemAccessDeserializeBlocklistCheck`, activa por defecto). Además, siempre comprueba que los componentes
+    de la ruta relativa sean seguros (`IsSafePathComponent()`).
+  - **Estado en la 156:** gravedad sin publicar; Mac y Linux.
+    - El código de `file_system_access_manager_impl.{cc,h}` aplica limpio.
+    - Las API que usa existen en la 156: `ConfirmSensitiveEntryAccess()`, `IsSafePathComponent()`,
+      `AccessTrigger::kProgrammaticRead` y `storage::FilePathToString()`.
+    - Fallan `features.{cc,h}` y un bloque de la prueba, porque el merge M159 parte de dos arreglos anteriores que la
+      156 no lleva: `kFileSystemAccessAsBlobBlocklistCheck` (crrev 8859130) y `MakeHandleData()` (crrev 8845307).
+    - Brave sustituye `features.cc` por `chromium_src`, pero solo para apagar
+      `kFileSystemAccessDirectoryIterationBlocklistCheck`; no toca esta bandera.
+  - Se espera su merge M156. Diff en el scratchpad `n0840`.
+- **8154 `e82aa398cb` [M159] Pantalla completa, los *popovers* se ocultan después de añadir el elemento a la capa
+  superior** (crbug 591946354; main `b1bfc0c667`; Change-Id `I17a3d7a271…`, 04-12). `GoFullscreen()` llamaba a
+  `HideAllPopoversUntil()`, que lanza `beforetoggle` de forma síncrona, antes de añadir el elemento a la capa superior.
+  Desde ese evento, el *script* podía mover el elemento a otro documento, que acababa en la capa superior del documento
+  viejo. Gravedad sin publicar; Mac y Linux. **Aplica limpio en la 156**, con su prueba y su WPT. Se espera su merge M156;
+  diff en el scratchpad `n2240/f`.
+- **8154 `08892fdf2b` [M159] PWA, cierre síncrono del diálogo de instalación** (crbug 584656604; main `53a8bfa013`;
+  Change-Id `Ib7e8040db5…`, 04-12). Si el *callback* de aceptación fallaba de forma síncrona, cerraba el diálogo y
+  `AdvanceToNextStepOrClose()` usaba el delegado ya destruido. En la 156 **no aplica**: falla
+  `web_app_install_flow_dialog_delegate.cc`, que es distinto. Se espera su merge M156; diff en el scratchpad `n2240/p`.
+- **8154 `9b4af43751` [M159] Blink, el *realm* de `WindowProxy` se conserva durante la conversión de argumentos**
+  (crbug 583907057; main `1966696b6f`; Change-Id `I2885ecb632…`, 04-12).
+  - **El fallo:** un `WindowProxy` se reutiliza entre navegaciones y cambios de marco. Si el contexto del receptor se
+    buscaba después de convertir los argumentos de Web IDL, el valor devuelto se podía envolver en el *realm* de después
+    de la navegación, o fallar tras pasar a un marco remoto.
+  - **El arreglo:** el generador de *bindings* (`bind_gen/interface.py`) captura ese contexto antes de convertir.
+  - **Estado en la 156:** gravedad sin publicar; afecta a Mac y Linux. Fallan 3 de los 8 bloques de `interface.py`
+    (el generador es distinto en la 156); el resto aplica. Se espera su merge M156. Diff en el scratchpad `n2133/w`.
+- **8154 `0c3cd0867a` [M159] Entrada, uso tras liberar y punteros colgantes al repartir eventos de ratón** (crbug
+  592265120; main `4801122fe3`; Change-Id `Id989bd0b0d…`, 04-12). En el proceso del navegador, el reparto síncrono de un
+  evento de ratón podía destruir el *router*, la vista raíz o la vista destino a mitad de camino.
+  `RenderWidgetHostInputEventRouter` y `RenderWidgetTargeter` pasan a vigilarlos con `WeakPtr` y
+  `ScopedInputDispatchPins`. Gravedad sin publicar; Mac y Linux. **El código aplica limpio en la 156**
+  (`components/input/render_widget_host_input_event_router.cc` y `render_widget_targeter.cc`). Solo falla un bloque de
+  la prueba `render_widget_host_input_event_router_unittest.cc`. Brave no parchea esos ficheros. Es M159: se espera su
+  merge M156. Diff en el scratchpad `n1702/d1`.
+- **8154 `8c93c29b64` [M159] PiP de vídeo, un estado viejo podía cerrar el PiP de otra pestaña** (crbug 590106548; main
+  `41a9ad3b0d`; Change-Id `Ice275d4186…`, 04-12). `VideoPictureInPictureWindowControllerImpl::Close()` no limpiaba la
+  sesión si la ventana estaba oculta; si luego salía el *renderer* de esa pestaña, se cerraba el PiP activo de otra. Error
+  de lógica, sin uso de memoria liberada; gravedad sin publicar. **Aplica limpio en la 156**, con sus pruebas. Se espera
+  su merge M156. Diff en el scratchpad `n1702/d2`.
+- **8154 `c6b3f0a2e5`** [M159] «[FSA] Check moved directory contents against blocklist» (main `cdc0603dae`; crbug
+  580389132; Change-Id `Ia23cd5d02b…`; 04-12). Al mover un directorio con File System Access solo se comprobaba el
+  destino contra la lista de rutas sensibles, no lo que contiene (p. ej. meter cosas en `.git/objects`). Aplica limpio en
+  la 156 y `kFileSystemAccessWriteBlocklistCheck` está activa, pero **Brave apaga por defecto la API
+  (`kFileSystemAccessAPI`)**: alcance reducido. Se espera el merge M156.
+
+- **8154 `bed66dbbe1`** [M159] «Don't blur form controls synchronously on <fieldset> changes» (main `f47429fe36`; crbug
+  591240690; Change-Id `I743f670972…`; 04-12). `HTMLFieldSetElement` llamaba a `blur()` de forma síncrona en mitad de
+  una mutación del DOM. Mac y Linux. En la 156 aplica todo salvo `xml_document_parser_sim_test.cc`; añade una entrada a
+  `runtime_enabled_features.json5`, que Brave también parchea: se espera el merge M156.
+
+- **8154 `7a296207a3`** [M159] «Swap/copy pending updates before executing them in LocalFrameView» (main `f817c8449e`;
+  crbug 589815785; Change-Id `I4307a2f396…`; 04-12). Invalidación de iteradores al ejecutar las actualizaciones pendientes
+  de `LocalFrameView`. Mac y Linux. **Aplica limpio en la 156**; se espera el merge M156.
+- **8154 `38bd9de436` [M159] NetworkContext, orden de destrucción de `HttpAuthPreferences`** (crbug 589865717; main
+  `8e62c4701f`; Change-Id `I0234f1a51c…`; 03-12). Uso tras liberar al destruir el `URLRequestContext` (los túneles de
+  proxy nuevos usan preferencias de autenticación ya destruidas). Mac y Linux. En la 156 aplican `network_context.h` y la
+  prueba, pero falla `network_context.cc`; además Brave parchea `network_context.cc`
+  (`patches/services-network-network_context.cc.patch`), así que habrá que comprobar su parche encima: se espera el
+  merge M156.
+- **8154 `d4f2329358` [M159] FileChooser, uso tras liberar con desconexión Mojo reentrante** (crbug 589865723; main
+  `f6cb8d42f5`; Change-Id `Iac57a5496f…`; 03-12). `blink::RetainedRef(this)` en vez de `Unretained` + `AddRef/Release`
+  manuales, y `file_chooser_` se limpia antes del evento síncrono de `DidChooseFiles()`. Aplica a Mac y Linux. **Aplica
+  limpio en la 156** (`RetainedRef` existe en `wtf/functional.h`), pero es M159: se espera su merge M156 (pregunta
+  abierta a Titín sobre adaptar ya los M159 sencillos).
+- **Roll de V8 en la 8078 (`5231d2c91e`, 03-12):** la 8078 pasa a V8 15.6.75.99, que ya lleva los merges de
+  `brave-core/0001`, `0005` y `0006`. Si la base de FlyWeb sube a un 156 posterior a ese roll, esos tres sobran. El
+  04-12 llegó otro roll (8078 `a84190f9`) hasta la **15.6.75.101**, que lleva también `brave-core/0010`.
+- **Rolls de Skia en la 8078 (`d1f9cc2c1e`, `f99146e058`, `b3c7b11a9e` y `5461d7c1a5`, 03-12):** llevan Skia m156 hasta
+  `fab8f48d`, es decir, `skia/0001`–`0004`. Si la base sube por encima de esos rolls, sobran.
+- **8154 `8c0b3a1b0a` [M159] WebMediaPlayerMS, validez del reproductor tras `PaintCanvasVideoRenderer::Copy`**
+  (crbug 591378381; main `77b9ee8df5`; Change-Id `Ifaa39c66c0…`, 03-12). Al copiar un fotograma de *shared image*, la
+  rasterización puede vaciar *callbacks* de la GPU que destruyen el reproductor y su compositor (uso tras liberar). Aplica
+  a Mac y Linux (WebRTC/`getUserMedia` en `<video>`). En la 156 `CopyFrame()` recibe el `PaintCanvasVideoRenderer` del
+  reproductor y fallan los 4 bloques de `web_media_player_ms_compositor.cc` y 2 de las pruebas: se espera el merge M156.
+  **04-12:** tras `chromium/0061` (que pasa `CopyFrame()` a `base::WeakPtr<WebMediaPlayerMS>`), este M159 ya **aplica
+  limpio** en la 156 (`git apply --check`); se sigue esperando su merge M156, salvo que Titín decida otra cosa.
+- **8154 `8a863451d8` [M159] SimpleCache, limpieza al detectar un problema con `_1` en `Close()`** (crbug 590196565;
+  main `5e41950444`; Change-Id `I6dd0827070…`, 04-12). En `SimpleSynchronousEntry::Close()`, si la comprobación de
+  cabecera y clave de un fichero fallaba, `DoomInternal()` renombraba la entrada a `_todelete_` dentro del mismo bucle que
+  iba cerrando los ficheros, y uno de los dos quedaba atrás sin borrar. El arreglo separa el bucle: primero comprueba
+  todos los ficheros y luego los cierra todos. Trae la prueba `DiskCacheEntryTest.SimpleRenamedFileCleanup`. Gravedad sin
+  publicar. Es la caché de disco de todas las plataformas. **Aplica limpio en la 156** (`git apply --check` del diff de
+  main, por ser *Pure-Cherry-Pick*; las API de la prueba existen) y Brave no parchea `net/disk_cache`. Es M159: se espera
+  su merge M156, salvo que Titín decida otra cosa (pregunta (a)). Diff en el scratchpad `n1442c/main-5e419504.diff`.
+- **8154 `2c22a8ed4c` [M159] *Workers* con CSP sandbox** (bugs 590348573 y 576714376). Depende de un arreglo previo y de
+  refactorizaciones que la 156 no tiene: se espera el merge M156.
+- Las pruebas de `raster_decoder_unittest.cc` del gemelo M156 de `siguiente-3/chromium/0062` (8078 `53eef8bb25`). El
+  código del arreglo es idéntico al de la 0062; solo faltan esas pruebas. Son opcionales.
+
+- **8154 `c8cf2d086b` [M159] *Canvas*, la marca de origen cruzado se conserva al resolver filtros** (main
+  `61f0cbd93d`; crbugs 580863819, 576610811 y 590700161). Es una fuga entre orígenes y aplica a Mac. En la 156 fallan 6
+  bloques de `canvas_2d_recorder_context.cc/.h`, `canvas_rendering_context_2d.cc` y
+  `canvas_rendering_context_2d_state.cc`, porque ese código ha cambiado mucho desde la 156. Se espera el merge M156.
+
