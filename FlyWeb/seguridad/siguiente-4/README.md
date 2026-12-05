@@ -1284,6 +1284,23 @@ ni sustituye ninguno de estos ficheros.
 
 ## Pendientes
 
+- **8154 `82c41291a2` [M159] File System Access, `DeserializeHandle()` mira la lista de rutas sensibles** (crbugs
+  587682577 y 584014474; main `975ab82c91`; Change-Id `I9b3f821e44…`, 05-12).
+  - **El fallo:** al leer de IndexedDB un *handle* guardado fuera del sandbox, se creaban permisos y *tokens* de
+    transferencia sin consultar la lista de rutas sensibles. Un registro plantado en disco podía dar un *handle* a un
+    directorio restringido, como la carpeta de usuario.
+  - **El arreglo:** comprueba la lista sobre la raíz del permiso y sobre la ruta destino (bandera de emergencia
+    `kFileSystemAccessDeserializeBlocklistCheck`, activa por defecto). Además, siempre comprueba que los componentes
+    de la ruta relativa sean seguros (`IsSafePathComponent()`).
+  - **Estado en la 156:** gravedad sin publicar; Mac y Linux.
+    - El código de `file_system_access_manager_impl.{cc,h}` aplica limpio.
+    - Las API que usa existen en la 156: `ConfirmSensitiveEntryAccess()`, `IsSafePathComponent()`,
+      `AccessTrigger::kProgrammaticRead` y `storage::FilePathToString()`.
+    - Fallan `features.{cc,h}` y un bloque de la prueba, porque el merge M159 parte de dos arreglos anteriores que la
+      156 no lleva: `kFileSystemAccessAsBlobBlocklistCheck` (crrev 8859130) y `MakeHandleData()` (crrev 8845307).
+    - Brave sustituye `features.cc` por `chromium_src`, pero solo para apagar
+      `kFileSystemAccessDirectoryIterationBlocklistCheck`; no toca esta bandera.
+  - Se espera su merge M156. Diff en el scratchpad `n0840`.
 - **8154 `e82aa398cb` [M159] Pantalla completa, los *popovers* se ocultan después de añadir el elemento a la capa
   superior** (crbug 591946354; main `b1bfc0c667`; Change-Id `I17a3d7a271…`, 04-12). `GoFullscreen()` llamaba a
   `HideAllPopoversUntil()`, que lanza `beforetoggle` de forma síncrona, antes de añadir el elemento a la capa superior.
