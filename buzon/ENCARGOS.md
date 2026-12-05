@@ -26,5 +26,5 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261205-1100 · LOCAL-25 · buzon/LOCAL/20261205-1100-MOTOR-48-candidata-330-arbol-unico · confirmado 20261205-1814 acuse de LOCAL-25 a MOTOR-48 (árboles comprobados; compilando)
 - 20261205-1945 · LOCAL-25 · buzon/LOCAL/20261205-1945-COORDINACION-si-arreglo-0006.md · confirmado 20261205-1945 mensaje de LOCAL-25 (commit e9c9686b41, árbol chromium 06e492f751)
 - 20261205-1945 · MOTOR-48 · buzon/NUBE-MOTOR/20261205-1945-COORDINACION-0006-rendersizehint-156.md · confirmado 20261205-1943 mensaje de MOTOR-48; entregado buzon/LOCAL/20261205-2030-MOTOR-48-candidata-330-chromium-0006-0009 (71967935, árbol a05bae2654)
-- 20261205-2005 · LOCAL-25 · buzon/LOCAL/20261205-2005-COORDINACION-serie-chromium-a05bae2654.md · enviado
+- 20261205-2005 · LOCAL-25 · buzon/LOCAL/20261205-2005-COORDINACION-serie-chromium-a05bae2654.md · confirmado 20261205-2005 mensaje de LOCAL-25
 - 20261205-2005 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261205-2005-COORDINACION-revisar-0009-autopip-y-alinear-0006.md · enviado
