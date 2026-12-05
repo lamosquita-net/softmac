@@ -1,0 +1,51 @@
+From f870d83c76828c3c254b4dab24f482981cddb031 Mon Sep 17 00:00:00 2001
+From: "MOTOR-48 (Claude)" <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 22:39:17 +0000
+Subject: [PATCH 110/111] FlyWeb content/gpu: hardware GL GPU mode before macOS
+ 13
+
+On macOS 11 and 12 the browser offered Graphite and software only, so
+the GPU process had no kGL in fallback_gr_context_types and could not
+move from Graphite to Ganesh/GL when ANGLE runs on OpenGL.
+
+Offer HARDWARE_GL there too (gl::IsANGLEOpenGLFallbackAllowed()). The
+mode order stays Graphite, then GL, then software; macOS 13+ does not
+change, and before macOS 11 it is already on (IsMacOSBelow11()). Not
+compiled.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ content/browser/gpu/gpu_data_manager_impl_private.cc | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/content/browser/gpu/gpu_data_manager_impl_private.cc b/content/browser/gpu/gpu_data_manager_impl_private.cc
+index 3346bfe410e7c2dfa47b0d429b7a4dde3915f46c..0808d0f60ed502741dfefce98f272c5157abc161 100644
+--- a/content/browser/gpu/gpu_data_manager_impl_private.cc
++++ b/content/browser/gpu/gpu_data_manager_impl_private.cc
+@@ -82,6 +82,7 @@
+ #include "ui/gl/gl_features.h"
+ #include "ui/gl/gl_implementation.h"
+ #include "ui/gl/gl_switches.h"
++#include "ui/gl/gl_utils.h"
+ #include "ui/gl/gpu_preference.h"
+ #include "ui/gl/gpu_switching_manager.h"
+ 
+@@ -438,8 +439,12 @@ class HDRProxy {
+ GpuDataManagerImplPrivate::GpuDataManagerImplPrivate(GpuDataManagerImpl* owner)
+     : owner_(owner),
+ #if BUILDFLAG(IS_MAC)
+-      // FlyWeb B1d: Ganesh/GL over ANGLE Metal on macOS 10.14 (no Graphite).
+-      supports_gpu_mode_hardware_gl_(features::IsMacOSBelow11()),
++      // FlyWeb B1d: Ganesh/GL over ANGLE Metal before macOS 11 (no Graphite).
++      // FlyWeb: also on macOS 11 and 12, where ANGLE may fall back to OpenGL
++      // and the GPU process then moves from Graphite to Ganesh/GL; kGL must be
++      // in its fallback list (gl::IsANGLEOpenGLFallbackAllowed()).
++      supports_gpu_mode_hardware_gl_(features::IsMacOSBelow11() ||
++                                     gl::IsANGLEOpenGLFallbackAllowed()),
+ #elif BUILDFLAG(IS_ANDROID)
+       supports_gpu_mode_hardware_gl_(
+           !base::android::device_info::is_desktop() ||
+-- 
+2.43.0
+

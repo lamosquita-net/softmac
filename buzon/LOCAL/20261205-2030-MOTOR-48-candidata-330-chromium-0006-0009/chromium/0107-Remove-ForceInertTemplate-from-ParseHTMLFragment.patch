@@ -1,0 +1,305 @@
+From 4269e5670f5681ded0c61a4ab16d0f4da6e3696c Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Mon, 19 Oct 2026 11:56:03 -0700
+Subject: [PATCH 107/111] Remove ForceInertTemplate from ParseHTMLFragment
+
+Now that StreamingSanitizer creates disallowed elements in the inert
+template document and strips disallowed attributes during tree
+construction before custom element upgrade reactions run,
+ParseHTMLFragment no longer needs to force an inert template document
+when a sanitizer is active.
+
+Parsing directly into the context element's document (unless the context
+element is a <template>) preserves the target's scoped
+CustomElementRegistry and matches the HTML spec's reaction ordering for
+sanitized setHTML() and setHTMLUnsafe().
+
+Bug: 491743369, 569832084
+Change-Id: I160dd56857b77ab57677f2827d7c4df21b500c7c
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8580486
+Reviewed-by: Lauren Winston <lwinston@google.com>
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Reviewed-by: Daniel Vogelheim <vogelheim@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1722184}
+(cherry picked from commit e69163b4e7834342e45304bb146a50f14e6f8209)
+---
+ .../content/content_controller.ts             |   6 +-
+ .../core/html/parser/fragment_parser.cc       |  29 ++---
+ .../sethtml-custom-element-reactions.html     |  56 ++++++++
+ ...ethtml-scoped-custom-element-registry.html | 120 ++++++++++++++++++
+ 4 files changed, 189 insertions(+), 22 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-custom-element-reactions.html
+ create mode 100644 third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-scoped-custom-element-registry.html
+
+diff --git a/chrome/browser/resources/side_panel/read_anything/content/content_controller.ts b/chrome/browser/resources/side_panel/read_anything/content/content_controller.ts
+index c4200fb6487328855013c1874087a07c67a02ca5..59f075b74a6259a757d53512772b78db9d188cc5 100644
+--- a/chrome/browser/resources/side_panel/read_anything/content/content_controller.ts
++++ b/chrome/browser/resources/side_panel/read_anything/content/content_controller.ts
+@@ -297,8 +297,12 @@ export class ContentController {
+         contentFragment.appendChild(titleElement);
+       }
+ 
++      // Parse into a <template> so custom elements defined in the Reading Mode
++      // WebUI are not upgraded before they can be unwrapped below.
++      const template = document.createElement('template');
++      template.setHTML(contentHtml, READABILITY_SET_HTML_OPTIONS);
+       const contentContainer = document.createElement('div');
+-      contentContainer.setHTML(contentHtml, READABILITY_SET_HTML_OPTIONS);
++      contentContainer.appendChild(template.content);
+ 
+       // Strip single newlines from text nodes to prevent unexpected sentence
+       // breaks, as Readability preserves raw HTML newlines which are visually
+diff --git a/third_party/blink/renderer/core/html/parser/fragment_parser.cc b/third_party/blink/renderer/core/html/parser/fragment_parser.cc
+index 06b1ae097d4214e91d5bf19b7e16c925d9b933b9..f3c5afef82e013e0ca9a338808eb7af91a7b1131 100644
+--- a/third_party/blink/renderer/core/html/parser/fragment_parser.cc
++++ b/third_party/blink/renderer/core/html/parser/fragment_parser.cc
+@@ -43,39 +43,28 @@ void LogFastPathParserTotalTime(base::TimeDelta parse_time) {
+       base::Microseconds(1), base::Milliseconds(10), 100);
+ }
+ 
+-// ForceInertTemplate specifies whether the HTML parser should parse into an
+-// inert (non-active) template document.
+-enum class ForceInertTemplate { kDontForce, kForce };
+-
+ DocumentFragment* ParseHTMLFragmentInternal(
+     const String& markup,
+     Element* context_element,
+     ParserContentPolicy parser_content_policy,
+     FragmentParserConfig::ParseDeclarativeShadowRoots parse_declarative_shadows,
+     FragmentParserConfig::ForceHtml force_html,
+-    ForceInertTemplate force_inert,
+     CustomElementRegistry* registry,
+     ExceptionState& exception_state,
+     StreamingSanitizer* sanitizer) {
+   DCHECK(context_element);
+   const HTMLTemplateElement* template_element =
+       DynamicTo<HTMLTemplateElement>(*context_element);
+-  if (template_element && !template_element->GetExecutionContext()) {
+-    return nullptr;
+-  }
+-
+-  // If an inert document is requested, we shouldn't run custom element
+-  // callbacks. Those will be run whenever the result template will be inserted
+-  // into the final document.
+-  if (force_inert == ForceInertTemplate::kForce) {
++  if (template_element) {
++    if (!template_element->GetExecutionContext()) {
++      return nullptr;
++    }
+     registry = nullptr;
+   }
+ 
+   Document& document =
+-      (IsA<HTMLTemplateElement>(*context_element) ||
+-       force_inert == ForceInertTemplate::kForce)
+-          ? context_element->GetDocument().EnsureTemplateDocument()
+-          : context_element->GetDocument();
++      template_element ? context_element->GetDocument().EnsureTemplateDocument()
++                       : context_element->GetDocument();
+   DocumentFragment* fragment = DocumentFragment::Create(document);
+   document.setAllowDeclarativeShadowRoots(
+       parse_declarative_shadows ==
+@@ -265,10 +254,8 @@ DocumentFragment* ParseHTMLFragment(const String& markup,
+ 
+   DocumentFragment* fragment = ParseHTMLFragmentInternal(
+       markup, config.context_element, content_policy,
+-      config.parse_declarative_shadows, config.force_html,
+-      streaming_sanitizer ? ForceInertTemplate::kForce
+-                          : ForceInertTemplate::kDontForce,
+-      config.registry, exception_state, streaming_sanitizer);
++      config.parse_declarative_shadows, config.force_html, config.registry,
++      exception_state, streaming_sanitizer);
+ 
+   if (exception_state.HadException()) {
+     return nullptr;
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-custom-element-reactions.html b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-custom-element-reactions.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..428b7083cc6f9f7835e03d3e5329e6e82871df31
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-custom-element-reactions.html
+@@ -0,0 +1,56 @@
++<!DOCTYPE html>
++<head>
++<title>setHTML() and setHTMLUnsafe() with a sanitizer run custom element reactions before returning</title>
++<link rel="help" href="https://html.spec.whatwg.org/#dom-element-sethtml">
++<link rel="help" href="https://html.spec.whatwg.org/#dom-shadowroot-sethtml">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++</head>
++<body>
++<script>
++// The methods are [CEReactions], so the reactions queued while they run
++// (construction and connectedCallback for the parsed elements, then
++// disconnectedCallback for the replaced children) are invoked before they
++// return.
++// setHTMLUnsafe() without a sanitizer is covered by
++// /html/webappapis/dynamic-markup-insertion/html-unsafe-methods/setHTMLUnsafe-CEReactions.html.
++const log = [];
++customElements.define("x-reaction", class extends HTMLElement {
++  constructor() { super(); log.push("constructed"); }
++  connectedCallback() { log.push("connected"); }
++  disconnectedCallback() { log.push("disconnected"); }
++});
++
++const allow = { sanitizer: { elements: ["x-reaction"] } };
++
++for (const [name, run] of [
++  ["Element.setHTML", target => target.setHTML("<x-reaction></x-reaction>", allow)],
++  ["Element.setHTMLUnsafe", target => target.setHTMLUnsafe("<x-reaction></x-reaction>", allow)],
++  ["ShadowRoot.setHTML", target => target.shadowRoot.setHTML("<x-reaction></x-reaction>", allow)],
++  ["ShadowRoot.setHTMLUnsafe", target => target.shadowRoot.setHTMLUnsafe("<x-reaction></x-reaction>", allow)],
++]) {
++  const parentOf = target => name.startsWith("ShadowRoot")
++      ? target.attachShadow({ mode: "open" }) : target;
++
++  test(t => {
++    const target = document.createElement("div");
++    document.body.append(target);
++    t.add_cleanup(() => target.remove());
++    parentOf(target);
++    log.length = 0;
++    run(target);
++    assert_array_equals(log, ["constructed", "connected"]);
++  }, `${name} with a sanitizer runs custom element reactions before returning`);
++
++  test(t => {
++    const target = document.createElement("div");
++    document.body.append(target);
++    t.add_cleanup(() => target.remove());
++    parentOf(target).append(document.createElement("x-reaction"));
++    log.length = 0;
++    run(target);
++    assert_array_equals(log, ["constructed", "connected", "disconnected"]);
++  }, `${name} with a sanitizer runs disconnectedCallback for the replaced children before returning`);
++}
++</script>
++</body>
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-scoped-custom-element-registry.html b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-scoped-custom-element-registry.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..084511de6ba250486b622ce7d181f8ec9afca8f7
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-scoped-custom-element-registry.html
+@@ -0,0 +1,120 @@
++<!DOCTYPE html>
++<meta charset="utf-8">
++<title>setHTML() and setHTMLUnsafe() use the target's scoped custom element registry</title>
++<link rel="help" href="https://html.spec.whatwg.org/#dom-element-sethtml">
++<link rel="help" href="https://html.spec.whatwg.org/#dom-element-sethtmlunsafe">
++<link rel="help" href="https://html.spec.whatwg.org/#look-up-a-custom-element-registry">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<div id="container"></div>
++<script>
++  // Elements created by the fragment parser look up the custom element
++  // registry of their intended parent, so custom elements in markup set via
++  // setHTML()/setHTMLUnsafe() on an element (or shadow root) with a scoped
++  // registry are constructed with that registry, like innerHTML.
++
++  for (const method of ["setHTML", "setHTMLUnsafe"]) {
++    const safe = method === "setHTML";
++
++    test((t) => {
++      const container = document.getElementById("container");
++      t.add_cleanup(() => container.replaceChildren());
++      const scoped = new CustomElementRegistry();
++      const log = [];
++      scoped.define("scoped-element", class extends HTMLElement {
++        constructor() { super(); log.push("constructed"); }
++        connectedCallback() { log.push("connected"); }
++      });
++      const target = document.createElement("div", { customElementRegistry: scoped });
++      container.append(target);
++
++      target[method]("<scoped-element></scoped-element>",
++                     safe ? { sanitizer: { elements: ["scoped-element"] } } : undefined);
++      assert_array_equals(log, ["constructed", "connected"]);
++      assert_equals(target.firstChild.customElementRegistry, scoped);
++    }, `${method} uses the target's scoped custom element registry`);
++
++    if (!safe) {
++      test((t) => {
++        const container = document.getElementById("container");
++        t.add_cleanup(() => container.replaceChildren());
++        const scoped = new CustomElementRegistry();
++        const log = [];
++        scoped.define("scoped-element", class extends HTMLElement {
++          constructor() { super(); log.push("constructed"); }
++          connectedCallback() { log.push("connected"); }
++        });
++        const target = document.createElement("div", { customElementRegistry: scoped });
++        container.append(target);
++
++        target.setHTMLUnsafe("<scoped-element></scoped-element>",
++                             { sanitizer: { elements: ["scoped-element"] } });
++        assert_array_equals(log, ["constructed", "connected"]);
++        assert_equals(target.firstChild.customElementRegistry, scoped);
++      }, `setHTMLUnsafe with a sanitizer uses the target's scoped custom element registry`);
++    }
++
++    test((t) => {
++      const container = document.getElementById("container");
++      t.add_cleanup(() => container.replaceChildren());
++      const scoped = new CustomElementRegistry();
++      const log = [];
++      scoped.define("scoped-replaced-child", class extends HTMLElement {
++        constructor() { super(); log.push("constructed"); }
++        connectedCallback() { log.push("connected"); }
++      });
++      const target = document.createElement("div", { customElementRegistry: scoped });
++      container.append(target);
++
++      target[method]("<div><scoped-replaced-child></scoped-replaced-child></div>", {
++        sanitizer: {
++          elements: ["scoped-replaced-child"],
++          replaceWithChildrenElements: ["div"],
++        },
++      });
++      assert_equals(target.firstChild.localName, "scoped-replaced-child");
++      assert_array_equals(log, ["constructed", "connected"]);
++    }, `${method} with replaceWithChildrenElements preserves the scoped custom element registry for children`);
++
++    test((t) => {
++      const container = document.getElementById("container");
++      t.add_cleanup(() => container.replaceChildren());
++      const hostRegistry = new CustomElementRegistry();
++      const shadowRegistry = new CustomElementRegistry();
++      const log = [];
++      hostRegistry.define("scoped-target-ce", class extends HTMLElement {
++        constructor() { super(); log.push("host-registry"); }
++      });
++      shadowRegistry.define("scoped-target-ce", class extends HTMLElement {
++        constructor() { super(); log.push("shadow-registry"); }
++      });
++      const host = document.createElement("div", { customElementRegistry: hostRegistry });
++      container.append(host);
++      const shadow = host.attachShadow({ mode: "open", customElementRegistry: shadowRegistry });
++
++      shadow[method]("<scoped-target-ce></scoped-target-ce>",
++                     safe ? { sanitizer: { elements: ["scoped-target-ce"] } } : undefined);
++      assert_array_equals(log, ["shadow-registry"]);
++    }, `${method} on a shadow root uses the shadow root's registry, not the host's`);
++
++    test((t) => {
++      const container = document.getElementById("container");
++      t.add_cleanup(() => container.replaceChildren());
++      const scoped = new CustomElementRegistry();
++      const log = [];
++      scoped.define("scoped-nested", class extends HTMLElement {
++        constructor() { super(); log.push("constructed"); }
++      });
++      const target = document.createElement("div", { customElementRegistry: scoped });
++      container.append(target);
++
++      target[method]("<section><p><scoped-nested></scoped-nested></p></section>",
++                     safe ? { sanitizer: { elements: ["section", "p", "scoped-nested"] } } : undefined);
++      assert_array_equals(log, ["constructed"]);
++      assert_equals(target.querySelector("p").customElementRegistry, scoped,
++                    "descendants inherit the target's registry");
++    }, `${method} constructs nested custom elements with the scoped registry`);
++  }
++</script>
++</body>
+-- 
+2.43.0
+

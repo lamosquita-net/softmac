@@ -1,0 +1,159 @@
+From b8f989248dd482ea3fedc346c052662cd5fb2ee0 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Philip=20J=C3=A4genstedt?= <foolip@chromium.org>
+Date: Fri, 16 Oct 2026 01:51:21 -0700
+Subject: [PATCH 083/111] Support forcing :buffering and :stalled pseudos
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+This change was AI-generated with review and edits by the author.
+
+DevTools CL: https://crrev.com/c/8579781
+
+Bug: 40246121
+Change-Id: I25431d819961516f8eac27d6727123bc6578e0c3
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8576595
+Commit-Queue: Philip Jägenstedt <foolip@chromium.org>
+Reviewed-by: Daniil Sakhapov <sakhapov@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1720516}
+(cherry picked from commit ca207329faf0f958195b1d995f8124ba5b230236)
+---
+ .../renderer/core/css/selector_checker.cc     | 10 +++++
+ .../core/inspector/inspector_css_agent.cc     | 14 +++++++
+ .../css-force-media-pseudo-state-expected.txt |  6 +++
+ .../css/css-force-media-pseudo-state.js       | 38 +++++++++++++++++++
+ 4 files changed, 68 insertions(+)
+ create mode 100644 third_party/blink/web_tests/inspector-protocol/css/css-force-media-pseudo-state-expected.txt
+ create mode 100644 third_party/blink/web_tests/inspector-protocol/css/css-force-media-pseudo-state.js
+
+diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
+index a7f0688cc25ecc94c58fde9a37aec0b191a31cc8..873d7846a58382e004150834743fbbe42439c5b1 100644
+--- a/third_party/blink/renderer/core/css/selector_checker.cc
++++ b/third_party/blink/renderer/core/css/selector_checker.cc
+@@ -3057,11 +3057,21 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+     }
+     case CSSSelector::kPseudoBuffering: {
+       DCHECK(RuntimeEnabledFeatures::CSSMediaElementPseudosEnabled());
++      probe::ForcePseudoState(&element, CSSSelector::kPseudoBuffering,
++                              &force_pseudo_state);
++      if (force_pseudo_state) {
++        return true;
++      }
+       auto* media_element = DynamicTo<HTMLMediaElement>(element);
+       return media_element && media_element->MatchesBufferingPseudo();
+     }
+     case CSSSelector::kPseudoStalled: {
+       DCHECK(RuntimeEnabledFeatures::CSSMediaElementPseudosEnabled());
++      probe::ForcePseudoState(&element, CSSSelector::kPseudoStalled,
++                              &force_pseudo_state);
++      if (force_pseudo_state) {
++        return true;
++      }
+       auto* media_element = DynamicTo<HTMLMediaElement>(element);
+       return media_element && media_element->MatchesStalledPseudo();
+     }
+diff --git a/third_party/blink/renderer/core/inspector/inspector_css_agent.cc b/third_party/blink/renderer/core/inspector/inspector_css_agent.cc
+index dc419eb9df7f00338c46d37b093b3df5e76f49dc..b60d6f4d37316fa94cfbf79fafb2a2e41f9ca340 100644
+--- a/third_party/blink/renderer/core/inspector/inspector_css_agent.cc
++++ b/third_party/blink/renderer/core/inspector/inspector_css_agent.cc
+@@ -371,6 +371,8 @@ enum ForcePseudoClassFlags {
+   kPseudoLink = 1 << 23,
+   kPseudoOpen = 1 << 24,
+   kPseudoTargetCurrent = 1 << 25,
++  kPseudoBuffering = 1 << 26,
++  kPseudoStalled = 1 << 27,
+ };
+ 
+ static unsigned ComputePseudoClassMask(
+@@ -402,6 +404,8 @@ static unsigned ComputePseudoClassMask(
+   DEFINE_STATIC_LOCAL(String, autofill, ("autofill"));
+   DEFINE_STATIC_LOCAL(String, link, ("link"));
+   DEFINE_STATIC_LOCAL(String, open, ("open"));
++  DEFINE_STATIC_LOCAL(String, buffering, ("buffering"));
++  DEFINE_STATIC_LOCAL(String, stalled, ("stalled"));
+ 
+   if (!pseudo_class_array || pseudo_class_array->empty())
+     return kPseudoNone;
+@@ -460,6 +464,10 @@ static unsigned ComputePseudoClassMask(
+       result |= kPseudoLink;
+     } else if (pseudo_class == open) {
+       result |= kPseudoOpen;
++    } else if (pseudo_class == buffering) {
++      result |= kPseudoBuffering;
++    } else if (pseudo_class == stalled) {
++      result |= kPseudoStalled;
+     }
+   }
+   return result;
+@@ -1218,6 +1226,12 @@ void InspectorCSSAgent::ForcePseudoState(Element* element,
+     case CSSSelector::kPseudoOpen:
+       force = forced_pseudo_state & kPseudoOpen;
+       break;
++    case CSSSelector::kPseudoBuffering:
++      force = forced_pseudo_state & kPseudoBuffering;
++      break;
++    case CSSSelector::kPseudoStalled:
++      force = forced_pseudo_state & kPseudoStalled;
++      break;
+     default:
+       break;
+   }
+diff --git a/third_party/blink/web_tests/inspector-protocol/css/css-force-media-pseudo-state-expected.txt b/third_party/blink/web_tests/inspector-protocol/css/css-force-media-pseudo-state-expected.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..5f1e9541d2c72f079590b466d40deda8a59bc83f
+--- /dev/null
++++ b/third_party/blink/web_tests/inspector-protocol/css/css-force-media-pseudo-state-expected.txt
+@@ -0,0 +1,6 @@
++Test CSS.forcePseudoState method for :buffering and :stalled
++Not forced: rgb(255, 0, 0)
++Forced [buffering]: rgb(0, 128, 0)
++Forced [stalled]: rgb(0, 0, 255)
++Forced [buffering, stalled]: rgb(128, 0, 128)
++
+diff --git a/third_party/blink/web_tests/inspector-protocol/css/css-force-media-pseudo-state.js b/third_party/blink/web_tests/inspector-protocol/css/css-force-media-pseudo-state.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..b6d9875ebdef4707d259c7251e9a617e39c03cfc
+--- /dev/null
++++ b/third_party/blink/web_tests/inspector-protocol/css/css-force-media-pseudo-state.js
+@@ -0,0 +1,38 @@
++(async function(/** @type {import('test_runner').TestRunner} */ testRunner) {
++  const {session, dp} = await testRunner.startHTML(
++      `
++    <style>
++      video { color: red; }
++      video:buffering { color: green; }
++      video:stalled { color: blue; }
++      video:buffering:stalled { color: purple; }
++    </style>
++    <video></video>
++  `,
++      'Test CSS.forcePseudoState method for :buffering and :stalled');
++
++  await dp.DOM.enable();
++  await dp.CSS.enable();
++
++  const CSSHelper = await testRunner.loadScript('../resources/css-helper.js');
++  const cssHelper = new CSSHelper(testRunner, dp);
++  const documentNodeId = await cssHelper.requestDocumentNodeId();
++  const nodeId = await cssHelper.requestNodeId(documentNodeId, 'video');
++
++  async function logColor(description) {
++    const color = await session.evaluate(
++        () => getComputedStyle(document.querySelector('video')).color);
++    testRunner.log(`${description}: ${color}`);
++  }
++
++  await logColor('Not forced');
++  for (const forcedPseudoClasses
++           of [['buffering'], ['stalled'], ['buffering', 'stalled']]) {
++    await dp.CSS.forcePseudoState({nodeId, forcedPseudoClasses});
++    await logColor(`Forced [${forcedPseudoClasses.join(', ')}]`);
++  }
++
++  await dp.CSS.disable();
++  await dp.DOM.disable();
++  testRunner.completeTest();
++});
+-- 
+2.43.0
+

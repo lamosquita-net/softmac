@@ -1,0 +1,115 @@
+From 8d5264fdbf11929a411271315a6fe28136f98a20 Mon Sep 17 00:00:00 2001
+From: "MOTOR-48 (Claude)" <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 22:39:16 +0000
+Subject: [PATCH 109/111] FlyWeb ui/gl: allow ANGLE OpenGL as a fallback before
+ macOS 13
+
+ANGLE refuses its Metal backend by machine model (MacBookPro < 13,1 and
+others), on GPU family 1 and on NVIDIA. 3.1.2 allowed ANGLE OpenGL after
+Metal only before macOS 11, so a MacBookPro11,5 on Monterey still has no
+hardware GPU process.
+
+Move the rule to macOS < 13 (from macOS 13 on every Mac supports ANGLE
+Metal) and put it in gl::IsANGLEOpenGLFallbackAllowed(), shared with the
+browser's hardware GL GPU mode. FLYWEB_GL_FALLBACK_ANY_MACOS=1 lifts the
+version rule, to test the path with --use-angle=gl on a newer Mac.
+
+Metal stays first in the list: machines where ANGLE Metal works do not
+change. Not compiled.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ ui/gl/gl_utils.cc            | 12 ++++++++++++
+ ui/gl/gl_utils.h             |  9 +++++++++
+ ui/gl/init/gl_factory_mac.cc | 10 ++++++----
+ 3 files changed, 27 insertions(+), 4 deletions(-)
+
+diff --git a/ui/gl/gl_utils.cc b/ui/gl/gl_utils.cc
+index 6e5aca03b05160683c8b3ea4ac425dfddc09d044..9a8b94f44e90c11d7c52e015aa1209b9b2284522 100644
+--- a/ui/gl/gl_utils.cc
++++ b/ui/gl/gl_utils.cc
+@@ -22,6 +22,11 @@
+ #include "base/posix/eintr_wrapper.h"
+ #endif
+ 
++#if BUILDFLAG(IS_MAC)
++#include "base/environment.h"
++#include "base/mac/mac_util.h"
++#endif
++
+ #if BUILDFLAG(IS_WIN)
+ #include <d3d11_1.h>
+ #include "base/strings/stringprintf.h"
+@@ -204,6 +209,13 @@ GLDisplayEGL* GetDisplayEGL(GpuPreference gpu_preference) {
+ 
+ #if BUILDFLAG(IS_MAC)
+ 
++bool IsANGLEOpenGLFallbackAllowed() {
++  static const bool allowed =
++      base::mac::MacOSVersion() < 13'00'00 ||
++      base::Environment::Create()->HasVar("FLYWEB_GL_FALLBACK_ANY_MACOS");
++  return allowed;
++}
++
+ ScopedEnableTextureRectangleInShaderCompiler::
+     ScopedEnableTextureRectangleInShaderCompiler(gl::GLApi* gl_api) {
+   if (gl_api) {
+diff --git a/ui/gl/gl_utils.h b/ui/gl/gl_utils.h
+index 1d70eecdde1eb4c0684c9c7759fb8632c34b48ef..03cb5b4a1e7123d303057743709a9a4037aaee48 100644
+--- a/ui/gl/gl_utils.h
++++ b/ui/gl/gl_utils.h
+@@ -103,6 +103,15 @@ GL_EXPORT GLDisplayEGL* GetDefaultDisplayEGL();
+ // Query the GLDisplayEGL by |gpu_preference|.
+ GL_EXPORT GLDisplayEGL* GetDisplayEGL(GpuPreference gpu_preference);
+ 
++#if BUILDFLAG(IS_MAC)
++// FlyWeb: true where ANGLE OpenGL may stand in for ANGLE Metal, and where the
++// browser offers the hardware GL GPU mode so the GPU process can move from
++// Graphite to Ganesh/GL: before macOS 13 (from macOS 13 on every Mac supports
++// ANGLE Metal). FLYWEB_GL_FALLBACK_ANY_MACOS=1 lifts the version rule, to test
++// the path with --use-angle=gl on a newer Mac. Read once per process.
++GL_EXPORT bool IsANGLEOpenGLFallbackAllowed();
++#endif  // BUILDFLAG(IS_MAC)
++
+ // Temporarily allows compilation of shaders that use the
+ // ARB_texture_rectangle/ANGLE_texture_rectangle extension. We don't want to
+ // expose the extension to WebGL user shaders but we still need to use it for
+diff --git a/ui/gl/init/gl_factory_mac.cc b/ui/gl/init/gl_factory_mac.cc
+index 5dd0f12f3522ed8bf4a1b4612eca09abedbab7f4..bfc533f679808e4e3e44277cf50842ce9120b9f2 100644
+--- a/ui/gl/init/gl_factory_mac.cc
++++ b/ui/gl/init/gl_factory_mac.cc
+@@ -5,7 +5,6 @@
+ #include "ui/gl/init/gl_factory.h"
+ 
+ #include "base/check_op.h"
+-#include "base/mac/mac_util.h"
+ #include "base/notimplemented.h"
+ #include "base/notreached.h"
+ #include "base/trace_event/trace_event.h"
+@@ -19,6 +18,7 @@
+ #include "ui/gl/gl_surface_egl.h"
+ #include "ui/gl/gl_surface_stub.h"
+ #include "ui/gl/gl_switches.h"
++#include "ui/gl/gl_utils.h"
+ 
+ namespace gl {
+ namespace init {
+@@ -29,9 +29,11 @@ std::vector<GLImplementationParts> GetAllowedGLImplementations() {
+   // FlyWeb: ANGLE OpenGL as a fallback where ANGLE refuses Metal (machine
+   // model, GPU family 1, NVIDIA). Kept after Metal: the EGL display list tries
+   // Metal first and OpenGL only if the Metal display fails to initialize.
+-  // Only before macOS 11, where the hardware GL GPU mode exists
+-  // (features::IsMacOSBelow11()); on macOS 11+ nothing changes.
+-  if (base::mac::MacOSVersion() < 11'00'00) {
++  // Only before macOS 13 (gl::IsANGLEOpenGLFallbackAllowed()), the same rule
++  // that gives the browser its hardware GL GPU mode; from macOS 13 on every
++  // Mac supports ANGLE Metal and nothing changes. On macOS 11 and 12 the GPU
++  // process then drops Graphite and WebGPU (gpu_init.cc).
++  if (IsANGLEOpenGLFallbackAllowed()) {
+     impls.emplace_back(gl::ANGLEImplementation::kOpenGL);
+   }
+   impls.emplace_back(gl::ANGLEImplementation::kSwiftShader);
+-- 
+2.43.0
+

@@ -1,0 +1,38 @@
+From 5f052d0e74d5cf7063e206377ae89154aad0022f Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Philip=20J=C3=A4genstedt?= <foolip@chromium.org>
+Date: Mon, 19 Oct 2026 07:15:13 -0700
+Subject: [PATCH 085/111] Enable CSSMediaElementPseudos by default
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Intent to Ship:
+https://groups.google.com/a/chromium.org/g/blink-dev/c/iF9Occ8ZPqc/m/nMjKEWVDAwAJ
+
+Bug: 40246121
+Change-Id: I4e6bda02970cbc0c8730a26f2fba9ecc1e156977
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8606469
+Reviewed-by: Daniil Sakhapov <sakhapov@chromium.org>
+Commit-Queue: Philip Jägenstedt <foolip@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1721875}
+(cherry picked from commit cf62828d36789cd99d972e09ce56742a5c91fca0)
+---
+ .../blink/renderer/platform/runtime_enabled_features.json5      | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index e33d2115c19922232df3276bbb4e281e63b4886c..7ec34a13836b8e6ba9e913c22248c42c60e95c37 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -1871,7 +1871,7 @@
+       // :muted, and :volume-locked for media elements.
+       // https://drafts.csswg.org/selectors/#resource-pseudos
+       name: "CSSMediaElementPseudos",
+-      status: "experimental",
++      status: "stable",
+     },
+     {
+       // https://drafts.csswg.org/css-values-5/#progress
+-- 
+2.43.0
+

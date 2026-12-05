@@ -1,0 +1,48 @@
+From 192ac5a552335d4ac4866be0a5fa064d99b60872 Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 04:43:32 +0000
+Subject: [PATCH 013/111] [FlyWeb 156] Fix CueTimelineTest build:
+ MediaPlayerClient is not GC in 156
+
+siguiente-3/chromium/0054 (backport of the M159 CueTimeline/TextTrack
+focus fix) added a TestLocalFrameClient that keeps the media element's
+MediaPlayerClient in a Member<>. In the 156, MediaPlayerClient is a plain
+(non garbage-collected) private base of HTMLMediaElement, so the test
+does not compile. Keep it as a plain pointer and drop it from Trace();
+the media element outlives every use in these tests. Test-only change,
+reported by LOCAL-25 while testing FlyWeb 3.2.3.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2kdhDkMC93UBtLuPkF
+---
+ .../renderer/core/html/track/cue_timeline_test.cc    | 12 +++++-------
+ 1 file changed, 5 insertions(+), 7 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/html/track/cue_timeline_test.cc b/third_party/blink/renderer/core/html/track/cue_timeline_test.cc
+index 53184a956415c1e8d6beff7fec2a5503db2453e3..148e3d9397bb7f93769cff5b8669f0a1956678af 100644
+--- a/third_party/blink/renderer/core/html/track/cue_timeline_test.cc
++++ b/third_party/blink/renderer/core/html/track/cue_timeline_test.cc
+@@ -65,15 +65,13 @@ class TestLocalFrameClient final : public EmptyLocalFrameClient {
+     return std::make_unique<TestWebMediaPlayer>();
+   }
+ 
+-  MediaPlayerClient* client() const { return client_.Get(); }
+-
+-  void Trace(Visitor* visitor) const override {
+-    visitor->Trace(client_);
+-    EmptyLocalFrameClient::Trace(visitor);
+-  }
++  MediaPlayerClient* client() const { return client_; }
+ 
+  private:
+-  Member<MediaPlayerClient> client_;
++  // [FlyWeb 156] MediaPlayerClient is not garbage collected in the 156 (it is
++  // a private base of HTMLMediaElement), so it cannot be held in a Member<>.
++  // The media element outlives every use of this pointer in these tests.
++  MediaPlayerClient* client_ = nullptr;
+ };
+ 
+ class ReentrantFocusoutListener final : public NativeEventListener {
+-- 
+2.43.0
+

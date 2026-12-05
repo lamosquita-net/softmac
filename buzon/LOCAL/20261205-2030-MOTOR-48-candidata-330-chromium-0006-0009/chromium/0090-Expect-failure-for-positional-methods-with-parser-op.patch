@@ -1,0 +1,46 @@
+From 4df6d68e7febe87394c29d4f178fdacccbbfee0c Mon Sep 17 00:00:00 2001
+From: dljames <dljames@chromium.org>
+Date: Fri, 2 Oct 2026 18:13:09 -0700
+Subject: [PATCH 090/111] Expect failure for
+ positional-methods-with-parser-options.html
+
+In crrev.com/c/8494796 (refs/heads/main@{#1710333}), the WPT test
+external/wpt/domparsing/tentative/positional-methods-with-parser-options.html
+was updated to expect createParserOptions(options, type, sink) to receive
+the type and sink arguments.
+
+However, passing type and sink to createParserOptions is pending
+implementation in in-flight crrev.com/c/8496967. Consequently, the test
+consistently fails on 10 headless_shell_wpt_tests bots (Linux Tests,
+WebKit Win10, linux-bfcache-rel, linux-blink-leak-rel, mac13/14/15/26-arm64)
+with:
+assert_equals: expected (string) "TrustedHTMLParserOptions" but got (undefined) undefined
+
+Mark the test as [ Failure ] until crrev.com/c/8496967 lands.
+
+Bug: 491743369
+Change-Id: I854139056edc0af5c23560f6d43761cbadc99bc2
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8509245
+Reviewed-by: Steven Luong <stluong@chromium.org>
+Commit-Queue: Darryl James <dljames@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1710622}
+(cherry picked from commit 9c3ac3b3a77b47b69e59214286d4614737f54e2b)
+---
+ third_party/blink/web_tests/TestExpectations | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/third_party/blink/web_tests/TestExpectations b/third_party/blink/web_tests/TestExpectations
+index da90b96441d8fccc5a8340248efc488a0622d41d..e1a5fa15b0bf1efc58d87b61b63ecb10f27c61a4 100644
+--- a/third_party/blink/web_tests/TestExpectations
++++ b/third_party/blink/web_tests/TestExpectations
+@@ -2729,6 +2729,7 @@ crbug.com/492281018 virtual/generic-sensor-extra-classes/external/wpt/magnetomet
+ crbug.com/492281018 virtual/generic-sensor-extra-classes/external/wpt/magnetometer/Magnetometer-enabled-by-permissions-policy-attribute.https.html [ Failure ]
+ crbug.com/492281018 virtual/generic-sensor-extra-classes/external/wpt/magnetometer/Magnetometer-enabled-by-permissions-policy.https.html [ Failure ]
+ crbug.com/492281018 virtual/generic-sensor-extra-classes/external/wpt/magnetometer/Magnetometer-enabled-on-self-origin-by-permissions-policy.https.html [ Failure ]
++crbug.com/491743369 external/wpt/domparsing/tentative/positional-methods-with-parser-options.html [ Failure ]
+ crbug.com/491527969 [ Win ] external/wpt/WebCryptoAPI/encrypt_decrypt/aes_gcm.https.any.worker.html [ Pass Timeout ]
+ crbug.com/491084379 [ Win ] external/wpt/dom/nodes/DOMImplementation-createDocument.html [ Pass Timeout ]
+ crbug.com/491070386 external/wpt/svg/painting/inner-outer-svg-overflow-auto.html [ Failure ]
+-- 
+2.43.0
+

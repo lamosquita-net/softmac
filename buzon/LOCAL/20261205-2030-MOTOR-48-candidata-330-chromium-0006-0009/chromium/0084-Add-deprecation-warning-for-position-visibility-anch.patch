@@ -1,0 +1,117 @@
+From 61a89a0fc2f7892e3e002376a1a4a359a988402f Mon Sep 17 00:00:00 2001
+From: Mason Freed <masonf@chromium.org>
+Date: Fri, 16 Oct 2026 14:21:54 -0700
+Subject: [PATCH 084/111] Add deprecation warning for position-visibility:
+ anchors-visible
+
+When the singular values feature is enabled, parsing the legacy
+anchors-visible keyword now logs a console deprecation warning once per
+document directing authors to use anchor-visible instead.
+
+See the chromestatus that deprecates the plural value:
+
+https://chromestatus.com/feature/5136123851571200
+
+Bug: 526682332
+Change-Id: I272ad886f6c9bc9658b10231a6d42999fe56d677
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8588642
+Commit-Queue: Mason Freed <masonf@chromium.org>
+Auto-Submit: Mason Freed <masonf@chromium.org>
+Reviewed-by: Rune Lillesveen <futhark@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1721061}
+(cherry picked from commit 572d4159e30d03c852d884541f2c29cf5fb8b90d)
+---
+ .../css/parser/css_property_parser_test.cc    | 30 +++++++++++++++++++
+ .../properties/longhands/longhands_custom.cc  | 17 ++++++++++-
+ 2 files changed, 46 insertions(+), 1 deletion(-)
+
+diff --git a/third_party/blink/renderer/core/css/parser/css_property_parser_test.cc b/third_party/blink/renderer/core/css/parser/css_property_parser_test.cc
+index df9057ac5bfbe13253610f7b6b1ab286fa5d0a1e..56dbea3246001b67333e54344e4cd081cef351cc 100644
+--- a/third_party/blink/renderer/core/css/parser/css_property_parser_test.cc
++++ b/third_party/blink/renderer/core/css/parser/css_property_parser_test.cc
+@@ -21,6 +21,8 @@
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/html/html_html_element.h"
++#include "third_party/blink/renderer/core/inspector/console_message.h"
++#include "third_party/blink/renderer/core/inspector/console_message_storage.h"
+ #include "third_party/blink/renderer/core/testing/dummy_page_holder.h"
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+ #include "third_party/blink/renderer/platform/testing/runtime_enabled_features_test_helpers.h"
+@@ -479,6 +481,7 @@ class CSSPropertyUseCounterTest : public ::testing::Test {
+   }
+ 
+   Document& GetDocument() { return dummy_page_holder_->GetDocument(); }
++  Page& GetPage() { return dummy_page_holder_->GetPage(); }
+ 
+  private:
+   test::TaskEnvironment task_environment_;
+@@ -619,6 +622,33 @@ TEST_F(CSSPropertyUseCounterTest, CSSLightDark) {
+   EXPECT_TRUE(IsCounted(feature));
+ }
+ 
++TEST_F(CSSPropertyUseCounterTest,
++       PositionVisibilityAnchorsVisibleDeprecationWarning) {
++  ConsoleMessageStorage& storage = GetPage().GetConsoleMessageStorage();
++  EXPECT_EQ(storage.size(), 0u);
++
++  ParseProperty(CSSPropertyID::kPositionVisibility, "anchor-visible");
++  EXPECT_TRUE(IsCounted(WebFeature::kCSSValuePositionVisibilityAnchorVisible));
++  EXPECT_FALSE(
++      IsCounted(WebFeature::kCSSValuePositionVisibilityAnchorsVisible));
++  EXPECT_EQ(storage.size(), 0u);
++
++  ParseProperty(CSSPropertyID::kPositionVisibility, "anchors-visible");
++  EXPECT_TRUE(IsCounted(WebFeature::kCSSValuePositionVisibilityAnchorsVisible));
++  ASSERT_EQ(storage.size(), 1u);
++  EXPECT_EQ(storage.at(0)->Message(),
++            "The `position-visibility: anchors-visible` value has been "
++            "deprecated. Please use the singular `anchor-visible` instead. See "
++            "https://chromestatus.com/feature/5136123851571200 for more "
++            "information.");
++
++  // Subsequent uses should not emit additional console warnings.
++  ParseProperty(CSSPropertyID::kPositionVisibility, "anchors-visible");
++  ParseProperty(CSSPropertyID::kPositionVisibility,
++                "anchors-visible no-overflow");
++  EXPECT_EQ(storage.size(), 1u);
++}
++
+ void TestImageSetParsing(const String& testValue,
+                          const String& expectedCssText) {
+   const CSSValue* value = CSSParser::ParseSingleValue(
+diff --git a/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc b/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
+index 1c304206ed9e64a5a4f3d8eef6f36f5906fead56..c18cb1289242988ebacd8c530b755730aa9f5daa 100644
+--- a/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
++++ b/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
+@@ -311,11 +311,26 @@ const CSSValue* PositionVisibility::ParseSingleValue(
+       if (id == CSSValueID::kAnchorVisible) {
+         context.Count(WebFeature::kCSSValuePositionVisibilityAnchorVisible);
+       } else {
+-        context.Count(WebFeature::kCSSValuePositionVisibilityAnchorsVisible);
+         if (singular_enabled) {
++          if (const Document* document = context.GetDocument();
++              document && context.IsUseCounterRecordingEnabled() &&
++              !document->IsUseCounted(
++                  WebFeature::kCSSValuePositionVisibilityAnchorsVisible)) {
++            document->AddConsoleMessage(
++                MakeGarbageCollected<ConsoleMessage>(
++                    mojom::blink::ConsoleMessageSource::kDeprecation,
++                    mojom::blink::ConsoleMessageLevel::kWarning,
++                    "The `position-visibility: anchors-visible` value has been "
++                    "deprecated. Please use the singular `anchor-visible` "
++                    "instead. See "
++                    "https://chromestatus.com/feature/5136123851571200 for "
++                    "more information."),
++                /*discard_duplicates=*/true);
++          }
+           anchor_visible =
+               CSSIdentifierValue::Create(CSSValueID::kAnchorVisible);
+         }
++        context.Count(WebFeature::kCSSValuePositionVisibilityAnchorsVisible);
+       }
+     } else if (!no_overflow && id == CSSValueID::kNoOverflow) {
+       no_overflow =
+-- 
+2.43.0
+

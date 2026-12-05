@@ -1,0 +1,282 @@
+From b5cd0c4f028012f8cebd948e68c03dd9bc32738d Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Sat, 17 Oct 2026 01:18:56 -0700
+Subject: [PATCH 106/111] Wait for the fragment parser to stop parsing when
+ closing HTMLStream
+
+Align HTMLStream's close algorithm with the spec
+(whatwg/html#12758): instead of resolving the close() promise
+immediately after calling Finish(), wait until the fragment parser
+stops parsing in HTMLDocumentParser::PrepareToStopParsing().
+
+When the stream is blocked on a parser-blocking classic external script, `Finish()` marks EOF on the input stream and delays ending the parser
+until the script finishes and any remaining buffered input has been
+parsed. Running the close callback in PrepareToStopParsing() (just
+before AttemptToRunDeferredScriptsAndEnd()) ensures that close()
+resolves after all pending parser-blocking scripts have executed and all
+written input is in the DOM, while still resolving before defer and
+module scripts run in subsequent tasks.
+
+Bug: 491743369
+Change-Id: I3e05d7b8a3bb8d6b0414281b33118960f7935f49
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8579606
+Reviewed-by: Mason Freed <masonf@chromium.org>
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Cr-Commit-Position: refs/heads/main@{#1721359}
+(cherry picked from commit efee6c17e9ab6e06c91d3d7efbc21755cdf4743e)
+---
+ .../blink/renderer/core/html/html_stream.cc   | 12 ++-
+ .../core/html/parser/html_document_parser.cc  | 11 +++
+ .../core/html/parser/html_document_parser.h   |  8 ++
+ .../stream-html-parser-blocking-script.html   | 86 +++++++++++++++----
+ 4 files changed, 99 insertions(+), 18 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/html/html_stream.cc b/third_party/blink/renderer/core/html/html_stream.cc
+index 8a3c1055d49c4aed634bbe0d9b1995a262c4b498..6f507f14b0705fa3efc213b59d8cc829dd479978 100644
+--- a/third_party/blink/renderer/core/html/html_stream.cc
++++ b/third_party/blink/renderer/core/html/html_stream.cc
+@@ -5,6 +5,7 @@
+ #include "third_party/blink/renderer/core/html/html_stream.h"
+ 
+ #include "third_party/blink/renderer/bindings/core/v8/native_value_traits_impl.h"
++#include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
+ #include "third_party/blink/renderer/core/dom/container_node.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
+ #include "third_party/blink/renderer/core/dom/document_fragment.h"
+@@ -25,6 +26,7 @@
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/wtf/casting.h"
++#include "third_party/blink/renderer/platform/wtf/functional.h"
+ #include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
+ 
+ namespace blink {
+@@ -85,8 +87,16 @@ class HTMLSink : public UnderlyingSinkBase {
+ 
+   ScriptPromise<IDLUndefined> close(ScriptState* script_state,
+                                     ExceptionState&) override {
++    auto* resolver =
++        MakeGarbageCollected<ScriptPromiseResolver<IDLUndefined>>(script_state);
++    resolver->SuppressDetachCheck();
++    parser_->SetCloseCallback(BindOnce(
++        [](ScriptPromiseResolver<IDLUndefined>* resolver) {
++          resolver->Resolve();
++        },
++        WrapPersistent(resolver)));
+     Parser().Finish();
+-    return ToResolvedUndefinedPromise(script_state);
++    return resolver->Promise();
+   }
+ 
+   ScriptPromise<IDLUndefined> abort(ScriptState* script_state,
+diff --git a/third_party/blink/renderer/core/html/parser/html_document_parser.cc b/third_party/blink/renderer/core/html/parser/html_document_parser.cc
+index 99e33d83ccc55f0555ac528d70c94ac767d4de07..339dce66b2d34f25bbd089fc4ce969b35d15959d 100644
+--- a/third_party/blink/renderer/core/html/parser/html_document_parser.cc
++++ b/third_party/blink/renderer/core/html/parser/html_document_parser.cc
+@@ -507,6 +507,13 @@ void HTMLDocumentParser::Detach() {
+   background_script_scanner_.Reset();
+   background_scanner_.reset();
+   tokenizer_.Reset();
++  close_callback_.Reset();
++}
++
++void HTMLDocumentParser::SetCloseCallback(base::OnceClosure callback) {
++  CHECK(IsParsingFragment());
++  CHECK(!close_callback_);
++  close_callback_ = std::move(callback);
+ }
+ 
+ void HTMLDocumentParser::StopParsing() {
+@@ -613,6 +620,10 @@ void HTMLDocumentParser::PrepareToStopParsing() {
+     GetDocument()->OnPrepareToStopParsing();
+   }
+ 
++  if (close_callback_) {
++    std::move(close_callback_).Run();
++  }
++
+   AttemptToRunDeferredScriptsAndEnd();
+ 
+   base::TimeDelta elapsed_time = timer.Elapsed();
+diff --git a/third_party/blink/renderer/core/html/parser/html_document_parser.h b/third_party/blink/renderer/core/html/parser/html_document_parser.h
+index 8137759ea251a9b78217faef975192654eedbc9b..a64329cb3d7dd000802c30122e74ed36e75f10e5 100644
+--- a/third_party/blink/renderer/core/html/parser/html_document_parser.h
++++ b/third_party/blink/renderer/core/html/parser/html_document_parser.h
+@@ -28,6 +28,7 @@
+ 
+ #include <memory>
+ 
++#include "base/functional/callback.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/scoped_refptr.h"
+ #include "base/task/sequenced_task_runner.h"
+@@ -174,6 +175,8 @@ class CORE_EXPORT HTMLDocumentParser : public ScriptableDocumentParser,
+   // stack of open elements is not popped in the middle of inserting a node.
+   void AbortFragmentParser();
+ 
++  void SetCloseCallback(base::OnceClosure callback);
++
+  protected:
+   void insert(const String&) final;
+   void Append(const String&) override;
+@@ -353,6 +356,11 @@ class CORE_EXPORT HTMLDocumentParser : public ScriptableDocumentParser,
+   // Set by AbortFragmentParser() while the parser is running; acted upon when
+   // the outermost PumpTokenizerIfPossible() returns.
+   bool fragment_parser_abort_requested_ = false;
++
++  // Invoked when the parser is done.
++  // This is used by stream*HTML methods, to resolve
++  // the stream's close promise.
++  base::OnceClosure close_callback_;
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-parser-blocking-script.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-parser-blocking-script.html
+index 62b6f857ad9c33c1c3a91659e854e8c568ea674c..a058497b4b0037e0d2307d5c8c94d0087eba7de3 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-parser-blocking-script.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-parser-blocking-script.html
+@@ -1,6 +1,8 @@
+ <!doctype html>
+ <meta charset="utf-8" />
+ <title>streamHTMLUnsafe with parser blocking script</title>
++<meta name="timeout" content="long">
++<link rel="help" href="https://html.spec.whatwg.org/#html-streaming-methods" />
+ <script src="/resources/testharness.js"></script>
+ <script src="/resources/testharnessreport.js"></script>
+ <div id="placeholder"></div>
+@@ -255,7 +257,8 @@
+     assert_array_equals(ids, ["first", "rest-of-chunk", "nested"]);
+   }, "Inline script writing to its own stream appends after the remainder of the current chunk");
+ 
+-  // D4: close() while blocked resolves; the rest is parsed after the script, then defer scripts run
++  // D4: close() while blocked waits for the blocking script and remaining input,
++  // but resolves before defer scripts run
+   promise_test(async (t) => {
+     window.events = [];
+     window.defer_done = Promise.withResolvers();
+@@ -264,9 +267,6 @@
+     const writer = placeholder.streamHTMLUnsafe({ runScripts: true }).getWriter();
+ 
+     const deferSrc = "data:text/javascript,window.events.push('defer');window.defer_done.resolve();";
+-    // slow.js's response is delayed by this much (pipe=trickle(d0.3)).
+-    const slowScriptDelayMs = 300;
+-    const start = performance.now();
+     await writer.write(
+       `<script defer src="${deferSrc}"><` + `/script>` +
+       `<script src="resources/slow.js?pipe=trickle(d0.3)&d4=1"><` + `/script>` +
+@@ -274,19 +274,18 @@
+       `<script>window.events.push('after-blocking');<` + `/script>`
+     );
+ 
+-    await writer.close();
+-    // close() resolves while the parser is still blocked on slow.js. Only check
+-    // this if its delay can't have elapsed yet, to avoid flakiness on slow
+-    // machines.
+-    if (performance.now() - start < slowScriptDelayMs) {
+-      assert_array_equals(window.events, [], "close() resolves before blocked parser finishes");
+-      assert_equals(placeholder.querySelector("#d4-after"), null);
+-    }
++    const closePromise = writer.close();
++    t.add_cleanup(() => window.defer_done.promise);
++    assert_array_equals(window.events, [], "close() does not run the blocked parser synchronously");
++    assert_equals(placeholder.querySelector("#d4-after"), null);
++
++    await closePromise;
++    assert_not_equals(placeholder.querySelector("#d4-after"), null, "remaining tokens are parsed before close() resolves");
++    assert_array_equals(window.events, ["slow", "after-blocking"], "close() resolves after the blocking script and remaining inline scripts, before defer scripts");
+ 
+     await window.defer_done.promise;
+-    assert_not_equals(placeholder.querySelector("#d4-after"), null);
+     assert_array_equals(window.events, ["slow", "after-blocking", "defer"]);
+-  }, "close() while blocked resolves immediately; remaining tokens and defer scripts run after the blocking script");
++  }, "close() while blocked waits for the blocking script and remaining input, then defer scripts run");
+ 
+   // D5: Unclosed <script> at close never runs; element is in the DOM and marked already started
+   promise_test(async (t) => {
+@@ -357,10 +356,12 @@
+     assert_false(window.aborted_script_ran, "Aborted unclosed <script> is marked already started");
+   }, "Abort with an unclosed <script> marks it already started");
+ 
+-  // F4: A blocking script whose src 404s fires error and parsing continues
++  // F4: A blocking script whose src 404s fires error and parsing continues;
++  // close() still resolves once the remaining input has been parsed
+   promise_test(async (t) => {
+     window.events = [];
+     window.resolvers = Promise.withResolvers();
++    t.add_cleanup(() => window.resolvers.promise);
+     const placeholder = document.getElementById("placeholder");
+     placeholder.replaceChildren();
+     const writer = placeholder.streamHTMLUnsafe({ runScripts: true }).getWriter();
+@@ -371,11 +372,10 @@
+       "<script>window.events.push('after-404'); window.resolvers.resolve();<" + "/script>"
+     );
+     await writer.close();
+-    await window.resolvers.promise;
+ 
+     assert_array_equals(window.events, ["error", "after-404"]);
+     assert_equals(placeholder.querySelector("#after-404").textContent, "continued");
+-  }, "Blocking script whose src 404s fires error event and parsing continues");
++  }, "Blocking script whose src 404s fires error event, parsing continues, and close() resolves");
+ 
+   // F5: Live document style sheets don't block streamed inline, blocking, or defer scripts
+   promise_test(async (t) => {
+@@ -515,4 +515,56 @@
+     await new Promise(r => t.step_timeout(r, 350));
+     assert_false(window.iframe_blocked_ran, "Scripts in removed iframe must not execute");
+   }, "Removing iframe while stream is blocked on external script does not crash or execute scripts");
++
++  // The write promise does not wait for a pending parser-blocking script,
++  // whereas the close promise waits until the parser stops parsing (after any
++  // pending parser-blocking script has executed and any remaining input has
++  // been parsed). Once closing has started, the stream can no longer be
++  // aborted.
++  for (const method of ["streamHTMLUnsafe", "streamAppendHTMLUnsafe", "streamPrependHTMLUnsafe"]) {
++    promise_test(async (t) => {
++      window.events = [];
++      const done = Promise.withResolvers();
++      window.resolve_second = done.resolve;
++      t.add_cleanup(() => done.promise.then(() => { delete window.resolve_second; }));
++      const placeholder = document.getElementById("placeholder");
++      placeholder.replaceChildren();
++      const writer = placeholder[method]({ runScripts: true }).getWriter();
++
++      const slowScriptDelayMs = 500;
++      const start = performance.now();
++      await writer.write(
++        "<p id='before-blocking'>before</p>" +
++        "<script src='resources/slow.js?pipe=trickle(d0.5)&close=1'></" + "script>" +
++        "<p id='after-blocking'>after</p>"
++      );
++      assert_array_equals(window.events, [], "the write promise does not wait for the parser-blocking script");
++      assert_not_equals(placeholder.querySelector("#before-blocking"), null);
++      assert_equals(placeholder.querySelector("#after-blocking"), null, "parsing is blocked on the script");
++
++      await writer.write("<p id='second-chunk'>second</p><script>window.resolve_second();</" + "script>");
++      assert_array_equals(window.events, [], "a subsequent write promise does not wait for the parser-blocking script either");
++      assert_equals(placeholder.querySelector("#second-chunk"), null);
++
++      const closePromise = writer.close();
++      let closeSettled = false;
++      closePromise.then(() => { closeSettled = true; });
++      await Promise.resolve();
++      if (performance.now() - start < slowScriptDelayMs) {
++        assert_false(closeSettled, "the close promise has not settled while the parser-blocking script is still pending");
++        assert_array_equals(window.events, []);
++        assert_equals(placeholder.querySelector("#after-blocking"), null);
++      }
++
++      // Once closing has started, abort() is a no-op and write() rejects.
++      await writer.abort("too late");
++      await promise_rejects_js(t, TypeError, writer.write("<p id='after-close'>x</p>"));
++
++      await closePromise;
++      assert_array_equals(window.events, ["slow"], "the pending parser-blocking script has executed when close() resolves");
++      assert_not_equals(placeholder.querySelector("#after-blocking"), null, "markup after the blocking script is inserted before close() resolves");
++      assert_not_equals(placeholder.querySelector("#second-chunk"), null, "subsequent chunks are parsed before close() resolves");
++      assert_equals(placeholder.querySelector("#after-close"), null);
++    }, `${method}: close() waits for a pending parser-blocking script and remaining input`);
++  }
+ </script>
+-- 
+2.43.0
+

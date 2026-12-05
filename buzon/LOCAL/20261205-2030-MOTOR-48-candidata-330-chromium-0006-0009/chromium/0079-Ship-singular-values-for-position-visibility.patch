@@ -1,0 +1,68 @@
+From 9eae1f38fab76a9fa9762f35ad95407d46041461 Mon Sep 17 00:00:00 2001
+From: Mason Freed <masonf@chromium.org>
+Date: Tue, 29 Sep 2026 11:34:06 -0700
+Subject: [PATCH 079/111] Ship singular values for `position-visibility`
+
+I2S:
+https://groups.google.com/a/chromium.org/g/blink-dev/c/GIJa0Rnq_XQ?e=48417069
+
+Fixed: 526682332
+Change-Id: I36257f494a0d8ac1bc3992d5a79249c54f49f362
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8445289
+Reviewed-by: Chris Harrelson <chrishtr@chromium.org>
+Commit-Queue: Mason Freed <masonf@chromium.org>
+Auto-Submit: Mason Freed <masonf@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1707316}
+(cherry picked from commit 75521730e6f90e7314c5ae8fc0e54c5bb4581ca3)
+---
+ third_party/blink/renderer/core/css/css_properties.json5    | 6 +-----
+ .../blink/renderer/platform/runtime_enabled_features.json5  | 2 +-
+ .../properties/position-visibility-expected.txt             | 2 +-
+ 3 files changed, 3 insertions(+), 7 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/css/css_properties.json5 b/third_party/blink/renderer/core/css/css_properties.json5
+index 5e4a53f004e4e3efe87c1e720ff778dc02e99928..56ef95956e483360f8f67879b7b865c8bc206fc1 100644
+--- a/third_party/blink/renderer/core/css/css_properties.json5
++++ b/third_party/blink/renderer/core/css/css_properties.json5
+@@ -5404,11 +5404,7 @@
+       converter: "ConvertPositionVisibility",
+       keywords: ["always", "anchor-valid", "anchor-visible", "anchors-visible", "no-overflow"],
+       typedom_types: ["Keyword"],
+-      // TODO(crbug.com/526682332): When PositionVisibilitySingularValues is enabled:
+-      // - remove typedom_keywords (typedom will fall back to keywords)
+-      // - update devtools_keywords to ["always", "anchor-valid", "anchor-visible", "no-overflow"]
+-      typedom_keywords: ["always", "anchor-valid", "anchors-visible", "no-overflow"],
+-      devtools_keywords: ["always", "anchor-valid", "anchors-visible", "no-overflow"],
++      devtools_keywords: ["always", "anchor-valid", "anchor-visible", "no-overflow"],
+       invalidate: ["layout", "paint"],
+     },
+     {
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 3052b8462db814f9d1dd616c269af8d3d8e22991..621d33d2ee7eb925e8b0b9e6b74881f0f1fb2d34 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4963,7 +4963,7 @@
+       // `position-visibility` property: `anchor-valid` and `anchor-visible`.
+       // See crbug.com/526682332.
+       name: "PositionVisibilitySingularValues",
+-      status: "experimental",
++      status: "stable",
+     },
+     {
+       name: "PotentialPermissionsPolicyReporting",
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-typed-om/the-stylepropertymap/properties/position-visibility-expected.txt b/third_party/blink/web_tests/external/wpt/css/css-typed-om/the-stylepropertymap/properties/position-visibility-expected.txt
+index 37717188dc211c688ce75d467ec143f4ec43e76a..d944c5d8e4fad4a4254ebcffa92bd08f48a4f232 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-typed-om/the-stylepropertymap/properties/position-visibility-expected.txt
++++ b/third_party/blink/web_tests/external/wpt/css/css-typed-om/the-stylepropertymap/properties/position-visibility-expected.txt
+@@ -2,7 +2,7 @@ This is a testharness.js-based test.
+ [FAIL] Can set 'position-visibility' to the 'anchor-valid' keyword: anchor-valid
+   assert_equals: expected "CSSKeywordValue" but got "CSSStyleValue"
+ [FAIL] Can set 'position-visibility' to the 'anchor-visible' keyword: anchor-visible
+-  Failed to execute 'set' on 'StylePropertyMap': Invalid type for property
++  assert_equals: expected "CSSKeywordValue" but got "CSSStyleValue"
+ [FAIL] Can set 'position-visibility' to the 'no-overflow' keyword: no-overflow
+   assert_equals: expected "CSSKeywordValue" but got "CSSStyleValue"
+ Harness: the test ran to completion.
+-- 
+2.43.0
+

@@ -1,0 +1,65 @@
+From 98f60cd3924cde7cfa0347b1512b3b45296a7880 Mon Sep 17 00:00:00 2001
+From: David Awogbemila <awogbemila@chromium.org>
+Date: Wed, 2 Dec 2026 09:50:31 -0800
+Subject: [PATCH 024/111] [M159] [animation-trigger] Copy document triggers
+ before iterating them
+
+Original change's description:
+> [animation-trigger] Copy document triggers before iterating them
+>
+> This CL fixes a use-after-free in animation triggers. A document's
+> triggers were iterated in place, on the assumption that acting on a
+> trigger cannot create new triggers. But setting up a trigger on the
+> compositor can resolve style-dependent offsets, which can force a
+> style update that creates triggers. Adding those to the set being
+> iterated can free the storage that the iteration is still reading.
+> The triggers are now copied before they are iterated.
+>
+> Bug: 584278375
+> Change-Id: I019ef007ae12007632438952c8e7bc599226767d
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8840351
+> Reviewed-by: Kevin Ellis <kevers@chromium.org>
+> Commit-Queue: David A <awogbemila@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1755945}
+
+(cherry picked from commit d0465f127fe7ca987015fc8e8055f4a85c2ea802)
+
+[FlyWeb 156] 156 has no ExecutePendingCompositorTriggerNotifications(), so only
+the loop in UpdateCompositorAnimationTriggers() is changed (by hand; the
+first upstream hunk would have landed there with fuzz 3). The new
+DocumentAnimationsTest tests and the GetTriggersForTesting() accessor are
+left out: they depend on TimelineTrigger virtuals 156 does not have.
+
+Bug: 592051049,584278375
+Change-Id: I019ef007ae12007632438952c8e7bc599226767d
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8892489
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8154@{#2470}
+Cr-Branched-From: 5abc82b75a12aba2070f008c93349d463e81dc10-refs/heads/main@{#1739869}
+---
+ .../blink/renderer/core/animation/document_animations.cc   | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/third_party/blink/renderer/core/animation/document_animations.cc b/third_party/blink/renderer/core/animation/document_animations.cc
+index 0facfbb9338d2a5b14a67499e77e34c2164772c6..f3948cfda44d795f48b55ca7d2767276cdb4eda1 100644
+--- a/third_party/blink/renderer/core/animation/document_animations.cc
++++ b/third_party/blink/renderer/core/animation/document_animations.cc
+@@ -515,7 +515,12 @@ void DocumentAnimations::UpdateCompositorAnimationTriggers(
+     return;
+   }
+ 
+-  for (AnimationTrigger* trigger : triggers_) {
++  // Creating a compositor trigger can resolve style-dependent timeline
++  // offsets, which can synchronously recalculate slot assignments and update
++  // style. Triggers constructed by that style update are added to `triggers_`,
++  // so iterate over a copy.
++  HeapVector<Member<AnimationTrigger>> triggers(triggers_);
++  for (AnimationTrigger* trigger : triggers) {
+     trigger->UpdateCompositorTrigger(paint_artifact_compositor);
+   }
+ }
+-- 
+2.43.0
+

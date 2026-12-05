@@ -1,0 +1,54 @@
+From d44e41862861a999e68ed76bab29e8112d5a7240 Mon Sep 17 00:00:00 2001
+From: Anna Sato <annasato@chromium.org>
+Date: Thu, 3 Dec 2026 20:07:26 -0800
+Subject: [PATCH 054/111] [M156] [Gardener] Expect Crash for
+ insert-paragraph-after-lineboundary crashtest with force a11y
+
+Original change's description:
+> [Gardener] Expect Crash for insert-paragraph-after-lineboundary crashtest with force a11y
+>
+> external/wpt/editing/crashtests/insert-paragraph-after-lineboundary-with-inline-block-after-pseudo.html,
+> added in crrev.com/c/8884702, consistently crashes on
+> linux-blink-web-tests-force-accessibility-rel with
+> "DCHECK failed: unit.GetLayoutObject() == this" in
+> LayoutText::GetTextBoxInfo() called from AXNodeObject::TextAlternative().
+> Expect Crash under --force-renderer-accessibility.
+> Example: https://ci.chromium.org/b/8663582936827403073
+>
+> Bug: 591079666
+> Change-Id: I1272d019ce428540731963039b75967881da2455
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8884657
+> Reviewed-by: Minoru Chikamune <chikamune@chromium.org>
+> Reviewed-by: Sho Mizoe <shomizoe@google.com>
+> Reviewed-by: Kentaro Hara <haraken@chromium.org>
+> Commit-Queue: Anna Sato <annasato@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1759579}
+
+(cherry picked from commit 77ae399b25c6274b2ae5426a56a09f2e0ea8ec12)
+
+Bug: 593212884,591079666
+Change-Id: I1272d019ce428540731963039b75967881da2455
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8885048
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2573}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../web_tests/FlagExpectations/force-renderer-accessibility    | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/third_party/blink/web_tests/FlagExpectations/force-renderer-accessibility b/third_party/blink/web_tests/FlagExpectations/force-renderer-accessibility
+index a201f5fc0c11bc5104d062668e465c4a6f989943..ddea24f04d7376fb469f160eab3991f1b42d8859 100644
+--- a/third_party/blink/web_tests/FlagExpectations/force-renderer-accessibility
++++ b/third_party/blink/web_tests/FlagExpectations/force-renderer-accessibility
+@@ -107,3 +107,6 @@ crbug.com/475029697 external/wpt/webrtc/RTCRtpParameters-codec.html [ Failure Pa
+ crbug.com/555242694 external/wpt/fedcm/fedcm-disconnect-iframe.sub.https.html [ Failure Pass ]
+ crbug.com/555242694 external/wpt/fedcm/third-party-iframe/fedcm-third-party-iframe-active-mode.https.html [ Failure Pass ]
+ crbug.com/555242694 external/wpt/fedcm/third-party-iframe/fedcm-third-party-iframe.https.html [ Failure Pass ]
++
++# DCHECK in LayoutText::GetTextBoxInfo() under --force-renderer-accessibility.
++crbug.com/591079666 external/wpt/editing/crashtests/insert-paragraph-after-lineboundary-with-inline-block-after-pseudo.html [ Crash ]
+-- 
+2.43.0
+
