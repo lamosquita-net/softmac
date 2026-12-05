@@ -1,0 +1,132 @@
+From 782a704ab5445532d51420351e2461e765fa76f3 Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Thu, 8 Oct 2026 01:38:46 -0700
+Subject: [PATCH 098/111] Fix custom element registry selection in
+ HTMLStream::Create
+
+In HTMLStream::Create:
+- Use shadow->customElementRegistry() when the target is a ShadowRoot
+  instead of using the shadow host's registry.
+- Keep registry as nullptr when the target is a <template> content
+  DocumentFragment so top-level custom elements are not constructed in
+  the inert template document.
+
+Bug: 491743369
+Change-Id: Ifb71a5c7149d2c008c940b35d68a0ebb58370116
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8505239
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Reviewed-by: Mason Freed <masonf@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1714260}
+(cherry picked from commit 82553a7a42d548a29eee52e9fd3b860592ac5c93)
+---
+ .../blink/renderer/core/html/html_stream.cc   | 24 +++++++---
+ .../tentative/stream-html-custom-element.html | 47 +++++++++++++++++++
+ 2 files changed, 65 insertions(+), 6 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/html/html_stream.cc b/third_party/blink/renderer/core/html/html_stream.cc
+index 79870ed82cf6de09219256b296c930b24d4a8379..609e1137d45de2f9e16b3a7ba3cd2601bd0188f5 100644
+--- a/third_party/blink/renderer/core/html/html_stream.cc
++++ b/third_party/blink/renderer/core/html/html_stream.cc
+@@ -150,14 +150,27 @@ WritableStream* HTMLStream::Create(ScriptState* script_state,
+   auto* root_insertion_point =
+       MakeGarbageCollected<ParserRootInsertionPoint>(*target, ref_node);
+ 
+-  Element* context_element = DynamicTo<Element>(target);
+-  if (ShadowRoot* shadow = DynamicTo<ShadowRoot>(target)) {
++  // The target was validated above to be exactly one of: an Element, a
++  // ShadowRoot, or a <template>'s content DocumentFragment. Each needs a
++  // context element for fragment parsing and a custom element registry for
++  // constructing top-level custom elements.
++  Element* context_element = nullptr;
++  CustomElementRegistry* registry = nullptr;
++  if (auto* element = DynamicTo<Element>(target)) {
++    context_element = element;
++    registry = element->customElementRegistry();
++  } else if (auto* shadow = DynamicTo<ShadowRoot>(target)) {
++    // A shadow root may have its own scoped registry, distinct from its host's.
+     context_element = &shadow->host();
+-  } else if (is_template_content) {
++    registry = shadow->customElementRegistry();
++  } else {
++    CHECK(is_template_content);
++    // Template contents live in the inert template document, where custom
++    // elements are never constructed. Parse with the <template> element as
++    // context, but deliberately leave `registry` null.
+     context_element =
+         static_cast<TemplateContentDocumentFragment*>(target)->Host();
+   }
+-
+   CHECK(context_element);
+ 
+   auto* sanitizer = options.sanitizer_init()
+@@ -171,8 +184,7 @@ WritableStream* HTMLStream::Create(ScriptState* script_state,
+   DocumentParser* parser = MakeGarbageCollected<HTMLDocumentParser>(
+       target->GetDocument().createDocumentFragment(), context_element,
+       parser_content_policy, ParserPrefetchPolicy::kDisallowPrefetching,
+-      context_element->customElementRegistry(), sanitizer,
+-      root_insertion_point);
++      registry, sanitizer, root_insertion_point);
+ 
+   return WritableStream::CreateWithCountQueueingStrategy(
+       script_state,
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-custom-element.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-custom-element.html
+index 47175f5c89da58f2cd3011752cd4182667852eb2..2c95aa4971c304025f1d787afa9be405f86a78c2 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-custom-element.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-custom-element.html
+@@ -265,6 +265,53 @@ for (const method of [
+     assert_array_equals(scopedLog, ["constructed", "connected"],
+       `${method} should use scoped custom element registry`);
+   }, `${method} should use scoped custom element registry`);
++
++  // D6: ShadowRoot target uses ShadowRoot's customElementRegistry, not host's
++  promise_test(async (t) => {
++    const container = document.getElementById("container");
++    t.add_cleanup(() => container.replaceChildren());
++
++    const hostRegistry = new CustomElementRegistry();
++    const shadowRegistry = new CustomElementRegistry();
++    const log = [];
++    hostRegistry.define("scoped-target-ce", class extends HTMLElement {
++      constructor() { super(); log.push("host-registry"); }
++    });
++    shadowRegistry.define("scoped-target-ce", class extends HTMLElement {
++      constructor() { super(); log.push("shadow-registry"); }
++    });
++
++    const host = document.createElement("div", { customElementRegistry: hostRegistry });
++    container.appendChild(host);
++    const shadow = host.attachShadow({ mode: "open", customElementRegistry: shadowRegistry });
++
++    const options = method.includes("Unsafe") ? undefined : { sanitizer: { elements: ["scoped-target-ce"] } };
++    const writer = shadow[method](options).getWriter();
++    await writer.write("<scoped-target-ce></scoped-target-ce>");
++    await writer.close();
++
++    assert_array_equals(log, ["shadow-registry"],
++      `${method} on ShadowRoot must use ShadowRoot's customElementRegistry`);
++  }, `${method} on ShadowRoot uses ShadowRoot's customElementRegistry`);
++}
++
++for (const method of ["streamHTML", "streamHTMLUnsafe", "streamAppendHTML", "streamAppendHTMLUnsafe"]) {
++  promise_test(async (t) => {
++    const { name, cls, log } = createCustomElementClass();
++    const tpl = document.createElement("template");
++    const options = method.includes("Unsafe") ? undefined : { sanitizer: { elements: [name, "div"] } };
++    const writer = tpl[method](options).getWriter();
++    await writer.write(`<${name}></${name}><div><${name}></${name}></div>`);
++    await writer.close();
++
++    assert_array_equals(log, [], `${method} on <template> must not construct custom elements in the inert template document`);
++    const els = tpl.content.querySelectorAll(name);
++    assert_equals(els.length, 2);
++    for (const el of els) {
++      assert_false(el instanceof cls, "Custom element inside <template> must remain unupgraded");
++      assert_equals(el.ownerDocument, tpl.content.ownerDocument);
++    }
++  }, `${method} on <template> does not construct or upgrade top-level or nested custom elements`);
+ }
+ </script>
+ </body>
+-- 
+2.43.0
+

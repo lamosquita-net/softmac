@@ -1,0 +1,866 @@
+From 2cd7f58ca177db57776d03e962f0832777e465a7 Mon Sep 17 00:00:00 2001
+From: Mason Freed <masonf@chromium.org>
+Date: Tue, 29 Sep 2026 07:26:05 -0700
+Subject: [PATCH 078/111] Implement position-visibility: anchor-valid
+
+According to CSS Anchor Positioning 1, when an element references the
+default anchor box (via position-area, anchor() or anchor-size()
+without an anchor name, or align-self/justify-self: anchor-center) and
+the default anchor box cannot be resolved, the box's visibility
+property computes to force-hidden.
+
+https://drafts.csswg.org/css-anchor-position-1/#position-visibility
+
+This CL implements this behavior:
+- Adds runtime flag CSSPositionVisibilityAnchorValid (experimental).
+- Adds PositionVisibility::kAnchorValid and tracks default anchor
+  references through CSS length resolution and style building.
+- Sets PaintLayer::SetInvisibleForPositionVisibility(kAnchorValid)
+  during out-of-flow layout if the default anchor cannot be resolved.
+- Updates WPT baselines and adds test coverage for anchor-valid.
+
+Bug: 333421963
+Change-Id: I20f1e78866d7f644a42b34c58f63aa37338f6f8a
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8453827
+Commit-Queue: Mason Freed <masonf@chromium.org>
+Reviewed-by: Rune Lillesveen <futhark@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1707046}
+(cherry picked from commit 42d52f97fb4d42d67b638423ba7d20bdb78aeaea)
+---
+ .../core/css/css_identifier_value_mappings.h  |  7 +-
+ .../renderer/core/css/css_length_resolver.h   |  4 +
+ .../core/css/css_math_expression_node.cc      |  3 +
+ .../renderer/core/css/css_properties.json5    |  9 +-
+ .../core/css/css_to_length_conversion_data.cc |  4 +
+ .../core/css/css_to_length_conversion_data.h  |  3 +
+ .../core/css/css_value_keywords.json5         |  1 -
+ .../blink/renderer/core/css/media_values.h    |  1 +
+ .../properties/longhands/longhands_custom.cc  | 80 ++++++++--------
+ .../core/css/resolver/style_resolver.cc       |  3 +
+ .../core/layout/out_of_flow_layout_part.cc    | 11 ++-
+ .../core/layout/out_of_flow_layout_part.h     |  3 +
+ .../blink/renderer/core/paint/paint_layer.h   |  5 +-
+ .../renderer/core/style/computed_style.h      |  7 ++
+ .../core/style/computed_style_constants.h     |  8 +-
+ .../style/computed_style_extra_fields.json5   |  7 ++
+ .../platform/runtime_enabled_features.json5   |  6 ++
+ third_party/blink/web_tests/TestExpectations  |  1 -
+ .../position-visibility-computed-expected.txt | 25 -----
+ .../position-visibility-parsing-expected.txt  | 25 -----
+ ...ition-visibility-anchor-valid-001-ref.html | 29 ++++++
+ .../position-visibility-anchor-valid-001.html | 93 +++++++++++++++++++
+ ...n-visibility-anchor-valid-dynamic-ref.html | 21 +++++
+ ...ition-visibility-anchor-valid-dynamic.html | 62 +++++++++++++
+ .../position-visibility-expected.txt          |  8 +-
+ ...accumulation-per-property-002-expected.txt |  4 +-
+ .../addition-per-property-002-expected.txt    |  4 +-
+ ...nterpolation-per-property-002-expected.txt |  8 +-
+ 28 files changed, 319 insertions(+), 123 deletions(-)
+ delete mode 100644 third_party/blink/web_tests/external/wpt/css/css-anchor-position/parsing/position-visibility-computed-expected.txt
+ delete mode 100644 third_party/blink/web_tests/external/wpt/css/css-anchor-position/parsing/position-visibility-parsing-expected.txt
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001-ref.html
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001.html
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-dynamic-ref.html
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-dynamic.html
+
+diff --git a/third_party/blink/renderer/core/css/css_identifier_value_mappings.h b/third_party/blink/renderer/core/css/css_identifier_value_mappings.h
+index c0a6fd163b3ce434b28836c79fc15f3ce1b210f1..5724ebe745c166c7a41d80b1103d1e9cc6fc3962 100644
+--- a/third_party/blink/renderer/core/css/css_identifier_value_mappings.h
++++ b/third_party/blink/renderer/core/css/css_identifier_value_mappings.h
+@@ -2264,7 +2264,9 @@ inline CSSIdentifierValue::CSSIdentifierValue(PositionVisibility visibility)
+     case PositionVisibility::kAlways:
+       value_id_ = CSSValueID::kAlways;
+       break;
+-    // TODO(crbug.com/332933527): Support kAnchorValid.
++    case PositionVisibility::kAnchorValid:
++      value_id_ = CSSValueID::kAnchorValid;
++      break;
+     case PositionVisibility::kAnchorVisible:
+       value_id_ =
+           RuntimeEnabledFeatures::PositionVisibilitySingularValuesEnabled()
+@@ -2282,7 +2284,8 @@ inline PositionVisibility CSSIdentifierValue::ConvertTo() const {
+   switch (GetValueID()) {
+     case CSSValueID::kAlways:
+       return PositionVisibility::kAlways;
+-    // TODO(crbug.com/332933527): Support kAnchorValid.
++    case CSSValueID::kAnchorValid:
++      return PositionVisibility::kAnchorValid;
+     case CSSValueID::kAnchorVisible:
+     case CSSValueID::kAnchorsVisible:
+       return PositionVisibility::kAnchorVisible;
+diff --git a/third_party/blink/renderer/core/css/css_length_resolver.h b/third_party/blink/renderer/core/css/css_length_resolver.h
+index 991a9ee3f8014f660a6873f4971f6a1498a0bbb6..b31d0db2dd195323a6148fc5efa41b5f5058d4ae 100644
+--- a/third_party/blink/renderer/core/css/css_length_resolver.h
++++ b/third_party/blink/renderer/core/css/css_length_resolver.h
+@@ -69,6 +69,10 @@ class CORE_EXPORT CSSLengthResolver {
+   // https://drafts.csswg.org/css-anchor-position-1/
+   virtual void ReferenceAnchor() const = 0;
+ 
++  // Called when anchor() or anchor-size() functions reference the default
++  // anchor.
++  virtual void ReferenceDefaultAnchor() const = 0;
++
+   // Called when sibling-index() or sibling-count() functions are evaluated.
+   // Used to mark the resulting style as not cacheable in the MPC.
+   virtual void ReferenceSibling() const = 0;
+diff --git a/third_party/blink/renderer/core/css/css_math_expression_node.cc b/third_party/blink/renderer/core/css/css_math_expression_node.cc
+index a868a299578f6fa36a2f52c769a794619dbc1abc..274e08639d3ff0d9a2072e06485389a121b8e1af 100644
+--- a/third_party/blink/renderer/core/css/css_math_expression_node.cc
++++ b/third_party/blink/renderer/core/css/css_math_expression_node.cc
+@@ -4162,6 +4162,9 @@ std::optional<LayoutUnit> CSSMathExpressionAnchorQuery::EvaluateQuery(
+     const AnchorQuery& query,
+     const CSSLengthResolver& length_resolver) const {
+   length_resolver.ReferenceAnchor();
++  if (query.AnchorSpecifier().IsDefault()) {
++    length_resolver.ReferenceDefaultAnchor();
++  }
+   if (AnchorEvaluator* anchor_evaluator =
+           length_resolver.GetAnchorEvaluator()) {
+     return anchor_evaluator->Evaluate(query,
+diff --git a/third_party/blink/renderer/core/css/css_properties.json5 b/third_party/blink/renderer/core/css/css_properties.json5
+index ff31da19ba7e721caaf780e6e2b2c69c737b967b..5e4a53f004e4e3efe87c1e720ff778dc02e99928 100644
+--- a/third_party/blink/renderer/core/css/css_properties.json5
++++ b/third_party/blink/renderer/core/css/css_properties.json5
+@@ -5402,14 +5402,13 @@
+       getter: "GetPositionVisibility",
+       type_name: "PositionVisibility",
+       converter: "ConvertPositionVisibility",
+-      // TODO(crbug.com/332933527): Support anchor-valid.
+-      keywords: ["always", "anchor-visible", "anchors-visible", "no-overflow"],
++      keywords: ["always", "anchor-valid", "anchor-visible", "anchors-visible", "no-overflow"],
+       typedom_types: ["Keyword"],
+       // TODO(crbug.com/526682332): When PositionVisibilitySingularValues is enabled:
+       // - remove typedom_keywords (typedom will fall back to keywords)
+-      // - update devtools_keywords to ["always", "anchor-visible", "no-overflow"]
+-      typedom_keywords: ["always", "anchors-visible", "no-overflow"],
+-      devtools_keywords: ["always", "anchors-visible", "no-overflow"],
++      // - update devtools_keywords to ["always", "anchor-valid", "anchor-visible", "no-overflow"]
++      typedom_keywords: ["always", "anchor-valid", "anchors-visible", "no-overflow"],
++      devtools_keywords: ["always", "anchor-valid", "anchors-visible", "no-overflow"],
+       invalidate: ["layout", "paint"],
+     },
+     {
+diff --git a/third_party/blink/renderer/core/css/css_to_length_conversion_data.cc b/third_party/blink/renderer/core/css/css_to_length_conversion_data.cc
+index 0c87804f91e48d64b48469473981d34cc0db2d8c..51f24498974d12b0614627e75003607d80e85ba4 100644
+--- a/third_party/blink/renderer/core/css/css_to_length_conversion_data.cc
++++ b/third_party/blink/renderer/core/css/css_to_length_conversion_data.cc
+@@ -580,6 +580,10 @@ void CSSToLengthConversionData::ReferenceAnchor() const {
+   SetFlag(Flag::kAnchorRelative);
+ }
+ 
++void CSSToLengthConversionData::ReferenceDefaultAnchor() const {
++  SetFlag(Flag::kDefaultAnchorRelative);
++}
++
+ void CSSToLengthConversionData::ReferenceSibling() const {
+   SetFlag(Flag::kSiblingRelative);
+ }
+diff --git a/third_party/blink/renderer/core/css/css_to_length_conversion_data.h b/third_party/blink/renderer/core/css/css_to_length_conversion_data.h
+index e75ffb50316a75151b4e00a656652d00160423a9..f5442516a3affacdd064f0c573182b687a2e125c 100644
+--- a/third_party/blink/renderer/core/css/css_to_length_conversion_data.h
++++ b/third_party/blink/renderer/core/css/css_to_length_conversion_data.h
+@@ -339,6 +339,8 @@ class CORE_EXPORT CSSToLengthConversionData : public CSSLengthResolver {
+     kSiblingRelative = 1u << 19,
+     // random() without element-shared
+     kElementDependentRandom = 1u << 20,
++    // anchor(), anchor-size() referencing default anchor
++    kDefaultAnchorRelative = 1u << 21,
+     // Adjust the Flags type above if adding more bits below.
+   };
+ 
+@@ -412,6 +414,7 @@ class CORE_EXPORT CSSToLengthConversionData : public CSSLengthResolver {
+   }
+ 
+   void ReferenceAnchor() const override;
++  void ReferenceDefaultAnchor() const override;
+   void ReferenceSibling() const override;
+ 
+   void ReferenceElementDependentRandom() const override;
+diff --git a/third_party/blink/renderer/core/css/css_value_keywords.json5 b/third_party/blink/renderer/core/css/css_value_keywords.json5
+index 71c7b36ccde8d5c696213bd5c7d424c267edfe3f..9c8aeac99af260e92ea158f143911b8298f675da 100644
+--- a/third_party/blink/renderer/core/css/css_value_keywords.json5
++++ b/third_party/blink/renderer/core/css/css_value_keywords.json5
+@@ -2013,7 +2013,6 @@
+ 
+     // position-visibility
+     // always
+-    // TODO(crbug.com/332933527): Support anchor-valid.
+     "anchor-valid",
+     "anchor-visible",
+     "anchors-visible",
+diff --git a/third_party/blink/renderer/core/css/media_values.h b/third_party/blink/renderer/core/css/media_values.h
+index 0a4836fe3f40e3d89c84f252b470a9ff238acf1d..c3e49cd004e3b12f3df75bedd931ff4768e96cfd 100644
+--- a/third_party/blink/renderer/core/css/media_values.h
++++ b/third_party/blink/renderer/core/css/media_values.h
+@@ -206,6 +206,7 @@ class CORE_EXPORT MediaValues : public GarbageCollected<MediaValues>,
+   // CSSLengthResolver override.
+   void ReferenceTreeScope() const override {}
+   void ReferenceAnchor() const override {}
++  void ReferenceDefaultAnchor() const override {}
+   void ReferenceSibling() const override {}
+   void ReferenceElementDependentRandom() const override {}
+ 
+diff --git a/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc b/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
+index 25f6e42b0e023d5ced0088edfbdaeb521a686c78..1c304206ed9e64a5a4f3d8eef6f36f5906fead56 100644
+--- a/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
++++ b/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
+@@ -277,10 +277,7 @@ void PositionAnchor::ApplyValue(StyleResolverState& state,
+ 
+ // https://drafts.csswg.org/css-anchor-position-1/#position-visibility
+ // position-visibility:
+-//   always | [ anchor-valid | anchor-visible ] || no-overflow
+-// TODO(crbug.com/332933527): Support anchor-valid. For now,
+-// we only support the modified grammar:
+-//   position-visibility: always | [ anchor-visible | anchors-visible ] ||
++//   always | anchor-valid || [ anchor-visible | anchors-visible ] ||
+ //   no-overflow
+ const CSSValue* PositionVisibility::ParseSingleValue(
+     CSSParserTokenStream& stream,
+@@ -292,49 +289,54 @@ const CSSValue* PositionVisibility::ParseSingleValue(
+ 
+   bool singular_enabled =
+       RuntimeEnabledFeatures::PositionVisibilitySingularValuesEnabled();
+-  auto consume_anchor_ident = [&stream, singular_enabled]() {
+-    if (singular_enabled) {
+-      return css_parsing_utils::ConsumeIdent<CSSValueID::kAnchorVisible,
+-                                             CSSValueID::kAnchorsVisible,
+-                                             CSSValueID::kAnchorValid>(stream);
+-    }
+-    return css_parsing_utils::ConsumeIdent<CSSValueID::kAnchorsVisible>(stream);
+-  };
++  bool anchor_valid_enabled =
++      RuntimeEnabledFeatures::CSSPositionVisibilityAnchorValidEnabled();
+ 
+-  CSSIdentifierValue* anchor_ident = consume_anchor_ident();
+-  CSSIdentifierValue* no_overflow =
+-      css_parsing_utils::ConsumeIdent<CSSValueID::kNoOverflow>(stream);
+-  if (!anchor_ident) {
+-    anchor_ident = consume_anchor_ident();
+-  }
++  CSSIdentifierValue* anchor_valid = nullptr;
++  CSSIdentifierValue* anchor_visible = nullptr;
++  CSSIdentifierValue* no_overflow = nullptr;
+ 
+-  if (!anchor_ident && !no_overflow) {
+-    return nullptr;
+-  }
+-
+-  if (anchor_ident) {
+-    switch (anchor_ident->GetValueID()) {
+-      case CSSValueID::kAnchorVisible:
++  while (!stream.AtEnd()) {
++    CSSValueID id = stream.Peek().Id();
++    if (anchor_valid_enabled && !anchor_valid &&
++        id == CSSValueID::kAnchorValid) {
++      anchor_valid = css_parsing_utils::ConsumeIdent(stream);
++      context.Count(WebFeature::kCSSValuePositionVisibilityAnchorValid);
++    } else if (!anchor_visible && (id == CSSValueID::kAnchorVisible ||
++                                   id == CSSValueID::kAnchorsVisible)) {
++      if (!singular_enabled && id == CSSValueID::kAnchorVisible) {
++        return nullptr;
++      }
++      anchor_visible = css_parsing_utils::ConsumeIdent(stream);
++      if (id == CSSValueID::kAnchorVisible) {
+         context.Count(WebFeature::kCSSValuePositionVisibilityAnchorVisible);
+-        break;
+-      case CSSValueID::kAnchorsVisible:
++      } else {
+         context.Count(WebFeature::kCSSValuePositionVisibilityAnchorsVisible);
+         if (singular_enabled) {
+-          anchor_ident = CSSIdentifierValue::Create(CSSValueID::kAnchorVisible);
++          anchor_visible =
++              CSSIdentifierValue::Create(CSSValueID::kAnchorVisible);
+         }
+-        break;
+-      case CSSValueID::kAnchorValid:
+-        context.Count(WebFeature::kCSSValuePositionVisibilityAnchorValid);
+-        // TODO(crbug.com/332933527): Support anchor-valid.
+-        return nullptr;
+-      default:
+-        NOTREACHED();
++      }
++    } else if (!no_overflow && id == CSSValueID::kNoOverflow) {
++      no_overflow =
++          css_parsing_utils::ConsumeIdent<CSSValueID::kNoOverflow>(stream);
++    } else {
++      // Leave any remaining tokens (e.g. `!important` or invalid tokens) for
++      // the caller to handle.
++      break;
+     }
+   }
+ 
++  if (!anchor_valid && !anchor_visible && !no_overflow) {
++    return nullptr;
++  }
++
+   CSSValueList* list = CSSValueList::CreateSpaceSeparated();
+-  if (anchor_ident) {
+-    list->Append(*anchor_ident);
++  if (anchor_valid) {
++    list->Append(*anchor_valid);
++  }
++  if (anchor_visible) {
++    list->Append(*anchor_visible);
+   }
+   if (no_overflow) {
+     list->Append(*no_overflow);
+@@ -353,6 +355,10 @@ const CSSValue* PositionVisibility::CSSValueFromComputedStyleInternal(
+   }
+ 
+   CSSValueList* list = CSSValueList::CreateSpaceSeparated();
++  if (EnumHasFlags(position_visibility,
++                   blink::PositionVisibility::kAnchorValid)) {
++    list->Append(*CSSIdentifierValue::Create(CSSValueID::kAnchorValid));
++  }
+   if (EnumHasFlags(position_visibility,
+                    blink::PositionVisibility::kAnchorVisible)) {
+     list->Append(*CSSIdentifierValue::Create(
+diff --git a/third_party/blink/renderer/core/css/resolver/style_resolver.cc b/third_party/blink/renderer/core/css/resolver/style_resolver.cc
+index 771d7d87e8b83a3623855cf8f119be7c48f94cf6..49a27f3f0ecd14c6301b6870af323a57746ff5df 100644
+--- a/third_party/blink/renderer/core/css/resolver/style_resolver.cc
++++ b/third_party/blink/renderer/core/css/resolver/style_resolver.cc
+@@ -472,6 +472,9 @@ void ApplyLengthConversionFlags(StyleResolverState& state) {
+   if (flags & static_cast<Flags>(Flag::kAnchorRelative)) {
+     builder.SetHasAnchorFunctions();
+   }
++  if (flags & static_cast<Flags>(Flag::kDefaultAnchorRelative)) {
++    builder.SetHasDefaultAnchorFunctions();
++  }
+   if (flags & static_cast<Flags>(Flag::kLogicalDirectionRelative)) {
+     builder.SetHasLogicalDirectionRelativeUnits();
+   }
+diff --git a/third_party/blink/renderer/core/layout/out_of_flow_layout_part.cc b/third_party/blink/renderer/core/layout/out_of_flow_layout_part.cc
+index 606609c9e99f0d54cf3682982e58630a6647d408..9ac6b73de3cd179602410953c32ac0ba080f94c4 100644
+--- a/third_party/blink/renderer/core/layout/out_of_flow_layout_part.cc
++++ b/third_party/blink/renderer/core/layout/out_of_flow_layout_part.cc
+@@ -439,7 +439,6 @@ void UpdatePositionVisibilityAfterLayout(
+     const OutOfFlowLayoutPart::OffsetInfo& offset_info,
+     const BlockNode& node,
+     const AnchorMap* anchor_map) {
+-  // TODO(crbug.com/332933527): Support anchors-valid.
+   PaintLayer* layer = node.GetLayoutBox()->Layer();
+   CHECK(layer);
+   bool has_no_overflow_visibility =
+@@ -448,6 +447,15 @@ void UpdatePositionVisibilityAfterLayout(
+       LayerPositionVisibility::kNoOverflow,
+       has_no_overflow_visibility && offset_info.overflows_containing_block);
+ 
++  bool has_anchor_valid_visibility =
++      RuntimeEnabledFeatures::CSSPositionVisibilityAnchorValidEnabled() &&
++      node.Style().HasPositionVisibility(PositionVisibility::kAnchorValid);
++  bool is_invisible_for_anchor_valid =
++      node.Style().ReferencesDefaultAnchor() && !offset_info.has_default_anchor;
++  layer->SetInvisibleForPositionVisibility(
++      LayerPositionVisibility::kAnchorValid,
++      has_anchor_valid_visibility && is_invisible_for_anchor_valid);
++
+   if (!anchor_map) {
+     return;
+   }
+@@ -2467,6 +2475,7 @@ OutOfFlowLayoutPart::TryCalculateOffset(
+   })();
+ 
+   OffsetInfo offset_info;
++  offset_info.has_default_anchor = has_default_anchor;
+   LogicalOofDimensions& node_dimensions = offset_info.node_dimensions;
+   offset_info.inline_size_depends_on_min_max_sizes = ComputeOofInlineDimensions(
+       node_info.node, node_info.break_token, candidate_style, space, imcb,
+diff --git a/third_party/blink/renderer/core/layout/out_of_flow_layout_part.h b/third_party/blink/renderer/core/layout/out_of_flow_layout_part.h
+index 431e656af62f128af391a30267dc56ea09a0ae2b..ffe7a40fefffed31b04f2529c7f00bb7d3860090 100644
+--- a/third_party/blink/renderer/core/layout/out_of_flow_layout_part.h
++++ b/third_party/blink/renderer/core/layout/out_of_flow_layout_part.h
+@@ -271,6 +271,9 @@ class CORE_EXPORT OutOfFlowLayoutPart {
+     // True if the element overflows the inset-modified containing block.
+     bool overflows_containing_block = false;
+ 
++    // True if the default anchor resolves to an acceptable anchor box.
++    bool has_default_anchor = false;
++
+     Member<Element> accessibility_anchor;
+     Member<GCedHeapHashSet<Member<Element>>> display_locks_affected_by_anchors;
+ 
+diff --git a/third_party/blink/renderer/core/paint/paint_layer.h b/third_party/blink/renderer/core/paint/paint_layer.h
+index dc57da420d63f30dc152dba0d2451b9402a20863..f18cdf0c55d5f2af40776dbb257ab0b8f3d3c72f 100644
+--- a/third_party/blink/renderer/core/paint/paint_layer.h
++++ b/third_party/blink/renderer/core/paint/paint_layer.h
+@@ -90,7 +90,6 @@ enum PaintLayerIteration {
+       kNegativeZOrderChildren | kNormalFlowChildren | kPositiveZOrderChildren
+ };
+ 
+-// TODO(crbug.com/332933527): Support anchors-valid.
+ // If the size of this enum changes, make sure to update the bits needed for
+ // `invisible_for_position_visibility_`.
+ enum class LayerPositionVisibility : uint8_t {
+@@ -102,6 +101,8 @@ enum class LayerPositionVisibility : uint8_t {
+   kChainedAnchorsVisible = 1 << 2,
+   // no-overflow.
+   kNoOverflow = 1 << 3,
++  // anchor-valid.
++  kAnchorValid = 1 << 4,
+ };
+ 
+ // PaintLayer is an old object that handles lots of unrelated operations.
+@@ -787,7 +788,7 @@ class CORE_EXPORT PaintLayer : public GarbageCollected<PaintLayer>,
+   unsigned static_block_edge_ : 2;
+   unsigned static_align_self_direction_ : 1;
+ 
+-  unsigned invisible_for_position_visibility_ : 4 = 0;
++  unsigned invisible_for_position_visibility_ : 5 = 0;
+   unsigned descendant_needs_check_position_visibility_ : 1 = false;
+ 
+   unsigned has_view_transition_name_ : 1 = false;
+diff --git a/third_party/blink/renderer/core/style/computed_style.h b/third_party/blink/renderer/core/style/computed_style.h
+index 8a66b824a4dfa630667180c62bcc4fb77de33645..0b219eabc46d41ab28e48fb476ba462de2e38b5e 100644
+--- a/third_party/blink/renderer/core/style/computed_style.h
++++ b/third_party/blink/renderer/core/style/computed_style.h
+@@ -1573,6 +1573,13 @@ class ComputedStyle final : public ComputedStyleBase {
+     return DefaultAnchorData(PositionAnchor(), GetPositionArea());
+   }
+ 
++  bool ReferencesDefaultAnchor() const {
++    return !GetPositionArea().IsNone() ||
++           AlignSelf().GetComputedPosition() == ItemPosition::kAnchorCenter ||
++           JustifySelf().GetComputedPosition() == ItemPosition::kAnchorCenter ||
++           HasDefaultAnchorFunctions();
++  }
++
+   // Clear utility functions.
+   bool HasClear() const { return Clear() != EClear::kNone; }
+   EClear UnresolvedClear() const { return Clear(); }
+diff --git a/third_party/blink/renderer/core/style/computed_style_constants.h b/third_party/blink/renderer/core/style/computed_style_constants.h
+index 018153fe807d1d2cb00aa9126f3828c645c21497..d7b29cd022e055466d6e9e645dc03e61ab13b64e 100644
+--- a/third_party/blink/renderer/core/style/computed_style_constants.h
++++ b/third_party/blink/renderer/core/style/computed_style_constants.h
+@@ -632,12 +632,12 @@ enum class TryTactic : uint8_t {
+ 
+ typedef V8AnimationTriggerBehavior::Enum EAnimationTriggerBehavior;
+ 
+-// TODO(crbug.com/332933527): Support anchor-valid.
+-static const size_t kPositionVisibilityBits = 2;
++static const size_t kPositionVisibilityBits = 3;
+ enum class PositionVisibility : uint8_t {
+   kAlways = 0x0,
+-  kAnchorVisible = 0x1,
+-  kNoOverflow = 0x2,
++  kAnchorValid = 0x1,
++  kAnchorVisible = 0x2,
++  kNoOverflow = 0x4,
+ };
+ inline PositionVisibility operator|(PositionVisibility a,
+                                     PositionVisibility b) {
+diff --git a/third_party/blink/renderer/core/style/computed_style_extra_fields.json5 b/third_party/blink/renderer/core/style/computed_style_extra_fields.json5
+index 92a110c8162eb465b34c78e848b7376e5e1377e1..20de99ea6e5b8d6a72fff1a7a4d1c7e03f6c3fce 100644
+--- a/third_party/blink/renderer/core/style/computed_style_extra_fields.json5
++++ b/third_party/blink/renderer/core/style/computed_style_extra_fields.json5
+@@ -1405,6 +1405,13 @@
+       default_value: "false",
+       custom_compare: true,
+     },
++    {
++      name: "HasDefaultAnchorFunctions",
++      field_template: "monotonic_flag",
++      field_group: "surround",
++      default_value: "false",
++      custom_compare: true,
++    },
+     {
+       // See ComputedStyle::HasAnchorFunctionsWithoutEvaluator.
+       name: "HasAnchorEvaluator",
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index f07ab86cd5b7f4d79027d1d35ec98a2a2ed54d4b..3052b8462db814f9d1dd616c269af8d3d8e22991 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -1918,6 +1918,12 @@
+       name: "CSSPositionStickyStaticScrollPosition",
+       status: "test",
+     },
++    {
++      // Support for `position-visibility: anchor-valid`.
++      // See crbug.com/333421963.
++      name: "CSSPositionVisibilityAnchorValid",
++      status: "experimental",
++    },
+     {
+       // The @private rule declares lexically-scoped custom properties that are
+       // visible only within the enclosing style rule and the elements it
+diff --git a/third_party/blink/web_tests/TestExpectations b/third_party/blink/web_tests/TestExpectations
+index aa9fe361fb95a48798c80c729865aaf31d7b99e6..da90b96441d8fccc5a8340248efc488a0622d41d 100644
+--- a/third_party/blink/web_tests/TestExpectations
++++ b/third_party/blink/web_tests/TestExpectations
+@@ -982,7 +982,6 @@ crbug.com/1375884 external/wpt/css/css-fonts/rlh-in-monospace.html [ Failure ]
+ crbug.com/1356336 fast/block/float/shrink-to-avoid-float-complexity.html [ Failure Pass ]
+ 
+ crbug.com/457967584 external/wpt/css/css-anchor-position/anchored-transition-display-none-001.html [ Pass Timeout ]
+-crbug.com/332933527 external/wpt/css/css-anchor-position/position-visibility-anchor-valid.tentative.html [ Failure ]
+ 
+ # ====== Layout team owned tests to here ======
+ 
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-anchor-position/parsing/position-visibility-computed-expected.txt b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/parsing/position-visibility-computed-expected.txt
+deleted file mode 100644
+index 3539bc275f496c08cd6a361d8613403c95883b75..0000000000000000000000000000000000000000
+--- a/third_party/blink/web_tests/external/wpt/css/css-anchor-position/parsing/position-visibility-computed-expected.txt
++++ /dev/null
+@@ -1,25 +0,0 @@
+-This is a testharness.js-based test.
+-[FAIL] Property position-visibility value 'anchor-valid'
+-  assert_true: 'anchor-valid' is a supported value for position-visibility. expected true got false
+-[FAIL] Property position-visibility value 'anchor-valid anchor-visible'
+-  assert_true: 'anchor-valid anchor-visible' is a supported value for position-visibility. expected true got false
+-[FAIL] Property position-visibility value 'anchor-valid no-overflow'
+-  assert_true: 'anchor-valid no-overflow' is a supported value for position-visibility. expected true got false
+-[FAIL] Property position-visibility value 'anchor-visible anchor-valid'
+-  assert_true: 'anchor-visible anchor-valid' is a supported value for position-visibility. expected true got false
+-[FAIL] Property position-visibility value 'no-overflow anchor-valid'
+-  assert_true: 'no-overflow anchor-valid' is a supported value for position-visibility. expected true got false
+-[FAIL] Property position-visibility value 'anchor-valid anchor-visible no-overflow'
+-  assert_true: 'anchor-valid anchor-visible no-overflow' is a supported value for position-visibility. expected true got false
+-[FAIL] Property position-visibility value 'anchor-valid no-overflow anchor-visible'
+-  assert_true: 'anchor-valid no-overflow anchor-visible' is a supported value for position-visibility. expected true got false
+-[FAIL] Property position-visibility value 'anchor-visible anchor-valid no-overflow'
+-  assert_true: 'anchor-visible anchor-valid no-overflow' is a supported value for position-visibility. expected true got false
+-[FAIL] Property position-visibility value 'anchor-visible no-overflow anchor-valid'
+-  assert_true: 'anchor-visible no-overflow anchor-valid' is a supported value for position-visibility. expected true got false
+-[FAIL] Property position-visibility value 'no-overflow anchor-valid anchor-visible'
+-  assert_true: 'no-overflow anchor-valid anchor-visible' is a supported value for position-visibility. expected true got false
+-[FAIL] Property position-visibility value 'no-overflow anchor-visible anchor-valid'
+-  assert_true: 'no-overflow anchor-visible anchor-valid' is a supported value for position-visibility. expected true got false
+-Harness: the test ran to completion.
+-
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-anchor-position/parsing/position-visibility-parsing-expected.txt b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/parsing/position-visibility-parsing-expected.txt
+deleted file mode 100644
+index 917ca74f7afb1c5ff2a7219a6a7107f8d8594e56..0000000000000000000000000000000000000000
+--- a/third_party/blink/web_tests/external/wpt/css/css-anchor-position/parsing/position-visibility-parsing-expected.txt
++++ /dev/null
+@@ -1,25 +0,0 @@
+-This is a testharness.js-based test.
+-[FAIL] e.style['position-visibility'] = "anchor-valid" should set the property value
+-  assert_not_equals: property should be set got disallowed value ""
+-[FAIL] e.style['position-visibility'] = "anchor-valid anchor-visible" should set the property value
+-  assert_not_equals: property should be set got disallowed value ""
+-[FAIL] e.style['position-visibility'] = "anchor-valid no-overflow" should set the property value
+-  assert_not_equals: property should be set got disallowed value ""
+-[FAIL] e.style['position-visibility'] = "anchor-visible anchor-valid" should set the property value
+-  assert_not_equals: property should be set got disallowed value ""
+-[FAIL] e.style['position-visibility'] = "no-overflow anchor-valid" should set the property value
+-  assert_not_equals: property should be set got disallowed value ""
+-[FAIL] e.style['position-visibility'] = "anchor-valid anchor-visible no-overflow" should set the property value
+-  assert_not_equals: property should be set got disallowed value ""
+-[FAIL] e.style['position-visibility'] = "anchor-valid no-overflow anchor-visible" should set the property value
+-  assert_not_equals: property should be set got disallowed value ""
+-[FAIL] e.style['position-visibility'] = "anchor-visible anchor-valid no-overflow" should set the property value
+-  assert_not_equals: property should be set got disallowed value ""
+-[FAIL] e.style['position-visibility'] = "anchor-visible no-overflow anchor-valid" should set the property value
+-  assert_not_equals: property should be set got disallowed value ""
+-[FAIL] e.style['position-visibility'] = "no-overflow anchor-valid anchor-visible" should set the property value
+-  assert_not_equals: property should be set got disallowed value ""
+-[FAIL] e.style['position-visibility'] = "no-overflow anchor-visible anchor-valid" should set the property value
+-  assert_not_equals: property should be set got disallowed value ""
+-Harness: the test ran to completion.
+-
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001-ref.html b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001-ref.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..0515db38b124f4379b60fcbb5edee569b6a04ff8
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001-ref.html
+@@ -0,0 +1,29 @@
++<!DOCTYPE html>
++<meta charset="utf-8">
++<style>
++.container {
++  position: relative;
++  width: 50px;
++  height: 100px;
++  display: inline-grid;
++  vertical-align: top;
++  margin: 5px;
++  background: green;
++}
++.anchor {
++  width: 50px;
++  height: 50px;
++  background: orange;
++}
++</style>
++
++<div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001.html b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb3b9d68e5ca06dd718f4778e2cb6461ea1ba094
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-001.html
+@@ -0,0 +1,93 @@
++<!DOCTYPE html>
++<meta charset="utf-8">
++<link rel="author" href="mailto:masonf@chromium.org">
++<link rel="help" href="https://drafts.csswg.org/css-anchor-position-1/#position-visibility">
++<link rel="match" href="position-visibility-anchor-valid-001-ref.html">
++
++<style>
++.container {
++  position: relative;
++  width: 50px;
++  height: 100px;
++  display: inline-grid;
++  vertical-align: top;
++  margin: 5px;
++}
++.anchor {
++  width: 50px;
++  height: 50px;
++  background: orange;
++}
++.red {
++  background: red;
++}
++.green {
++  background: green;
++}
++.target {
++  position: absolute;
++  position-visibility: anchor-valid;
++  width: 50px;
++  height: 50px;
++}
++</style>
++
++<!-- Case 1: anchor() with valid default anchor -->
++<div class="container red">
++  <div class="anchor" style="anchor-name: --a1;"></div>
++  <div class="target green" style="position-anchor: --a1; top: anchor(bottom); left: 0;"></div>
++</div>
++
++<!-- Case 2: anchor() with invalid default anchor -->
++<div class="container green">
++  <div class="anchor"></div>
++  <div class="target red" style="position-anchor: --missing; top: anchor(bottom, 50px); left: 0;"></div>
++</div>
++
++<!-- Case 3: anchor-size() with valid default anchor -->
++<div class="container red">
++  <div class="anchor" style="anchor-name: --a3;"></div>
++  <div class="target green" style="position-anchor: --a3; top: 50px; left: 0; width: anchor-size(width); height: 50px;"></div>
++</div>
++
++<!-- Case 4: anchor-size() with invalid default anchor -->
++<div class="container green">
++  <div class="anchor"></div>
++  <div class="target red" style="position-anchor: --missing; top: 50px; left: 0; width: anchor-size(width, 50px); height: 50px;"></div>
++</div>
++
++<!-- Case 5: justify-self: anchor-center with valid default anchor -->
++<div class="container red">
++  <div class="anchor" style="anchor-name: --a5;"></div>
++  <div class="target green" style="position-anchor: --a5; top: 50px; left: 0; right: 0; justify-self: anchor-center;"></div>
++</div>
++
++<!-- Case 6: justify-self: anchor-center with invalid default anchor -->
++<div class="container green">
++  <div class="anchor"></div>
++  <div class="target red" style="position-anchor: --missing; top: 50px; left: 0; right: 0; justify-self: anchor-center;"></div>
++</div>
++
++<!-- Case 7: anchor(--explicit) with invalid default anchor (default anchor not referenced) -->
++<div class="container red">
++  <div class="anchor" style="anchor-name: --explicit;"></div>
++  <div class="target green" style="position-anchor: --missing; top: anchor(--explicit bottom); left: 0;"></div>
++</div>
++
++<!-- Case 8: no anchor reference with invalid default anchor -->
++<div class="container red">
++  <div class="anchor"></div>
++  <div class="target green" style="position-anchor: --missing; top: 50px; left: 0;"></div>
++</div>
++
++<!-- Case 9: position-area with valid default anchor -->
++<div class="container red">
++  <div class="anchor" style="anchor-name: --a9;"></div>
++  <div class="target green" style="position-anchor: --a9; position-area: bottom; inset: 0;"></div>
++</div>
++
++<!-- Case 10: position-area with invalid default anchor -->
++<div class="container green">
++  <div class="anchor"></div>
++  <div class="target red" style="position-anchor: --missing; position-area: bottom; inset: 0;"></div>
++</div>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-dynamic-ref.html b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-dynamic-ref.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..107253be15ccacfe6f805499cde7e5da7a06efc1
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-dynamic-ref.html
+@@ -0,0 +1,21 @@
++<!DOCTYPE html>
++<meta charset="utf-8">
++<style>
++.container {
++  position: relative;
++  width: 50px;
++  height: 100px;
++  display: inline-grid;
++  vertical-align: top;
++  margin: 5px;
++  background: green;
++}
++.anchor {
++  width: 50px;
++  height: 50px;
++  background: orange;
++}
++</style>
++
++<div class="container"><div class="anchor"></div></div>
++<div class="container"><div class="anchor"></div></div>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-dynamic.html b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-dynamic.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..e4ac384bf727ff1941937af6f5fc6f06eb4775ee
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/css-anchor-position/position-visibility-anchor-valid-dynamic.html
+@@ -0,0 +1,62 @@
++<!DOCTYPE html>
++<html class="reftest-wait">
++<meta charset="utf-8">
++<link rel="author" href="mailto:masonf@chromium.org">
++<link rel="help" href="https://drafts.csswg.org/css-anchor-position-1/#position-visibility">
++<link rel="match" href="position-visibility-anchor-valid-dynamic-ref.html">
++<script src="/common/reftest-wait.js"></script>
++
++<style>
++.container {
++  position: relative;
++  width: 50px;
++  height: 100px;
++  display: inline-grid;
++  vertical-align: top;
++  margin: 5px;
++}
++.anchor {
++  width: 50px;
++  height: 50px;
++  background: orange;
++}
++.red {
++  background: red;
++}
++.green {
++  background: green;
++}
++.target {
++  position: absolute;
++  position-visibility: anchor-valid;
++  width: 50px;
++  height: 50px;
++}
++</style>
++
++<!-- Case 1: starts invalid (hidden), dynamically becomes valid (visible) -->
++<div class="container red">
++  <div id="anchor1" class="anchor"></div>
++  <div id="target1" class="target green" style="position-anchor: --a1; position-area: bottom; inset: 0;"></div>
++</div>
++
++<!-- Case 2: starts valid (visible), dynamically becomes invalid (hidden) -->
++<div class="container green">
++  <div id="anchor2" class="anchor" style="anchor-name: --a2;"></div>
++  <div id="target2" class="target red" style="position-anchor: --a2; position-area: bottom; inset: 0;"></div>
++</div>
++
++<script>
++requestAnimationFrame(() => {
++  requestAnimationFrame(() => {
++    // 1. Make anchor1 valid -> target1 should appear and cover the red.
++    anchor1.style.anchorName = '--a1';
++
++    // 2. Make anchor2 invalid -> target2 should disappear and reveal the green.
++    anchor2.style.anchorName = 'none';
++
++    takeScreenshot();
++  });
++});
++</script>
++</html>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-typed-om/the-stylepropertymap/properties/position-visibility-expected.txt b/third_party/blink/web_tests/external/wpt/css/css-typed-om/the-stylepropertymap/properties/position-visibility-expected.txt
+index 6bad58354993a85f71f365aeb8bb2094c6146ce7..37717188dc211c688ce75d467ec143f4ec43e76a 100644
+--- a/third_party/blink/web_tests/external/wpt/css/css-typed-om/the-stylepropertymap/properties/position-visibility-expected.txt
++++ b/third_party/blink/web_tests/external/wpt/css/css-typed-om/the-stylepropertymap/properties/position-visibility-expected.txt
+@@ -1,15 +1,9 @@
+ This is a testharness.js-based test.
+ [FAIL] Can set 'position-visibility' to the 'anchor-valid' keyword: anchor-valid
+-  Failed to execute 'set' on 'StylePropertyMap': Invalid type for property
++  assert_equals: expected "CSSKeywordValue" but got "CSSStyleValue"
+ [FAIL] Can set 'position-visibility' to the 'anchor-visible' keyword: anchor-visible
+   Failed to execute 'set' on 'StylePropertyMap': Invalid type for property
+ [FAIL] Can set 'position-visibility' to the 'no-overflow' keyword: no-overflow
+   assert_equals: expected "CSSKeywordValue" but got "CSSStyleValue"
+-[FAIL] 'position-visibility' does not support 'anchor-valid anchor-visible'
+-  assert_class_string: Unsupported value must be a CSSStyleValue and not one of its subclasses expected "[object CSSStyleValue]" but got "[object Undefined]"
+-[FAIL] 'position-visibility' does not support 'anchor-valid no-overflow'
+-  assert_class_string: Unsupported value must be a CSSStyleValue and not one of its subclasses expected "[object CSSStyleValue]" but got "[object Undefined]"
+-[FAIL] 'position-visibility' does not support 'anchor-valid anchor-visible no-overflow'
+-  assert_class_string: Unsupported value must be a CSSStyleValue and not one of its subclasses expected "[object CSSStyleValue]" but got "[object Undefined]"
+ Harness: the test ran to completion.
+ 
+diff --git a/third_party/blink/web_tests/external/wpt/web-animations/animation-model/animation-types/accumulation-per-property-002-expected.txt b/third_party/blink/web_tests/external/wpt/web-animations/animation-model/animation-types/accumulation-per-property-002-expected.txt
+index c96106b1ae227095ca79c02ebe9dd2a2ec447a6a..fdd1871561485b1a45b4c91b409e3fb955024d0f 100644
+--- a/third_party/blink/web_tests/external/wpt/web-animations/animation-model/animation-types/accumulation-per-property-002-expected.txt
++++ b/third_party/blink/web_tests/external/wpt/web-animations/animation-model/animation-types/accumulation-per-property-002-expected.txt
+@@ -1,9 +1,7 @@
+ This is a testharness.js-based test.
+-Found 7 FAIL, 0 TIMEOUT, 0 NOTRUN.
++Found 6 FAIL, 0 TIMEOUT, 0 NOTRUN.
+ [FAIL] math-depth: integer
+   assert_equals: The value should be -3 at 0ms expected "-3" but got "-2"
+-[FAIL] position-visibility: "anchor-valid" onto "always"
+-  assert_equals: The value should be anchor-valid at 0ms expected "anchor-valid" but got "always"
+ [FAIL] text-decoration: "overline" onto "underline"
+   assert_equals: The value should be overline at 0ms expected "overline" but got "overline rgb(0, 0, 0)"
+ [FAIL] text-decoration: "underline" onto "overline"
+diff --git a/third_party/blink/web_tests/external/wpt/web-animations/animation-model/animation-types/addition-per-property-002-expected.txt b/third_party/blink/web_tests/external/wpt/web-animations/animation-model/animation-types/addition-per-property-002-expected.txt
+index 74b9057bfb25d2df656dc941e5c2daac4f5c8b06..68387a3d05ab59e90f3286074552a9a90b464af1 100644
+--- a/third_party/blink/web_tests/external/wpt/web-animations/animation-model/animation-types/addition-per-property-002-expected.txt
++++ b/third_party/blink/web_tests/external/wpt/web-animations/animation-model/animation-types/addition-per-property-002-expected.txt
+@@ -1,9 +1,7 @@
+ This is a testharness.js-based test.
+-Found 4 FAIL, 0 TIMEOUT, 0 NOTRUN.
++Found 3 FAIL, 0 TIMEOUT, 0 NOTRUN.
+ [FAIL] math-depth: integer
+   assert_equals: The value should be -3 at 0ms expected "-3" but got "-2"
+-[FAIL] position-visibility: "anchor-valid" onto "always"
+-  assert_equals: The value should be anchor-valid at 0ms expected "anchor-valid" but got "always"
+ [FAIL] text-decoration: "overline" onto "underline"
+   assert_equals: The value should be overline at 0ms expected "overline" but got "overline rgb(0, 0, 0)"
+ [FAIL] text-decoration: "underline" onto "overline"
+diff --git a/third_party/blink/web_tests/external/wpt/web-animations/animation-model/animation-types/interpolation-per-property-002-expected.txt b/third_party/blink/web_tests/external/wpt/web-animations/animation-model/animation-types/interpolation-per-property-002-expected.txt
+index 7fa8dc52eefc561f0ad739c82706c664fb76c487..dc6a36511a2fafbda3242a24a2679c2928dd110d 100644
+--- a/third_party/blink/web_tests/external/wpt/web-animations/animation-model/animation-types/interpolation-per-property-002-expected.txt
++++ b/third_party/blink/web_tests/external/wpt/web-animations/animation-model/animation-types/interpolation-per-property-002-expected.txt
+@@ -1,5 +1,5 @@
+ This is a testharness.js-based test.
+-Found 12 FAIL, 0 TIMEOUT, 0 NOTRUN.
++Found 9 FAIL, 0 TIMEOUT, 0 NOTRUN.
+ [FAIL] list-style uses discrete animation when animating between "inside url("http://localhost/test-1") circle" and "outside url("http://localhost/test-2") square" with linear easing
+   assert_equals: The value should be inside url("http://localhost/test-1") circle at 499ms expected "inside url(\\"http://localhost/test-1\\") circle" but got "inside cross-fade(url(\\"http://localhost/test-1\\") 50.1%, url(\\"http://localhost/test-2\\")) circle"
+ [FAIL] list-style uses discrete animation when animating between "inside url("http://localhost/test-1") circle" and "outside url("http://localhost/test-2") square" with effect easing
+@@ -12,12 +12,6 @@ Found 12 FAIL, 0 TIMEOUT, 0 NOTRUN.
+   assert_equals: The value should be url("http://localhost/test-1") at 940ms expected "url(\\"http://localhost/test-1\\")" but got "cross-fade(url(\\"http://localhost/test-1\\") 57.1741%, url(\\"http://localhost/test-2\\"))"
+ [FAIL] list-style-image uses discrete animation when animating between "url("http://localhost/test-1")" and "url("http://localhost/test-2")" with keyframe easing
+   assert_equals: The value should be url("http://localhost/test-1") at 940ms expected "url(\\"http://localhost/test-1\\")" but got "cross-fade(url(\\"http://localhost/test-1\\") 57.1741%, url(\\"http://localhost/test-2\\"))"
+-[FAIL] position-visibility uses discrete animation when animating between "always" and "anchor-valid" with linear easing
+-  assert_equals: The value should be anchor-valid at 500ms expected "anchor-valid" but got "anchor-visible"
+-[FAIL] position-visibility uses discrete animation when animating between "always" and "anchor-valid" with effect easing
+-  assert_equals: The value should be anchor-valid at 960ms expected "anchor-valid" but got "anchor-visible"
+-[FAIL] position-visibility uses discrete animation when animating between "always" and "anchor-valid" with keyframe easing
+-  assert_equals: The value should be anchor-valid at 960ms expected "anchor-valid" but got "anchor-visible"
+ [FAIL] text-decoration uses discrete animation when animating between "underline" and "overline" with linear easing
+   assert_equals: The value should be underline at 0ms expected "underline" but got "underline rgb(0, 0, 0)"
+ [FAIL] text-decoration uses discrete animation when animating between "underline" and "overline" with effect easing
+-- 
+2.43.0
+

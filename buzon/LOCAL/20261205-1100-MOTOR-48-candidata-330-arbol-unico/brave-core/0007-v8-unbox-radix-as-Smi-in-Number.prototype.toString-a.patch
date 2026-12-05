@@ -1,0 +1,198 @@
+From 6d57843321d7e1e0745f009b0b730be57b4416d5 Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 19:41:32 +0000
+Subject: [PATCH 07/20] v8: unbox radix as Smi in Number.prototype.toString
+ (a48ee922c8, crbug 581561962)
+
+Port of the V8 15.8 merge a48ee922c8 (main d9eaf4ce29, CVE-2026-141730,
+Medium) to 15.6; applies as is. The radix is unboxed once into an int32,
+range-checked and only that value is used afterwards.
+---
+ patches/v8/FLYWEB-SECURITY.md                 | 18 +++++
+ patches/v8/src-builtins-number.tq.patch       | 61 ++++++++++++++
+ ...mjsunit-sandbox-regress-581561962.js.patch | 79 +++++++++++++++++++
+ 3 files changed, 158 insertions(+)
+ create mode 100644 patches/v8/src-builtins-number.tq.patch
+ create mode 100644 patches/v8/test-mjsunit-sandbox-regress-581561962.js.patch
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index 19f78c4a2ac991ed30af9e80b9d38b564c91997b..d0300a34105760140cde9e988df6db3e5a8c5004 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,21 @@
++# FlyWeb: release after 3.2.3 (softmac `seguridad/siguiente-4`), V8 fix a48ee922c8 (crbug 581561962, CVE-2026-141730, Medium), ported from the M158 merge
++
++SEGURIDAD-PORTES-33, 03-12-2026 (softmac `FlyWeb/seguridad/siguiente-4/brave-core/0007`). V8 15.8 a48ee922c8
++(cherry-pick of main d9eaf4ce29; bugs 584998046 and 581561962). Published in the Stable 158.0.8127.107 bulletin as
++CVE-2026-141730, Medium. No 15.6 merge. Applies as is on 15.6 with `brave-core/0001`–`0006`.
++
++- **The bug:** `Number.prototype.toString(radix)` kept the radix as a boxed `Number` after `ToInteger_Inline`. An
++  out-of-Smi-range radix becomes a HeapNumber; with in-sandbox memory corruption its value can change between the range
++  check and its later use (`IntToString`, `DoubleToStringWithRadix`), reaching them with an invalid radix.
++- **The fix:** the radix is unboxed once into an `int32` (`Cast<Smi>` or `RangeError`), range-checked and only that value
++  is used afterwards; `IntToString` gets a `dcheck` for `[2, 36]`. `SmiToInt32`, `SmiFromInt32` and the
++  `DoubleToStringWithRadix(Number, Number)` runtime exist in 15.6. New test `mjsunit/sandbox/regress-581561962.js`
++  (uses `Sandbox.getAddressOf`/`getSizeOf`, present in 15.6).
++
++**Cache epoch:** no change (Torque builtin only; no bytecode change).
++
++To check (D8-LINUX): build `d8` (sandbox on) and run mjsunit `sandbox/regress-581561962` and `number-tostring*`.
++
+ # FlyWeb: release after 3.2.3 (softmac `seguridad/siguiente-4`), V8 fix df6bb313a8 (crbug 589005172), official 15.6 merge
+ 
+ SEGURIDAD-PORTES-33, 03-12-2026 (softmac `FlyWeb/seguridad/siguiente-4/brave-core/0006`). V8 15.6 df6bb313a8
+diff --git a/patches/v8/src-builtins-number.tq.patch b/patches/v8/src-builtins-number.tq.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..951c10b5feb24adc16261a9b200295c4af548a6d
+--- /dev/null
++++ b/patches/v8/src-builtins-number.tq.patch
+@@ -0,0 +1,61 @@
++diff --git a/src/builtins/number.tq b/src/builtins/number.tq
++index b2ea79bc67be1581dd0e88c3a8a980ae75eac2f5..d05232c8c504ed77351b0857bcf99e22b1404079 100644
++--- a/src/builtins/number.tq
+++++ b/src/builtins/number.tq
++@@ -124,6 +124,7 @@ macro IntToDecimalString(x: int32): String {
++ }
++ 
++ macro IntToString(x: int32, radix: uint32): String {
+++  dcheck(radix >= 2 && radix <= 36);
++   if constexpr (Is64()) {
++     dcheck(radix != 10);  // Use IntToDecimalString otherwise.
++   }
++@@ -187,15 +188,24 @@ transitioning javascript builtin NumberPrototypeToString(
++   // 3. Else if radix is undefined, let radixNumber be 10.
++   // 4. Else, let radixNumber be ? ToInteger(radix).
++   const radix: JSAny = arguments[0];
++-  const radixNumber: Number = radix == Undefined ? 10 : ToInteger_Inline(radix);
++-
++-  // 5. If radixNumber < 2 or radixNumber > 36, throw a RangeError exception.
++-  if (radixNumber < 2 || radixNumber > 36) {
+++  let radixInt32: int32;
+++  try {
+++    // Valid radices [2, 36] always fit in a Smi, where ToInteger_Inline
+++    // should canonicalize incoming in-range Numbers to Smi.
+++    radixInt32 = radix == Undefined ?
+++        10 :
+++        SmiToInt32(Cast<Smi>(ToInteger_Inline(radix)) otherwise RangeError);
+++
+++    // 5. If radixNumber < 2 or radixNumber > 36, throw a RangeError exception.
+++    if (radixInt32 < 2 || radixInt32 > 36) {
+++      goto RangeError;
+++    }
+++  } label RangeError deferred {
++     ThrowRangeError(MessageTemplate::kToRadixFormatRange);
++   }
++ 
++   // 6. If radixNumber = 10, return ! ToString(x).
++-  if (radixNumber == 10) {
+++  if (radixInt32 == 10) {
++     return NumberToString(x);
++   }
++ 
++@@ -203,8 +213,7 @@ transitioning javascript builtin NumberPrototypeToString(
++   //    value using the radix specified by radixNumber.
++ 
++   if (TaggedIsSmi(x)) {
++-    return IntToString(
++-        Convert<int32>(x), Unsigned(Convert<int32>(radixNumber)));
+++    return IntToString(Convert<int32>(x), Unsigned(radixInt32));
++   }
++ 
++   if (x == -0) {
++@@ -217,7 +226,7 @@ transitioning javascript builtin NumberPrototypeToString(
++     return MinusInfinityStringConstant();
++   }
++ 
++-  return runtime::DoubleToStringWithRadix(x, radixNumber);
+++  return runtime::DoubleToStringWithRadix(x, SmiFromInt32(radixInt32));
++ }
++ 
++ // https://tc39.es/ecma262/#sec-number.isfinite
+diff --git a/patches/v8/test-mjsunit-sandbox-regress-581561962.js.patch b/patches/v8/test-mjsunit-sandbox-regress-581561962.js.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..101a3b19804d265982f04952eeee19d40d9539ca
+--- /dev/null
++++ b/patches/v8/test-mjsunit-sandbox-regress-581561962.js.patch
+@@ -0,0 +1,79 @@
++diff --git a/test/mjsunit/sandbox/regress-581561962.js b/test/mjsunit/sandbox/regress-581561962.js
++new file mode 100644
++index 0000000000000000000000000000000000000000..523d977351d6e55b2544b8e272eb37929595d11a
++--- /dev/null
+++++ b/test/mjsunit/sandbox/regress-581561962.js
++@@ -0,0 +1,73 @@
+++// Copyright 2026 the V8 project authors. All rights reserved.
+++// Use of this source code is governed by a BSD-style license that can be
+++// found in the LICENSE file.
+++
+++// Flags: --sandbox-testing
+++
+++Error.stackTraceLimit = 0;
+++
+++const getAddress = Sandbox.getAddressOf;
+++const getSize = Sandbox.getSizeOf;
+++const numberToString = Number.prototype.toString;
+++
+++// 2^32 + 16384 (high word 0x41f00004) and -(2^32 - 65536) (high word
+++// 0xc1efffe0) are both outside Smi range, so ToInteger_Inline allocates a
+++// normalized HeapNumber in the sandbox. Toggling the high word between these
+++// two values across the separate `radixNumber < 2` and `radixNumber > 36`
+++// checks lets the out-of-range radix bypass the [2, 36] bounds check while
+++// TruncateHeapNumberValueToWord32 truncates it to a positive uint32 (16384 or
+++// 65536).
+++const kOutOfSmiRangeRadix = 4294983680;
+++const kPositiveRadixHighWord = 0x41f00004;
+++const kNegativeRadixHighWord = 0xc1efffe0;
+++
+++const sharedBuffer = new SharedArrayBuffer(16);
+++const syncState = new Int32Array(sharedBuffer);
+++const warmupTarget = {};
+++syncState[0] = (getAddress(warmupTarget) + 8) >>> 2;
+++
+++const racerWorker = new Worker(`
+++  const sandboxHeap = new Uint32Array(new Sandbox.MemoryView(0, 0x100000000));
+++  function toggle(highWordIndex) {
+++    for (let i = 0; i < 200; ++i) {
+++      sandboxHeap[highWordIndex] = ${kPositiveRadixHighWord};
+++      sandboxHeap[highWordIndex] = ${kNegativeRadixHighWord};
+++    }
+++  }
+++  onmessage = function(msg) {
+++    const syncState = new Int32Array(msg.data);
+++    const warmupIndex = Atomics.load(syncState, 0);
+++    for (let w = 0; w < 100; ++w) {
+++      toggle(warmupIndex);
+++    }
+++    postMessage("ready");
+++    while (Atomics.load(syncState, 1) === 0) {
+++      toggle(Atomics.load(syncState, 0));
+++    }
+++  };
+++`, {type: 'string'});
+++
+++racerWorker.postMessage(sharedBuffer);
+++assertEquals('ready', racerWorker.getMessage());
+++
+++let bypassed = false;
+++try {
+++  for (let attempt = 0; attempt < 200; ++attempt) {
+++    // Allocate a young-generation marker object so the HeapNumber allocated by
+++    // ToInteger_Inline(kOutOfSmiRangeRadix) is placed immediately after it,
+++    // with its float64 high word at offset +8.
+++    const marker = {};
+++    const radixHighWordIndex = (getAddress(marker) + getSize(marker) + 8) >>> 2;
+++    Atomics.store(syncState, 0, radixHighWordIndex);
+++    try {
+++      numberToString.call(15, kOutOfSmiRangeRadix);
+++      bypassed = true;
+++      break;
+++    } catch (e) {
+++    }
+++  }
+++} finally {
+++  Atomics.store(syncState, 1, 1);
+++  racerWorker.terminate();
+++}
+++assertFalse(bypassed);
+-- 
+2.43.0
+

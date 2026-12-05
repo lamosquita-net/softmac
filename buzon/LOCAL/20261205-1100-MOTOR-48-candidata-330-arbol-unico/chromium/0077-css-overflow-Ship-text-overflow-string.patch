@@ -1,0 +1,37 @@
+From f56772263187136f71164e1097dbc929c1c7cf30 Mon Sep 17 00:00:00 2001
+From: Minseong Kim <jja08111@gmail.com>
+Date: Mon, 28 Sep 2026 17:38:29 -0700
+Subject: [PATCH 077/111] [css-overflow] Ship text-overflow: <string>
+
+Intent-to-Ship: https://groups.google.com/a/chromium.org/g/blink-dev/c/nxS-FiaEZM0
+
+Bug: 41492459
+Change-Id: I04d6d20983dfeb5e603c3ae0e6ad70ac4eeada6c
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8458266
+Reviewed-by: Ian Kilpatrick <ikilpatrick@chromium.org>
+Auto-Submit: Minseong Kim <jja08111@gmail.com>
+Commit-Queue: Ian Kilpatrick <ikilpatrick@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1706548}
+(cherry picked from commit bbff934d4e2360f77d01ad23765ef436eaf969dd)
+---
+ .../blink/renderer/platform/runtime_enabled_features.json5     | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index c955e7117a0d714bc16d80dc3870a3a6d9d8294e..f07ab86cd5b7f4d79027d1d35ec98a2a2ed54d4b 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -6590,8 +6590,9 @@
+     },
+     {
+       // https://crbug.com/41492459
++      // ChromeStatus: https://chromestatus.com/feature/6294595288825856
+       name: "TextOverflowString",
+-      status: "experimental",
++      status: "stable",
+     },
+     {
+       name: "TextScaleMetaTag",
+-- 
+2.43.0
+

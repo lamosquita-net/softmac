@@ -1,0 +1,372 @@
+From e122ae49d6e9f2a84d9966db1125a8bf87f310d6 Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 15:55:53 +0000
+Subject: [PATCH 12/20] v8: use TrustedHeapLayout::InYoungGeneration for
+ ArrayBuffer extensions (8f8da5c31b, crbug 580248117)
+
+Port of the V8 15.8 merge 8f8da5c31b (main 1fe7d7f83d; CVE-2026-141703,
+Medium), with its sandbox regression test. The mjsunit.status patch is
+regenerated on top of the existing FlyWeb change.
+---
+ patches/v8/FLYWEB-SECURITY.md                 | 25 ++++++
+ .../v8/src-heap-array-buffer-sweeper.cc.patch | 20 +++++
+ patches/v8/src-heap-heap-layout-inl.h.patch   | 36 +++++++++
+ patches/v8/src-heap-heap-layout.cc.patch      | 23 ++++++
+ patches/v8/src-heap-heap-layout.h.patch       | 18 +++++
+ patches/v8/src-heap-mutable-page.h.patch      | 20 +++++
+ .../v8/src-objects-js-array-buffer.cc.patch   | 29 +++++++
+ patches/v8/src-sandbox-isolate-inl.h.patch    | 13 ++++
+ patches/v8/test-mjsunit-mjsunit.status.patch  | 10 ++-
+ ...sandbox-regress-regress-580248117.js.patch | 76 +++++++++++++++++++
+ 10 files changed, 269 insertions(+), 1 deletion(-)
+ create mode 100644 patches/v8/src-heap-array-buffer-sweeper.cc.patch
+ create mode 100644 patches/v8/src-heap-heap-layout-inl.h.patch
+ create mode 100644 patches/v8/src-heap-heap-layout.cc.patch
+ create mode 100644 patches/v8/src-heap-heap-layout.h.patch
+ create mode 100644 patches/v8/src-heap-mutable-page.h.patch
+ create mode 100644 patches/v8/src-objects-js-array-buffer.cc.patch
+ create mode 100644 patches/v8/src-sandbox-isolate-inl.h.patch
+ create mode 100644 patches/v8/test-mjsunit-sandbox-regress-regress-580248117.js.patch
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index 667dd8005582b7d36b8b6a1b7395cb13c6b300f4..27d95b9fda1ee39628fde6037fccb8cc29f419a5 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,28 @@
++# FlyWeb: release after 3.2.3 (softmac `seguridad/siguiente-4`), V8 fix 8f8da5c31b (crbug 580248117, CVE-2026-141703, Medium), ported from the M158 merge
++
++SEGURIDAD-PORTES-33, 04-12-2026 (softmac `FlyWeb/seguridad/siguiente-4/brave-core/0012`). V8 15.8 8f8da5c31b
++(cherry-pick of main 1fe7d7f83d; bugs 584998373, 429538831 and 580248117). Published in the Stable 158.0.8127.107
++bulletin as CVE-2026-141703, Medium. No 15.6 merge. Applies as is on 15.6 with `brave-core/0001`–`0011`, test included.
++
++- **The bug (sandbox bypass):** `JSArrayBuffer::CreateExtension()` and
++  `IsolateForPointerCompression::GetExternalPointerTableSpaceFor()` decided whether an object is young from the
++  in-sandbox `MemoryChunk` flags. Corrupting those flags could give an `ArrayBufferExtension` a sweeper generation that
++  does not match its `ExternalPointerTable` space, so the young sweeper could free an extension still in use
++  (use-after-free outside the sandbox).
++- **The fix:** new `TrustedHeapLayout::InYoungGeneration()`, which uses the out-of-sandbox `BasePage` owner space (and,
++  with sticky mark bits, the trusted page flags and the marking bitmap), used in those two places. Adds test-only
++  synchronization points in `ArrayBufferSweeper` and `JSArrayBuffer::CreateExtension()`, and the test
++  `sandbox/regress/regress-580248117.js`, skipped in builds without test-only sync points (`mjsunit.status`). All the
++  APIs it uses (`BasePage::owner_identity()`, `MutablePage::trusted_main_thread_flags_`,
++  `MemoryChunk::kIsOnlyOldOrMajorGCInProgressMask`, `MarkBitFromAddress(isolate, bitmap, address)`,
++  `SYNCHRONIZATION_POINT_TEST_ONLY`, `%BlockAt`, the sandbox field `extension` of `JS_ARRAY_BUFFER_TYPE`) exist in 15.6.
++- `mjsunit.status` already carries a FlyWeb patch; its `.patch` is regenerated against 15.6.75.66 (917584bd).
++
++**Cache epoch:** no change (heap and sandbox C++ only, no generated code or builtins).
++
++To check (D8-LINUX): `d8`, mjsunit `sandbox/regress/regress-580248117` (needs `v8_enable_sandbox`, `--sandbox-testing`
++and a build with test-only sync points), and `mjsunit/*` with `--stress-scavenge` for the heap paths.
++
+ # FlyWeb: release after 3.2.3 (softmac `seguridad/siguiente-4`), V8 fix a12049bc97 (crbug 581436208, CVE-2026-141821, Medium), ported from the M158 merge
+ 
+ SEGURIDAD-PORTES-33, 04-12-2026 (softmac `FlyWeb/seguridad/siguiente-4/brave-core/0011`). V8 15.8 a12049bc97
+diff --git a/patches/v8/src-heap-array-buffer-sweeper.cc.patch b/patches/v8/src-heap-array-buffer-sweeper.cc.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..7ae6d0eae7f112ab4eacd6b1ba3bd9dece82eb9f
+--- /dev/null
++++ b/patches/v8/src-heap-array-buffer-sweeper.cc.patch
+@@ -0,0 +1,20 @@
++diff --git a/src/heap/array-buffer-sweeper.cc b/src/heap/array-buffer-sweeper.cc
++index 64184f76e1ab91a807aba7d82bdf5319739b42cc..70f8cb35cd57f37710d6748fffb3b7844f090cf7 100644
++--- a/src/heap/array-buffer-sweeper.cc
+++++ b/src/heap/array-buffer-sweeper.cc
++@@ -374,6 +374,7 @@ void ArrayBufferSweeper::Append(ArrayBufferExtension* extension) {
++ 
++ void ArrayBufferSweeper::Resize(ArrayBufferExtension* extension,
++                                 int64_t delta) {
+++  SYNCHRONIZATION_POINT_TEST_ONLY("ArrayBufferSweeper::Resize");
++   FinishIfDone();
++ 
++   const ArrayBufferExtension::AccountingState previous_value =
++@@ -567,6 +568,7 @@ bool ArrayBufferSweeper::SweepingState::SweepingJob::SweepYoung(
++   state_.young_bytes_accounted_ += (freed_bytes + accounted_bytes);
++ 
++   young_.head_ = current;
+++  SYNCHRONIZATION_POINT_TEST_ONLY("SweepArrayBufferYoungFinished");
++   return !current;
++ }
++ 
+diff --git a/patches/v8/src-heap-heap-layout-inl.h.patch b/patches/v8/src-heap-heap-layout-inl.h.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..71e2aa70934e1cb88998411dbf2781a5e0d08617
+--- /dev/null
++++ b/patches/v8/src-heap-heap-layout-inl.h.patch
+@@ -0,0 +1,36 @@
++diff --git a/src/heap/heap-layout-inl.h b/src/heap/heap-layout-inl.h
++index c99991e7f46dab8320274830aa8289e6965f9454..fdcb025da127d36fd8907becc0c75c3019d03ccc 100644
++--- a/src/heap/heap-layout-inl.h
+++++ b/src/heap/heap-layout-inl.h
++@@ -9,6 +9,7 @@
++ // Include the non-inl header before the rest of the headers.
++ 
++ #include "src/flags/flags.h"
+++#include "src/heap/base-page-inl.h"
++ #include "src/heap/memory-chunk-inl.h"
++ #include "src/objects/casting.h"
++ #include "src/objects/objects.h"
++@@ -105,6 +106,23 @@ bool TrustedHeapLayout::InBlackAllocatedPage(Tagged<HeapObject> object) {
++   return MemoryChunk::FromHeapObject(object)->Metadata()->is_black_allocated();
++ }
++ 
+++// static
+++bool TrustedHeapLayout::InYoungGeneration(Tagged<HeapObject> object) {
+++#ifdef V8_ENABLE_SANDBOX
+++  if constexpr (v8_flags.single_generation.value()) {
+++    return false;
+++  }
+++  if constexpr (v8_flags.sticky_mark_bits.value()) {
+++    return InYoungGenerationForStickyMarkbits(object);
+++  }
+++  const AllocationSpace owner_identity =
+++      BasePage::FromHeapObject(object)->owner_identity();
+++  return owner_identity == NEW_SPACE || owner_identity == NEW_LO_SPACE;
+++#else
+++  return HeapLayout::InYoungGeneration(object);
+++#endif  // V8_ENABLE_SANDBOX
+++}
+++
++ }  // namespace v8::internal
++ 
++ #endif  // V8_HEAP_HEAP_LAYOUT_INL_H_
+diff --git a/patches/v8/src-heap-heap-layout.cc.patch b/patches/v8/src-heap-heap-layout.cc.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..030bd179327f252b62331af559c42c1888a92306
+--- /dev/null
++++ b/patches/v8/src-heap-heap-layout.cc.patch
+@@ -0,0 +1,23 @@
++diff --git a/src/heap/heap-layout.cc b/src/heap/heap-layout.cc
++index eb6e6565dd522df330eaa40958b0b82b4fcab90f..4bc714269ba038fdc2c0639e862c90463f5f45e7 100644
++--- a/src/heap/heap-layout.cc
+++++ b/src/heap/heap-layout.cc
++@@ -22,6 +22,18 @@ bool HeapLayout::InYoungGenerationForStickyMarkbits(const MemoryChunk* chunk,
++               .template Get<AccessMode::ATOMIC>();
++ }
++ 
+++// static
+++bool TrustedHeapLayout::InYoungGenerationForStickyMarkbits(
+++    Tagged<HeapObject> object) {
+++  CHECK(v8_flags.sticky_mark_bits.value());
+++  Isolate* isolate = Isolate::Current();
+++  MutablePage* page = MutablePage::FromHeapObject(isolate, object);
+++  return !page->IsOnlyOldOrMajorMarkingOn() &&
+++         !MarkingBitmap::MarkBitFromAddress(isolate, page->marking_bitmap(),
+++                                            object.address())
+++              .template Get<AccessMode::ATOMIC>();
+++}
+++
++ // static
++ void HeapLayout::CheckYoungGenerationConsistency(const MemoryChunk* chunk) {
++   // Young generation objects should only be found in to space when the GC is
+diff --git a/patches/v8/src-heap-heap-layout.h.patch b/patches/v8/src-heap-heap-layout.h.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..dfa7bf585af40dc578338e5e551a857cfa646165
+--- /dev/null
++++ b/patches/v8/src-heap-heap-layout.h.patch
+@@ -0,0 +1,18 @@
++diff --git a/src/heap/heap-layout.h b/src/heap/heap-layout.h
++index 94f67ed8805efa1cf44229def74b3cc3ef417321..f9e6214b53021f872cbec4a038f4f2a6f628076a 100644
++--- a/src/heap/heap-layout.h
+++++ b/src/heap/heap-layout.h
++@@ -80,6 +80,13 @@ class TrustedHeapLayout final : public AllStatic {
++   // Returns whether `object` is allocated on a black page (during
++   // incremental/concurrent marking).
++   static V8_INLINE bool InBlackAllocatedPage(Tagged<HeapObject> object);
+++
+++  // Returns whether `object` is in the young generation.
+++  static V8_INLINE bool InYoungGeneration(Tagged<HeapObject> object);
+++
+++ private:
+++  V8_EXPORT_PRIVATE static bool InYoungGenerationForStickyMarkbits(
+++      Tagged<HeapObject> object);
++ };
++ 
++ }  // namespace v8::internal
+diff --git a/patches/v8/src-heap-mutable-page.h.patch b/patches/v8/src-heap-mutable-page.h.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..5231bfd6b192435d551646e42f5e6b08cd48e5be
+--- /dev/null
++++ b/patches/v8/src-heap-mutable-page.h.patch
+@@ -0,0 +1,20 @@
++diff --git a/src/heap/mutable-page.h b/src/heap/mutable-page.h
++index f1018aa5b045f3d7257566c8207446b6103ba6a9..e5f171a96c9fc42a0060fed531b64889b7eb7612 100644
++--- a/src/heap/mutable-page.h
+++++ b/src/heap/mutable-page.h
++@@ -81,6 +81,15 @@ class MutablePage : public BasePage {
++   void SetYoungGenerationPageFlags(MarkingMode marking_mode);
++   V8_INLINE void SetMajorGCInProgress();
++   V8_INLINE void ResetMajorGCInProgress();
+++  bool IsOnlyOldOrMajorMarkingOn() const {
+++#if V8_ENABLE_STICKY_MARK_BITS_BOOL
+++    DCHECK(v8_flags.sticky_mark_bits);
+++    return trusted_main_thread_flags_ &
+++           MemoryChunk::kIsOnlyOldOrMajorGCInProgressMask;
+++#else
+++    UNREACHABLE();
+++#endif
+++  }
++   V8_INLINE void ClearFlagsNonExecutable(MemoryChunk::MainThreadFlags flags);
++   V8_INLINE void SetFlagsNonExecutable(
++       MemoryChunk::MainThreadFlags flags,
+diff --git a/patches/v8/src-objects-js-array-buffer.cc.patch b/patches/v8/src-objects-js-array-buffer.cc.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2b79f8231684e82b69a8c355a6ea1b1d6e77b94
+--- /dev/null
++++ b/patches/v8/src-objects-js-array-buffer.cc.patch
+@@ -0,0 +1,29 @@
++diff --git a/src/objects/js-array-buffer.cc b/src/objects/js-array-buffer.cc
++index 1007cf56886900cd4dbf38d7078cd5778060f171..d5df2223d7491edc30486fe6a7733f6c46283ff8 100644
++--- a/src/objects/js-array-buffer.cc
+++++ b/src/objects/js-array-buffer.cc
++@@ -5,6 +5,7 @@
++ #include "src/objects/js-array-buffer.h"
++ 
++ #include "src/api/api-inl.h"
+++#include "src/common/synchronization-point-support.h"
++ #include "src/execution/protectors-inl.h"
++ #include "src/logging/counters.h"
++ #include "src/objects/cpp-heap-object-wrapper-inl.h"
++@@ -338,11 +339,13 @@ ArrayBufferExtension* JSArrayBuffer::CreateExtension(
++   // inaccurate. However, a full GC will sweep both lists and promote all to
++   // old, so it doesn't matter which list initially holds the extension in this
++   // case.
++-  const auto age = HeapLayout::InYoungGeneration(Tagged<JSArrayBuffer>(this))
++-                       ? ArrayBufferExtension::Age::kYoung
++-                       : ArrayBufferExtension::Age::kOld;
+++  const auto age =
+++      TrustedHeapLayout::InYoungGeneration(Tagged<JSArrayBuffer>(this))
+++          ? ArrayBufferExtension::Age::kYoung
+++          : ArrayBufferExtension::Age::kOld;
++   ArrayBufferExtension* extension = new ArrayBufferExtension(
++       std::move(backing_store), age, is_shared(), is_resizable_by_js());
+++  SYNCHRONIZATION_POINT_TEST_ONLY("JSArrayBuffer::CreateExtension");
++   set_extension(extension);
++   isolate->heap()->AppendArrayBufferExtension(extension);
++   return extension;
+diff --git a/patches/v8/src-sandbox-isolate-inl.h.patch b/patches/v8/src-sandbox-isolate-inl.h.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..581fcc429be9febb4af0a4bc168b0c325f32d9e1
+--- /dev/null
++++ b/patches/v8/src-sandbox-isolate-inl.h.patch
+@@ -0,0 +1,13 @@
++diff --git a/src/sandbox/isolate-inl.h b/src/sandbox/isolate-inl.h
++index 5b99f11aeef35b30a90ef3deba417ea7481d2d6b..091b9f7488c3921bbd6616d242d70ef7b01778c2 100644
++--- a/src/sandbox/isolate-inl.h
+++++ b/src/sandbox/isolate-inl.h
++@@ -104,7 +104,7 @@ IsolateForPointerCompression::GetExternalPointerTableSpaceFor(
++     return isolate_->heap()->read_only_external_pointer_space();
++   }
++ 
++-  if (HeapLayout::InYoungGeneration(HeapObject::FromAddress(host))) {
+++  if (TrustedHeapLayout::InYoungGeneration(HeapObject::FromAddress(host))) {
++     return isolate_->heap()->young_external_pointer_space();
++   }
++ 
+diff --git a/patches/v8/test-mjsunit-mjsunit.status.patch b/patches/v8/test-mjsunit-mjsunit.status.patch
+index 1ae1f98ddc899f70db393cab48d373e91105b1dd..d478f8db9dc5b4f796069d99d8f5ef5b92b85b82 100644
+--- a/patches/v8/test-mjsunit-mjsunit.status.patch
++++ b/patches/v8/test-mjsunit-mjsunit.status.patch
+@@ -1,5 +1,5 @@
+ diff --git a/test/mjsunit/mjsunit.status b/test/mjsunit/mjsunit.status
+-index 5974a6eb18b9b2df9f61c837b54ba2484f79c29e..d7b3e04deaa2d9a55cf0f4fe2ed273bc07903d07 100644
++index 5974a6eb18b9b2df9f61c837b54ba2484f79c29e..1c400b40c678772149afc2e7f1f1834e4a8f5a4a 100644
+ --- a/test/mjsunit/mjsunit.status
+ +++ b/test/mjsunit/mjsunit.status
+ @@ -215,6 +215,7 @@
+@@ -18,3 +18,11 @@ index 5974a6eb18b9b2df9f61c837b54ba2484f79c29e..d7b3e04deaa2d9a55cf0f4fe2ed273bc
+    'sandbox/regress-537948358': [SKIP],
+    'sandbox/wasm-inlining-sigcheck': [SKIP],
+    'sandbox/wasm-signature-verification': [SKIP],
++@@ -3506,6 +3508,7 @@
++   # Requires test-only sync points
++   'compiler/concurrent-string-ext-seq': [SKIP],
++   'regress/regress-511263221': [SKIP],
+++  'sandbox/regress/regress-580248117': [SKIP],
++ }],  # not test_only_sync_points
++ 
++ ##############################################################################
+diff --git a/patches/v8/test-mjsunit-sandbox-regress-regress-580248117.js.patch b/patches/v8/test-mjsunit-sandbox-regress-regress-580248117.js.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..362b1f6c6eebcab473a4bb93a13f45f9e1ae3f1d
+--- /dev/null
++++ b/patches/v8/test-mjsunit-sandbox-regress-regress-580248117.js.patch
+@@ -0,0 +1,76 @@
++diff --git a/test/mjsunit/sandbox/regress/regress-580248117.js b/test/mjsunit/sandbox/regress/regress-580248117.js
++new file mode 100644
++index 0000000000000000000000000000000000000000..52702b6f0a0496f5654c92bc403c3f9c3d22aed4
++--- /dev/null
+++++ b/test/mjsunit/sandbox/regress/regress-580248117.js
++@@ -0,0 +1,70 @@
+++// Copyright 2026 the V8 project authors. All rights reserved.
+++// Use of this source code is governed by a BSD-style license that can be
+++// found in the LICENSE file.
+++
+++// Flags: --sandbox-testing --expose-gc --allow-natives-syntax --no-verify-heap
+++
+++const kChunkMask = ~0x3ffff;
+++const kYoungFlags = (1 << 3) | (1 << 4);  // MemoryChunk::FROM_PAGE | TO_PAGE
+++const kOptions = {maxByteLength: 32};
+++
+++const mem = new DataView(new Sandbox.MemoryView(0, 0x100000000));
+++const kExtension = Sandbox.getFieldOffset(
+++    Sandbox.getInstanceTypeIdFor('JS_ARRAY_BUFFER_TYPE'), 'extension');
+++const pageOf = obj => (Sandbox.getAddressOf(obj) & kChunkMask) >>> 0;
+++
+++const worker = new Worker(function() {
+++  onmessage = function({data: {pageOff, stripped}}) {
+++    const mem = new DataView(new Sandbox.MemoryView(0, 0x100000000));
+++
+++    %BlockAt('JSArrayBuffer::CreateExtension', 10000);
+++    %BlockAt('SweepArrayBufferYoung', 10000);
+++    %BlockAt('ArrayBufferSweeper::Resize', 10000);
+++    postMessage('ready');
+++
+++    // Clear young generation page flags between the two InYoungGeneration
+++    // checks in JSArrayBuffer::CreateExtension.
+++    %WaitUntilBlocked('JSArrayBuffer::CreateExtension', 10000);
+++    mem.setUint8(pageOff, stripped);
+++    %Resume('JSArrayBuffer::CreateExtension');
+++
+++    // Wait until oldRab.resize(0) has loaded `extension` and reached
+++    // ArrayBufferSweeper::Resize, then let SweepYoung free `extension`.
+++    %WaitUntilBlocked('SweepArrayBufferYoung', 10000);
+++    %WaitUntilBlocked('ArrayBufferSweeper::Resize', 10000);
+++    %BlockAt('SweepArrayBufferYoungFinished', 10000);
+++    %Resume('SweepArrayBufferYoung');
+++    %WaitUntilBlocked('SweepArrayBufferYoungFinished', 10000);
+++    %Resume('SweepArrayBufferYoungFinished');
+++    %Resume('ArrayBufferSweeper::Resize');
+++  };
+++}, {type: 'function'});
+++
+++(function() {
+++  // Keep a baseline ArrayBuffer alive so external memory accounting does not
+++  // underflow after young sweeping decrements dead bytes.
+++  const keepAlive = new ArrayBuffer(32);
+++
+++  // Promote a resizable ArrayBuffer to old space to host the mismatched handle.
+++  const oldRab = new ArrayBuffer(16, kOptions);
+++  gc({type: 'minor'});
+++  gc({type: 'minor'});
+++  const oldAddr = Sandbox.getAddressOf(oldRab);
+++
+++  const pageOff = pageOf({});
+++  const orig = mem.getUint8(pageOff);
+++  worker.postMessage({pageOff, stripped: orig & ~kYoungFlags});
+++  worker.getMessage();
+++
+++  const rab = new ArrayBuffer(16, kOptions);
+++  mem.setUint8(pageOff, orig);
+++
+++  const rabAddr = Sandbox.getAddressOf(rab);
+++  const h = mem.getUint32(rabAddr + kExtension, true);
+++  mem.setBigUint64(rabAddr + kExtension, 0n, true);
+++
+++  gc({type: 'minor'});
+++
+++  mem.setUint32(oldAddr + kExtension, h, true);
+++  oldRab.resize(0);
+++})();
+-- 
+2.43.0
+

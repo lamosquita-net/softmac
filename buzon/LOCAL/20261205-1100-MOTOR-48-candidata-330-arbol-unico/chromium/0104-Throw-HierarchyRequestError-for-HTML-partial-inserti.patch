@@ -1,0 +1,535 @@
+From 4f4557e60aba14bb5a6684ee1c2c17c761cb0142 Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Fri, 16 Oct 2026 15:37:54 -0700
+Subject: [PATCH 104/111] Throw HierarchyRequestError for HTML partial
+ insertion methods on the html element
+
+Align the HTML insertion and streaming methods with the WHATWG HTML spec
+("filter and pre-insert HTML", "filter and replace with HTML", and
+whatwg/html#12758 for the streaming methods):
+
+- appendHTML{Unsafe}, prependHTML{Unsafe}, streamAppendHTML{Unsafe}
+  and streamPrependHTML{Unsafe} throw a "HierarchyRequestError"
+  DOMException when the target is an html element.
+- beforeHTML{Unsafe}, afterHTML{Unsafe}, replaceWithHTML{Unsafe}
+  and their stream* counterparts throw the same exception when the
+  parent is an html element.
+
+Parsing a fragment with an html context element always produces head and
+body elements, which is only suitable when replacing all children, so
+setHTML{Unsafe}() and streamHTML{Unsafe}() on the html element remain
+allowed.
+
+The check, ContainerNode::CheckValidParentForPartialInsertion(), runs
+after the Trusted Types compliance check and before the fragment parser
+is created, so that it takes precedence over sanitizer config validation
+and over removing the node for (stream)replaceWithHTML().
+
+Adds external/wpt/domparsing/tentative/stream-html-element.html from
+web-platform-tests/wpt#61748 (tentative until the streaming spec PR
+lands), and html-insertion-methods-html-element.html for the
+non-streaming methods.
+
+Bug: 573276742, 491743369
+Change-Id: If6caf8060b254f5f1d9ad8c0f716b3a503d3066b
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8576898
+Reviewed-by: Mason Freed <masonf@chromium.org>
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Cr-Commit-Position: refs/heads/main@{#1721116}
+(cherry picked from commit 81340a2a8d348b16cd1a8a0da598837d466a12f7)
+---
+ .../blink/renderer/core/dom/container_node.cc |  40 +++++-
+ .../blink/renderer/core/dom/container_node.h  |   6 +
+ third_party/blink/renderer/core/dom/node.cc   |  37 ++++-
+ .../html-insertion-methods-html-element.html  | 111 ++++++++++++++
+ .../tentative/stream-html-element.html        | 135 ++++++++++++++++++
+ .../template-for-html-setters.html            |  11 +-
+ 6 files changed, 331 insertions(+), 9 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/domparsing/html-insertion-methods-html-element.html
+ create mode 100644 third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-element.html
+
+diff --git a/third_party/blink/renderer/core/dom/container_node.cc b/third_party/blink/renderer/core/dom/container_node.cc
+index c7fecece6fd916598b4c33295f8c4e0b1d409d77..ff07f7b88acaa628a3f008e5720fe239ac24eb48 100644
+--- a/third_party/blink/renderer/core/dom/container_node.cc
++++ b/third_party/blink/renderer/core/dom/container_node.cc
+@@ -69,6 +69,7 @@
+ #include "third_party/blink/renderer/core/html/html_dialog_element.h"
+ #include "third_party/blink/renderer/core/html/html_document.h"
+ #include "third_party/blink/renderer/core/html/html_frame_owner_element.h"
++#include "third_party/blink/renderer/core/html/html_html_element.h"
+ #include "third_party/blink/renderer/core/html/html_stream.h"
+ #include "third_party/blink/renderer/core/html/html_tag_collection.h"
+ #include "third_party/blink/renderer/core/html/html_template_element.h"
+@@ -2026,6 +2027,9 @@ WritableStream* ContainerNode::streamAppendHTMLUnsafe(
+   }
+ 
+   ContainerNode* target = TargetForHTMLInsertion();
++  if (!target->CheckValidParentForPartialInsertion(exception_state)) {
++    return nullptr;
++  }
+   return HTMLStream::Create(script_state, target, nullptr,
+                             Sanitizer::Mode::kUnsafe, *resolved_options,
+ 
+@@ -2037,7 +2041,9 @@ WritableStream* ContainerNode::streamAppendHTML(
+     SetHTMLOptions* options,
+     ExceptionState& exception_state) {
+   ContainerNode* target = TargetForHTMLInsertion();
+-  ;
++  if (!target->CheckValidParentForPartialInsertion(exception_state)) {
++    return nullptr;
++  }
+   return HTMLStream::Create(script_state, target, nullptr,
+                             Sanitizer::Mode::kSafe,
+                             FragmentParserOptions(options), exception_state);
+@@ -2057,6 +2063,9 @@ WritableStream* ContainerNode::streamPrependHTMLUnsafe(
+   }
+ 
+   ContainerNode* target = TargetForHTMLInsertion();
++  if (!target->CheckValidParentForPartialInsertion(exception_state)) {
++    return nullptr;
++  }
+   return HTMLStream::Create(script_state, target, target->firstChild(),
+                             Sanitizer::Mode::kUnsafe, *resolved_options,
+                             exception_state);
+@@ -2067,6 +2076,9 @@ WritableStream* ContainerNode::streamPrependHTML(
+     SetHTMLOptions* options,
+     ExceptionState& exception_state) {
+   ContainerNode* target = TargetForHTMLInsertion();
++  if (!target->CheckValidParentForPartialInsertion(exception_state)) {
++    return nullptr;
++  }
+   return HTMLStream::Create(script_state, target, target->firstChild(),
+                             Sanitizer::Mode::kSafe,
+                             FragmentParserOptions(options), exception_state);
+@@ -2181,6 +2193,9 @@ void ContainerNode::InsertHTMLBefore(Node* ref_child,
+   if (exception_state.HadException()) {
+     return;
+   }
++  if (!CheckValidParentForPartialInsertion(exception_state)) {
++    return;
++  }
+   if (DocumentFragment* fragment =
+           ParseHTMLFragment(html, config, options, exception_state)) {
+     TargetForHTMLInsertion()->InsertBefore(fragment, ref_child,
+@@ -2195,6 +2210,9 @@ void ContainerNode::ReplaceChildWithHTML(Node* ref_child,
+   if (exception_state.HadException()) {
+     return;
+   }
++  if (!CheckValidParentForPartialInsertion(exception_state)) {
++    return;
++  }
+   if (DocumentFragment* fragment =
+           ParseHTMLFragment(html, config, options, exception_state)) {
+     TargetForHTMLInsertion()->ReplaceChild(fragment, ref_child,
+@@ -2202,6 +2220,26 @@ void ContainerNode::ReplaceChildWithHTML(Node* ref_child,
+   }
+ }
+ 
++bool ContainerNode::CheckValidParentForPartialInsertion(
++    ExceptionState& exception_state) {
++  // https://html.spec.whatwg.org/C/#filter-and-pre-insert-html
++  // https://html.spec.whatwg.org/C/#filter-and-replace-with-html
++  // https://html.spec.whatwg.org/C/#get-the-parent-for-html-streaming
++  // "If parent is an html element, then throw a HierarchyRequestError
++  // DOMException." Parsing a fragment with an html context element always
++  // produces head and body elements, which is only suitable when replacing all
++  // children, i.e. for setHTML{Unsafe}() and streamHTML{Unsafe}(). This
++  // precedes parsing, and thus sanitizer config validation.
++  if (IsA<HTMLHtmlElement>(this)) {
++    exception_state.ThrowDOMException(
++        DOMExceptionCode::kHierarchyRequestError,
++        "Cannot insert HTML into or around a child of an html element. Use "
++        "setHTML() or setHTMLUnsafe() to replace its children.");
++    return false;
++  }
++  return true;
++}
++
+ ContainerNode* ContainerNode::TargetForHTMLInsertion() {
+   if (auto* template_element = DynamicTo<HTMLTemplateElement>(this)) {
+     return template_element->content();
+diff --git a/third_party/blink/renderer/core/dom/container_node.h b/third_party/blink/renderer/core/dom/container_node.h
+index 195efb9d019f410b7ae24289c8cb82e2dabcea91..61abf97f99eec0fd4ec362596a5a39d88b600a33 100644
+--- a/third_party/blink/renderer/core/dom/container_node.h
++++ b/third_party/blink/renderer/core/dom/container_node.h
+@@ -450,6 +450,12 @@ class CORE_EXPORT ContainerNode : public Node {
+                             const FragmentParserOptions&,
+                             ExceptionState&);
+ 
++  // Throws a "HierarchyRequestError" DOMException and returns false if this
++  // cannot be the parent for an HTML insertion that does not replace all
++  // children (every HTML insertion and streaming method except setHTML* and
++  // streamHTML*), i.e. if this is an <html> element.
++  bool CheckValidParentForPartialInsertion(ExceptionState&);
++
+   // DocumentOrElementEventHandlers:
+   // These event listeners are only actually web-exposed on interfaces that
+   // include the DocumentOrElementEventHandlers mixin in their idl.
+diff --git a/third_party/blink/renderer/core/dom/node.cc b/third_party/blink/renderer/core/dom/node.cc
+index 6efb841899717a9060382dda50d629be6ffa9eff..d502c6598337b64316860c53d75049c37dfba193 100644
+--- a/third_party/blink/renderer/core/dom/node.cc
++++ b/third_party/blink/renderer/core/dom/node.cc
+@@ -1179,7 +1179,11 @@ WritableStream* Node::streamBeforeHTMLUnsafe(
+   if (!resolved_options) {
+     return nullptr;
+   }
+-  return HTMLStream::Create(script_state, parentNode(), this,
++  ContainerNode* parent = parentNode();
++  if (parent && !parent->CheckValidParentForPartialInsertion(exception_state)) {
++    return nullptr;
++  }
++  return HTMLStream::Create(script_state, parent, this,
+                             Sanitizer::Mode::kUnsafe, *resolved_options,
+                             exception_state);
+ }
+@@ -1187,8 +1191,11 @@ WritableStream* Node::streamBeforeHTMLUnsafe(
+ WritableStream* Node::streamBeforeHTML(ScriptState* script_state,
+                                        SetHTMLOptions* options,
+                                        ExceptionState& exception_state) {
+-  return HTMLStream::Create(script_state, parentNode(), this,
+-                            Sanitizer::Mode::kSafe,
++  ContainerNode* parent = parentNode();
++  if (parent && !parent->CheckValidParentForPartialInsertion(exception_state)) {
++    return nullptr;
++  }
++  return HTMLStream::Create(script_state, parent, this, Sanitizer::Mode::kSafe,
+                             FragmentParserOptions(options), exception_state);
+ }
+ 
+@@ -1204,7 +1211,11 @@ WritableStream* Node::streamAfterHTMLUnsafe(
+   if (!resolved_options) {
+     return nullptr;
+   }
+-  return HTMLStream::Create(script_state, parentNode(), nextSibling(),
++  ContainerNode* parent = parentNode();
++  if (parent && !parent->CheckValidParentForPartialInsertion(exception_state)) {
++    return nullptr;
++  }
++  return HTMLStream::Create(script_state, parent, nextSibling(),
+                             Sanitizer::Mode::kUnsafe, *resolved_options,
+                             exception_state);
+ }
+@@ -1212,7 +1223,11 @@ WritableStream* Node::streamAfterHTMLUnsafe(
+ WritableStream* Node::streamAfterHTML(ScriptState* script_state,
+                                       SetHTMLOptions* options,
+                                       ExceptionState& exception_state) {
+-  return HTMLStream::Create(script_state, parentNode(), nextSibling(),
++  ContainerNode* parent = parentNode();
++  if (parent && !parent->CheckValidParentForPartialInsertion(exception_state)) {
++    return nullptr;
++  }
++  return HTMLStream::Create(script_state, parent, nextSibling(),
+                             Sanitizer::Mode::kSafe,
+                             FragmentParserOptions(options), exception_state);
+ }
+@@ -1229,7 +1244,11 @@ WritableStream* Node::streamReplaceWithHTMLUnsafe(
+   if (!resolved_options) {
+     return nullptr;
+   }
+-  return HTMLStream::Create(script_state, parentNode(), nextSibling(),
++  ContainerNode* parent = parentNode();
++  if (parent && !parent->CheckValidParentForPartialInsertion(exception_state)) {
++    return nullptr;
++  }
++  return HTMLStream::Create(script_state, parent, nextSibling(),
+                             Sanitizer::Mode::kUnsafe, *resolved_options,
+ 
+                             exception_state, [&]() { remove(); });
+@@ -1238,8 +1257,12 @@ WritableStream* Node::streamReplaceWithHTMLUnsafe(
+ WritableStream* Node::streamReplaceWithHTML(ScriptState* script_state,
+                                             SetHTMLOptions* options,
+                                             ExceptionState& exception_state) {
++  ContainerNode* parent = parentNode();
++  if (parent && !parent->CheckValidParentForPartialInsertion(exception_state)) {
++    return nullptr;
++  }
+   return HTMLStream::Create(
+-      script_state, parentNode(), nextSibling(), Sanitizer::Mode::kSafe,
++      script_state, parent, nextSibling(), Sanitizer::Mode::kSafe,
+       FragmentParserOptions(options), exception_state, [&]() { remove(); });
+ }
+ 
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/html-insertion-methods-html-element.html b/third_party/blink/web_tests/external/wpt/domparsing/html-insertion-methods-html-element.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..8522e1287665f294dff676e32f933f5eff07dd48
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/domparsing/html-insertion-methods-html-element.html
+@@ -0,0 +1,111 @@
++<!doctype html>
++<meta charset="utf-8" />
++<title>HTML insertion methods and the html element</title>
++<link rel="help" href="https://html.spec.whatwg.org/#filter-and-pre-insert-html" />
++<link rel="help" href="https://html.spec.whatwg.org/#filter-and-replace-with-html" />
++<link rel="help" href="https://html.spec.whatwg.org/#dom-element-appendhtml" />
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  // appendHTML()/prependHTML() on the html element, and the positional methods
++  // on a node whose parent is the html element, throw a "HierarchyRequestError"
++  // DOMException, before the sanitizer config is validated. setHTML() and
++  // setHTMLUnsafe() on the html element are allowed: they replace all of its
++  // children and parse with the html element as context.
++
++  // The live-document cases run against an iframe's document so that a
++  // non-conforming implementation cannot remove this document's head/body.
++  function load_iframe(t) {
++    return new Promise((resolve) => {
++      const iframe = document.createElement("iframe");
++      iframe.srcdoc = "<!doctype html><title>old</title><p>old</p>";
++      iframe.onload = () => resolve(iframe);
++      t.add_cleanup(() => iframe.remove());
++      document.body.appendChild(iframe);
++    });
++  }
++
++  const invalidSanitizer = { sanitizer: { elements: ["div"], removeElements: ["div"] } };
++
++  for (const safe of [true, false]) {
++    const suffix = safe ? "" : "Unsafe";
++
++    for (const method of [`appendHTML${suffix}`, `prependHTML${suffix}`]) {
++      promise_test(async (t) => {
++        const iframe = await load_iframe(t);
++        const html = iframe.contentDocument.documentElement;
++        assert_throws_dom("HierarchyRequestError", iframe.contentWindow.DOMException, () => {
++          html[method]("<p>new</p>");
++        });
++        assert_equals(html.childNodes.length, 2, "head and body are untouched");
++      }, `${method} on the html element throws HierarchyRequestError`);
++
++      test(() => {
++        const doc = document.implementation.createHTMLDocument();
++        assert_throws_dom("HierarchyRequestError", () => {
++          doc.documentElement[method]("<p>new</p>");
++        });
++      }, `${method} on the html element of an inert document throws HierarchyRequestError`);
++
++      test(() => {
++        const html = document.createElement("html");
++        assert_throws_dom("HierarchyRequestError", () => {
++          html[method]("<p>new</p>");
++        });
++        assert_throws_dom("HierarchyRequestError", () => {
++          html[method]("<p>new</p>", invalidSanitizer);
++        }, "HierarchyRequestError is thrown before the sanitizer config is validated");
++        assert_equals(html.childNodes.length, 0);
++      }, `${method} on a detached html element throws HierarchyRequestError`);
++    }
++
++    for (const method of [`beforeHTML${suffix}`, `afterHTML${suffix}`, `replaceWithHTML${suffix}`]) {
++      promise_test(async (t) => {
++        const iframe = await load_iframe(t);
++        const doc = iframe.contentDocument;
++        const DOMException = iframe.contentWindow.DOMException;
++        assert_throws_dom("HierarchyRequestError", DOMException, () => {
++          doc.head[method]("<p>new</p>");
++        }, "head");
++        assert_throws_dom("HierarchyRequestError", DOMException, () => {
++          doc.body[method]("<p>new</p>");
++        }, "body");
++        assert_equals(doc.head.parentNode, doc.documentElement, "head is not removed");
++        assert_equals(doc.body.parentNode, doc.documentElement, "body is not removed");
++        assert_equals(doc.documentElement.childNodes.length, 2);
++      }, `${method} on head/body (parent is the html element) throws HierarchyRequestError`);
++
++      test(() => {
++        const html = document.createElement("html");
++        const comment = html.appendChild(document.createComment("c"));
++        assert_throws_dom("HierarchyRequestError", () => {
++          comment[method]("<p>new</p>");
++        });
++        assert_throws_dom("HierarchyRequestError", () => {
++          comment[method]("<p>new</p>", invalidSanitizer);
++        }, "HierarchyRequestError is thrown before the sanitizer config is validated");
++        assert_equals(comment.parentNode, html, "the node is not removed");
++        assert_equals(html.childNodes.length, 1);
++      }, `${method} on a child of a detached html element throws HierarchyRequestError`);
++    }
++
++    promise_test(async (t) => {
++      const iframe = await load_iframe(t);
++      const doc = iframe.contentDocument;
++      const html = doc.documentElement;
++      const oldHead = doc.head;
++      const oldBody = doc.body;
++
++      html[`setHTML${suffix}`]("<head><meta name='x'></head><body><p>new</p></body>");
++      assert_equals(oldHead.parentNode, null);
++      assert_equals(oldBody.parentNode, null);
++      assert_equals(html.childNodes.length, 2);
++      assert_equals(doc.head, html.firstChild);
++      assert_equals(doc.body, html.lastChild);
++      assert_equals(doc.body.innerHTML, "<p>new</p>");
++      assert_equals(doc.title, "", "the old title was removed");
++    }, `setHTML${suffix} on the html element replaces head and body`);
++  }
++</script>
++</body>
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-element.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-element.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..307872e77c8fe4983ac387028eadc068b5393939
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-element.html
+@@ -0,0 +1,135 @@
++<!doctype html>
++<meta charset="utf-8" />
++<title>Streaming methods and the html element</title>
++<link rel="help" href="https://html.spec.whatwg.org/#html-streaming-methods" />
++<link rel="help" href="https://html.spec.whatwg.org/#dom-element-streamappendhtml" />
++<link rel="help" href="https://html.spec.whatwg.org/#get-the-parent-for-html-streaming" />
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  // streamAppendHTML()/streamPrependHTML() on the html element, and the
++  // positional methods on a node whose parent is the html element, throw a
++  // "HierarchyRequestError" DOMException. streamHTML()/streamHTMLUnsafe() on
++  // the html element are allowed: they replace all of its children and parse
++  // with the html element as context.
++
++  // The live-document cases run against an iframe's document so that a
++  // non-conforming implementation cannot remove this document's head/body.
++  function load_iframe(t) {
++    return new Promise((resolve) => {
++      const iframe = document.createElement("iframe");
++      iframe.srcdoc = "<!doctype html><title>old</title><p>old</p>";
++      iframe.onload = () => resolve(iframe);
++      t.add_cleanup(() => iframe.remove());
++      document.body.appendChild(iframe);
++    });
++  }
++
++  const invalidSanitizer = { sanitizer: { elements: ["div"], removeElements: ["div"] } };
++
++  for (const safe of [true, false]) {
++    const suffix = safe ? "" : "Unsafe";
++
++    for (const method of [`streamAppendHTML${suffix}`, `streamPrependHTML${suffix}`]) {
++      promise_test(async (t) => {
++        const iframe = await load_iframe(t);
++        const html = iframe.contentDocument.documentElement;
++        assert_throws_dom("HierarchyRequestError", iframe.contentWindow.DOMException, () => {
++          html[method]();
++        });
++        assert_equals(html.childNodes.length, 2, "head and body are untouched");
++      }, `${method} on the html element throws HierarchyRequestError`);
++
++      test(() => {
++        const doc = document.implementation.createHTMLDocument();
++        assert_throws_dom("HierarchyRequestError", () => {
++          doc.documentElement[method]();
++        });
++      }, `${method} on the html element of an inert document throws HierarchyRequestError`);
++
++      test(() => {
++        const html = document.createElement("html");
++        assert_throws_dom("HierarchyRequestError", () => {
++          html[method]();
++        });
++        assert_throws_dom("HierarchyRequestError", () => {
++          html[method](invalidSanitizer);
++        }, "HierarchyRequestError is thrown before the sanitizer config is validated");
++      }, `${method} on a detached html element throws HierarchyRequestError`);
++    }
++
++    for (const method of [`streamBeforeHTML${suffix}`, `streamAfterHTML${suffix}`, `streamReplaceWithHTML${suffix}`]) {
++      promise_test(async (t) => {
++        const iframe = await load_iframe(t);
++        const doc = iframe.contentDocument;
++        const DOMException = iframe.contentWindow.DOMException;
++        assert_throws_dom("HierarchyRequestError", DOMException, () => {
++          doc.head[method]();
++        }, "head");
++        assert_throws_dom("HierarchyRequestError", DOMException, () => {
++          doc.body[method]();
++        }, "body");
++        assert_equals(doc.head.parentNode, doc.documentElement, "head is not removed");
++        assert_equals(doc.body.parentNode, doc.documentElement, "body is not removed");
++      }, `${method} on head/body (parent is the html element) throws HierarchyRequestError`);
++
++      test(() => {
++        const html = document.createElement("html");
++        const comment = html.appendChild(document.createComment("c"));
++        assert_throws_dom("HierarchyRequestError", () => {
++          comment[method]();
++        });
++        assert_throws_dom("HierarchyRequestError", () => {
++          comment[method](invalidSanitizer);
++        }, "HierarchyRequestError is thrown before the sanitizer config is validated");
++        assert_equals(comment.parentNode, html, "the node is not removed");
++      }, `${method} on a child of a detached html element throws HierarchyRequestError`);
++    }
++
++    promise_test(async (t) => {
++      const iframe = await load_iframe(t);
++      const doc = iframe.contentDocument;
++      const html = doc.documentElement;
++      const oldHead = doc.head;
++      const oldBody = doc.body;
++
++      const writer = html[`streamHTML${suffix}`]().getWriter();
++      assert_equals(html.childNodes.length, 0, "existing children are removed immediately");
++      assert_equals(oldHead.parentNode, null);
++      assert_equals(oldBody.parentNode, null);
++
++      await writer.write("<head><meta name='x'></head><bo");
++      await writer.write("dy><p>new</p></body>");
++      await writer.close();
++
++      assert_equals(html.childNodes.length, 2);
++      assert_equals(html.firstChild.localName, "head");
++      assert_equals(html.lastChild.localName, "body");
++      assert_equals(doc.head, html.firstChild);
++      assert_equals(doc.body, html.lastChild);
++      assert_equals(doc.body.innerHTML, "<p>new</p>");
++      assert_equals(doc.body.firstChild.ownerDocument, doc);
++      assert_equals(doc.title, "", "the old title was removed");
++    }, `streamHTML${suffix} on the html element replaces head and body`);
++
++    promise_test(async (t) => {
++      const iframe = await load_iframe(t);
++      const doc = iframe.contentDocument;
++      const html = doc.documentElement;
++
++      const writer = html[`streamHTML${suffix}`]().getWriter();
++      await writer.write("<p>implied head and body</p>");
++      await writer.close();
++
++      // The html context element starts the parser in the "before head"
++      // insertion mode, so head and body are implied.
++      assert_equals(html.childNodes.length, 2);
++      assert_equals(html.firstChild.localName, "head");
++      assert_equals(html.firstChild.childNodes.length, 0);
++      assert_equals(html.lastChild.localName, "body");
++      assert_equals(doc.body.innerHTML, "<p>implied head and body</p>");
++    }, `streamHTML${suffix} on the html element implies head and body`);
++  }
++</script>
++</body>
+diff --git a/third_party/blink/web_tests/external/wpt/html/semantics/scripting-1/the-template-element/template-for/template-for-html-setters.html b/third_party/blink/web_tests/external/wpt/html/semantics/scripting-1/the-template-element/template-for/template-for-html-setters.html
+index ff3392ed637973ece68ba5e43c53ac577394d1dc..a64999ea8b97aeb91856cd013162359a13738e8b 100644
+--- a/third_party/blink/web_tests/external/wpt/html/semantics/scripting-1/the-template-element/template-for/template-for-html-setters.html
++++ b/third_party/blink/web_tests/external/wpt/html/semantics/scripting-1/the-template-element/template-for/template-for-html-setters.html
+@@ -73,8 +73,17 @@
+ 
+         // For outerHTML and replaceWithHTMLUnsafe, we can't operate on the container directly
+         // without losing it as an attachment point, so we create an inner target.
++        // beforeHTMLUnsafe and afterHTMLUnsafe can't operate on the body either,
++        // as inserting HTML around a child of the html element throws.
+         let targetElement = iframeDoc.body;
+-        if (["outerHTML", "replaceWithHTMLUnsafe"].includes(method)) {
++        if (
++          [
++            "outerHTML",
++            "replaceWithHTMLUnsafe",
++            "afterHTMLUnsafe",
++            "beforeHTMLUnsafe",
++          ].includes(method)
++        ) {
+           targetElement = container;
+         }
+ 
+-- 
+2.43.0
+

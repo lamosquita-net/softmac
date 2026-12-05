@@ -1,0 +1,63 @@
+From aad462de25f6c2a542536427eb6044fc31a78f51 Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 17:04:49 +0000
+Subject: [PATCH 13/20] v8: kFlyWebCacheEpoch 41 -> 42 for FlyWeb 3.3.0
+
+The 3.3.0 carries softmac seguridad/siguiente-4, whose V8 changes include
+3b82dd063c (crbug 581085888) and 4b54bf8e19 (crbug 588793692), which
+change optimized code. One epoch for the whole release, so code cached by
+3.2.3 is not reused.
+---
+ patches/v8/FLYWEB-SECURITY.md         |  9 +++++++++
+ patches/v8/src-utils-version.cc.patch | 11 +++++++----
+ 2 files changed, 16 insertions(+), 4 deletions(-)
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index 27d95b9fda1ee39628fde6037fccb8cc29f419a5..c724ca5a26969740362127e0a77838e5208446a2 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,12 @@
++# FlyWeb 3.3.0: cache epoch
++
++SEGURIDAD-PORTES-33, 04-12-2026 (softmac `FlyWeb/seguridad/siguiente-4/brave-core/0013`; asked by COORDINACIÓN-66,
++buzón note 20261204-1900). Titín decided (04-12, softmac `docs/DIRECTIVAS.md`, #1314) that there is no 3.2.4 and that
++`siguiente-4` ships in the 3.3.0. Its V8 changes include `brave-core/0009` (3b82dd063c, crbug 581085888) and
++`brave-core/0010` (4b54bf8e19, crbug 588793692), which change optimized code (also Wasm code kept in the Wasm code
++cache), so **`kFlyWebCacheEpoch` 41 -> 42**, once, for the whole release. Any other V8 change added to `siguiente-4`
++is covered by this same bump.
++
+ # FlyWeb: release after 3.2.3 (softmac `seguridad/siguiente-4`), V8 fix 8f8da5c31b (crbug 580248117, CVE-2026-141703, Medium), ported from the M158 merge
+ 
+ SEGURIDAD-PORTES-33, 04-12-2026 (softmac `FlyWeb/seguridad/siguiente-4/brave-core/0012`). V8 15.8 8f8da5c31b
+diff --git a/patches/v8/src-utils-version.cc.patch b/patches/v8/src-utils-version.cc.patch
+index 8c943717143cbfcdce95f9f2fed9b121c504dfa5..f838e596c17861cac3ed64ec70cafba2d22d5376 100644
+--- a/patches/v8/src-utils-version.cc.patch
++++ b/patches/v8/src-utils-version.cc.patch
+@@ -1,8 +1,8 @@
+ diff --git a/src/utils/version.cc b/src/utils/version.cc
+-index 550db661144947dbc31b5eb62c0da7ea2e6e1139..f2b36f3e3523a034564087d0ca8db6ad398f47d1 100644
++index 550db661144947dbc31b5eb62c0da7ea2e6e1139..fbcbe1c4afb26fa52c50c20d31fff5ba64adf514 100644
+ --- a/src/utils/version.cc
+ +++ b/src/utils/version.cc
+-@@ -27,9 +27,67 @@ bool Version::candidate_ = (V8_IS_CANDIDATE_VERSION != 0);
++@@ -27,9 +27,70 @@ bool Version::candidate_ = (V8_IS_CANDIDATE_VERSION != 0);
+  const char* Version::soname_ = SONAME;
+  const char* Version::version_string_ = V8_VERSION_STRING;
+  
+@@ -61,8 +61,11 @@ index 550db661144947dbc31b5eb62c0da7ea2e6e1139..f2b36f3e3523a034564087d0ca8db6ad
+ +// representation, which changes optimized code). 41 = the FlyWeb release
+ +// after 3.2.2 (softmac seguridad/siguiente-3: the M159 Intl merge 1faf157db2,
+ +// Intl.Locale tags through String::ToStdString, which changes the code of the
+-+// Intl builtins).
+-+constexpr int kFlyWebCacheEpoch = 41;
+++// Intl builtins). 42 = FlyWeb 3.3.0 (softmac seguridad/siguiente-4: the V8
+++// 15.8 merge 3b82dd063c, single-input Turboshaft phis through EmitIdentity, and
+++// the 15.6 merge 4b54bf8e19, dead speculative Div/Mod as DeadValue, which
+++// change optimized code, also Wasm code kept in the Wasm code cache).
+++constexpr int kFlyWebCacheEpoch = 42;
+ +
+  uint32_t Version::Hash() {
+    base::Hasher hasher;
+-- 
+2.43.0
+

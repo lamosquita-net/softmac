@@ -1,0 +1,37 @@
+From ad7eede31ad7202ea7bacf2c96a6f05ad917d9d9 Mon Sep 17 00:00:00 2001
+From: Seokho Song <seokho@chromium.org>
+Date: Tue, 20 Oct 2026 00:21:03 -0700
+Subject: [PATCH 086/111] Enable CSSCustomHighlightUniversalSelector
+
+Got 3 LGTMs from I2S.
+
+Intent to Ship: https://groups.google.com/a/chromium.org/g/blink-dev/c/LnHHs0PI4l0/m/g6g3IzcjAAAJ
+Feature Entry: https://chromestatus.com/feature/5174965228929024
+
+Bug: 408003366
+Change-Id: I2df029475a33e924efbaabdfc6918d8f7d6456bb
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8607467
+Commit-Queue: Seokho Song <seokho@chromium.org>
+Reviewed-by: Rune Lillesveen <futhark@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1722656}
+(cherry picked from commit 8555f62ca21d1042182db4843e3f322d8213771a)
+---
+ .../blink/renderer/platform/runtime_enabled_features.json5      | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 7ec34a13836b8e6ba9e913c22248c42c60e95c37..b1b43c6307acb164d2f3024ff30918285d7e90dd 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -1704,7 +1704,7 @@
+     },
+     {
+       name: "CSSCustomHighlightUniversalSelector",
+-      status: "experimental",
++      status: "stable",
+     },
+     {
+       name: "CSSCustomMedia",
+-- 
+2.43.0
+

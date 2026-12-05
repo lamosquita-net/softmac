@@ -1,0 +1,127 @@
+From adc8060f1f1a98bce52e24403b1e45b97f636373 Mon Sep 17 00:00:00 2001
+From: Daniel Vogelheim <vogelheim@chromium.org>
+Date: Thu, 8 Oct 2026 07:29:06 -0700
+Subject: [PATCH 099/111] [Sanitizer] Fix return types for boolean setters.
+
+The spec wants setComments, setDataAttributes, and removeUnsafe to have
+a return value that indicates whether the Sanitizer instance was
+modified.
+
+Spec: https://html.spec.whatwg.org/#the-sanitizer-interface
+Change-Id: Ie033a31c244ed73e014dc87a2fd7ae68ff22ac78
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8531686
+Commit-Queue: Daniel Vogelheim <vogelheim@chromium.org>
+Reviewed-by: Noam Rosenthal <nrosenthal@google.com>
+Cr-Commit-Position: refs/heads/main@{#1714479}
+(cherry picked from commit 7f4ea4ca1d8a19a91c147ba9a931fa570b604b75)
+---
+ .../renderer/core/sanitizer/sanitizer.cc      | 20 ++++++++++++++-----
+ .../blink/renderer/core/sanitizer/sanitizer.h |  6 +++---
+ .../renderer/core/sanitizer/sanitizer_api.idl |  6 +++---
+ .../sanitizer-modifiers-expected.txt          |  4 ----
+ 4 files changed, 21 insertions(+), 15 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/sanitizer/sanitizer.cc b/third_party/blink/renderer/core/sanitizer/sanitizer.cc
+index 100fd708fb18cd3bac420b9360414a987d9bf48b..04e8ebc94666932b8d8f0dd401c8cde4fd420dc1 100644
+--- a/third_party/blink/renderer/core/sanitizer/sanitizer.cc
++++ b/third_party/blink/renderer/core/sanitizer/sanitizer.cc
+@@ -209,17 +209,21 @@ bool Sanitizer::removeAttribute(
+   return RemoveAttribute(getFrom(attribute));
+ }
+ 
+-void Sanitizer::setComments(bool comments) {
++bool Sanitizer::setComments(bool comments) {
++  const SanitizerBoolWithAbsence old_comments = comments_;
+   comments_ = comments ? SanitizerBoolWithAbsence::kTrue
+                        : SanitizerBoolWithAbsence::kFalse;
++  return comments_ != old_comments;
+ }
+ 
+-void Sanitizer::setDataAttributes(bool data_attributes) {
++bool Sanitizer::setDataAttributes(bool data_attributes) {
++  const SanitizerBoolWithAbsence old_data_attrs = data_attrs_;
+   data_attrs_ = data_attributes ? SanitizerBoolWithAbsence::kTrue
+                                 : SanitizerBoolWithAbsence::kFalse;
++  return data_attrs_ != old_data_attrs;
+ }
+ 
+-void Sanitizer::removeUnsafe() {
++bool Sanitizer::removeUnsafe() {
+   DCHECK(isValid());
+   const Sanitizer* baseline = SanitizerBuiltins::GetBaseline();
+ 
+@@ -236,13 +240,19 @@ void Sanitizer::removeUnsafe() {
+   CHECK(!baseline->allow_processing_instructions_);
+   CHECK(baseline->remove_processing_instructions_->empty());
+ 
++  bool changed = false;
+   for (const QualifiedName& name : *(baseline->remove_elements_)) {
+-    RemoveElement(name);
++    if (RemoveElement(name)) {
++      changed = true;
++    }
+   }
+   for (const QualifiedName& name : *(baseline->remove_attrs_)) {
+-    RemoveAttribute(name);
++    if (RemoveAttribute(name)) {
++      changed = true;
++    }
+   }
+   DCHECK(isValid());
++  return changed;
+ }
+ 
+ bool SanitizerAtomicStringLessThan(const AtomicString& a,
+diff --git a/third_party/blink/renderer/core/sanitizer/sanitizer.h b/third_party/blink/renderer/core/sanitizer/sanitizer.h
+index b171e09e240efd4b9a7455feaa96d1652c2a5317..2bf17dcb83acd653d891f52f8680880c550405a2 100644
+--- a/third_party/blink/renderer/core/sanitizer/sanitizer.h
++++ b/third_party/blink/renderer/core/sanitizer/sanitizer.h
+@@ -84,9 +84,9 @@ class CORE_EXPORT Sanitizer final : public ScriptWrappable {
+       const V8UnionSanitizerProcessingInstructionOrString*);
+   bool allowAttribute(const V8UnionSanitizerAttributeNamespaceOrString*);
+   bool removeAttribute(const V8UnionSanitizerAttributeNamespaceOrString*);
+-  void setComments(bool);
+-  void setDataAttributes(bool);
+-  void removeUnsafe();
++  bool setComments(bool);
++  bool setDataAttributes(bool);
++  bool removeUnsafe();
+   SanitizerConfig* get() const;
+ 
+   // Internal versions of API methods that use Blink types (rather than IDL):
+diff --git a/third_party/blink/renderer/core/sanitizer/sanitizer_api.idl b/third_party/blink/renderer/core/sanitizer/sanitizer_api.idl
+index 5e95cfbe025c68eaa2c08824622ce371c21ec96c..8cb4680efa72b587ccf7c29873c5350edf48b0f6 100644
+--- a/third_party/blink/renderer/core/sanitizer/sanitizer_api.idl
++++ b/third_party/blink/renderer/core/sanitizer/sanitizer_api.idl
+@@ -24,11 +24,11 @@ interface Sanitizer {
+   [RuntimeEnabled=HTMLProcessingInstruction] boolean removeProcessingInstruction(SanitizerPI pi);
+   boolean allowAttribute(SanitizerAttribute attribute);
+   boolean removeAttribute(SanitizerAttribute attribute);
+-  undefined setComments(boolean allow);
+-  undefined setDataAttributes(boolean allow);
++  boolean setComments(boolean allow);
++  boolean setDataAttributes(boolean allow);
+ 
+   // Remove markup that executes script. May modify multiple lists:
+-  undefined removeUnsafe();
++  boolean removeUnsafe();
+ };
+ 
+ dictionary SanitizerElementNamespace {
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sanitizer-modifiers-expected.txt b/third_party/blink/web_tests/external/wpt/sanitizer-api/sanitizer-modifiers-expected.txt
+index 28f6bbb412bc92b72b74d1976c51d3e30145411f..3ccacacf9bf62d5f3cf8edd4ee953ca43d6e665c 100644
+--- a/third_party/blink/web_tests/external/wpt/sanitizer-api/sanitizer-modifiers-expected.txt
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sanitizer-modifiers-expected.txt
+@@ -1,9 +1,5 @@
+ This is a testharness.js-based test.
+ [FAIL] sanitizer.setJavascriptURLs()
+   s.setJavascriptURLs is not a function
+-[FAIL] sanitizer.setComments()
+-  assert_false: expected false got undefined
+-[FAIL] sanitizer.setDataAttributes()
+-  assert_false: expected false got undefined
+ Harness: the test ran to completion.
+ 
+-- 
+2.43.0
+

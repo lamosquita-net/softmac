@@ -1,0 +1,447 @@
+From de3f05f5f4bf4a7a0b8a2d4c94a13589726638ae Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Mon, 5 Oct 2026 10:22:38 -0700
+Subject: [PATCH 092/111] Re-ship new HTML streaming/setting methods
+
+Set NewHTMLSettingMethods and TrustedTypesCreateParserOptions back to
+stable, and update the virtual/stable webexposed expectations (Blink and
+Android WebView).
+
+These were originally shipped in crrev.com/c/8260901 and then made
+experimental for M154 in crrev.com/c/8371444, which was intended to be
+merged to the branch and reverted on ToT. This re-enables them on ToT.
+
+This CL is independent of the fixes below in code, but must land after
+all of them:
+- crrev.com/c/8512657 Sanitizer replaceWithChildren insertion location
+- crrev.com/c/8498303 Disallow <script> targets in HTMLStream
+- crrev.com/c/8498304 Scope declarative shadow root allowance
+- crrev.com/c/8505239 Custom element registry selection in HTMLStream
+- crrev.com/c/8498307 Displaced reference node / write error
+- crrev.com/c/8498308 Script scheduling, style blocking, abort cleanup
+- crrev.com/c/8496967 createParserOptions(options, type, sink)
+- crrev.com/c/8500565 Additional HTMLStream WPT coverage
+
+I2S: https://groups.google.com/a/chromium.org/d/msgid/blink-dev/6a58fb78.ad00fef9.6eea1.0188.GAE%40google.com
+
+Bug: 491743369, 558321038
+Change-Id: I77f8f7da7b4ec3dcd9d132dd2681380baf17e61c
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8498806
+Reviewed-by: Chris Harrelson <chrishtr@chromium.org>
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Cr-Commit-Position: refs/heads/main@{#1711444}
+(cherry picked from commit 0ac08aef818805c5ab6de2edd378916f2c3bccb9)
+---
+ .../global-interface-listing-expected.txt     | 48 +++++++++++++++++++
+ .../platform/runtime_enabled_features.json5   |  4 +-
+ ...ent-instance-property-listing-expected.txt | 44 +++++++++++++++++
+ .../global-interface-listing-expected.txt     | 48 +++++++++++++++++++
+ 4 files changed, 142 insertions(+), 2 deletions(-)
+
+diff --git a/android_webview/test/data/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt b/android_webview/test/data/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
+index 4c2f80e280b89423a93d4b8a9aaa70afd78e3df5..e96cace3d66ec7c95faaf624e6783ce5f2324dab 100644
+--- a/android_webview/test/data/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
++++ b/android_webview/test/data/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
+@@ -1174,14 +1174,26 @@ interface CharacterData : Node
+     getter nextElementSibling
+     getter previousElementSibling
+     method after
++    method afterHTML
++    method afterHTMLUnsafe
+     method appendData
+     method before
++    method beforeHTML
++    method beforeHTMLUnsafe
+     method constructor
+     method deleteData
+     method insertData
+     method remove
+     method replaceData
+     method replaceWith
++    method replaceWithHTML
++    method replaceWithHTMLUnsafe
++    method streamAfterHTML
++    method streamAfterHTMLUnsafe
++    method streamBeforeHTML
++    method streamBeforeHTMLUnsafe
++    method streamReplaceWithHTML
++    method streamReplaceWithHTMLUnsafe
+     method substringData
+     setter data
+ interface Clipboard : EventTarget
+@@ -2245,11 +2257,17 @@ interface Element : Node
+     getter slot
+     getter tagName
+     method after
++    method afterHTML
++    method afterHTMLUnsafe
+     method animate
+     method append
++    method appendHTML
++    method appendHTMLUnsafe
+     method ariaNotify
+     method attachShadow
+     method before
++    method beforeHTML
++    method beforeHTMLUnsafe
+     method checkVisibility
+     method closest
+     method computedStyleMap
+@@ -2276,6 +2294,8 @@ interface Element : Node
+     method matches
+     method moveBefore
+     method prepend
++    method prependHTML
++    method prependHTMLUnsafe
+     method pseudo
+     method querySelector
+     method querySelectorAll
+@@ -2286,6 +2306,8 @@ interface Element : Node
+     method removeAttributeNode
+     method replaceChildren
+     method replaceWith
++    method replaceWithHTML
++    method replaceWithHTMLUnsafe
+     method requestFullscreen
+     method requestPointerLock
+     method scroll
+@@ -2301,6 +2323,18 @@ interface Element : Node
+     method setHTMLUnsafe
+     method setPointerCapture
+     method startViewTransition
++    method streamAfterHTML
++    method streamAfterHTMLUnsafe
++    method streamAppendHTML
++    method streamAppendHTMLUnsafe
++    method streamBeforeHTML
++    method streamBeforeHTMLUnsafe
++    method streamHTML
++    method streamHTMLUnsafe
++    method streamPrependHTML
++    method streamPrependHTMLUnsafe
++    method streamReplaceWithHTML
++    method streamReplaceWithHTMLUnsafe
+     method toggleAttribute
+     method webkitMatchesSelector
+     method webkitRequestFullScreen
+@@ -8772,14 +8806,24 @@ interface ShadowRoot : DocumentFragment
+     getter serializable
+     getter slotAssignment
+     getter styleSheets
++    method appendHTML
++    method appendHTMLUnsafe
+     method constructor
+     method elementFromPoint
+     method elementsFromPoint
+     method getAnimations
+     method getHTML
+     method getSelection
++    method prependHTML
++    method prependHTMLUnsafe
+     method setHTML
+     method setHTMLUnsafe
++    method streamAppendHTML
++    method streamAppendHTMLUnsafe
++    method streamHTML
++    method streamHTMLUnsafe
++    method streamPrependHTML
++    method streamPrependHTMLUnsafe
+     setter adoptedStyleSheets
+     setter fullscreenElement
+     setter innerHTML
+@@ -9275,6 +9319,9 @@ interface TrustedHTML
+     method constructor
+     method toJSON
+     method toString
++interface TrustedHTMLParserOptions
++    attribute @@toStringTag
++    method constructor
+ interface TrustedScript
+     attribute @@toStringTag
+     method constructor
+@@ -9290,6 +9337,7 @@ interface TrustedTypePolicy
+     getter name
+     method constructor
+     method createHTML
++    method createParserOptions
+     method createScript
+     method createScriptURL
+ interface TrustedTypePolicyFactory
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index c618e747edcefd4b54de1be80df4863211e28e41..dabc6fbe7079a2b5d0520f58b8bd5a0f944aadb4 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4445,7 +4445,7 @@
+       // https://chromestatus.com/feature/5054329641893888
+       // streamHTML, appendHTML, etc.
+       name: "NewHTMLSettingMethods",
+-      status: "experimental",
++      status: "stable",
+       depends_on: ["SetHTMLCanRunScripts", "StreamingSanitizer", "TrustedTypesCreateParserOptions"]
+     },
+     {
+@@ -6762,7 +6762,7 @@
+       // For example, it can enforce that any HTML setter would go through a
+       // sanitizer. See https://github.com/w3c/trusted-types/issues/594
+       name: "TrustedTypesCreateParserOptions",
+-      status: "experimental",
++      status: "stable",
+       depends_on: ["SanitizerAPI", "SetHTMLCanRunScripts"],
+     },
+     {
+diff --git a/third_party/blink/web_tests/virtual/stable/webexposed/element-instance-property-listing-expected.txt b/third_party/blink/web_tests/virtual/stable/webexposed/element-instance-property-listing-expected.txt
+index b673ce8cc3cf1f12606905e053194f593783983c..d4262bd3a38f6107fc8447480e2a5599b33da82b 100644
+--- a/third_party/blink/web_tests/virtual/stable/webexposed/element-instance-property-listing-expected.txt
++++ b/third_party/blink/web_tests/virtual/stable/webexposed/element-instance-property-listing-expected.txt
+@@ -27,9 +27,13 @@ namespace http://www.w3.org/1999/xhtml
+     property activeViewTransition
+     property addEventListener
+     property after
++    property afterHTML
++    property afterHTMLUnsafe
+     property animate
+     property append
+     property appendChild
++    property appendHTML
++    property appendHTMLUnsafe
+     property ariaActionsElements
+     property ariaActiveDescendantElement
+     property ariaAtomic
+@@ -92,6 +96,8 @@ namespace http://www.w3.org/1999/xhtml
+     property autofocus
+     property baseURI
+     property before
++    property beforeHTML
++    property beforeHTMLUnsafe
+     property blur
+     property checkVisibility
+     property childElementCount
+@@ -302,6 +308,8 @@ namespace http://www.w3.org/1999/xhtml
+     property popover
+     property prefix
+     property prepend
++    property prependHTML
++    property prependHTMLUnsafe
+     property previousElementSibling
+     property previousSibling
+     property pseudo
+@@ -317,6 +325,8 @@ namespace http://www.w3.org/1999/xhtml
+     property replaceChild
+     property replaceChildren
+     property replaceWith
++    property replaceWithHTML
++    property replaceWithHTMLUnsafe
+     property requestFullscreen
+     property requestPointerLock
+     property role
+@@ -341,6 +351,18 @@ namespace http://www.w3.org/1999/xhtml
+     property slot
+     property spellcheck
+     property startViewTransition
++    property streamAfterHTML
++    property streamAfterHTMLUnsafe
++    property streamAppendHTML
++    property streamAppendHTMLUnsafe
++    property streamBeforeHTML
++    property streamBeforeHTMLUnsafe
++    property streamHTML
++    property streamHTMLUnsafe
++    property streamPrependHTML
++    property streamPrependHTMLUnsafe
++    property streamReplaceWithHTML
++    property streamReplaceWithHTMLUnsafe
+     property style
+     property tabIndex
+     property tagName
+@@ -1321,9 +1343,13 @@ namespace http://www.w3.org/2000/svg
+     property activeViewTransition
+     property addEventListener
+     property after
++    property afterHTML
++    property afterHTMLUnsafe
+     property animate
+     property append
+     property appendChild
++    property appendHTML
++    property appendHTMLUnsafe
+     property ariaActionsElements
+     property ariaActiveDescendantElement
+     property ariaAtomic
+@@ -1383,6 +1409,8 @@ namespace http://www.w3.org/2000/svg
+     property autofocus
+     property baseURI
+     property before
++    property beforeHTML
++    property beforeHTMLUnsafe
+     property blur
+     property checkVisibility
+     property childElementCount
+@@ -1574,6 +1602,8 @@ namespace http://www.w3.org/2000/svg
+     property part
+     property prefix
+     property prepend
++    property prependHTML
++    property prependHTMLUnsafe
+     property previousElementSibling
+     property previousSibling
+     property pseudo
+@@ -1589,6 +1619,8 @@ namespace http://www.w3.org/2000/svg
+     property replaceChild
+     property replaceChildren
+     property replaceWith
++    property replaceWithHTML
++    property replaceWithHTMLUnsafe
+     property requestFullscreen
+     property requestPointerLock
+     property role
+@@ -1611,6 +1643,18 @@ namespace http://www.w3.org/2000/svg
+     property shadowRoot
+     property slot
+     property startViewTransition
++    property streamAfterHTML
++    property streamAfterHTMLUnsafe
++    property streamAppendHTML
++    property streamAppendHTMLUnsafe
++    property streamBeforeHTML
++    property streamBeforeHTMLUnsafe
++    property streamHTML
++    property streamHTMLUnsafe
++    property streamPrependHTML
++    property streamPrependHTMLUnsafe
++    property streamReplaceWithHTML
++    property streamReplaceWithHTMLUnsafe
+     property style
+     property tabIndex
+     property tagName
+diff --git a/third_party/blink/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt b/third_party/blink/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
+index d35645a4f7f448b6ec60e4f72bce092ea4b5a4c9..47c20cf569bb5a6563a453019a135c8a494df1f8 100644
+--- a/third_party/blink/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
++++ b/third_party/blink/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
+@@ -1236,14 +1236,26 @@ interface CharacterData : Node
+     getter nextElementSibling
+     getter previousElementSibling
+     method after
++    method afterHTML
++    method afterHTMLUnsafe
+     method appendData
+     method before
++    method beforeHTML
++    method beforeHTMLUnsafe
+     method constructor
+     method deleteData
+     method insertData
+     method remove
+     method replaceData
+     method replaceWith
++    method replaceWithHTML
++    method replaceWithHTMLUnsafe
++    method streamAfterHTML
++    method streamAfterHTMLUnsafe
++    method streamBeforeHTML
++    method streamBeforeHTMLUnsafe
++    method streamReplaceWithHTML
++    method streamReplaceWithHTMLUnsafe
+     method substringData
+     setter data
+ interface Clipboard : EventTarget
+@@ -2323,11 +2335,17 @@ interface Element : Node
+     getter slot
+     getter tagName
+     method after
++    method afterHTML
++    method afterHTMLUnsafe
+     method animate
+     method append
++    method appendHTML
++    method appendHTMLUnsafe
+     method ariaNotify
+     method attachShadow
+     method before
++    method beforeHTML
++    method beforeHTMLUnsafe
+     method checkVisibility
+     method closest
+     method computedStyleMap
+@@ -2354,6 +2372,8 @@ interface Element : Node
+     method matches
+     method moveBefore
+     method prepend
++    method prependHTML
++    method prependHTMLUnsafe
+     method pseudo
+     method querySelector
+     method querySelectorAll
+@@ -2364,6 +2384,8 @@ interface Element : Node
+     method removeAttributeNode
+     method replaceChildren
+     method replaceWith
++    method replaceWithHTML
++    method replaceWithHTMLUnsafe
+     method requestFullscreen
+     method requestPointerLock
+     method scroll
+@@ -2379,6 +2401,18 @@ interface Element : Node
+     method setHTMLUnsafe
+     method setPointerCapture
+     method startViewTransition
++    method streamAfterHTML
++    method streamAfterHTMLUnsafe
++    method streamAppendHTML
++    method streamAppendHTMLUnsafe
++    method streamBeforeHTML
++    method streamBeforeHTMLUnsafe
++    method streamHTML
++    method streamHTMLUnsafe
++    method streamPrependHTML
++    method streamPrependHTMLUnsafe
++    method streamReplaceWithHTML
++    method streamReplaceWithHTMLUnsafe
+     method toggleAttribute
+     method webkitMatchesSelector
+     method webkitRequestFullScreen
+@@ -9276,14 +9310,24 @@ interface ShadowRoot : DocumentFragment
+     getter serializable
+     getter slotAssignment
+     getter styleSheets
++    method appendHTML
++    method appendHTMLUnsafe
+     method constructor
+     method elementFromPoint
+     method elementsFromPoint
+     method getAnimations
+     method getHTML
+     method getSelection
++    method prependHTML
++    method prependHTMLUnsafe
+     method setHTML
+     method setHTMLUnsafe
++    method streamAppendHTML
++    method streamAppendHTMLUnsafe
++    method streamHTML
++    method streamHTMLUnsafe
++    method streamPrependHTML
++    method streamPrependHTMLUnsafe
+     setter adoptedStyleSheets
+     setter fullscreenElement
+     setter innerHTML
+@@ -9883,6 +9927,9 @@ interface TrustedHTML
+     method constructor
+     method toJSON
+     method toString
++interface TrustedHTMLParserOptions
++    attribute @@toStringTag
++    method constructor
+ interface TrustedScript
+     attribute @@toStringTag
+     method constructor
+@@ -9898,6 +9945,7 @@ interface TrustedTypePolicy
+     getter name
+     method constructor
+     method createHTML
++    method createParserOptions
+     method createScript
+     method createScriptURL
+ interface TrustedTypePolicyFactory
+-- 
+2.43.0
+
