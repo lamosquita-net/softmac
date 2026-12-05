@@ -87,3 +87,6 @@ eb788f6a592c819d1fba0d42e3be4fd29acb6d165fd938b1697b96bf53f46f9a  chromium/0068-
 6896ad42593d743e617ecd795734bfe4e48345800e2704f70dd4e8d05f8ad1d0  chromium/0069-M156-grid-lanes-Skip-final-baseline-alignment-during.patch
 db4bb4b5b1eab972360ba876e47be23f01cca5ef1ef6b72f39da40507bf40ff3  brave-core/0014-v8-prevent-clearing-non-nullable-WasmDispatchTables-.patch
 98a62ac4ff8852a0cc81dd9695c098d558faa0ff5c442d43da995e4017b7a5bf  chromium/0070-M156-mime-handler-Restrict-container-policy-override.patch
+0935960f64d44d5337cdf6ae8c3406b12f59cbaadc3909b9705436abffbde8a1  chromium/0071-M156-Download-Bubble-Don-t-copy-rows-without-a-valid.patch
+2c2ec3973627bf838c2b8c33b26c9d1fe560ad01b1abe97246425b8bbbe75801  chromium/0072-M156-media-Enforce-sequence-affinity-in-MediaEngagem.patch
+a5a834b06c65e8185a5e3760a0901dff1855cb402a969c51795d7a4e37b68ec6  chromium/0073-M156-MimeHandlerView-Guard-PostMessageSupport-during.patch
