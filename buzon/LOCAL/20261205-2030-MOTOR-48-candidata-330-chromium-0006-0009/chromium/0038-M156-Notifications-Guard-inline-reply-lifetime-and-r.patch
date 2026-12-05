@@ -1,0 +1,440 @@
+From 15edb1f4f53eca7c5809556d12ec77d3d378354f Mon Sep 17 00:00:00 2001
+From: Dibyajyoti Pal <dibyapal@google.com>
+Date: Thu, 3 Dec 2026 08:38:39 -0800
+Subject: [PATCH 038/111] [M156] [Notifications] Guard inline reply lifetime
+ and reject actions
+
+Original change's description:
+> [Notifications] Guard inline reply lifetime and reject actions
+>
+> When the user presses Enter in an inline reply, the submit handler can
+> close the notification popup and delete the input container. The key
+> handler then uses the deleted text field. A compromised renderer can
+> cause this on ChromeOS. It can send actions on a non-persistent
+> notification, because the browser checks only that the action and icon
+> counts match.
+>
+> The key handler now stops if the container is gone after the submit. The
+> browser now rejects non-persistent notifications with actions as a bad
+> message. Blink never sends them, as the Notifications spec requires.
+>
+> Bug: 574610030
+> Change-Id: Ie1f2556de94a41bbf6279d38cbff0783ae719358
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8881837
+> Reviewed-by: Min Qin <qinmin@chromium.org>
+> Commit-Queue: Dibyajyoti Pal <dibyapal@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1758927}
+
+(cherry picked from commit bb64f50bd3eb018d7da67faf9443ece91c77e54d)
+
+[FlyWeb 156] The hunk adding kBadMessageNonPersistentNotificationWithActions
+to blink_notification_service_impl_unittest.cc applied with fuzz 2 on the
+156 base (context lines differ); placed by hand after
+kBadMessageInvalidNotificationTriggerTimestamp. No code change.
+
+Bug: 592451896,574610030
+Change-Id: Ie1f2556de94a41bbf6279d38cbff0783ae719358
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8887668
+Commit-Queue: Dibyajyoti Pal <dibyapal@chromium.org>
+Reviewed-by: Peter Beverloo <peter@chromium.org>
+Reviewed-by: Dibyajyoti Pal <dibyapal@chromium.org>
+Reviewed-by: Min Qin <qinmin@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2549}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../blink_notification_service_impl.cc        |   8 ++
+ ...link_notification_service_impl_unittest.cc |  65 +++++++++
+ .../views/notification_input_container.cc     |   8 +-
+ .../views/notification_input_container.h      |   3 +
+ .../views/notification_view_base_unittest.cc  | 130 +++++++++++++++++-
+ 5 files changed, 212 insertions(+), 2 deletions(-)
+
+diff --git a/content/browser/notifications/blink_notification_service_impl.cc b/content/browser/notifications/blink_notification_service_impl.cc
+index 9d63012b5f03c5e2476c7f8cdf2403e22499198d..63b1e41e3897bf694cf7ba22bbb3bcdee8a0fd3e 100644
+--- a/content/browser/notifications/blink_notification_service_impl.cc
++++ b/content/browser/notifications/blink_notification_service_impl.cc
+@@ -42,6 +42,8 @@ const char kBadMessageInvalidNotificationActionButtons[] =
+     "match the number of actions.";
+ const char kBadMessageNonPersistentNotificationFromServiceWorker[] =
+     "Received a non-persistent notification from a service worker.";
++const char kBadMessageNonPersistentNotificationWithActions[] =
++    "Received a non-persistent notification with actions.";
+ const char kBadMessageEmptyNotificationToken[] =
+     "Received an empty notification token.";
+ 
+@@ -166,6 +168,12 @@ void BlinkNotificationServiceImpl::DisplayNonPersistentNotification(
+                                             notification_resources))
+     return;
+ 
++  if (!platform_notification_data.actions.empty()) {
++    receiver_.ReportBadMessage(kBadMessageNonPersistentNotificationWithActions);
++    OnConnectionError();
++    return;
++  }
++
+   if (!browser_context_ ||
+       !browser_context_->GetPlatformNotificationService()) {
+     return;
+diff --git a/content/browser/notifications/blink_notification_service_impl_unittest.cc b/content/browser/notifications/blink_notification_service_impl_unittest.cc
+index b01859874a18a59dfc9a7167be1d6f8206197ee2..f4f1d9be047972dd1892a3c1176e5c01c59261e7 100644
+--- a/content/browser/notifications/blink_notification_service_impl_unittest.cc
++++ b/content/browser/notifications/blink_notification_service_impl_unittest.cc
+@@ -49,8 +49,10 @@
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "third_party/blink/public/common/notifications/notification_constants.h"
+ #include "third_party/blink/public/common/notifications/notification_resources.h"
++#include "third_party/blink/public/common/notifications/platform_notification_data.h"
+ #include "third_party/blink/public/common/permissions/permission_utils.h"
+ #include "third_party/blink/public/common/storage_key/storage_key.h"
++#include "third_party/blink/public/mojom/notifications/notification.mojom.h"
+ #include "third_party/blink/public/mojom/notifications/notification_service.mojom.h"
+ #include "third_party/blink/public/mojom/permissions/permission_status.mojom.h"
+ #include "third_party/blink/public/mojom/service_worker/service_worker_registration_options.mojom.h"
+@@ -74,6 +76,8 @@ const char kTestOrigin[] = "https://example.com";
+ const char kOtherTestOrigin[] = "https://other.test";
+ const char kBadMessageInvalidNotificationTriggerTimestamp[] =
+     "Received an invalid notification trigger timestamp.";
++const char kBadMessageNonPersistentNotificationWithActions[] =
++    "Received a non-persistent notification with actions.";
+ 
+ // Counts the notification events that reach the service worker.
+ class NotificationEventCountingServiceWorker : public FakeServiceWorker {
+@@ -147,6 +151,18 @@ class MockNonPersistentNotificationListener
+       this};
+ };
+ 
++// Returns notification data with one inline reply (TEXT) action.
++blink::PlatformNotificationData CreateNotificationDataWithTextAction() {
++  blink::PlatformNotificationData notification_data;
++  auto action = blink::mojom::NotificationAction::New();
++  action->type = blink::mojom::NotificationActionType::TEXT;
++  action->action = "reply_action";
++  action->title = u"Reply";
++  action->placeholder = u"Placeholder";
++  notification_data.actions.push_back(std::move(action));
++  return notification_data;
++}
++
+ }  // anonymous namespace
+ 
+ class BlinkNotificationServiceImplTest : public ::testing::Test {
+@@ -1240,4 +1256,53 @@ TEST_F(BlinkNotificationServiceImplTest,
+   EXPECT_EQ(0, other_worker->close_count());
+ }
+ 
++TEST_F(BlinkNotificationServiceImplTest,
++       DisplayPersistentNotificationAllowsActions) {
++  SetPermissionStatus(blink::mojom::PermissionStatus::GRANTED);
++
++  scoped_refptr<ServiceWorkerRegistration> registration;
++  RegisterServiceWorker(&registration);
++
++  blink::NotificationResources notification_resources;
++  notification_resources.action_icons.emplace_back();
++
++  DisplayPersistentNotificationSync(registration->id(),
++                                    CreateNotificationDataWithTextAction(),
++                                    notification_resources);
++  EXPECT_EQ(blink::mojom::PersistentNotificationError::NONE,
++            display_persistent_callback_result_);
++  RunAllTasksUntilIdle();
++  EXPECT_TRUE(bad_messages_.empty());
++  EXPECT_EQ(1u, GetDisplayedNotifications().size());
++}
++
++TEST_F(BlinkNotificationServiceImplTest,
++       DisplayNonPersistentNotificationRejectsActions) {
++  ASSERT_TRUE(bad_messages_.empty());
++  SetPermissionStatus(blink::mojom::PermissionStatus::GRANTED);
++
++  blink::NotificationResources notification_resources;
++  notification_resources.action_icons.emplace_back();
++
++  // Use a context-owned service, so that `OnConnectionError()` deletes it.
++  mojo::Remote<blink::mojom::NotificationService> service_remote;
++  notification_context_->CreateService(
++      &render_process_host_, storage_key_,
++      /*document_url=*/GURL(),
++      contents_->GetPrimaryMainFrame()->GetWeakDocumentPtr(),
++      RenderProcessHost::NotificationServiceCreatorType::kDocument,
++      service_remote.BindNewPipeAndPassReceiver());
++
++  base::RunLoop run_loop;
++  service_remote.set_disconnect_handler(run_loop.QuitClosure());
++  service_remote->DisplayNonPersistentNotification(
++      "token", CreateNotificationDataWithTextAction(), notification_resources,
++      non_persistent_notification_listener_.GetRemote());
++  run_loop.Run();
++
++  ASSERT_EQ(1u, bad_messages_.size());
++  EXPECT_EQ(kBadMessageNonPersistentNotificationWithActions, bad_messages_[0]);
++  EXPECT_TRUE(GetDisplayedNotifications().empty());
++}
++
+ }  // namespace content
+diff --git a/ui/message_center/views/notification_input_container.cc b/ui/message_center/views/notification_input_container.cc
+index 00ce0a4a21044b4cc12653b3656125fe6b2b44d2..4cee44a781591004bef71785d1d4587d2df73bd3 100644
+--- a/ui/message_center/views/notification_input_container.cc
++++ b/ui/message_center/views/notification_input_container.cc
+@@ -26,6 +26,7 @@
+ #include "ui/views/controls/highlight_path_generator.h"
+ #include "ui/views/controls/textfield/textfield.h"
+ #include "ui/views/view_class_properties.h"
++#include "ui/views/view_tracker.h"
+ 
+ namespace message_center {
+ 
+@@ -170,10 +171,15 @@ bool NotificationInputContainer::HandleKeyEvent(views::Textfield* sender,
+                                                 const ui::KeyEvent& event) {
+   if (event.type() == ui::EventType::kKeyPressed &&
+       event.key_code() == ui::VKEY_RETURN) {
++    views::ViewTracker tracker(this);
+     delegate_->OnNotificationInputSubmit(
+         textfield_->GetProperty(kTextfieldIndexKey),
+         std::u16string(textfield_->GetText()));
+-    textfield_->SetText(std::u16string());
++    // Submitting input may synchronously close the notification and delete
++    // `this`.
++    if (tracker) {
++      textfield_->SetText(std::u16string());
++    }
+     return true;
+   }
+   return event.type() == ui::EventType::kKeyReleased;
+diff --git a/ui/message_center/views/notification_input_container.h b/ui/message_center/views/notification_input_container.h
+index c3bdaea1e577c7fc0fda41802bf53655e5bd0f17..f7c03ea783aa799aeaff553d1c83e225bde6a791 100644
+--- a/ui/message_center/views/notification_input_container.h
++++ b/ui/message_center/views/notification_input_container.h
+@@ -28,6 +28,9 @@ namespace message_center {
+ 
+ class MESSAGE_CENTER_EXPORT NotificationInputDelegate {
+  public:
++  // Invoked when inline reply `text` is submitted for the action at `index`.
++  // Implementations may synchronously destroy the calling
++  // `NotificationInputContainer`.
+   virtual void OnNotificationInputSubmit(size_t index,
+                                          const std::u16string& text) = 0;
+   virtual ~NotificationInputDelegate() = default;
+diff --git a/ui/message_center/views/notification_view_base_unittest.cc b/ui/message_center/views/notification_view_base_unittest.cc
+index 1d6a09bacf5efe271badc4a8b40db5f2c1500eb9..2884170a2163bc230f0721ab5e8e7a386062863f 100644
+--- a/ui/message_center/views/notification_view_base_unittest.cc
++++ b/ui/message_center/views/notification_view_base_unittest.cc
+@@ -5,7 +5,10 @@
+ #include "ui/message_center/views/notification_view_base.h"
+ 
+ #include <memory>
++#include <utility>
+ 
++#include "base/functional/bind.h"
++#include "base/functional/callback.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/strings/string_util.h"
+ #include "base/strings/utf_string_conversions.h"
+@@ -32,6 +35,7 @@
+ #include "ui/message_center/public/cpp/notification_types.h"
+ #include "ui/message_center/views/notification_control_buttons_view.h"
+ #include "ui/message_center/views/notification_header_view.h"
++#include "ui/message_center/views/notification_input_container.h"
+ #include "ui/message_center/views/notification_view.h"
+ #include "ui/message_center/views/padded_button.h"
+ #include "ui/message_center/views/proportional_image_view.h"
+@@ -126,12 +130,16 @@ class NotificationTestDelegate : public NotificationDelegate {
+     clicked_ = true;
+     clicked_button_index_ = button_index.value_or(false);
+     submitted_reply_string_ = reply.value_or(std::u16string());
++    if (on_click_closure_) {
++      std::move(on_click_closure_).Run();
++    }
+   }
+ 
+   void Reset() {
+     clicked_ = false;
+     clicked_button_index_ = -1;
+     submitted_reply_string_.clear();
++    on_click_closure_.Reset();
+   }
+ 
+   bool clicked() const { return clicked_; }
+@@ -146,6 +154,9 @@ class NotificationTestDelegate : public NotificationDelegate {
+   void set_expecting_reply_submission(bool expecting) {
+     expecting_reply_submission_ = expecting;
+   }
++  void set_on_click_closure(base::OnceClosure closure) {
++    on_click_closure_ = std::move(closure);
++  }
+ 
+  private:
+   ~NotificationTestDelegate() override = default;
+@@ -156,6 +167,7 @@ class NotificationTestDelegate : public NotificationDelegate {
+   bool expecting_click_ = false;
+   bool expecting_button_click_ = false;
+   bool expecting_reply_submission_ = false;
++  base::OnceClosure on_click_closure_;
+ };
+ 
+ }  // namespace
+@@ -190,6 +202,8 @@ class NotificationViewBaseTest : public views::ViewsTestBase,
+     notification_view_->SetExpanded(!notification_view_->IsExpanded());
+   }
+ 
++  void DeleteNotificationView();
++
+  protected:
+   std::vector<ButtonInfo> CreateButtons(int number);
+   std::unique_ptr<Notification> CreateSimpleNotification() const;
+@@ -205,8 +219,16 @@ class NotificationViewBaseTest : public views::ViewsTestBase,
+   void EndScroll();
+   void ScrollBy(int dx);
+   views::View* GetCloseButton();
++  views::View* actions_row() { return notification_view_->actions_row_; }
++  views::LabelButton* action_button(size_t index) {
++    return notification_view_->action_buttons_[index];
++  }
++  NotificationInputContainer* inline_reply() {
++    return notification_view_->inline_reply_;
++  }
+ 
+   bool delete_on_preferred_size_changed_ = false;
++  bool notification_view_deleted_ = false;
+   std::set<std::string> removed_ids_;
+   scoped_refptr<NotificationTestDelegate> delegate_;
+   raw_ptr<NotificationViewBase> notification_view_ = nullptr;
+@@ -250,7 +272,8 @@ void NotificationViewBaseTest::SetUp() {
+ }
+ 
+ void NotificationViewBaseTest::TearDown() {
+-  DCHECK(notification_view_ || delete_on_preferred_size_changed_);
++  CHECK(notification_view_ || delete_on_preferred_size_changed_ ||
++        notification_view_deleted_);
+   if (notification_view_) {
+     static_cast<views::View*>(notification_view_)->RemoveObserver(this);
+     notification_view_->GetWidget()->Close();
+@@ -260,6 +283,16 @@ void NotificationViewBaseTest::TearDown() {
+   views::ViewsTestBase::TearDown();
+ }
+ 
++void NotificationViewBaseTest::DeleteNotificationView() {
++  if (notification_view_) {
++    static_cast<views::View*>(notification_view_)->RemoveObserver(this);
++    views::Widget* widget = notification_view_->GetWidget();
++    notification_view_ = nullptr;
++    notification_view_deleted_ = true;
++    widget->CloseNow();
++  }
++}
++
+ void NotificationViewBaseTest::OnViewPreferredSizeChanged(
+     views::View* observed_view) {
+   EXPECT_EQ(observed_view, notification_view());
+@@ -566,6 +599,8 @@ TEST_F(NotificationViewBaseTest, MAYBE_TestInlineReply) {
+   generator.ReleaseKey(ui::VKEY_RETURN, ui::EF_NONE);
+   EXPECT_EQ(1, delegate_->clicked_button_index());
+   EXPECT_EQ(u"test", delegate_->submitted_reply_string());
++  EXPECT_TRUE(
++      notification_view()->inline_reply_->textfield()->GetText().empty());
+ 
+   // Reset values.
+   delegate_->Reset();
+@@ -602,6 +637,99 @@ TEST_F(NotificationViewBaseTest, MAYBE_TestInlineReply) {
+   EXPECT_EQ(u"test", delegate_->submitted_reply_string());
+ }
+ 
++// Verifies that a `VKEY_RETURN` inline reply submission is safe when
++// `NotificationDelegate::Click` synchronously closes the widget.
++TEST_F(NotificationViewBaseTest, TestDeleteOnInlineReplyReturnKey) {
++  std::unique_ptr<Notification> notification = CreateSimpleNotification();
++  delegate_->set_expecting_reply_submission(true);
++
++  std::vector<ButtonInfo> buttons = CreateButtons(2);
++  buttons[1].placeholder = std::u16string();
++  notification->set_buttons(buttons);
++  UpdateNotificationViews(*notification);
++  notification_view()->GetWidget()->Show();
++
++  if (!notification_view()->IsExpanded()) {
++    ToggleExpanded();
++  }
++  ASSERT_TRUE(actions_row()->GetVisible());
++
++  {
++    ui::test::EventGenerator generator(
++        GetRootWindow(notification_view()->GetWidget()));
++
++    // Open and focus the inline reply textfield.
++    views::LabelButton* reply_button = action_button(1);
++    generator.MoveMouseTo(reply_button->GetBoundsInScreen().CenterPoint());
++    generator.ClickLeftButton();
++    NotificationInputContainer* reply = inline_reply();
++    ASSERT_TRUE(reply->GetVisible());
++    ASSERT_TRUE(reply->textfield()->HasFocus());
++
++    for (ui::KeyboardCode keycode :
++         {ui::VKEY_T, ui::VKEY_E, ui::VKEY_S, ui::VKEY_T}) {
++      generator.PressKey(keycode, ui::EF_NONE);
++      generator.ReleaseKey(keycode, ui::EF_NONE);
++    }
++
++    delegate_->set_on_click_closure(
++        base::BindOnce(&NotificationViewBaseTest::DeleteNotificationView,
++                       base::Unretained(this)));
++    generator.PressKey(ui::VKEY_RETURN, ui::EF_NONE);
++  }
++
++  EXPECT_EQ(nullptr, notification_view());
++  EXPECT_EQ(1, delegate_->clicked_button_index());
++  EXPECT_EQ(u"test", delegate_->submitted_reply_string());
++}
++
++// Verifies that an inline reply submission with the send button is safe when
++// `NotificationDelegate::Click` synchronously closes the widget.
++TEST_F(NotificationViewBaseTest, TestDeleteOnInlineReplySendButton) {
++  std::unique_ptr<Notification> notification = CreateSimpleNotification();
++  delegate_->set_expecting_reply_submission(true);
++
++  std::vector<ButtonInfo> buttons = CreateButtons(2);
++  buttons[1].placeholder = std::u16string();
++  notification->set_buttons(buttons);
++  UpdateNotificationViews(*notification);
++  notification_view()->GetWidget()->Show();
++
++  if (!notification_view()->IsExpanded()) {
++    ToggleExpanded();
++  }
++  ASSERT_TRUE(actions_row()->GetVisible());
++
++  {
++    ui::test::EventGenerator generator(
++        GetRootWindow(notification_view()->GetWidget()));
++
++    // Open and focus the inline reply textfield.
++    views::LabelButton* reply_button = action_button(1);
++    generator.MoveMouseTo(reply_button->GetBoundsInScreen().CenterPoint());
++    generator.ClickLeftButton();
++    NotificationInputContainer* reply = inline_reply();
++    ASSERT_TRUE(reply->GetVisible());
++    ASSERT_TRUE(reply->textfield()->HasFocus());
++
++    for (ui::KeyboardCode keycode :
++         {ui::VKEY_T, ui::VKEY_E, ui::VKEY_S, ui::VKEY_T}) {
++      generator.PressKey(keycode, ui::EF_NONE);
++      generator.ReleaseKey(keycode, ui::EF_NONE);
++    }
++
++    delegate_->set_on_click_closure(
++        base::BindOnce(&NotificationViewBaseTest::DeleteNotificationView,
++                       base::Unretained(this)));
++    generator.MoveMouseTo(reply->button()->GetBoundsInScreen().CenterPoint());
++    generator.ClickLeftButton();
++  }
++
++  EXPECT_EQ(nullptr, notification_view());
++  EXPECT_EQ(1, delegate_->clicked_button_index());
++  EXPECT_EQ(u"test", delegate_->submitted_reply_string());
++}
++
+ TEST_F(NotificationViewBaseTest, TestInlineReplyRemovedByUpdate) {
+   std::unique_ptr<Notification> notification = CreateSimpleNotification();
+ 
+-- 
+2.43.0
+

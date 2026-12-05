@@ -1,0 +1,263 @@
+From 83451ce8552ecef5fa4b176ce6d22bd308e0f6e7 Mon Sep 17 00:00:00 2001
+From: Tommy Steimel <steimel@chromium.org>
+Date: Wed, 25 Nov 2026 13:23:03 -0800
+Subject: [PATCH 009/111] [M158] [autopip] Defer auto-PiP exit on window
+ occlusion state changes
+
+Original change's description:
+> [autopip] Defer auto-PiP exit on window occlusion state changes
+>
+> When an opener tab transitions to OcclusionState::kVisible,
+> AutoPictureInPictureTabHelper::OnOcclusionStateChanged evaluates whether
+> to exit picture-in-picture mode. If this occlusion update is triggered
+> synchronously during widget visibility or bounds notifications (such as
+> when displaying a child modal dialog inside a Document PiP window on
+> ChromeOS), synchronously closing the PiP window can tear down the
+> underlying WebContents while dialog management methods remain on the
+> call stack.
+>
+> To prevent re-entrant destruction during observer dispatches, post
+> MaybeExitAutoPictureInPictureIfTabIsActiveAndVisible to the current task
+> runner when the helper is currently in auto picture-in-picture mode.
+>
+> Bug: 584070501
+> Change-Id: Ic1aa35d9a4d0dd93fc1f58cff109e463d005d822
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8817580
+> Commit-Queue: Tommy Steimel <steimel@chromium.org>
+> Reviewed-by: Frank Liberato <liberato@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1748582}
+
+(cherry picked from commit b710e405d08beacc49960ceb7b2adef3c30eddcf)
+
+FlyWeb 156 adaptation (MOTOR-48, 05-12): the deferred exit calls
+MaybeExitAutoPictureInPictureIfTabIsActiveAndVisible() through
+weak_factory_, which came with another M158 change that the 156 does not
+have. Bring them as upstream 158 has them: that method,
+IsTabActiveAndVisible(), and a weak_factory_ separate from
+async_tasks_weak_factory_ (which StopAndResetAsyncTasks() invalidates).
+
+Bug: 588203116,584070501
+Change-Id: Ic1aa35d9a4d0dd93fc1f58cff109e463d005d822
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8865424
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8127@{#2551}
+Cr-Branched-From: df5c5abe6527926adf7ebf8540a8e6a0f9df7945-refs/heads/main@{#1727472}
+---
+ .../auto_picture_in_picture_tab_helper.cc     |  32 ++++-
+ .../auto_picture_in_picture_tab_helper.h      |   9 ++
+ ...cture_in_picture_tab_helper_browsertest.cc | 111 ++++++++++++++++++
+ 3 files changed, 151 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.cc b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.cc
+index c12bf695d087f36c8fa175fb78e940bbbba07a13..9d94e51d6f6d3a016d590b7be920bc1eabc4cc68 100644
+--- a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.cc
++++ b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.cc
+@@ -5,8 +5,10 @@
+ #include "chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h"
+ 
+ #include "base/feature_list.h"
++#include "base/functional/bind.h"
+ #include "base/metrics/histogram_functions.h"
+ #include "base/metrics/histogram_macros.h"
++#include "base/task/sequenced_task_runner.h"
+ #include "base/time/clock.h"
+ #include "base/time/default_tick_clock.h"
+ #include "chrome/browser/browser_process.h"
+@@ -468,7 +470,19 @@ void AutoPictureInPictureTabHelper::OnOcclusionStateChanged(
+       }
+       break;
+     case OcclusionState::kVisible:
+-      MaybeExitAutoPictureInPicture();
++      if (is_in_auto_picture_in_picture_) {
++        // Exit asynchronously so we don't close the picture-in-picture window
++        // while inside a visibility/occlusion observer notification (e.g. while
++        // a child dialog widget is in the middle of showing).
++        base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++            FROM_HERE,
++            base::BindOnce(
++                &AutoPictureInPictureTabHelper::
++                    MaybeExitAutoPictureInPictureIfTabIsActiveAndVisible,
++                weak_factory_.GetWeakPtr()));
++      } else {
++        MaybeExitAutoPictureInPicture();
++      }
+       break;
+     case OcclusionState::kHidden:
+       // Don't make any changes for a hidden state. If we're already in autopip
+@@ -643,6 +657,22 @@ void AutoPictureInPictureTabHelper::MaybeExitAutoPictureInPicture() {
+   PictureInPictureWindowManager::GetInstance()->ExitPictureInPicture();
+ }
+ 
++// [FlyWeb 156] From M158, as upstream.
++void AutoPictureInPictureTabHelper::
++    MaybeExitAutoPictureInPictureIfTabIsActiveAndVisible() {
++  if (!is_in_auto_picture_in_picture_ || !IsTabActiveAndVisible()) {
++    return;
++  }
++  MaybeExitAutoPictureInPicture();
++}
++
++bool AutoPictureInPictureTabHelper::IsTabActiveAndVisible() const {
++  return tab_observer_helper_->IsTabActivated() &&
++         (!window_occlusion_helper_ ||
++          window_occlusion_helper_->GetOcclusionState() ==
++              OcclusionState::kVisible);
++}
++
+ void AutoPictureInPictureTabHelper::MaybeStartOrStopObservers() {
+   if (is_enter_auto_picture_in_picture_available_ ||
+       is_in_auto_picture_in_picture_) {
+diff --git a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h
+index 6510bdeb1b350181a8544b5218ed2c6965415f5a..5044fa66cd81b82caea5dac4fd5473d2710912b8 100644
+--- a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h
++++ b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h
+@@ -241,6 +241,11 @@ class AutoPictureInPictureTabHelper
+ 
+   void MaybeExitAutoPictureInPicture();
+ 
++  // [FlyWeb 156] From M158 (needed by the deferred exit below).
++  void MaybeExitAutoPictureInPictureIfTabIsActiveAndVisible();
++
++  bool IsTabActiveAndVisible() const;
++
+   void MaybeStartOrStopObservers();
+ 
+   bool IsEligibleForAutoPictureInPicture(bool should_record_blocking_metrics);
+@@ -490,6 +495,10 @@ class AutoPictureInPictureTabHelper
+   base::WeakPtrFactory<AutoPictureInPictureTabHelper> async_tasks_weak_factory_{
+       this};
+ 
++  // [FlyWeb 156] From M158: for tasks that must not be cancelled by
++  // `StopAndResetAsyncTasks`, such as the deferred auto-PiP exit.
++  base::WeakPtrFactory<AutoPictureInPictureTabHelper> weak_factory_{this};
++
+   WEB_CONTENTS_USER_DATA_KEY_DECL();
+ };
+ 
+diff --git a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper_browsertest.cc b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper_browsertest.cc
+index f840b3b4622ec689820fc3fb1adbcf8cb5dfef17..10ec9c66f5363d0074ed43e270e0166c28056641 100644
+--- a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper_browsertest.cc
++++ b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper_browsertest.cc
+@@ -4247,6 +4247,117 @@ IN_PROC_BROWSER_TEST_F(AutoPictureInPictureTabHelperWindowOcclusionBrowserTest,
+   EXPECT_FALSE(web_contents->HasPictureInPictureDocument());
+ }
+ 
++class OcclusionChangeOnChildDialogShownObserver : public views::WidgetObserver {
++ public:
++  OcclusionChangeOnChildDialogShownObserver(
++      views::Widget* pip_widget,
++      content::WebContents* opener_web_contents,
++      MockAutoPictureInPictureWindowOcclusionHelper* occlusion_helper)
++      : pip_widget_(pip_widget),
++        opener_web_contents_(opener_web_contents),
++        occlusion_helper_(occlusion_helper) {
++    pip_observation_.Observe(pip_widget);
++  }
++
++  void OnWidgetChildAdded(views::Widget* widget,
++                          views::Widget* child_dialog) override {
++    if (widget == pip_widget_ && !child_observation_.IsObserving()) {
++      child_observation_.Observe(child_dialog);
++    }
++  }
++
++  void OnWidgetVisibilityChanged(views::Widget* widget, bool visible) override {
++    if (child_observation_.IsObservingSource(widget) && visible) {
++      triggered_during_show_ = true;
++      child_observation_.Reset();
++      pip_observation_.Reset();
++      occlusion_helper_->SimulateOcclusionStateChange(
++          AutoPictureInPictureWindowOcclusionHelperBase::OcclusionState::
++              kVisible);
++      // Exiting auto picture-in-picture must be deferred to a subsequent task
++      // so the PiP document is not synchronously torn down during Show().
++      was_still_in_pip_after_notification_ =
++          opener_web_contents_->HasPictureInPictureDocument();
++    }
++  }
++
++  void OnWidgetDestroying(views::Widget* widget) override {
++    if (pip_observation_.IsObservingSource(widget)) {
++      pip_observation_.Reset();
++    }
++    if (child_observation_.IsObservingSource(widget)) {
++      child_observation_.Reset();
++    }
++  }
++
++  bool triggered_during_show() const { return triggered_during_show_; }
++  bool was_still_in_pip_after_notification() const {
++    return was_still_in_pip_after_notification_;
++  }
++
++ private:
++  raw_ptr<views::Widget> pip_widget_;
++  raw_ptr<content::WebContents> opener_web_contents_;
++  raw_ptr<MockAutoPictureInPictureWindowOcclusionHelper> occlusion_helper_;
++  bool triggered_during_show_ = false;
++  bool was_still_in_pip_after_notification_ = false;
++  base::ScopedObservation<views::Widget, views::WidgetObserver>
++      pip_observation_{this};
++  base::ScopedObservation<views::Widget, views::WidgetObserver>
++      child_observation_{this};
++};
++
++IN_PROC_BROWSER_TEST_F(
++    AutoPictureInPictureTabHelperWindowOcclusionBrowserTest,
++    WindowUnoccludedDuringChildDialogShowExitsAutoPipAsynchronously) {
++  // Load a page that registers for autopip and starts using camera/microphone.
++  LoadCameraMicrophonePage(browser());
++  auto* web_contents = browser()->GetTabStripModel()->GetActiveWebContents();
++  GetUserMediaAndAccept(web_contents);
++
++  auto* tab_helper =
++      AutoPictureInPictureTabHelper::FromWebContents(web_contents);
++  auto* mock_occlusion_helper =
++      static_cast<MockAutoPictureInPictureWindowOcclusionHelper*>(
++          tab_helper->window_occlusion_helper_for_testing());
++  ASSERT_NE(nullptr, mock_occlusion_helper);
++
++  // Simulate the window becoming occluded to enter document auto-pip.
++  content::MediaStartStopObserver enter_pip_observer(
++      web_contents,
++      content::MediaStartStopObserver::Type::kEnterPictureInPicture);
++  mock_occlusion_helper->SimulateOcclusionStateChange(
++      AutoPictureInPictureWindowOcclusionHelperBase::OcclusionState::kOccluded);
++  enter_pip_observer.Wait();
++  ASSERT_TRUE(web_contents->HasPictureInPictureDocument());
++
++  content::WebContents* pip_web_contents =
++      PictureInPictureWindowManager::GetInstance()->GetChildWebContents();
++  ASSERT_NE(nullptr, pip_web_contents);
++  ASSERT_TRUE(content::WaitForLoadStop(pip_web_contents));
++
++  views::Widget* pip_widget = views::Widget::GetWidgetForNativeWindow(
++      pip_web_contents->GetTopLevelNativeWindow());
++  ASSERT_NE(nullptr, pip_widget);
++  pip_web_contents->Focus();
++
++  // When the child dialog's Show() makes the dialog widget visible, simulate
++  // the opener window becoming visible synchronously on the same stack.
++  OcclusionChangeOnChildDialogShownObserver dialog_observer(
++      pip_widget, web_contents, mock_occlusion_helper);
++
++  content::MediaStartStopObserver exit_pip_observer(
++      web_contents,
++      content::MediaStartStopObserver::Type::kExitPictureInPicture);
++  content::ExecuteScriptAsync(pip_web_contents, "alert('test dialog');");
++  exit_pip_observer.Wait();
++
++  EXPECT_TRUE(dialog_observer.triggered_during_show());
++  EXPECT_TRUE(dialog_observer.was_still_in_pip_after_notification());
++  EXPECT_FALSE(web_contents->HasPictureInPictureDocument());
++  EXPECT_FALSE(tab_helper->IsInAutoPictureInPicture());
++}
++
+ class AutoPictureInPictureTabHelperBrowserAutoPipDryRunTest
+     : public AutoPictureInPictureWithVideoPlaybackBrowserTest,
+       public ::testing::WithParamInterface<std::tuple<bool, bool, bool>> {
+-- 
+2.43.0
+

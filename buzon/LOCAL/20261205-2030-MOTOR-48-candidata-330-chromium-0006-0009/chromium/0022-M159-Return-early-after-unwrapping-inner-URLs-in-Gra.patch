@@ -1,0 +1,83 @@
+From 223e5368cfb01c25d083d1bd20cdd30c53b8c355 Mon Sep 17 00:00:00 2001
+From: Ben Reich <benreich@chromium.org>
+Date: Wed, 2 Dec 2026 07:11:45 -0800
+Subject: [PATCH 022/111] [M159] Return early after unwrapping inner URLs in
+ GrantCommitURL
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Original change's description:
+> Return early after unwrapping inner URLs in GrantCommitURL
+>
+> When `GrantCommitURL()` handles `blob:` and `filesystem:` schemes, it
+> unwraps the inner origin and delegates to the serialized origin URL.
+> Previously, the method lacked a return statement after this delegation,
+> causing execution to fall through to `GrantCommitOrigin()`.
+>
+> This updates `GrantCommitURL()` to verify that the origin is non-opaque
+> before delegating and to return immediately. This prevents unintended
+> origin-level grants when nested scheme handling defines narrower per-URL
+> permissions.
+>
+> Bug: 574795023
+> Change-Id: I7e50d08e183f7b26b298c9ad98595addd1c65cd8
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8884295
+> Reviewed-by: Łukasz Anforowicz <lukasza@chromium.org>
+> Commit-Queue: Ben Reich <benreich@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1759135}
+
+(cherry picked from commit cb681a3728f57c8f6250fd8603c3f961278f03f8)
+
+[FlyWeb 156] Only child_process_security_policy_impl.cc/.h are ported.
+The new GrantCommitURLBlobAndFileSystemInnerOrigin test is left out: it
+uses ChildProcessSecurityPolicyImpl::IsMalformedBlobUrl() and
+RenderProcessHost::GetDeprecatedID(), which 156 does not expose.
+
+Bug: 592452079,574795023
+Change-Id: I7e50d08e183f7b26b298c9ad98595addd1c65cd8
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8892079
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8154@{#2465}
+Cr-Branched-From: 5abc82b75a12aba2070f008c93349d463e81dc10-refs/heads/main@{#1739869}
+---
+ .../security/cpsp/child_process_security_policy_impl.cc      | 5 ++++-
+ .../security/cpsp/child_process_security_policy_impl.h       | 4 +++-
+ 2 files changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/content/browser/security/cpsp/child_process_security_policy_impl.cc b/content/browser/security/cpsp/child_process_security_policy_impl.cc
+index a0fd1878545f842d492d5103039fa9ca8ae5364f..7a613bdb33e714405a07f945afbb9acb3a7b7a65 100644
+--- a/content/browser/security/cpsp/child_process_security_policy_impl.cc
++++ b/content/browser/security/cpsp/child_process_security_policy_impl.cc
+@@ -1477,7 +1477,10 @@ void ChildProcessSecurityPolicyImpl::GrantCommitURL(int child_id,
+       return;
+     }
+ 
+-    GrantCommitURL(child_id, GURL(origin.Serialize()));
++    if (!origin.opaque()) {
++      GrantCommitURL(child_id, GURL(origin.Serialize()));
++    }
++    return;
+   }
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+diff --git a/content/browser/security/cpsp/child_process_security_policy_impl.h b/content/browser/security/cpsp/child_process_security_policy_impl.h
+index acc393079050f7f6065a75eafb4b54d10d7ae492..167e420a5e19046c83b92fc96105e12ff65f3bae 100644
+--- a/content/browser/security/cpsp/child_process_security_policy_impl.h
++++ b/content/browser/security/cpsp/child_process_security_policy_impl.h
+@@ -532,7 +532,9 @@ class CONTENT_EXPORT ChildProcessSecurityPolicyImpl
+   // Whenever the browser processes commands the child process to commit a URL,
+   // it should call this method to grant the child process the capability to
+   // commit anything from the URL's origin, along with permission to request all
+-  // URLs of the same scheme.
++  // URLs of the same scheme (unless the scheme enforces narrower per-URL
++  // grants). For `blob:` and `filesystem:` URLs, this delegates to the embedded
++  // inner origin URL.
+   void GrantCommitURL(int child_id, const GURL& url);
+ 
+   // Whenever the browser process drops a file icon on a tab, it should call
+-- 
+2.43.0
+

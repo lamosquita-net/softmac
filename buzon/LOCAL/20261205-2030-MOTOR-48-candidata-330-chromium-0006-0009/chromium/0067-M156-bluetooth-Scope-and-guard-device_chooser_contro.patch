@@ -1,0 +1,323 @@
+From 88a604c6ef14545f17f7043e3b5d657df1ad61c6 Mon Sep 17 00:00:00 2001
+From: Alvin Ji <alvinji@chromium.org>
+Date: Fri, 4 Dec 2026 11:47:41 -0800
+Subject: [PATCH 067/111] [M156] bluetooth: Scope and guard
+ device_chooser_controller_ reset in OnGetDevice
+
+Original change's description:
+> bluetooth: Scope and guard device_chooser_controller_ reset in OnGetDevice
+>
+> In WebBluetoothServiceImpl::OnGetDevice(), unconditionally resetting
+> `device_chooser_controller_` allowed a delayed callback posted by an
+> earlier superseded RequestDevice() call to destroy a newer active
+> chooser. Closing that live chooser widget can synchronously trigger
+> occlusion/visibility updates and a frame swap that destroys
+> `RenderFrameHost` and `WebBluetoothServiceImpl`, causing a
+> use-after-free on the subsequent `render_frame_host().IsActive()` call.
+>
+> Assign a monotonic `device_chooser_request_id_` to each
+> RequestDeviceImpl() chooser controller, reset
+> `device_chooser_controller_` in OnGetDevice() only when `request_id`
+> matches the active request, and check a `WeakPtr` after resetting the
+> controller (matching the existing guard in RequestDeviceImpl()).
+>
+> Bug: 591240686
+> Test: out/Default/content_unittests --gtest_filter="*Bluetooth*"
+> Change-Id: I84e2740befd5603dcfd94bec28b67eb4550ea207
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8883716
+> Reviewed-by: Matt Reynolds <mattreynolds@chromium.org>
+> Commit-Queue: Alvin Ji <alvinji@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1760582}
+
+(cherry picked from commit 633d6dde073f10a7ca67ea37aba148c9923d37eb)
+
+Bug: 592897243,591240686
+Change-Id: I84e2740befd5603dcfd94bec28b67eb4550ea207
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8901851
+Reviewed-by: Alvin Ji <alvinji@chromium.org>
+Reviewed-by: Matt Reynolds <mattreynolds@chromium.org>
+Commit-Queue: Alvin Ji <alvinji@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2589}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../bluetooth/web_bluetooth_service_impl.cc   |  24 ++-
+ .../bluetooth/web_bluetooth_service_impl.h    |  12 +-
+ .../web_bluetooth_service_impl_unittest.cc    | 140 +++++++++++++++++-
+ 3 files changed, 167 insertions(+), 9 deletions(-)
+
+diff --git a/content/browser/bluetooth/web_bluetooth_service_impl.cc b/content/browser/bluetooth/web_bluetooth_service_impl.cc
+index 6073f520fbc8d92cb0387972ad81b66ae5fdbef2..78fe46c9269f8364df8cea1ded4ad3cfadf936b5 100644
+--- a/content/browser/bluetooth/web_bluetooth_service_impl.cc
++++ b/content/browser/bluetooth/web_bluetooth_service_impl.cc
+@@ -1930,13 +1930,14 @@ void WebBluetoothServiceImpl::RequestDeviceImpl(
+     return;
+   }
+ 
++  const uint64_t request_id = ++device_chooser_request_id_;
+   device_chooser_controller_ =
+       std::make_unique<BluetoothDeviceChooserController>(
+           this, render_frame_host(), std::move(adapter));
+   device_chooser_controller_->GetDevice(
+-      std::move(options),
+-      base::BindOnce(&WebBluetoothServiceImpl::OnGetDevice,
+-                     weak_ptr_factory_.GetWeakPtr(), std::move(callback)));
++      std::move(options), base::BindOnce(&WebBluetoothServiceImpl::OnGetDevice,
++                                         weak_ptr_factory_.GetWeakPtr(),
++                                         request_id, std::move(callback)));
+ }
+ 
+ void WebBluetoothServiceImpl::GetDevicesImpl(
+@@ -2152,11 +2153,26 @@ void WebBluetoothServiceImpl::RemoteServerGetPrimaryServicesImpl(
+ }
+ 
+ void WebBluetoothServiceImpl::OnGetDevice(
++    uint64_t request_id,
+     RequestDeviceCallback callback,
+     blink::mojom::WebBluetoothResult result,
+     blink::mojom::WebBluetoothRequestDeviceOptionsPtr options,
+     const std::string& device_address) {
+-  device_chooser_controller_.reset();
++  // Only reset `device_chooser_controller_` if it still belongs to this
++  // request so a delayed callback from a superseded RequestDevice() call does
++  // not dismiss a newer active chooser. Destroying the chooser controller may
++  // synchronously destroy the hosting WebContents (and therefore `this`), so
++  // guard with a WeakPtr.
++  if (device_chooser_controller_ && request_id == device_chooser_request_id_) {
++    base::WeakPtr<WebBluetoothServiceImpl> weak_this =
++        weak_ptr_factory_.GetWeakPtr();
++    device_chooser_controller_.reset();
++    if (!weak_this) {
++      // `this` and `receiver_` were destroyed during controller teardown.
++      // Return before accessing `render_frame_host()` or other members.
++      return;
++    }
++  }
+ 
+   if (!render_frame_host().IsActive()) {
+     std::move(callback).Run(
+diff --git a/content/browser/bluetooth/web_bluetooth_service_impl.h b/content/browser/bluetooth/web_bluetooth_service_impl.h
+index 9abe156c92c457f380b465dd8470730723c56f98..b335b0c3e3ad1f913e3a79396f952c914b1105d3 100644
+--- a/content/browser/bluetooth/web_bluetooth_service_impl.h
++++ b/content/browser/bluetooth/web_bluetooth_service_impl.h
+@@ -5,6 +5,7 @@
+ #ifndef CONTENT_BROWSER_BLUETOOTH_WEB_BLUETOOTH_SERVICE_IMPL_H_
+ #define CONTENT_BROWSER_BLUETOOTH_WEB_BLUETOOTH_SERVICE_IMPL_H_
+ 
++#include <cstdint>
+ #include <memory>
+ #include <optional>
+ #include <string>
+@@ -376,8 +377,10 @@ class CONTENT_EXPORT WebBluetoothServiceImpl
+       RemoteServerGetPrimaryServicesCallback callback,
+       device::BluetoothDevice* device);
+ 
+-  // Callback for BluetoothDeviceChooserController::GetDevice.
+-  void OnGetDevice(RequestDeviceCallback callback,
++  // Callback for BluetoothDeviceChooserController::GetDevice. `request_id`
++  // identifies the controller instance that initiated the request.
++  void OnGetDevice(uint64_t request_id,
++                   RequestDeviceCallback callback,
+                    blink::mojom::WebBluetoothResult result,
+                    blink::mojom::WebBluetoothRequestDeviceOptionsPtr options,
+                    const std::string& device_id);
+@@ -527,6 +530,11 @@ class CONTENT_EXPORT WebBluetoothServiceImpl
+   // Used to open a BluetoothChooser and start a device discovery session.
+   std::unique_ptr<BluetoothDeviceChooserController> device_chooser_controller_;
+ 
++  // Monotonically increasing identifier for `device_chooser_controller_` so a
++  // delayed callback from a superseded request does not reset a newer active
++  // chooser.
++  uint64_t device_chooser_request_id_ = 0;
++
+   // Used to open a BluetoothScanningPrompt.
+   std::unique_ptr<BluetoothDeviceScanningPromptController>
+       device_scanning_prompt_controller_;
+diff --git a/content/browser/bluetooth/web_bluetooth_service_impl_unittest.cc b/content/browser/bluetooth/web_bluetooth_service_impl_unittest.cc
+index 4845945a0f287556ea3a7df32318f164ba35640e..7edac1a8cf129df7b3b342938a040a8880a24cda 100644
+--- a/content/browser/bluetooth/web_bluetooth_service_impl_unittest.cc
++++ b/content/browser/bluetooth/web_bluetooth_service_impl_unittest.cc
+@@ -9,6 +9,7 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "base/functional/callback_helpers.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/observer_list.h"
+ #include "base/task/single_thread_task_runner.h"
+@@ -277,10 +278,13 @@ class FakeBluetoothAdapter : public device::MockBluetoothAdapter {
+       DiscoverySessionResultCallback callback) override {
+     // PostTask here to simulate fake adapter return start discovery result
+     // asynchronously.
++    base::OnceClosure task = base::BindOnce(
++        std::move(callback), is_start_scan_result_error_, start_scan_result_);
++    if (on_start_scan_complete_) {
++      task = std::move(task).Then(std::move(on_start_scan_complete_));
++    }
+     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+-        FROM_HERE,
+-        base::BindOnce(std::move(callback), is_start_scan_result_error_,
+-                       start_scan_result_));
++        FROM_HERE, std::move(task));
+   }
+ 
+   void AddObserver(BluetoothAdapter::Observer* observer) override {}
+@@ -304,12 +308,17 @@ class FakeBluetoothAdapter : public device::MockBluetoothAdapter {
+                                                                        : true;
+   }
+ 
++  void SetOnStartScanCompleteCallback(base::OnceClosure callback) {
++    on_start_scan_complete_ = std::move(callback);
++  }
++
+  private:
+   ~FakeBluetoothAdapter() override = default;
+ 
+   // Inputs for `DiscoverySessionResultCallback`.
+   bool is_start_scan_result_error_;
+   device::UMABluetoothDiscoverySessionOutcome start_scan_result_;
++  base::OnceClosure on_start_scan_complete_;
+ };
+ 
+ class FakeBluetoothGattService : public NiceMock<MockBluetoothGattService> {
+@@ -998,6 +1007,10 @@ class WebBluetoothServiceImplTest : public RenderViewHostImplTestHarness,
+     return service_ptr_->allowed_devices().GetDeviceAddress(device_id);
+   }
+ 
++  bool HasDeviceChooserController() {
++    return !!service_ptr_->device_chooser_controller_;
++  }
++
+   bool HasScanningDiscoverySession() {
+     return !!service_ptr_->ble_scan_discovery_session_;
+   }
+@@ -1112,6 +1125,127 @@ TEST_F(WebBluetoothServiceImplTest, DestroyedDuringRequestDeviceReset) {
+   EXPECT_FALSE(future2.IsReady());
+ }
+ 
++TEST_F(WebBluetoothServiceImplTest, StaleOnGetDeviceDoesNotResetActiveChooser) {
++  contents()->GetPrimaryMainFrame()->SimulateUserActivation();
++
++  bool destroy_on_close = true;
++  bool chooser_destroyed = false;
++  BluetoothChooser::EventHandler chooser_event_handler;
++  // Ensure the chooser is torn down before stack locals unwind if any ASSERT
++  // fails early.
++  base::ScopedClosureRunner cleanup_chooser(base::BindLambdaForTesting([&]() {
++    destroy_on_close = false;
++    if (service_ptr_) {
++      DeleteService();
++    }
++  }));
++  browser_client_.bluetooth_delegate()->set_run_bluetooth_chooser_callback(
++      base::BindLambdaForTesting(
++          [this, &destroy_on_close, &chooser_destroyed, &chooser_event_handler](
++              RenderFrameHost* frame,
++              const BluetoothChooser::EventHandler& event_handler)
++              -> std::unique_ptr<BluetoothChooser> {
++            chooser_event_handler = event_handler;
++            return std::make_unique<WebContentsDestroyingChooser>(
++                base::BindLambdaForTesting(
++                    [this, &destroy_on_close, &chooser_destroyed]() {
++                      chooser_destroyed = true;
++                      if (destroy_on_close) {
++                        DestroyContentsFromPrompt();
++                      }
++                    }));
++          }));
++
++  // First request fails validation against the blocklist and posts an
++  // asynchronous error callback to OnGetDevice().
++  auto blocked_filter = blink::mojom::WebBluetoothLeScanFilter::New();
++  blocked_filter->services.emplace();
++  blocked_filter->services->emplace_back("1812");
++  auto options1 = blink::mojom::WebBluetoothRequestDeviceOptions::New();
++  options1->filters.emplace();
++  options1->filters->push_back(std::move(blocked_filter));
++  TestFuture<WebBluetoothResult, blink::mojom::WebBluetoothDevicePtr> future1;
++  RequestDevice(std::move(options1), future1.GetCallback());
++
++  // Second request replaces the first controller and opens a live chooser
++  // before the first request's posted OnGetDevice() runs.
++  auto options2 = blink::mojom::WebBluetoothRequestDeviceOptions::New();
++  options2->accept_all_devices = true;
++  TestFuture<WebBluetoothResult, blink::mojom::WebBluetoothDevicePtr> future2;
++  RequestDevice(std::move(options2), future2.GetCallback());
++  ASSERT_TRUE(chooser_event_handler);
++  ASSERT_TRUE(HasDeviceChooserController());
++
++  // Running the stale posted callback from the first request must report its
++  // error without resetting the second request's active chooser.
++  ASSERT_TRUE(future1.Wait());
++  EXPECT_EQ(future1.Get<0>(),
++            WebBluetoothResult::
++                REQUEST_DEVICE_WITH_BLOCKLISTED_UUID_OR_MANUFACTURER_DATA);
++  EXPECT_FALSE(future1.Get<1>());
++  EXPECT_FALSE(chooser_destroyed);
++  EXPECT_FALSE(contents_destroyed_.IsReady());
++  ASSERT_TRUE(service_ptr_);
++  EXPECT_TRUE(HasDeviceChooserController());
++  EXPECT_FALSE(future2.IsReady());
++
++  // Completing the second request normally still succeeds and closes the
++  // chooser cleanly.
++  destroy_on_close = false;
++  chooser_event_handler.Run(BluetoothChooserEvent::SELECTED,
++                            battery_device_bundle().device().GetAddress());
++  ASSERT_TRUE(future2.Wait());
++  EXPECT_EQ(future2.Get<0>(), WebBluetoothResult::SUCCESS);
++  ASSERT_TRUE(future2.Get<1>());
++  EXPECT_EQ(future2.Get<1>()->name, battery_device_bundle().device().GetName());
++  EXPECT_TRUE(chooser_destroyed);
++  EXPECT_FALSE(HasDeviceChooserController());
++}
++
++TEST_F(WebBluetoothServiceImplTest, DestroyedDuringOnGetDeviceReset) {
++  contents()->GetPrimaryMainFrame()->SimulateUserActivation();
++  EXPECT_CALL(*adapter_, IsPowered()).WillRepeatedly(Return(true));
++  TestFuture<void> start_scan_complete;
++  adapter_->SetStartScanWithFilterResult(
++      device::UMABluetoothDiscoverySessionOutcome::SUCCESS);
++  adapter_->SetOnStartScanCompleteCallback(start_scan_complete.GetCallback());
++
++  BluetoothChooser::EventHandler chooser_event_handler;
++  browser_client_.bluetooth_delegate()->set_run_bluetooth_chooser_callback(
++      base::BindLambdaForTesting(
++          [&chooser_event_handler](
++              RenderFrameHost* frame,
++              const BluetoothChooser::EventHandler& event_handler)
++              -> std::unique_ptr<BluetoothChooser> {
++            chooser_event_handler = event_handler;
++            return std::make_unique<BluetoothChooser>();
++          }));
++
++  auto options = blink::mojom::WebBluetoothRequestDeviceOptions::New();
++  options->accept_all_devices = true;
++  TestFuture<WebBluetoothResult, blink::mojom::WebBluetoothDevicePtr> future;
++  RequestDevice(std::move(options), future.GetCallback());
++  ASSERT_TRUE(chooser_event_handler);
++
++  // Wait until FakeBluetoothAdapter delivers the active discovery session to
++  // the chooser controller.
++  ASSERT_TRUE(start_scan_complete.Wait());
++
++  // Stopping discovery during device_chooser_controller_.reset() inside
++  // OnGetDevice() synchronously destroys the hosting WebContents and `this`.
++  EXPECT_CALL(*adapter_, StopScan)
++      .WillOnce([this](device::BluetoothAdapter::DiscoverySessionResultCallback
++                           callback) {
++        ASSERT_TRUE(service_ptr_);
++        EXPECT_FALSE(HasDeviceChooserController());
++        DestroyContentsFromPrompt();
++      });
++
++  chooser_event_handler.Run(BluetoothChooserEvent::CANCELLED, std::string());
++  ASSERT_TRUE(contents_destroyed_.Wait());
++  EXPECT_FALSE(future.IsReady());
++}
++
+ TEST_F(WebBluetoothServiceImplTest, DestroyedDuringRunBluetoothChooserBailOut) {
+   contents()->GetPrimaryMainFrame()->SimulateUserActivation();
+   browser_client_.bluetooth_delegate()->set_run_bluetooth_chooser_callback(
+-- 
+2.43.0
+

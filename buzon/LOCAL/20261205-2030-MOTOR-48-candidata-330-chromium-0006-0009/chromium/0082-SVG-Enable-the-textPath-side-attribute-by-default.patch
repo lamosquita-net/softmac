@@ -1,0 +1,78 @@
+From 344a2193dcf6c919f3c961663267f8b8f09c9418 Mon Sep 17 00:00:00 2001
+From: Hyowon Kim <hyowon@igalia.com>
+Date: Thu, 15 Oct 2026 19:34:58 -0700
+Subject: [PATCH 082/111] [SVG] Enable the textPath side attribute by default
+
+Set SVGTextPathSideAttribute to stable to enable the SVG textPath side
+attribute by default.
+
+Intent to Ship:
+https://groups.google.com/a/chromium.org/g/blink-dev/c/iiSVyqi7Br4/m/gWIC373PCAAJ
+
+Bug: 40362379
+Change-Id: I9b2fcb80ee8c3ebe99fc00adee0341854ce75e79
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8474591
+Commit-Queue: Hyowon Kim <hyowon@igalia.com>
+Reviewed-by: Kent Tamura <tkent@chromium.org>
+Reviewed-by: Rick Byers <rbyers@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1720317}
+(cherry picked from commit 64982f511de5763052e62584a92ea1db7cbcfc5b)
+---
+ .../stable/webexposed/global-interface-listing-expected.txt     | 1 +
+ .../blink/renderer/platform/runtime_enabled_features.json5      | 2 +-
+ .../webexposed/element-instance-property-listing-expected.txt   | 1 +
+ .../stable/webexposed/global-interface-listing-expected.txt     | 1 +
+ 4 files changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/android_webview/test/data/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt b/android_webview/test/data/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
+index b5e35c96fb885c96422bc0f403be7038ea1c71df..4c2f80e280b89423a93d4b8a9aaa70afd78e3df5 100644
+--- a/android_webview/test/data/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
++++ b/android_webview/test/data/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
+@@ -8499,6 +8499,7 @@ interface SVGTextPathElement : SVGTextContentElement
+     attribute TEXTPATH_SPACINGTYPE_UNKNOWN
+     getter href
+     getter method
++    getter side
+     getter spacing
+     getter startOffset
+     method constructor
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index bec77829f1956b8605368e0cf3f6b0e71878e51a..e33d2115c19922232df3276bbb4e281e63b4886c 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -6408,7 +6408,7 @@
+     },
+     {
+       name: "SVGTextPathSideAttribute",
+-      status: "experimental",
++      status: "stable",
+     },
+     {
+       name: "SvgUseNestedResourceDocuments",
+diff --git a/third_party/blink/web_tests/virtual/stable/webexposed/element-instance-property-listing-expected.txt b/third_party/blink/web_tests/virtual/stable/webexposed/element-instance-property-listing-expected.txt
+index d40bebf1064bf2904dd30c77eed58fd3a730637b..b673ce8cc3cf1f12606905e053194f593783983c 100644
+--- a/third_party/blink/web_tests/virtual/stable/webexposed/element-instance-property-listing-expected.txt
++++ b/third_party/blink/web_tests/virtual/stable/webexposed/element-instance-property-listing-expected.txt
+@@ -2374,6 +2374,7 @@ svg element textPath
+     property nearestViewportElement
+     property requiredExtensions
+     property selectSubString
++    property side
+     property spacing
+     property startOffset
+     property systemLanguage
+diff --git a/third_party/blink/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt b/third_party/blink/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
+index 10ca1e72bd03eba3ce4d12f7c3bf9e2e48faab59..d35645a4f7f448b6ec60e4f72bce092ea4b5a4c9 100644
+--- a/third_party/blink/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
++++ b/third_party/blink/web_tests/virtual/stable/webexposed/global-interface-listing-expected.txt
+@@ -8973,6 +8973,7 @@ interface SVGTextPathElement : SVGTextContentElement
+     attribute TEXTPATH_SPACINGTYPE_UNKNOWN
+     getter href
+     getter method
++    getter side
+     getter spacing
+     getter startOffset
+     method constructor
+-- 
+2.43.0
+

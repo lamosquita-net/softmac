@@ -1,0 +1,119 @@
+From 660a9501f689c1966df0400f4f996e68ab8b7023 Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Thu, 8 Oct 2026 01:31:43 -0700
+Subject: [PATCH 097/111] Allowing declarative shadow roots should be scoped to
+ the stream parser
+
+Instead of calling Document::setAllowDeclarativeShadowRoots(true) on the
+target document in HTMLStream::Create (which leaked declarative shadow
+root allowance to subsequent innerHTML and document.write() calls),
+enable include_shadow_roots on HTMLDocumentParser when
+root_insertion_point is non-null.
+
+Bug: 491743369
+Change-Id: Ie7f034c85ffe24978d276a3878543b55c44d1757
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8498304
+Reviewed-by: Mason Freed <masonf@chromium.org>
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Cr-Commit-Position: refs/heads/main@{#1714256}
+(cherry picked from commit 4de8fea279ec79f5c3e9718f2c36ca9c76548267)
+---
+ .../blink/renderer/core/html/html_stream.cc   |  4 --
+ .../core/html/parser/html_document_parser.cc  |  5 ++-
+ ...eam-html-with-declarative-shadow-root.html | 41 ++++++++++++++++++-
+ 3 files changed, 43 insertions(+), 7 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/html/html_stream.cc b/third_party/blink/renderer/core/html/html_stream.cc
+index e6233953c4271aadf3bdbee3dbe7c3de333b4e7a..79870ed82cf6de09219256b296c930b24d4a8379 100644
+--- a/third_party/blink/renderer/core/html/html_stream.cc
++++ b/third_party/blink/renderer/core/html/html_stream.cc
+@@ -168,10 +168,6 @@ WritableStream* HTMLStream::Create(ScriptState* script_state,
+     return nullptr;
+   }
+ 
+-  // TODO(crbug.com/544919880): this call doesn't look correct. It should be a
+-  // parser flag. See https://github.com/whatwg/html/issues/12652
+-  target->GetDocument().setAllowDeclarativeShadowRoots(true);
+-
+   DocumentParser* parser = MakeGarbageCollected<HTMLDocumentParser>(
+       target->GetDocument().createDocumentFragment(), context_element,
+       parser_content_policy, ParserPrefetchPolicy::kDisallowPrefetching,
+diff --git a/third_party/blink/renderer/core/html/parser/html_document_parser.cc b/third_party/blink/renderer/core/html/parser/html_document_parser.cc
+index b12163a9297221740117552d4c8668f581469d50..de7c90e7f940557e72eca77d5778ee3d3b87482b 100644
+--- a/third_party/blink/renderer/core/html/parser/html_document_parser.cc
++++ b/third_party/blink/renderer/core/html/parser/html_document_parser.cc
+@@ -378,10 +378,11 @@ HTMLDocumentParser::HTMLDocumentParser(
+                          kForceSynchronousParsing,
+                          parser_prefetch_policy) {
+   // Allow declarative shadow DOM for the fragment parser only if explicitly
+-  // enabled.
++  // enabled, or when streaming HTML directly into a root insertion point.
+   bool include_shadow_roots =
++      root_insertion_point ||
+       fragment_target->GetDocument().GetDeclarativeShadowRootAllowState() ==
+-      Document::DeclarativeShadowRootAllowState::kAllow;
++          Document::DeclarativeShadowRootAllowState::kAllow;
+ 
+   // For now document fragment parsing never reports errors.
+   bool report_errors = false;
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-with-declarative-shadow-root.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-with-declarative-shadow-root.html
+index f0c85bdd694f7d1780477f281282190ecc638f3e..f842aed07cd9f6ceab2ff1debf4f05471eef79a3 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-with-declarative-shadow-root.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-with-declarative-shadow-root.html
+@@ -48,8 +48,14 @@
+             case "remove-shadow-root":
+               assert_equals(parent.querySelector("span").shadowRoot, null);
+               break;
+-            case "remove-specific":
++            case "remove-internal":
+               assert_not_equals(parent.querySelector("span").shadowRoot, null);
++              assert_equals(
++                parent
++                  .querySelector("span")
++                  .shadowRoot.querySelector("h1").textContent,
++                "Forbidden",
++              );
+               assert_false(
+                 parent
+                   .querySelector("span")
+@@ -72,4 +78,37 @@
+       }
+     }
+   }
++
++  promise_test(async (t) => {
++    const streamTarget = document.createElement("div");
++    const writer = streamTarget.streamHTMLUnsafe().getWriter();
++    await writer.write('<div><template shadowrootmode="open"><p>streamed</p></template></div>');
++    await writer.close();
++    assert_not_equals(streamTarget.firstElementChild.shadowRoot, null);
++
++    const innerHTMLTarget = document.createElement("div");
++    innerHTMLTarget.innerHTML = '<div><template shadowrootmode="open"><p>inner</p></template></div>';
++    assert_equals(
++      innerHTMLTarget.firstElementChild.shadowRoot,
++      null,
++      "streamHTMLUnsafe must not leak declarative shadow root allowance to subsequent innerHTML calls",
++    );
++
++    const doc = document.implementation.createHTMLDocument();
++    const docTarget = doc.createElement("div");
++    doc.body.appendChild(docTarget);
++    const docWriter = docTarget.streamHTMLUnsafe().getWriter();
++    await docWriter.write('<div><template shadowrootmode="open"><p>streamed</p></template></div>');
++    await docWriter.close();
++    assert_not_equals(docTarget.firstElementChild.shadowRoot, null);
++
++    doc.open();
++    doc.write('<div id="written"><template shadowrootmode="open"><p>written</p></template></div>');
++    doc.close();
++    assert_equals(
++      doc.getElementById("written").shadowRoot,
++      null,
++      "streamHTMLUnsafe must not enable declarative shadow roots for subsequent document.write()",
++    );
++  }, "streamHTMLUnsafe does not enable declarative shadow roots for subsequent innerHTML or document.write()");
+ </script>
+-- 
+2.43.0
+

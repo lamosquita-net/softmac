@@ -1,0 +1,261 @@
+From 84d3625dbd569639478a5f958e0caa1496be953d Mon Sep 17 00:00:00 2001
+From: Jean-Philippe Gravel <jpgravel@chromium.org>
+Date: Thu, 3 Dec 2026 15:48:48 -0800
+Subject: [PATCH 044/111] [M156] Handle CanvasResourceDispatcher destruction in
+ BeginFrame()
+
+Original change's description:
+> Handle CanvasResourceDispatcher destruction in BeginFrame()
+>
+> `CanvasResourceDispatcher::OnBeginFrame()` and `OnFakeFrameTimer()` call
+> `Client()->BeginFrame()` and then continue accessing member state.
+> However, `BeginFrame()` can synchronously destroy the dispatcher (for
+> example, when an `OffscreenCanvas` loses its context while committing a
+> frame), causing a use-after-free when control returns.
+>
+> Guard both callbacks with a `WeakPtr` so they return immediately if the
+> client destroyed the dispatcher.
+>
+> Fixed: 523691608
+> Change-Id: I500102acdf3eb414052ff3d6ca6de23cb4f848a6
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8888048
+> Commit-Queue: Jean-Philippe Gravel <jpgravel@chromium.org>
+> Reviewed-by: Vasiliy Telezhnikov <vasilyt@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1759116}
+
+(cherry picked from commit 2968e2367fde9cfe5ff3be66283d36876ef01ae3)
+
+[FlyWeb 156] Only the test file needed fitting: the include hunk of
+offscreen_canvas_test.cc applies with fuzz because the 156 tree already
+includes base/test/bind.h, so that include is not added twice. The
+other test hunks and the fix itself apply unchanged.
+
+Bug: 592451965,523691608
+Change-Id: I500102acdf3eb414052ff3d6ca6de23cb4f848a6
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8892498
+Reviewed-by: Vasiliy Telezhnikov <vasilyt@chromium.org>
+Reviewed-by: Jean-Philippe Gravel <jpgravel@chromium.org>
+Commit-Queue: Jean-Philippe Gravel <jpgravel@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2559}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../offscreencanvas/offscreen_canvas_test.cc  | 50 +++++++++++++++++++
+ .../graphics/canvas_resource_dispatcher.cc    | 19 ++++++-
+ .../graphics/canvas_resource_dispatcher.h     |  7 ++-
+ .../canvas_resource_dispatcher_test.cc        | 43 ++++++++++++++++
+ 4 files changed, 116 insertions(+), 3 deletions(-)
+
+diff --git a/third_party/blink/renderer/modules/canvas/offscreencanvas/offscreen_canvas_test.cc b/third_party/blink/renderer/modules/canvas/offscreencanvas/offscreen_canvas_test.cc
+index da5f0ffcd053faaa5bce7a37397984e63e9b7871..b167b690a90fcbb52c386a2007f2c12ed4c569ba 100644
+--- a/third_party/blink/renderer/modules/canvas/offscreencanvas/offscreen_canvas_test.cc
++++ b/third_party/blink/renderer/modules/canvas/offscreencanvas/offscreen_canvas_test.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.h"
+ 
++#include "base/functional/function_ref.h"
++#include "base/run_loop.h"
+ #include "base/test/bind.h"
+ #include "base/test/scoped_feature_list.h"
+ #include "mojo/public/cpp/bindings/receiver.h"
+@@ -85,9 +87,24 @@ class OffscreenCanvasTest : public ::testing::Test,
+   void TearDown() override;
+ 
+   OffscreenCanvas& offscreen_canvas() const { return *offscreen_canvas_; }
++  OffscreenCanvasRenderingContext2D* Context() const { return context_.Get(); }
+   CanvasResourceDispatcher* Dispatcher() const {
+     return offscreen_canvas_->GetOrCreateResourceDispatcher();
+   }
++  bool HasResourceDispatcher() const {
++    return offscreen_canvas_->frame_dispatcher_ != nullptr;
++  }
++
++  void RunInTask(base::FunctionRef<void()> callback) {
++    base::RunLoop run_loop;
++    GetWindow()
++        ->GetTaskRunner(TaskType::kInternalDefault)
++        ->PostTask(FROM_HERE, base::BindLambdaForTesting([&]() {
++                     callback();
++                     run_loop.Quit();
++                   }));
++    run_loop.Run();
++  }
+   ScriptState* GetScriptState() const {
+     return ToScriptStateForMainWorld(GetDocument().GetFrame());
+   }
+@@ -461,4 +478,37 @@ const TestParams kTestCases[] = {
+     {true, true}};
+ 
+ INSTANTIATE_TEST_SUITE_P(All, OffscreenCanvasTest, ValuesIn(kTestCases));
++
++namespace {
++
++viz::BeginFrameArgs CreateBeginFrameArgs() {
++  const base::TimeTicks frame_time = base::TimeTicks::Now();
++  const base::TimeDelta interval = viz::BeginFrameArgs::DefaultInterval();
++  return viz::BeginFrameArgs::Create(
++      BEGINFRAME_FROM_HERE, /*source_id=*/1, /*sequence_number=*/1, frame_time,
++      frame_time + interval, interval, viz::BeginFrameArgs::NORMAL);
++}
++
++TEST_F(OffscreenCanvasTest, OnBeginFrameWithInvalidSizeDiscardsDispatcher) {
++  // Resize to an invalid dimension and dispatch a frame. `OnBeginFrame()` will
++  // try to produce a frame, but the invalid size will cause the canvas context
++  // to be lost, which destroys `Dispatcher()` while it's being used.
++  RunInTask([&]() {
++    const unsigned kInvalidCanvasWidth = 70000;
++    offscreen_canvas().setWidth(kInvalidCanvasWidth);
++    ASSERT_FALSE(offscreen_canvas().IsValidImageSize());
++    ASSERT_FALSE(Context()->isContextLost());
++    ASSERT_TRUE(HasResourceDispatcher());
++    ASSERT_TRUE(offscreen_canvas().IsPendingFrame());
++
++    Dispatcher()->OnBeginFrame(CreateBeginFrameArgs(), /*timing_details=*/{},
++                               /*resources=*/{});
++  });
++
++  EXPECT_TRUE(Context()->isContextLost());
++  EXPECT_FALSE(HasResourceDispatcher());
++  EXPECT_FALSE(offscreen_canvas().IsPendingFrame());
++}
++
++}  // namespace
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher.cc b/third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher.cc
+index ae0b424490cee22afb2447b8819ae867757c6012..6eddc6ddea86934b08838e0071436fbd6b1e899c 100644
+--- a/third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher.cc
++++ b/third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher.cc
+@@ -263,8 +263,17 @@ void CanvasResourceDispatcher::OnBeginFrame(
+   // We usually never get to BeginFrame if we are on RAF mode. But it could
+   // still happen that begin frame gets requested and we don't have a frame
+   // anymore, so we shouldn't let the compositor wait.
+-  const bool submitted_frame = Client() && Client()->BeginFrame();
+-
++  bool submitted_frame = false;
++  if (CanvasResourceDispatcherClient* client = Client()) {
++    base::WeakPtr<CanvasResourceDispatcher> weak_this =
++        weak_ptr_factory_.GetWeakPtr();
++    submitted_frame = client->BeginFrame();
++    if (!weak_this) {
++      // `BeginFrame()` may synchronously destroy `this` (e.g., on context
++      // loss).
++      return;
++    }
++  }
+   if (!submitted_frame) {
+     sink_->DidNotProduceFrame(current_begin_frame_ack_);
+   }
+@@ -282,9 +291,15 @@ void CanvasResourceDispatcher::OnFakeFrameTimer(TimerBase* timer) {
+ 
+   // Since this is a synthetic OBF, create a manual ack to go with it.
+   current_begin_frame_ack_ = viz::BeginFrameAck::CreateManualAckWithDamage();
++  base::WeakPtr<CanvasResourceDispatcher> weak_this =
++      weak_ptr_factory_.GetWeakPtr();
+   // It doesn't matter if this succeeds or fails, because viz didn't ask for a
+   // frame from us.
+   Client()->BeginFrame();
++  if (!weak_this) {
++    // `BeginFrame()` may synchronously destroy `this` (e.g., on context loss).
++    return;
++  }
+   current_begin_frame_ack_.frame_id.sequence_number =
+       viz::BeginFrameArgs::kInvalidFrameNumber;
+ }
+diff --git a/third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher.h b/third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher.h
+index a0aa04300af4bb102e60d62b528d13155d22a34a..2eb675ec8844ca3fe554058df0458b591b434e65 100644
+--- a/third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher.h
++++ b/third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher.h
+@@ -7,6 +7,7 @@
+ 
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/read_only_shared_memory_region.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/task/single_thread_task_runner.h"
+ #include "cc/paint/paint_flags.h"
+ #include "components/viz/common/frame_sinks/begin_frame_args.h"
+@@ -30,11 +31,13 @@ class ExportedCanvasResource;
+ 
+ class CanvasResourceDispatcherClient {
+  public:
++  // Implementations may synchronously destroy the calling
++  // `CanvasResourceDispatcher` (e.g., on context loss).
+   virtual bool BeginFrame() = 0;
+   virtual void SetParentVisibility(bool visible) {}
+ };
+ 
+-class PLATFORM_EXPORT CanvasResourceDispatcher
++class PLATFORM_EXPORT CanvasResourceDispatcher final
+     : public viz::mojom::blink::CompositorFrameSinkClient {
+  public:
+   static constexpr unsigned kMaxPendingCompositorFrames = 2;
+@@ -138,6 +141,8 @@ class PLATFORM_EXPORT CanvasResourceDispatcher
+   raw_ptr<CanvasResourceDispatcherClient> client_;
+ 
+   TaskRunnerTimer<CanvasResourceDispatcher> fake_frame_timer_;
++
++  base::WeakPtrFactory<CanvasResourceDispatcher> weak_ptr_factory_{this};
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher_test.cc b/third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher_test.cc
+index 34d7c59de9f3d34e0a1337324c23aa9c0bb7c999..cdbcc72605bf606311c76f9e474672d7310b9f83 100644
+--- a/third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher_test.cc
++++ b/third_party/blink/renderer/platform/graphics/canvas_resource_dispatcher_test.cc
+@@ -96,6 +96,7 @@ class CanvasResourceDispatcherTest
+   }
+ 
+   CanvasResourceDispatcher* dispatcher() { return dispatcher_.get(); }
++  void DestroyDispatcher() { dispatcher_.reset(); }
+   MockCanvasResourceDispatcherClient& MockClient() { return client_; }
+ 
+   test::TaskEnvironment& TaskEnvironment() { return task_environment_; }
+@@ -304,4 +305,46 @@ const TestParams kTestCases[] = {
+ INSTANTIATE_TEST_SUITE_P(All,
+                          CanvasResourceDispatcherTest,
+                          ValuesIn(kTestCases));
++
++namespace {
++
++viz::BeginFrameArgs CreateBeginFrameArgs(uint64_t sequence_number,
++                                         base::TimeTicks frame_time,
++                                         base::TimeDelta interval) {
++  return viz::BeginFrameArgs::Create(
++      BEGINFRAME_FROM_HERE, /*source_id=*/1, sequence_number, frame_time,
++      frame_time + interval, interval, viz::BeginFrameArgs::NORMAL);
++}
++
++TEST_F(CanvasResourceDispatcherTest, OnBeginFrameDestroyingDispatcher) {
++  // Destroying the dispatcher inside `BeginFrame()` when returning false must
++  // exit cleanly without dereferencing `this`.
++  CreateDispatcher();
++  EXPECT_CALL(MockClient(), BeginFrame()).WillOnce([this]() {
++    DestroyDispatcher();
++    return false;
++  });
++  dispatcher()->OnBeginFrame(
++      CreateBeginFrameArgs(1, TaskEnvironment().NowTicks(), base::Hertz(60)),
++      /*timing_details=*/{}, /*resources=*/{});
++  EXPECT_EQ(dispatcher(), nullptr);
++}
++
++TEST_F(CanvasResourceDispatcherTest, OnFakeFrameTimerDestroyingDispatcher) {
++  // Destroying the dispatcher inside `BeginFrame()` must exit cleanly without
++  // dereferencing `this`.
++  CreateDispatcher();
++  dispatcher()->SetAnimationState(
++      OffscreenCanvasPlaceholder::AnimationState::kActiveWithSyntheticTiming);
++  dispatcher()->SetNeedsBeginFrame(true);
++
++  EXPECT_CALL(MockClient(), BeginFrame()).WillOnce([this]() {
++    DestroyDispatcher();
++    return false;
++  });
++  TaskEnvironment().FastForwardBy(base::Seconds(1));
++  EXPECT_EQ(dispatcher(), nullptr);
++}
++
++}  // namespace
+ }  // namespace blink
+-- 
+2.43.0
+

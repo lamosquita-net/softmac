@@ -1,0 +1,44 @@
+From 556f54ad0c7c1abb4f23b36e737730966f7f46ce Mon Sep 17 00:00:00 2001
+From: Celeste Pan <celestepan@microsoft.com>
+Date: Fri, 23 Oct 2026 15:24:11 -0700
+Subject: [PATCH 087/111] Enable CSSFlowStartAndEnd and
+ CSSFlowStartAndEndSerialization features by default.
+
+More details on this feature can be found in its ChromeStatus [1].
+
+[1] https://chromestatus.com/feature/5069051687731200
+
+Bug: 555299635
+Change-Id: Ide989f62aa7ddeff935c8a171f5fab18b94cd716
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8639662
+Reviewed-by: Alison Maher <almaher@microsoft.com>
+Commit-Queue: Celeste Pan <celestepan@microsoft.com>
+Cr-Commit-Position: refs/heads/main@{#1726299}
+(cherry picked from commit 3a295d0da49c9a8bef6a569271f507b3aebc6bea)
+---
+ .../blink/renderer/platform/runtime_enabled_features.json5     | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index b1b43c6307acb164d2f3024ff30918285d7e90dd..c618e747edcefd4b54de1be80df4863211e28e41 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -1724,13 +1724,14 @@
+       // The 'flow-start' and 'flow-end' box alignment keywords.
+       // https://github.com/w3c/csswg-drafts/issues/14052
+       name: "CSSFlowStartAndEnd",
+-      status: "experimental",
++      status: "stable",
+     },
+     {
+       // Serialize 'flex-start' and 'flex-end' as 'flow-start' and 'flow-end'
+       // in computed styles.
+       // https://github.com/w3c/csswg-drafts/issues/14052
+       name: "CSSFlowStartAndEndSerialization",
++      status: "stable",
+       depends_on: ["CSSFlowStartAndEnd"],
+     },
+     {
+-- 
+2.43.0
+

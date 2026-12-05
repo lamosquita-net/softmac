@@ -1,0 +1,74 @@
+From c8d45251bd3287a0de0d261ba6fe0cf62a7276df Mon Sep 17 00:00:00 2001
+From: Dave Tapuska <dtapuska@chromium.org>
+Date: Wed, 2 Dec 2026 16:14:08 -0800
+Subject: [PATCH 029/111] [M156] Fix InternalPopupMenuTest on WebPagePopup
+ initialization
+
+Cherry-picking M159 test-only fix https://crrev.com/c/8850434 to M156
+to resolve deterministic InternalPopupMenuTest failures across 6 M156
+builders (Win10 Tests x64 and 5 mac builders) introduced when
+https://crrev.com/c/8845675 backported the pre-reland trunk commit
+instead of reland https://crrev.com/c/8830170.
+
+Example failure: https://ci.chromium.org/ui/p/chromium-m156/builders/ci/Win10%20Tests%20x64/983
+
+Original change's description:
+> Reland "Fix lifecycle and disconnection crashes during WebPagePopup initialization"
+>
+> This is a reland of commit 344a27419e07208818730ebd258f7aa03df4d5e7
+>
+> The reland disables the test-only OmitBlurEventOnElementRemoval runtime
+> feature in InternalPopupMenuTest.DisconnectDuringPopupConstruction so
+> that removing the focused date-time sub-field fires the blur event as it
+> does in production Chrome.
+>
+> Bug: 588203094,586391223
+> Merge-Approval-Bypass: Wrong change was backported. This is a later version that had a fix for a test. Fixes broken builders.
+> Change-Id: I84df8b0ea508ec9f2575aa1cbf7fcd60b492a42c
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8830170
+> Cr-Original-Commit-Position: refs/heads/main@{#1748648}
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8850434
+> Cr-Commit-Position: refs/branch-heads/8154@{#1224}
+
+(cherry picked from commit 183bb4aeae5044a3fbee96e1181299d133ff334b)
+
+Bug: 588203094,586391223
+Merge-Approval-Bypass: Wrong change was backported. Test-only fix from reland c/8830170 (M159 c/8850434) to fix 6 broken M156 builders.
+Change-Id: I84df8b0ea508ec9f2575aa1cbf7fcd60b492a42c
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8897162
+Commit-Queue: Daniel Murphy <dmurph@chromium.org>
+Owners-Override: Daniel Murphy <dmurph@chromium.org>
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2535}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../renderer/core/html/forms/internal_popup_menu_test.cc    | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/third_party/blink/renderer/core/html/forms/internal_popup_menu_test.cc b/third_party/blink/renderer/core/html/forms/internal_popup_menu_test.cc
+index bbd9dac77d8662c67fc5ce6472d38b12f1b30c92..d20d85ff0b04955a6a8de9897c34c15605b639e5 100644
+--- a/third_party/blink/renderer/core/html/forms/internal_popup_menu_test.cc
++++ b/third_party/blink/renderer/core/html/forms/internal_popup_menu_test.cc
+@@ -53,6 +53,7 @@
+ #include "third_party/blink/renderer/platform/heap/thread_state.h"
+ #include "third_party/blink/renderer/platform/keyboard_codes.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
++#include "third_party/blink/renderer/platform/testing/runtime_enabled_features_test_helpers.h"
+ #include "third_party/blink/renderer/platform/testing/task_environment.h"
+ #include "third_party/blink/renderer/platform/testing/unit_test_helpers.h"
+ #include "third_party/blink/renderer/platform/testing/url_test_helpers.h"
+@@ -1163,6 +1164,11 @@ TEST_F(InternalPopupMenuTest, DisconnectDuringPopupConstruction) {
+     return;
+   }
+ 
++  // Production Chrome has OmitBlurEventOnElementRemoval disabled (status:
++  // "test"), so removing the focused date-time sub-field fires `blur`. Disable
++  // the test-only flag here to match shipping behavior.
++  ScopedOmitBlurEventOnElementRemovalForTest omit_blur(false);
++
+   frame_test_helpers::WebViewHelper web_view_helper;
+   WebViewImpl* web_view = web_view_helper.Initialize();
+   web_view->MainFrameViewWidget()->Resize(gfx::Size(800, 600));
+-- 
+2.43.0
+

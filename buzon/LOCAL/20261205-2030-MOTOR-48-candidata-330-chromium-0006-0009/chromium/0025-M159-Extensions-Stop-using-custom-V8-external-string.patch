@@ -1,0 +1,342 @@
+From 0545e14f2832d35c2f748f82b8720b1ef431959f Mon Sep 17 00:00:00 2001
+From: Jeremy Roman <jbroman@chromium.org>
+Date: Tue, 1 Dec 2026 09:30:24 -0800
+Subject: [PATCH 025/111] [M159] [Extensions] Stop using custom V8 external
+ strings
+
+Original change's description:
+> [Extensions] Stop using custom V8 external strings
+>
+> Blink assumes that every external V8 string in a renderer isolate uses
+> Blink's own external string resource hierarchy. Extensions creating a
+> parallel external string resource implementation violates that
+> assumption and can lead to type confusion if such a string reaches
+> Blink.
+>
+> Switch the remaining extension renderer call sites to normal UTF-8 V8
+> strings instead. Because these strings are small and infrequently
+> loaded, copying them into V8 is inexpensive and removes the need for
+> both the custom external string resource class and the separate cache
+> that kept decompressed module sources pinned in memory.
+>
+> Fixed: 588381055,587250547
+> Change-Id: I8d70d803f27528703048df69331c8e15d5daab2e
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8855106
+> Auto-Submit: Jeremy Roman <jbroman@chromium.org>
+> Reviewed-by: Eva Su <evasu@chromium.org>
+> Commit-Queue: Eva Su <evasu@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1755026}
+
+(cherry picked from commit 973d9dc12acedc38ec06c3f826f76bf99f4269e8)
+
+[FlyWeb 156] Hand-ported from the M159 merge c85c9a07 (no M156 merge by
+the deadline). In 156 ResourceBundleSourceMap::GetSource() still
+decompressed gzip resources itself (IsGzipped()/GzipUncompress()) and kept
+them in cached_sources_; that path and the cache are replaced by
+LoadDataResourceString() + v8_helpers::ToV8String(), as upstream. The
+unit test is adapted to the 156 gzip test (LoadsGzippedSource, checks the
+string is not external). zlib deps stay: string_source_map.cc uses them.
+
+Bug: 590700716,588381055,587250547
+Change-Id: I8d70d803f27528703048df69331c8e15d5daab2e
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8880940
+Reviewed-by: Eva Su <evasu@chromium.org>
+Commit-Queue: Jeremy Roman <jbroman@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8154@{#2393}
+Cr-Branched-From: 5abc82b75a12aba2070f008c93349d463e81dc10-refs/heads/main@{#1739869}
+---
+ extensions/renderer/BUILD.gn                  |  2 -
+ extensions/renderer/dispatcher.cc             |  1 -
+ .../renderer/resource_bundle_source_map.cc    | 52 ++++++-------------
+ .../renderer/resource_bundle_source_map.h     |  7 ---
+ .../resource_bundle_source_map_unittest.cc    | 15 +-----
+ ...ic_v8_external_one_byte_string_resource.cc | 27 ----------
+ ...tic_v8_external_one_byte_string_resource.h | 35 -------------
+ extensions/renderer/v8_schema_registry.cc     |  5 +-
+ 8 files changed, 18 insertions(+), 126 deletions(-)
+ delete mode 100644 extensions/renderer/static_v8_external_one_byte_string_resource.cc
+ delete mode 100644 extensions/renderer/static_v8_external_one_byte_string_resource.h
+
+diff --git a/extensions/renderer/BUILD.gn b/extensions/renderer/BUILD.gn
+index 254e3a7e7bd7f50444a42c5b04a703da5b816d5f..77ab1d3c2da2ad53d4ae7a7b25a254b83c78180c 100644
+--- a/extensions/renderer/BUILD.gn
++++ b/extensions/renderer/BUILD.gn
+@@ -214,8 +214,6 @@ source_set("renderer") {
+     "shared_l10n_map.cc",
+     "shared_l10n_map.h",
+     "source_map.h",
+-    "static_v8_external_one_byte_string_resource.cc",
+-    "static_v8_external_one_byte_string_resource.h",
+     "storage_area.cc",
+     "storage_area.h",
+     "test_api_standardized_behavior_native_handler.cc",
+diff --git a/extensions/renderer/dispatcher.cc b/extensions/renderer/dispatcher.cc
+index b4fd769cc2ea5da737b5a5bd7763f6da6050cbbb..fac032df71e45b385402fe5b2a4add4620c4d38f 100644
+--- a/extensions/renderer/dispatcher.cc
++++ b/extensions/renderer/dispatcher.cc
+@@ -86,7 +86,6 @@
+ #include "extensions/renderer/script_injection_manager.h"
+ #include "extensions/renderer/service_worker_data.h"
+ #include "extensions/renderer/shared_l10n_map.h"
+-#include "extensions/renderer/static_v8_external_one_byte_string_resource.h"
+ #include "extensions/renderer/trace_util.h"
+ #include "extensions/renderer/v8_helpers.h"
+ #include "extensions/renderer/worker_script_context_set.h"
+diff --git a/extensions/renderer/resource_bundle_source_map.cc b/extensions/renderer/resource_bundle_source_map.cc
+index b415684a1f8e1e249158df2574f51cfff71fabe0..2f0341b12868e6cd5f574e91a293737419308bcb 100644
+--- a/extensions/renderer/resource_bundle_source_map.cc
++++ b/extensions/renderer/resource_bundle_source_map.cc
+@@ -7,29 +7,17 @@
+ #include <algorithm>
+ #include <functional>
+ #include <ostream>
++#include <string>
+ #include <string_view>
+ 
++#include "base/check.h"
+ #include "base/notreached.h"
+-#include "extensions/renderer/static_v8_external_one_byte_string_resource.h"
+-#include "third_party/zlib/google/compression_utils.h"
++#include "extensions/renderer/v8_helpers.h"
+ #include "ui/base/resource/resource_bundle.h"
+ #include "v8/include/v8-primitive.h"
+ 
+ namespace extensions {
+ 
+-namespace {
+-
+-v8::Local<v8::String> ConvertString(v8::Isolate* isolate,
+-                                    std::string_view string) {
+-  // v8 takes ownership of the StaticV8ExternalOneByteStringResource (see
+-  // v8::String::NewExternalOneByte()).
+-  return v8::String::NewExternalOneByte(
+-             isolate, new StaticV8ExternalOneByteStringResource(string))
+-      .FromMaybe(v8::Local<v8::String>());
+-}
+-
+-}  // namespace
+-
+ ResourceBundleSourceMap::ResourceBundleSourceMap(
+     const ui::ResourceBundle* resource_bundle)
+     : resource_bundle_(resource_bundle) {}
+@@ -39,40 +27,30 @@ ResourceBundleSourceMap::~ResourceBundleSourceMap() = default;
+ v8::Local<v8::String> ResourceBundleSourceMap::GetSource(
+     v8::Isolate* isolate,
+     std::string_view name) const {
+-  base::AutoLock lock(lock_);
+-  std::optional<int> resource_id = FindResourceId(name);
++  std::optional<int> resource_id;
++  {
++    base::AutoLock lock(lock_);
++    resource_id = FindResourceId(name);
++  }
+   if (!resource_id) {
+     DUMP_WILL_BE_NOTREACHED()
+         << "No module is registered with name \"" << name << "\"";
+     return v8::Local<v8::String>();
+   }
+ 
+-  auto cached = cached_sources_.find(*resource_id);
+-  if (cached != cached_sources_.end()) {
+-    return ConvertString(isolate, cached->second);
+-  }
+-
+-  std::string_view resource =
+-      resource_bundle_->GetRawDataResource(*resource_id);
++  // [FlyWeb 156] LoadDataResourceString() decompresses gzip (and brotli)
++  // resources itself, so the 156-only IsGzipped()/GzipUncompress() path and
++  // its cache are no longer needed.
++  std::string resource = resource_bundle_->LoadDataResourceString(*resource_id);
+   if (resource.empty()) {
+     DUMP_WILL_BE_NOTREACHED()
+         << "Module resource registered as \"" << name << "\" not found";
+     return v8::Local<v8::String>();
+   }
+ 
+-  bool is_gzipped = resource_bundle_->IsGzipped(*resource_id);
+-  if (is_gzipped) {
+-    std::string& cached_source = cached_sources_[*resource_id];
+-    if (!compression::GzipUncompress(resource, &cached_source)) {
+-      // Leave an empty string in the cache so later requests return directly
+-      // instead of trying to uncompress again.
+-      cached_source.clear();
+-      return v8::Local<v8::String>();
+-    }
+-    resource = cached_source;
+-  }
+-
+-  return ConvertString(isolate, resource);
++  v8::Local<v8::String> result;
++  CHECK(v8_helpers::ToV8String(isolate, resource, &result));
++  return result;
+ }
+ 
+ bool ResourceBundleSourceMap::Contains(std::string_view name) const {
+diff --git a/extensions/renderer/resource_bundle_source_map.h b/extensions/renderer/resource_bundle_source_map.h
+index 6489a0e8b530781e8a63abdd8bf117d03b9c6938..b0bcd1405c489d4cdec01b7b09c8428974478c48 100644
+--- a/extensions/renderer/resource_bundle_source_map.h
++++ b/extensions/renderer/resource_bundle_source_map.h
+@@ -6,9 +6,7 @@
+ #define EXTENSIONS_RENDERER_RESOURCE_BUNDLE_SOURCE_MAP_H_
+ 
+ #include <cstddef>
+-#include <map>
+ #include <optional>
+-#include <string>
+ #include <string_view>
+ #include <utility>
+ #include <vector>
+@@ -60,8 +58,6 @@ class ResourceBundleSourceMap : public SourceMap {
+   FRIEND_TEST_ALL_PREFIXES(ResourceBundleSourceMapTest,
+                            FirstRegisteredTableWinsForDuplicateNames);
+   FRIEND_TEST_ALL_PREFIXES(ResourceBundleSourceMapTest, IgnoresEmptyTables);
+-  FRIEND_TEST_ALL_PREFIXES(ResourceBundleSourceMapV8Test,
+-                           LoadsAndCachesGzippedSource);
+ 
+   using SourceEntry = std::pair<const std::string_view, int>;
+   using SourceTable = base::raw_span<const SourceEntry>;
+@@ -73,9 +69,6 @@ class ResourceBundleSourceMap : public SourceMap {
+ 
+   mutable base::Lock lock_;
+   std::vector<SourceTable> source_tables_ GUARDED_BY(lock_);
+-  // The node-based map keeps cached backing strings stable while V8 external
+-  // strings retain views into them.
+-  mutable std::map<int, std::string> cached_sources_ GUARDED_BY(lock_);
+ };
+ 
+ }  // namespace extensions
+diff --git a/extensions/renderer/resource_bundle_source_map_unittest.cc b/extensions/renderer/resource_bundle_source_map_unittest.cc
+index 91e298951260d6563afce2b7c29741812f67c269..8b90e7965f257d5eeda6ec35c309ff0e5d81353d 100644
+--- a/extensions/renderer/resource_bundle_source_map_unittest.cc
++++ b/extensions/renderer/resource_bundle_source_map_unittest.cc
+@@ -96,7 +96,7 @@ TEST(ResourceBundleSourceMapTest, IgnoresEmptyTables) {
+   EXPECT_EQ(1u, source_map.source_tables_.size());
+ }
+ 
+-TEST_F(ResourceBundleSourceMapV8Test, LoadsAndCachesGzippedSource) {
++TEST_F(ResourceBundleSourceMapV8Test, LoadsGzippedSource) {
+   constexpr int kResourceId = IDR_EXTENSIONS_RENDERER_GENERATED_UTILS_JS;
+   static constexpr auto kSources =
+       base::MakeFixedFlatMap<std::string_view, int>({{"utils", kResourceId}});
+@@ -112,19 +112,8 @@ TEST_F(ResourceBundleSourceMapV8Test, LoadsAndCachesGzippedSource) {
+ 
+   v8::Local<v8::String> source = source_map.GetSource(isolate(), "utils");
+   ASSERT_FALSE(source.IsEmpty());
++  EXPECT_FALSE(source->IsExternal());
+   EXPECT_EQ(expected, gin::V8ToString(isolate(), source));
+-  {
+-    base::AutoLock lock(source_map.lock_);
+-    EXPECT_EQ(1u, source_map.cached_sources_.size());
+-  }
+-
+-  source = source_map.GetSource(isolate(), "utils");
+-  ASSERT_FALSE(source.IsEmpty());
+-  EXPECT_EQ(expected, gin::V8ToString(isolate(), source));
+-  {
+-    base::AutoLock lock(source_map.lock_);
+-    EXPECT_EQ(1u, source_map.cached_sources_.size());
+-  }
+ }
+ 
+ }  // namespace extensions
+diff --git a/extensions/renderer/static_v8_external_one_byte_string_resource.cc b/extensions/renderer/static_v8_external_one_byte_string_resource.cc
+deleted file mode 100644
+index f90f76f3dd1510f975f0d4c46f4edffab9aefc9b..0000000000000000000000000000000000000000
+--- a/extensions/renderer/static_v8_external_one_byte_string_resource.cc
++++ /dev/null
+@@ -1,27 +0,0 @@
+-// Copyright 2014 The Chromium Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in the LICENSE file.
+-
+-#include "extensions/renderer/static_v8_external_one_byte_string_resource.h"
+-
+-#include <string_view>
+-
+-namespace extensions {
+-
+-StaticV8ExternalOneByteStringResource::StaticV8ExternalOneByteStringResource(
+-    std::string_view buffer)
+-    : buffer_(buffer) {}
+-
+-StaticV8ExternalOneByteStringResource::
+-    ~StaticV8ExternalOneByteStringResource() {
+-}
+-
+-const char* StaticV8ExternalOneByteStringResource::data() const {
+-  return buffer_.data();
+-}
+-
+-size_t StaticV8ExternalOneByteStringResource::length() const {
+-  return buffer_.length();
+-}
+-
+-}  // namespace extensions
+diff --git a/extensions/renderer/static_v8_external_one_byte_string_resource.h b/extensions/renderer/static_v8_external_one_byte_string_resource.h
+deleted file mode 100644
+index 4dc0bc19d45921fbe2e4ffdf800f82dc14ac416f..0000000000000000000000000000000000000000
+--- a/extensions/renderer/static_v8_external_one_byte_string_resource.h
++++ /dev/null
+@@ -1,35 +0,0 @@
+-// Copyright 2014 The Chromium Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in the LICENSE file.
+-
+-#ifndef EXTENSIONS_RENDERER_STATIC_V8_EXTERNAL_ONE_BYTE_STRING_RESOURCE_H_
+-#define EXTENSIONS_RENDERER_STATIC_V8_EXTERNAL_ONE_BYTE_STRING_RESOURCE_H_
+-
+-#include <stddef.h>
+-
+-#include <string_view>
+-
+-#include "base/compiler_specific.h"
+-#include "v8/include/v8-primitive.h"
+-
+-namespace extensions {
+-
+-// A very simple implementation of v8::ExternalAsciiStringResource that just
+-// wraps a buffer. The buffer must outlive the v8 runtime instance this resource
+-// is used in.
+-class StaticV8ExternalOneByteStringResource
+-    : public v8::String::ExternalOneByteStringResource {
+- public:
+-  explicit StaticV8ExternalOneByteStringResource(std::string_view buffer);
+-  ~StaticV8ExternalOneByteStringResource() override;
+-
+-  const char* data() const override;
+-  size_t length() const override;
+-
+- private:
+-  std::string_view buffer_;
+-};
+-
+-}  // namespace extensions
+-
+-#endif  // EXTENSIONS_RENDERER_STATIC_V8_EXTERNAL_ONE_BYTE_STRING_RESOURCE_H_
+diff --git a/extensions/renderer/v8_schema_registry.cc b/extensions/renderer/v8_schema_registry.cc
+index c63b789728ad6902f83e5559c0a464f87a4a3bdb..e813286acbc79fcae15f073a34dd23d9189f2802 100644
+--- a/extensions/renderer/v8_schema_registry.cc
++++ b/extensions/renderer/v8_schema_registry.cc
+@@ -20,7 +20,6 @@
+ #include "extensions/common/mojom/host_id.mojom.h"
+ #include "extensions/renderer/object_backed_native_handler.h"
+ #include "extensions/renderer/script_context.h"
+-#include "extensions/renderer/static_v8_external_one_byte_string_resource.h"
+ #include "extensions/renderer/v8_helpers.h"
+ #include "v8/include/v8-container.h"
+ #include "v8/include/v8-context.h"
+@@ -169,10 +168,8 @@ v8::Local<v8::Object> V8SchemaRegistry::GetSchema(v8::Isolate* isolate,
+   std::string_view schema_string =
+       ExtensionAPI::GetSharedInstance()->GetSchemaStringPiece(api);
+   CHECK(!schema_string.empty());
+-  v8::MaybeLocal<v8::String> v8_maybe_string = v8::String::NewExternalOneByte(
+-      isolate, new StaticV8ExternalOneByteStringResource(schema_string));
+   v8::Local<v8::String> v8_schema_string;
+-  CHECK(v8_maybe_string.ToLocal(&v8_schema_string));
++  CHECK(v8_helpers::ToV8String(isolate, schema_string, &v8_schema_string));
+ 
+   v8::MaybeLocal<v8::Value> v8_maybe_schema_value =
+       v8::JSON::Parse(context, v8_schema_string);
+-- 
+2.43.0
+
