@@ -20,4 +20,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261204-2244 · SEGURIDAD-PORTES-33 · buzon/LOCAL/20261205-0100-MOTOR-48-gl-respaldo-11-12 · confirmado 20261204-2250 buzon/COORDINACION/20261204-2250-SEGURIDAD-PORTES-33-veredicto-gl-11-12.md
 - 20261204-2303 · MOTOR-48 · buzon/COORDINACION/20261205-0010-LOCAL-25-flysync-solape · confirmado 20261204-2304 mensaje de MOTOR-48
 - 20261205-0936 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261205-0936-COORDINACION-cierre-siguiente-4-330.md · enviado
-- 20261205-0936 · MOTOR-48 · buzon/NUBE-MOTOR/20261205-0936-COORDINACION-candidata-330-arbol-unico.md · enviado
+- 20261205-0936 · MOTOR-48 · buzon/NUBE-MOTOR/20261205-0936-COORDINACION-candidata-330-arbol-unico.md · confirmado 20261205-0937 mensaje de MOTOR-48 (unas 3 h tras las puntas de SEGURIDAD)
