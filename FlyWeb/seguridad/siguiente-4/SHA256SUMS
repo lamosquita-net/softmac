@@ -90,3 +90,4 @@ db4bb4b5b1eab972360ba876e47be23f01cca5ef1ef6b72f39da40507bf40ff3  brave-core/001
 0935960f64d44d5337cdf6ae8c3406b12f59cbaadc3909b9705436abffbde8a1  chromium/0071-M156-Download-Bubble-Don-t-copy-rows-without-a-valid.patch
 2c2ec3973627bf838c2b8c33b26c9d1fe560ad01b1abe97246425b8bbbe75801  chromium/0072-M156-media-Enforce-sequence-affinity-in-MediaEngagem.patch
 a5a834b06c65e8185a5e3760a0901dff1855cb402a969c51795d7a4e37b68ec6  chromium/0073-M156-MimeHandlerView-Guard-PostMessageSupport-during.patch
+1ae04874f3c2fe4fbaca81013b895acb616c8f4617ed8e067c50068869b2d3f1  brave-core/0015-v8-use-trusted-page-metadata-flags-in-the-GC-4b4dc90.patch
