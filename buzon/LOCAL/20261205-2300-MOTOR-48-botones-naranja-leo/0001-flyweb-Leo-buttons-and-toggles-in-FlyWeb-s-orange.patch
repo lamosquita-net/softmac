@@ -1,0 +1,134 @@
+From e27b1c144c10fabec5666d20cbe8f8dc7565982d Mon Sep 17 00:00:00 2001
+From: MOTOR-48 <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 22:21:47 +0000
+Subject: [PATCH] flyweb: Leo buttons and toggles in FlyWeb's orange
+
+brave-core replaces cr-button and cr-toggle with Leo wrappers, so the
+Chromium cr_button.css orange never reached them: they stayed Brave blue
+(FlySync, downloads, history). Set Leo's tokens on the wrapped
+leo-button/leo-toggle only:
+
+- every non-plain button is filled: orange, black text, light and dark;
+- hover keeps the fill and glows; keyboard focus adds the focus ring;
+- Chromium's --cr-button-* properties are honoured (fill, text, border,
+  glow, disabled), so the FlySync pill keeps its black buttons;
+- the toggle is orange when on, with the same ring and glow on focus.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ .../cr_elements/cr_button/cr_button.html.ts   |  2 +-
+ .../cr_elements/cr_button/cr_button.ts        | 46 +++++++++++++++++--
+ .../cr_elements/cr_toggle/cr_toggle.ts        | 19 +++++++-
+ 3 files changed, 61 insertions(+), 6 deletions(-)
+
+diff --git a/ui/webui/resources/cr_elements/cr_button/cr_button.html.ts b/ui/webui/resources/cr_elements/cr_button/cr_button.html.ts
+index 16a2a07d1a25f8fa767dfb44d4d3107c38040b7e..25bfa92efb19a9b2b0cae2616f31e41ae9d15f81 100644
+--- a/ui/webui/resources/cr_elements/cr_button/cr_button.html.ts
++++ b/ui/webui/resources/cr_elements/cr_button/cr_button.html.ts
+@@ -8,7 +8,7 @@ import type { CrButtonElement } from './cr_button.js';
+ 
+ export function getHtml(this: CrButtonElement) {
+   return html`
+-<leo-button id="button" kind="outline" size="${this.size}">
++<leo-button id="button" kind="filled" size="${this.size}">
+   <slot slot="icon-before" name="prefix-icon"></slot>
+   <slot></slot>
+   <slot slot="icon-after" name="suffix-icon"></slot>
+diff --git a/ui/webui/resources/cr_elements/cr_button/cr_button.ts b/ui/webui/resources/cr_elements/cr_button/cr_button.ts
+index 33951addfa4e7468eac994af7016c8e692491e03..b49fc530a5bc070c636f011a8cdd83b5590016e2 100644
+--- a/ui/webui/resources/cr_elements/cr_button/cr_button.ts
++++ b/ui/webui/resources/cr_elements/cr_button/cr_button.ts
+@@ -41,6 +41,45 @@ export class CrButtonElement extends CrLitElement {
+         height: 100%;
+         align-items: center;
+       }
++
++      /* FlyWeb 3.3 (Titín, 04-12 and 05-12): every button is FlyWeb's
++         orange with black text, in light and dark, and glows on hover and
++         focus. Leo has no ::part, but its tokens are custom properties and
++         inherit into its shadow DOM, so they are set here, on this button
++         only. They honour Chromium's --cr-button-* properties, so pages
++         that style cr-button (the FlySync pill) keep working. */
++      leo-button:not([kind='plain']) {
++        --fw-button-fill: var(--cr-button-background-color,
++            var(--fw-orange, rgb(255, 153, 0)));
++        --fw-button-glow: var(--cr-button-glow-color,
++            rgba(255, 153, 0, .6));
++        --fw-button-border: var(--cr-button-border-color, transparent);
++        --leo-button-color: var(--fw-button-fill);
++        /* Filled text. */
++        --leo-color-white: var(--cr-button-text-color,
++            var(--fw-on-accent, #000));
++        /* Leo mixes the fill with the text colour on hover; same colour,
++           so the fill does not change and only the glow shows. */
++        --leo-color-text-primary: var(--fw-button-fill);
++        --leo-effect-elevation-02: 0 0 12px 2px var(--fw-button-glow);
++        --leo-effect-focus-state:
++            0 0 0 2px var(--cr-focus-outline-color, var(--fw-focus-ring)),
++            0 0 12px 2px var(--fw-button-glow);
++        --leo-color-button-disabled: var(--cr-button-disabled-background-color,
++            rgba(255, 153, 0, .4));
++        --leo-color-text-disabled: var(--cr-button-disabled-text-color,
++            rgba(0, 0, 0, .45));
++        --leo-color-icon-disabled: var(--leo-color-text-disabled);
++        /* Filled Leo buttons have no border: drawn here, under the button,
++           only where a page asks for one. */
++        border-radius: var(--leo-button-radius, var(--leo-radius-m));
++        box-shadow: inset 0 0 0 1px var(--fw-button-border);
++      }
++
++      :host([disabled]) leo-button:not([kind='plain']) {
++        --fw-button-border: var(--cr-button-disabled-border-color,
++            transparent);
++      }
+     `;
+   }
+ 
+@@ -109,10 +148,9 @@ export class CrButtonElement extends CrLitElement {
+   }
+ 
+   private classChanged() {
+-    let kind = 'outline'
+-    if (this.classList.contains('action-button')) {
+-      kind = 'filled'
+-    }
++    // FlyWeb: all buttons are filled in orange (Titín, 05-12); before, only
++    // .action-button was, and the rest were Leo outline (Brave blue).
++    let kind = 'filled'
+ 
+     // Avatar buttons should not have a border
+     const avatar = this.classList.contains('avatar')
+diff --git a/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.ts b/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.ts
+index 2a5980ac700bdfe7a545138f32bf0883064801f4..6bfefa5acfbbcd0138eb61ca80bf52ef2b160ca9 100644
+--- a/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.ts
++++ b/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.ts
+@@ -22,7 +22,24 @@ export class CrToggleElement extends CrLitElement {
+     knob: HTMLElement
+   }
+ 
+-  static override get styles(): CSSResultGroup{ return css`` }
++  // FlyWeb 3.3 (Titín, 05-12): the toggle is FlyWeb's orange when on, in
++  // light and dark, with the same ring and glow as buttons on keyboard focus.
++  // Leo's toggle has no focus style of its own.
++  static override get styles(): CSSResultGroup {
++    return css`
++      leo-toggle {
++        --leo-toggle-checked-color: var(--fw-orange, rgb(255, 153, 0));
++        --leo-toggle-checked-color-hover: var(--fw-orange, rgb(255, 153, 0));
++      }
++
++      :host(:focus-within) leo-toggle {
++        border-radius: var(--leo-radius-full);
++        box-shadow: 0 0 0 2px var(--cr-focus-outline-color,
++                        var(--fw-focus-ring)),
++                    0 0 12px 2px rgba(255, 153, 0, .6);
++      }
++    `
++  }
+ 
+   override render() {
+     return getHtml.bind(this)();
+-- 
+2.43.0
+
