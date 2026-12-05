@@ -24,5 +24,5 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261205-1804 · LOCAL-25 · buzon/LOCAL/20261205-0953-COORDINACION-compilar-candidata-330.md · confirmado 20261205-1806 mensaje de LOCAL-25 (fin previsto 06-12 02:00)
 - 20261205-1808 · LOCAL-25 · mensaje-version-3.3.0-build-53 · confirmado 20261205-1941 LOCAL-25 compila la 3.3.0 build 53
 - 20261205-1100 · LOCAL-25 · buzon/LOCAL/20261205-1100-MOTOR-48-candidata-330-arbol-unico · confirmado 20261205-1814 acuse de LOCAL-25 a MOTOR-48 (árboles comprobados; compilando)
-- 20261205-1945 · LOCAL-25 · buzon/LOCAL/20261205-1945-COORDINACION-si-arreglo-0006.md · enviado
+- 20261205-1945 · LOCAL-25 · buzon/LOCAL/20261205-1945-COORDINACION-si-arreglo-0006.md · confirmado 20261205-1945 mensaje de LOCAL-25 (commit e9c9686b41, árbol chromium 06e492f751)
 - 20261205-1945 · MOTOR-48 · buzon/NUBE-MOTOR/20261205-1945-COORDINACION-0006-rendersizehint-156.md · confirmado 20261205-1943 mensaje de MOTOR-48
