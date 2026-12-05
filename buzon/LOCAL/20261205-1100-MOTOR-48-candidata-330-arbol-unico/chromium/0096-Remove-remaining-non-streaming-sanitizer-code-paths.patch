@@ -1,0 +1,454 @@
+From 2f3d2c1910b16b8e354075f41ba57b3d89da2dc8 Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Wed, 7 Oct 2026 02:52:38 -0700
+Subject: [PATCH 096/111] Remove remaining non-streaming sanitizer code paths
+
+Though StreamingSanitizer flag is removed, there are still a few
+code paths that use the non-streaming sanitizer.
+
+This removes them and aligns all existing code paths to use the
+streaming sanitizer instead.
+
+Migrate Skeleton::ParseSkeletonHTML and SanitizerTest to use
+StreamingSanitizer via Document::SetContent, and avoid creating a
+StreamingSanitizer in unsafe mode when no sanitizer options are present
+
+Bug: 498272014
+Change-Id: I2a083e96e2bfa1369b035b1b94e1021ca4e608bd
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8517227
+Reviewed-by: Daniel Vogelheim <vogelheim@chromium.org>
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Cr-Commit-Position: refs/heads/main@{#1713258}
+(cherry picked from commit fb9eb6489b874f399da5726873f7bba75f868f5d)
+---
+ .../blink/renderer/core/dom/document.cc       |  6 +-
+ .../blink/renderer/core/dom/element.cc        |  6 +-
+ third_party/blink/renderer/core/dom/range.cc  |  2 +-
+ .../blink/renderer/core/dom/shadow_root.cc    |  2 +-
+ .../core/html/parser/fragment_parser.cc       | 25 ++----
+ .../renderer/core/sanitizer/sanitizer.cc      | 83 +------------------
+ .../blink/renderer/core/sanitizer/sanitizer.h | 17 +---
+ .../renderer/core/sanitizer/sanitizer_api.cc  | 39 +--------
+ .../renderer/core/sanitizer/sanitizer_api.h   |  5 --
+ .../core/sanitizer/sanitizer_unittest.cc      |  6 +-
+ .../blink/renderer/core/skeleton/skeleton.cc  |  6 +-
+ 11 files changed, 32 insertions(+), 165 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
+index e91b9a9b0002dec0a0e59af10b144c2de507bb37..94d6aaa03d47f6d55c4bc78d57af703a48d24a83 100644
+--- a/third_party/blink/renderer/core/dom/document.cc
++++ b/third_party/blink/renderer/core/dom/document.cc
+@@ -2012,6 +2012,9 @@ void Document::SetContent(const String& content,
+   parser_->Append(content);
+   close();
+ 
++  if (sanitizer) {
++    sanitizer->DidParseDocument(this);
++  }
+   sanitizer_ = nullptr;
+ }
+ 
+@@ -10293,9 +10296,6 @@ Document* Document::parseHTMLInternal(ExecutionContext* context,
+   doc->setAllowDeclarativeShadowRoots(true);
+   doc->SetContent(html, sanitizer);
+   doc->SetMimeType(keywords::kTextHtml);
+-  if (sanitizer) {
+-    sanitizer->DidParseDocument(doc);
+-  }
+   return doc;
+ }
+ 
+diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
+index 8a39358f0965c720e9b1beb2c0e637fec3038221..e042a3b0233eedcea02cc09950e939068e77c40b 100644
+--- a/third_party/blink/renderer/core/dom/element.cc
++++ b/third_party/blink/renderer/core/dom/element.cc
+@@ -9866,7 +9866,7 @@ void Element::setInnerHTML(
+   auto [compliant_string, resolved_options] =
+       TrustedTypesCheckForLegacyFragment(
+           html, GetExecutionContext(), trusted_types_names::kElement,
+-          trusted_types_names::kInnerHTML, GetDocument().IsXMLDocument(),
++          trusted_types_names::kInnerHTML, !GetDocument().IsHTMLDocument(),
+           exception_state);
+   if (exception_state.HadException()) {
+     return;
+@@ -9968,7 +9968,7 @@ void Element::setOuterHTML(
+   auto [compliant_string, resolved_options] =
+       TrustedTypesCheckForLegacyFragment(
+           html, GetExecutionContext(), trusted_types_names::kElement,
+-          trusted_types_names::kOuterHTML, GetDocument().IsXMLDocument(),
++          trusted_types_names::kOuterHTML, !GetDocument().IsHTMLDocument(),
+           exception_state);
+   if (exception_state.HadException()) {
+     return;
+@@ -10246,7 +10246,7 @@ void Element::insertAdjacentHTML(const String& where,
+   String compliant_string = TrustedTypesCheckForFragment(
+       html, resolved_options, GetExecutionContext(),
+       trusted_types_names::kElement, trusted_types_names::kInsertAdjacentHTML,
+-      GetDocument().IsXMLDocument(), exception_state);
++      !GetDocument().IsHTMLDocument(), exception_state);
+   if (exception_state.HadException()) {
+     return;
+   }
+diff --git a/third_party/blink/renderer/core/dom/range.cc b/third_party/blink/renderer/core/dom/range.cc
+index eeb8ae75ada330d0fedd250be4a7f9d1f529726e..ac67dbb89e3b9fb92b691e116f963db7e2fbac00 100644
+--- a/third_party/blink/renderer/core/dom/range.cc
++++ b/third_party/blink/renderer/core/dom/range.cc
+@@ -1012,7 +1012,7 @@ DocumentFragment* Range::createContextualFragment(
+       markup, resolved_options, owner_document_->GetExecutionContext(),
+       trusted_types_names::kRange,
+       trusted_types_names::kCreateContextualFragment,
+-      owner_document_->IsXMLDocument(), exception_state);
++      !owner_document_->IsHTMLDocument(), exception_state);
+ 
+   if (exception_state.HadException()) {
+     return nullptr;
+diff --git a/third_party/blink/renderer/core/dom/shadow_root.cc b/third_party/blink/renderer/core/dom/shadow_root.cc
+index 610623188db1a022cd6a56730f43cbbc6da8608d..77a9c7bb09f799b9a8fc73e69699bc96f584e782 100644
+--- a/third_party/blink/renderer/core/dom/shadow_root.cc
++++ b/third_party/blink/renderer/core/dom/shadow_root.cc
+@@ -172,7 +172,7 @@ void ShadowRoot::setInnerHTML(
+   auto [compliant_string, resolved_options] =
+       TrustedTypesCheckForLegacyFragment(
+           html, GetExecutionContext(), trusted_types_names::kShadowRoot,
+-          trusted_types_names::kInnerHTML, GetDocument().IsXMLDocument(),
++          trusted_types_names::kInnerHTML, !GetDocument().IsHTMLDocument(),
+           exception_state);
+   if (exception_state.HadException()) {
+     return;
+diff --git a/third_party/blink/renderer/core/html/parser/fragment_parser.cc b/third_party/blink/renderer/core/html/parser/fragment_parser.cc
+index ddf1bde5028dc0cd1aae09d12b6bd44be24c5a9c..06b1ae097d4214e91d5bf19b7e16c925d9b933b9 100644
+--- a/third_party/blink/renderer/core/html/parser/fragment_parser.cc
++++ b/third_party/blink/renderer/core/html/parser/fragment_parser.cc
+@@ -139,6 +139,7 @@ DocumentFragment* ParseHTMLFragmentInternal(
+     return fragment;
+   }
+ 
++  CHECK(!sanitizer);
+   bool was_valid = fragment->ParseXML(markup, context_element, exception_state,
+                                       parser_content_policy);
+   if (!was_valid) {
+@@ -249,14 +250,11 @@ DocumentFragment* ParseHTMLFragment(const String& markup,
+           ? kAllowScriptingContentAndDoNotMarkAlreadyStarted
+           : kAllowScriptingContent;
+ 
+-  const bool should_sanitize =
+-      options.WillSanitize() ||
+-      (config.sanitizer_mode == Sanitizer::Mode::kSafe);
+-
+-  StreamingSanitizer* streaming_sanitizer = nullptr;
+-  if (should_sanitize) {
+-    streaming_sanitizer = SanitizerAPI::CreateStreamingSanitizer(
+-        config.sanitizer_mode, options, exception_state);
++  StreamingSanitizer* streaming_sanitizer =
++      SanitizerAPI::CreateStreamingSanitizer(config.sanitizer_mode, options,
++                                             exception_state);
++  if (exception_state.HadException()) {
++    return nullptr;
+   }
+ 
+   if (streaming_sanitizer &&
+@@ -268,17 +266,10 @@ DocumentFragment* ParseHTMLFragment(const String& markup,
+   DocumentFragment* fragment = ParseHTMLFragmentInternal(
+       markup, config.context_element, content_policy,
+       config.parse_declarative_shadows, config.force_html,
+-      should_sanitize ? ForceInertTemplate::kForce
+-                      : ForceInertTemplate::kDontForce,
++      streaming_sanitizer ? ForceInertTemplate::kForce
++                          : ForceInertTemplate::kDontForce,
+       config.registry, exception_state, streaming_sanitizer);
+ 
+-  if (fragment && should_sanitize &&
+-      (!streaming_sanitizer || !fragment->GetDocument().IsHTMLDocument())) {
+-    SanitizerAPI::SanitizeInternal(config.sanitizer_mode,
+-                                   config.context_element, fragment, options,
+-                                   exception_state);
+-  }
+-
+   if (exception_state.HadException()) {
+     return nullptr;
+   }
+diff --git a/third_party/blink/renderer/core/sanitizer/sanitizer.cc b/third_party/blink/renderer/core/sanitizer/sanitizer.cc
+index 3c58319ac515f0374665e9409de06fb63f7b62c4..100fd708fb18cd3bac420b9360414a987d9bf48b 100644
+--- a/third_party/blink/renderer/core/sanitizer/sanitizer.cc
++++ b/third_party/blink/renderer/core/sanitizer/sanitizer.cc
+@@ -958,40 +958,7 @@ void Sanitizer::SanitizeJavascriptNavigationAttributes(Element* element,
+   }
+ }
+ 
+-void Sanitizer::SanitizeTemplate(Node* node, Mode safe) const {
+-  // https://wicg.github.io/sanitizer-api/#sanitize-core,
+-  // Step 1.5.5: Recurse into template content.
+-  if (IsA<HTMLTemplateElement>(node)) {
+-    Node* content = To<HTMLTemplateElement>(node)->content();
+-    if (content) {
+-      Sanitize(content, safe);
+-    }
+-  }
+-  // Step 1.5.6: Recurse into shadow.
+-  if (node->GetShadowRoot()) {
+-    Node* shadow_root = &node->GetShadowRoot()->RootNode();
+-    CHECK(shadow_root);
+-    Sanitize(shadow_root, safe);
+-  }
+-}
+-
+-void Sanitizer::SanitizeSafe(Node* root) const {
+-  // TODO(vogelheim): This is hideously inefficient, but very easy to implement.
+-  // We'll use this for now, so we can fully build out tests & other
+-  // infrastructure, and worry about efficiency later.
+-  CHECK(!root->GetDocument().IsActive());
+-  Sanitizer* safe = MakeGarbageCollected<Sanitizer>();
+-  safe->setFrom(*this);
+-  safe->removeUnsafe();
+-  safe->Sanitize(root, Mode::kSafe);
+-}
+-
+-void Sanitizer::SanitizeUnsafe(Node* root) const {
+-  CHECK(!root->GetDocument().IsActive());
+-  Sanitize(root, Mode::kUnsafe);
+-}
+-
+-Sanitizer::Action Sanitizer::ActionForNode(Node* node, Node* root) const {
++Sanitizer::Action Sanitizer::ActionForNode(Node* node) const {
+   switch (node->getNodeType()) {
+     case Node::NodeType::kElementNode: {
+       // Step 5: Child implements Element.
+@@ -1044,7 +1011,6 @@ Sanitizer::Action Sanitizer::ActionForNode(Node* node, Node* root) const {
+     case Node::NodeType::kDocumentTypeNode:
+       // Step 2: If child implement DocumentType, then continue.
+       // Should only happen when parsing full documents w/ parseHTML.
+-      DCHECK(root->IsDocumentNode());
+       return Action::kKeep;
+     default:
+       // Step 1: Assert: child implements Text, Comment, Element, DocType.
+@@ -1068,51 +1034,8 @@ void ReplaceWithChildren(Node& node) {
+ }
+ }  // namespace
+ 
+-void Sanitizer::Sanitize(Node* root, Mode safe) const {
+-  // https://wicg.github.io/sanitizer-api/#sanitize-core
+-  // This is structured a little differently than the spec, for better
+-  // readability. For step 1.5, we may call into helper methods.
+-
+-  SanitizeTemplate(root, safe);
+-  Node* node = NodeTraversal::Next(*root);
+-  while (node) {
+-    switch (ActionForNode(node, root)) {
+-      case Action::kKeepElement: {
+-        // This performs Steps 5.5 - 5.9:
+-        CHECK_EQ(node->getNodeType(), Node::NodeType::kElementNode);
+-        ProcessElement(To<Element>(node), safe);
+-        SanitizeTemplate(node, safe);
+-        node = NodeTraversal::Next(*node);
+-        break;
+-      }
+-      case Action::kKeep: {
+-        CHECK_NE(node->getNodeType(), Node::NodeType::kElementNode);
+-        node = NodeTraversal::Next(*node);
+-        break;
+-      }
+-      case Action::kReplaceWithChildren: {
+-        // Steps 5.2.*:
+-        CHECK_EQ(node->getNodeType(), Node::NodeType::kElementNode);
+-        Node* next_node = node->firstChild();
+-        if (!next_node) {
+-          next_node = NodeTraversal::Next(*node);
+-        }
+-        ReplaceWithChildren(*node);
+-        node = next_node;
+-        break;
+-      }
+-      case Action::kDrop: {
+-        Node* next_node = NodeTraversal::NextSkippingChildren(*node);
+-        node->parentNode()->removeChild(node);
+-        node = next_node;
+-        break;
+-      }
+-    }
+-  }
+-}
+-
+ Sanitizer::Action Sanitizer::SanitizeSingleNode(Node* node, Mode safe) const {
+-  Action action = ActionForNode(node, node);
++  Action action = ActionForNode(node);
+   if (action == Action::kKeepElement) {
+     ProcessElement(To<Element>(node), safe);
+     return Action::kKeep;
+@@ -1518,7 +1441,7 @@ bool Sanitizer::AllowIsAttribute(const QualifiedName& element_name) const {
+ void StreamingSanitizer::DidParseDocument(Document* document) {
+   Element* root = document->documentElement();
+   CHECK(root);
+-  switch (sanitizer_->ActionForNode(root, root)) {
++  switch (sanitizer_->ActionForNode(root)) {
+     case Sanitizer::Action::kKeepElement:
+       sanitizer_->ProcessElement(root, mode_);
+       break;
+diff --git a/third_party/blink/renderer/core/sanitizer/sanitizer.h b/third_party/blink/renderer/core/sanitizer/sanitizer.h
+index 9ed9142d2b2530a045f7648f7f70f59bdc0f3c40..b171e09e240efd4b9a7455feaa96d1652c2a5317 100644
+--- a/third_party/blink/renderer/core/sanitizer/sanitizer.h
++++ b/third_party/blink/renderer/core/sanitizer/sanitizer.h
+@@ -100,11 +100,6 @@ class CORE_EXPORT Sanitizer final : public ScriptWrappable {
+   bool AllowProcessingInstruction(const AtomicString& target);
+   bool RemoveProcessingInstruction(const AtomicString& target);
+ 
+-  // The core methods (not directly exposed to the API): Recursively sanitize
+-  // the node according to the current config.
+-  void SanitizeSafe(Node* node) const;
+-  void SanitizeUnsafe(Node* node) const;
+-
+   // Unit test support:
+   const SanitizerNameSet* AllowElements() const {
+     return allow_elements_.get();
+@@ -130,7 +125,7 @@ class CORE_EXPORT Sanitizer final : public ScriptWrappable {
+     return comments_ == SanitizerBoolWithAbsence::kTrue;
+   }
+ 
+-  Action ActionForNode(Node* node, Node* root) const;
++  Action ActionForNode(Node* node) const;
+   // Sanitizes a node insertion operation. Can modify element attributes, change
+   // the insertion target, or discard the element. Returns the adjusted
+   // insertion target, or null if the element is to be discarded.
+@@ -145,17 +140,12 @@ class CORE_EXPORT Sanitizer final : public ScriptWrappable {
+   // Helper for constructors: Copy from other Sanitizer.
+   void setFrom(const Sanitizer&);
+ 
+-  FRIEND_TEST_ALL_PREFIXES(SanitizerTest, SvgSetWithMultipleColons);
+-
+  private:
+   enum class SanitizerBoolWithAbsence { kAbsent, kTrue, kFalse };
+ 
+-  // Helper methods for SanitizeSafe/Unsafe:
+-  void Sanitize(Node* node, Mode safe) const;
+   void SanitizeElement(Element* element, Mode safe) const;
+   void SanitizeJavascriptNavigationAttributes(Element* element,
+                                               Mode safe) const;
+-  void SanitizeTemplate(Node* node, Mode safe) const;
+   bool KeepAttribute(const SanitizerNameSet* allow_per_element,
+                      const SanitizerNameSet* remove_per_element,
+                      const QualifiedName& attribute) const;
+@@ -195,7 +185,8 @@ class CORE_EXPORT Sanitizer final : public ScriptWrappable {
+   SanitizerBoolWithAbsence comments_;
+ };
+ 
+-class StreamingSanitizer : public GarbageCollected<StreamingSanitizer> {
++class CORE_EXPORT StreamingSanitizer
++    : public GarbageCollected<StreamingSanitizer> {
+  public:
+   StreamingSanitizer(const Sanitizer* sanitizer, Sanitizer::Mode mode)
+       : sanitizer_(sanitizer), mode_(mode) {}
+@@ -211,7 +202,7 @@ class StreamingSanitizer : public GarbageCollected<StreamingSanitizer> {
+   }
+ 
+   Sanitizer::Action CheckSanitizerAction(Node* node) const {
+-    return sanitizer_->ActionForNode(node, node);
++    return sanitizer_->ActionForNode(node);
+   }
+ 
+   // Special treaming for parser-processed HTML feature:
+diff --git a/third_party/blink/renderer/core/sanitizer/sanitizer_api.cc b/third_party/blink/renderer/core/sanitizer/sanitizer_api.cc
+index be24655f37845bed611b8d19312c1748bbd6fd81..77151923b42e515796866e72765bd47c47e6475d 100644
+--- a/third_party/blink/renderer/core/sanitizer/sanitizer_api.cc
++++ b/third_party/blink/renderer/core/sanitizer/sanitizer_api.cc
+@@ -60,46 +60,13 @@ bool SanitizerAPI::AllowMutatingRootElement(
+          !svg_names::kScriptTag.Matches(real_element->TagQName());
+ }
+ 
+-void SanitizerAPI::SanitizeInternal(Sanitizer::Mode mode,
+-                                    const ContainerNode* context_element,
+-                                    ContainerNode* root_element,
+-                                    FragmentParserOptions options,
+-                                    ExceptionState& exception_state) {
+-  // Per spec, we need to parse & sanitize into an inert (non-active) document.
+-  CHECK(!root_element->GetDocument().IsActive());
+-
+-  if (exception_state.HadException()) {
+-    root_element->setTextContent("");
+-    return;
+-  }
+-
+-  if (!AllowMutatingRootElement(mode, context_element)) {
+-    root_element->setTextContent("");
+-    return;
+-  }
+-
+-  const Sanitizer* sanitizer =
+-      SanitizerFromOptions(options, mode, exception_state);
+-  if (exception_state.HadException()) {
+-    root_element->setTextContent("");
+-    return;
+-  }
+-
+-  CHECK(sanitizer);
+-  switch (mode) {
+-    case Sanitizer::Mode::kSafe:
+-      sanitizer->SanitizeSafe(root_element);
+-      break;
+-    case Sanitizer::Mode::kUnsafe:
+-      sanitizer->SanitizeUnsafe(root_element);
+-      break;
+-  }
+-}
+-
+ StreamingSanitizer* SanitizerAPI::CreateStreamingSanitizer(
+     Sanitizer::Mode mode,
+     FragmentParserOptions options,
+     ExceptionState& exception_state) {
++  if (mode == Sanitizer::Mode::kUnsafe && !options.WillSanitize()) {
++    return nullptr;
++  }
+   const Sanitizer* sanitizer =
+       SanitizerFromOptions(options, mode, exception_state);
+   if (exception_state.HadException()) {
+diff --git a/third_party/blink/renderer/core/sanitizer/sanitizer_api.h b/third_party/blink/renderer/core/sanitizer/sanitizer_api.h
+index 9031b018658c168001408ffcfe5c6371078925a6..3ae353e0c67caea14d6fb4946213aeeeabe525ed 100644
+--- a/third_party/blink/renderer/core/sanitizer/sanitizer_api.h
++++ b/third_party/blink/renderer/core/sanitizer/sanitizer_api.h
+@@ -18,11 +18,6 @@ class FragmentParserOptions;
+ 
+ class CORE_EXPORT SanitizerAPI final {
+  public:
+-  static void SanitizeInternal(Sanitizer::Mode mode,
+-                               const ContainerNode* context_element,
+-                               ContainerNode* root_element,
+-                               FragmentParserOptions options,
+-                               ExceptionState& exception_state);
+   static bool AllowMutatingRootElement(Sanitizer::Mode mode,
+                                        const ContainerNode* context_element);
+   static StreamingSanitizer* CreateStreamingSanitizer(
+diff --git a/third_party/blink/renderer/core/sanitizer/sanitizer_unittest.cc b/third_party/blink/renderer/core/sanitizer/sanitizer_unittest.cc
+index 0d376b9bb24639abc140a29a6a8fba4af30b03d1..9be58cb5dfac470c733ea29437ff6df486e13358 100644
+--- a/third_party/blink/renderer/core/sanitizer/sanitizer_unittest.cc
++++ b/third_party/blink/renderer/core/sanitizer/sanitizer_unittest.cc
+@@ -34,9 +34,9 @@ TEST_P(SanitizerTest, SvgSetWithMultipleColons) {
+   // Payload from crbug.com/487863654.
+   const char* payload =
+       R"X(<svg viewBox="0 0 240 80" xmlns:xlink="http://www.w3.org/1999/xlink"><a id="foo"><text x="20" y="20">click me</text></a><set href="#foo" attributeName="xlink:href:x" to="javascript:alert()"></set></svg>)X";
+-  SetBodyInnerHTML(payload);
+-  Sanitizer::CreateEmpty()->Sanitize(GetDocument().body(),
+-                                     Sanitizer::Mode::kSafe);
++  GetDocument().SetContent(
++      payload, MakeGarbageCollected<StreamingSanitizer>(
++                   Sanitizer::CreateEmpty(), Sanitizer::Mode::kSafe));
+ 
+   if (split_on_first_colon) {
+     // Splitting on the first colon, per the DOM "validate and extract"
+diff --git a/third_party/blink/renderer/core/skeleton/skeleton.cc b/third_party/blink/renderer/core/skeleton/skeleton.cc
+index e5c282739cec7e3b055a2f3f0b2da6e14212d35e..6b44529bba161e677f8eb33f2fad35866e9ac930 100644
+--- a/third_party/blink/renderer/core/skeleton/skeleton.cc
++++ b/third_party/blink/renderer/core/skeleton/skeleton.cc
+@@ -190,9 +190,9 @@ void Skeleton::HTMLFetchFinished(const String& html, bool success) {
+ 
+ void Skeleton::ParseSkeletonHTML(const String& html) {
+   CHECK(skeleton_document_);
+-  skeleton_document_->SetContent(html);
+-  const Sanitizer* sanitizer = SanitizerBuiltins::GetBaseline();
+-  sanitizer->SanitizeSafe(skeleton_document_);
++  skeleton_document_->SetContent(
++      html, MakeGarbageCollected<StreamingSanitizer>(
++                SanitizerBuiltins::GetBaseline(), Sanitizer::Mode::kSafe));
+ }
+ 
+ void Skeleton::Trace(Visitor* visitor) const {
+-- 
+2.43.0
+

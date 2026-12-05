@@ -1,0 +1,215 @@
+From 97f1c5a1dcd3550ff99c80ba920a775336b05029 Mon Sep 17 00:00:00 2001
+From: Nate Chapin <japhet@chromium.org>
+Date: Wed, 2 Dec 2026 09:33:57 -0800
+Subject: [PATCH 023/111] [M156] [webapps] Compute CustomTabBarView close
+ visibility before child updates
+
+Original change's description:
+> [webapps] Compute CustomTabBarView close visibility before child updates
+>
+> Updating labels in CustomTabBarView::UpdateContents() synchronously
+> fires native accessibility events (such as EVENT_OBJECT_NAMECHANGE on
+> Windows). If an assistive technology callback synchronously closes the
+> tabs during that dispatch, WebContents is destroyed immediately while
+> widget teardown is deferred.
+>
+> All subsequent child view updates in CustomTabBarView::UpdateContents()
+> are safe to run with no active WebContents except computing close-button
+> visibility via contents->GetLastCommittedURL(). Compute `set_visible` up
+> front while reading `contents` before mutating child views.
+>
+> Fixed: 584271198
+> Change-Id: I6f1601d6e7418af9cc2368d1c1fd43772ff92ad2
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8840542
+> Commit-Queue: Nate Chapin <japhet@chromium.org>
+> Reviewed-by: manuk hovanesian <manukh@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1753695}
+
+(cherry picked from commit 5c2f97ce18e4679c1adfd077e648916ec3bea7d2)
+
+Bug: 590349130,584271198
+Change-Id: I6f1601d6e7418af9cc2368d1c1fd43772ff92ad2
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8864173
+Reviewed-by: manuk hovanesian <manukh@chromium.org>
+Commit-Queue: Nate Chapin <japhet@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2529}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../views/location_bar/custom_tab_bar_view.cc | 26 +++++---
+ .../views/location_bar/custom_tab_bar_view.h  |  4 +-
+ .../custom_tab_bar_view_browsertest.cc        | 63 +++++++++++++++++++
+ 3 files changed, 84 insertions(+), 9 deletions(-)
+
+diff --git a/chrome/browser/ui/views/location_bar/custom_tab_bar_view.cc b/chrome/browser/ui/views/location_bar/custom_tab_bar_view.cc
+index da5d3434deac410d8c897d2ac075925958f7cbea..c8d61dfec913a955be31e33d0e18f1a0e85b7ab8 100644
+--- a/chrome/browser/ui/views/location_bar/custom_tab_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/custom_tab_bar_view.cc
+@@ -201,6 +201,8 @@ class CustomTabBarTitleOriginView : public views::View {
+     return location_label_->GetElideBehavior();
+   }
+ 
++  views::Label* title_label_for_testing() const { return title_label_; }
++
+  private:
+   // Can be nullptr.
+   raw_ptr<views::Label> title_label_ = nullptr;
+@@ -401,6 +403,18 @@ void CustomTabBarView::UpdateContents() {
+           ? gfx::ElideBehavior::ELIDE_HEAD
+           : gfx::ElideBehavior::ELIDE_TAIL;
+ 
++  // Only show the 'X' button if:
++  // a) The current url is not in scope (no point showing a back to app button
++  // while in scope).
++  // And b), if the window started in scope (this is
++  // important for popup windows, which may be opened outside the app).
++  // Compute this before updating child views: Label::SetText() synchronously
++  // fires native accessibility events that may close the tab and destroy
++  // `contents`, whereas the child view updates below are safe when detached.
++  const bool set_visible =
++      IsInitialUrlInAppScope(app_controller) &&
++      !IsUrlInAppScope(app_controller, contents->GetLastCommittedURL());
++
+   title_origin_view_->Update(title, location, location_elide_behavior);
+   location_icon_view_->Update(/*suppress animations = */ false);
+ 
+@@ -410,14 +424,6 @@ void CustomTabBarView::UpdateContents() {
+   last_title_ = title;
+   last_location_ = location;
+ 
+-  // Only show the 'X' button if:
+-  // a) The current url is not in scope (no point showing a back to app button
+-  // while in scope).
+-  // And b), if the window started in scope (this is
+-  // important for popup windows, which may be opened outside the app).
+-  bool set_visible =
+-      IsInitialUrlInAppScope(app_controller) &&
+-      !IsUrlInAppScope(app_controller, contents->GetLastCommittedURL());
+   close_button_->SetVisible(set_visible);
+ 
+   DeprecatedLayoutImmediately();
+@@ -485,6 +491,10 @@ bool CustomTabBarView::IsShowingCloseButtonForTesting() const {
+   return close_button_->GetVisible();
+ }
+ 
++views::Label* CustomTabBarView::title_label_for_testing() const {
++  return title_origin_view_->title_label_for_testing();  // IN-TEST
++}
++
+ gfx::ElideBehavior CustomTabBarView::GetLocationElideBehaviorForTesting()
+     const {
+   return title_origin_view_->GetLocationElideBehaviorForTesting();  // IN-TEST
+diff --git a/chrome/browser/ui/views/location_bar/custom_tab_bar_view.h b/chrome/browser/ui/views/location_bar/custom_tab_bar_view.h
+index 301905117e2b3ad94725b07bad6df22ce2acdc55..3eeeff4d1784c0690e8090466dbf4404d6be60ae 100644
+--- a/chrome/browser/ui/views/location_bar/custom_tab_bar_view.h
++++ b/chrome/browser/ui/views/location_bar/custom_tab_bar_view.h
+@@ -25,8 +25,9 @@ class Rect;
+ 
+ namespace views {
+ class FlexLayout;
+-class MenuRunner;
+ class ImageButton;
++class Label;
++class MenuRunner;
+ }  // namespace views
+ 
+ class BrowserView;
+@@ -100,6 +101,7 @@ class CustomTabBarView : public views::AccessiblePaneView,
+   // Methods for testing.
+   std::u16string title_for_testing() const { return last_title_; }
+   std::u16string location_for_testing() const { return last_location_; }
++  views::Label* title_label_for_testing() const;
+   views::ImageButton* close_button_for_testing() const { return close_button_; }
+   ui::SimpleMenuModel* context_menu_for_testing() const {
+     return context_menu_model_.get();
+diff --git a/chrome/browser/ui/views/location_bar/custom_tab_bar_view_browsertest.cc b/chrome/browser/ui/views/location_bar/custom_tab_bar_view_browsertest.cc
+index 0662f5e8828e95bda5bfb493ca544d9c86499190..1c4bdbbfe2b84d401beb6676f1badd846ed44720 100644
+--- a/chrome/browser/ui/views/location_bar/custom_tab_bar_view_browsertest.cc
++++ b/chrome/browser/ui/views/location_bar/custom_tab_bar_view_browsertest.cc
+@@ -2,6 +2,9 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include <utility>
++
++#include "base/callback_list.h"
+ #include "base/command_line.h"
+ #include "base/i18n/icubridge/default_icu_locale.h"
+ #include "base/memory/raw_ptr.h"
+@@ -44,10 +47,13 @@
+ #include "content/public/test/test_navigation_observer.h"
+ #include "net/dns/mock_host_resolver.h"
+ #include "third_party/blink/public/common/features.h"
++#include "ui/accessibility/ax_enums.mojom.h"
+ #include "ui/base/clipboard/clipboard.h"
+ #include "ui/base/clipboard/test/clipboard_test_util.h"
+ #include "ui/base/mojom/menu_source_type.mojom.h"
++#include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/controls/button/image_button.h"
++#include "ui/views/controls/label.h"
+ 
+ namespace {
+ 
+@@ -886,3 +892,60 @@ IN_PROC_BROWSER_TEST_F(CustomTabBarViewBrowserTest,
+   chrome::Zoom(app_browser_, content::PAGE_ZOOM_IN);
+   EXPECT_TRUE(zoom_view->GetVisible());
+ }
++
++// Verifies that synchronously closing all tabs in the app browser from within a
++// kTextChanged accessibility event callback during
++// CustomTabBarView::UpdateContents() completes cleanly without dereferencing
++// the destroyed WebContents.
++IN_PROC_BROWSER_TEST_F(CustomTabBarViewBrowserTest,
++                       UpdateContentsHandlesSynchronousTabCloseOnTextChange) {
++  const GURL app_url =
++      embedded_https_test_server().GetURL("app.com", "/ssl/google.html");
++  const GURL out_of_scope_url = embedded_https_test_server().GetURL(
++      "example.com", "/ssl/blank_page.html");
++
++  InstallPWA(app_url);
++  ASSERT_TRUE(app_browser_);
++  EXPECT_EQ(app_browser_->GetType(), BrowserWindowInterface::Type::TYPE_APP);
++
++  BrowserView* app_view = BrowserView::GetBrowserViewForBrowser(app_browser_);
++  ASSERT_TRUE(app_view);
++  CustomTabBarView* bar = app_view->toolbar()->custom_tab_bar();
++  ASSERT_TRUE(bar);
++
++  content::WebContents* web_contents = app_view->GetActiveWebContents();
++  ASSERT_TRUE(web_contents);
++
++  NavigateAndWait(web_contents, out_of_scope_url);
++  EXPECT_TRUE(app_controller_->ShouldShowCustomTabBar());
++  EXPECT_TRUE(bar->GetVisible());
++  EXPECT_TRUE(bar->close_button_for_testing()->GetVisible());
++
++  views::Label* title_label = bar->title_label_for_testing();
++  ASSERT_TRUE(title_label);
++
++  BrowserWindowInterface* app_browser = std::exchange(app_browser_, nullptr);
++  app_controller_ = nullptr;
++  ui_test_utils::BrowserDestroyedObserver destroyed_observer(app_browser);
++
++  TabStripModel* tab_strip_model = app_browser->GetTabStripModel();
++  web_contents->GetController().GetVisibleEntry()->SetTitle(u"Updated Title");
++
++  bool callback_invoked = false;
++  title_label->GetViewAccessibility().set_accessibility_events_callback(
++      base::BindRepeating(
++          [](TabStripModel* model, bool* invoked,
++             const ui::AXPlatformNodeDelegate*, ax::mojom::Event event) {
++            if (event == ax::mojom::Event::kTextChanged && !*invoked) {
++              *invoked = true;
++              model->CloseAllTabs();
++              EXPECT_TRUE(model->empty());
++            }
++          },
++          tab_strip_model, &callback_invoked));
++
++  app_view->toolbar()->Update(/*tab=*/nullptr);
++  destroyed_observer.Wait();
++
++  EXPECT_TRUE(callback_invoked);
++}
+-- 
+2.43.0
+

@@ -1,0 +1,267 @@
+From 6d2fc7079a79e24aec1cd5d24ae67dac043b0188 Mon Sep 17 00:00:00 2001
+From: Wonik Choi <choiwonik91@gmail.com>
+Date: Mon, 12 Oct 2026 19:48:39 -0700
+Subject: [PATCH 081/111] [Blink] Expose ProgressEvent in service workers
+
+The XHR specification exposes ProgressEvent to Window and Worker, but
+Blink currently omits service workers. Expose the existing
+implementation there behind ProgressEventInServiceWorker, enabled by
+default with stable status while retaining a Finch kill switch.
+
+Convert the constructor WPT to .any.js to cover Window, dedicated,
+shared and service workers. Update the default and virtual/stable
+service worker interface listings.
+
+Bug: 332663431
+Change-Id: I07d53c1240fc35e0548e052ed00212d45e6e899b
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8425503
+Reviewed-by: Kentaro Hara <haraken@chromium.org>
+Commit-Queue: Kentaro Hara <haraken@chromium.org>
+Reviewed-by: Kent Tamura <tkent@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1717288}
+(cherry picked from commit 1f7a8b255f6275dbc6c40aaef221b964e4f38071)
+---
+ .../renderer/core/events/progress_event.idl   |  5 +-
+ .../platform/runtime_enabled_features.json5   |  7 ++
+ .../wpt/xhr/progressevent-constructor.any.js  | 74 ++++++++++++++++++
+ .../wpt/xhr/progressevent-constructor.html    | 77 -------------------
+ ...erface-listing-service-worker-expected.txt |  6 ++
+ ...erface-listing-service-worker-expected.txt |  6 ++
+ 6 files changed, 97 insertions(+), 78 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/xhr/progressevent-constructor.any.js
+ delete mode 100644 third_party/blink/web_tests/external/wpt/xhr/progressevent-constructor.html
+
+diff --git a/third_party/blink/renderer/core/events/progress_event.idl b/third_party/blink/renderer/core/events/progress_event.idl
+index b2fafe6cdcb0fb55d7c8246148da88b98fed4302..0b4659f66da3916e315839431ef4c3e20daabd9f 100644
+--- a/third_party/blink/renderer/core/events/progress_event.idl
++++ b/third_party/blink/renderer/core/events/progress_event.idl
+@@ -26,7 +26,10 @@
+ // https://xhr.spec.whatwg.org/#interface-progressevent
+ 
+ [
+-    Exposed=(Window, DedicatedWorker, SharedWorker)
++    Exposed(Window StableBlinkFeatures,
++            DedicatedWorker StableBlinkFeatures,
++            SharedWorker StableBlinkFeatures,
++            ServiceWorker ProgressEventInServiceWorker)
+ ] interface ProgressEvent : Event {
+     constructor(DOMString type, optional ProgressEventInit eventInitDict = {});
+     readonly attribute boolean lengthComputable;
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 077e36fbc654cfac3b2b8b80675a7edc210112e2..bec77829f1956b8605368e0cf3f6b0e71878e51a 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -5117,6 +5117,13 @@
+       name: "ProgrammaticScrollPromise",
+       status: "stable",
+     },
++    {
++      // Expose `ProgressEvent` in service workers.
++      // https://xhr.spec.whatwg.org/#interface-progressevent
++      // https://crbug.com/332663431
++      name: "ProgressEventInServiceWorker",
++      status: "stable",
++    },
+     {
+       // Propagate overscroll-behavior from the root element rather than the
+       // body element. crbug.com/41453796
+diff --git a/third_party/blink/web_tests/external/wpt/xhr/progressevent-constructor.any.js b/third_party/blink/web_tests/external/wpt/xhr/progressevent-constructor.any.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..c682bd7e8ee2abf7f36f0d02f41995a0ee09dffa
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/xhr/progressevent-constructor.any.js
+@@ -0,0 +1,74 @@
++// META: title=ProgressEvent constructor
++// META: global=window,dedicatedworker,sharedworker,serviceworker
++// https://xhr.spec.whatwg.org/#interface-progressevent
++// https://dom.spec.whatwg.org/#concept-event-constructor
++// https://dom.spec.whatwg.org/#interface-event
++
++test(function() {
++  var ev = new ProgressEvent('test')
++  assert_equals(ev.type, 'test')
++  assert_equals(ev.target, null)
++  assert_equals(ev.currentTarget, null)
++  assert_equals(ev.eventPhase, Event.NONE)
++  assert_equals(ev.bubbles, false)
++  assert_equals(ev.cancelable, false)
++  assert_equals(ev.defaultPrevented, false)
++  assert_equals(ev.isTrusted, false)
++  assert_true(ev.timeStamp > 0)
++  assert_true('initEvent' in ev)
++  assert_equals(ev.lengthComputable, false)
++  assert_equals(ev.loaded, 0)
++  assert_equals(ev.total, 0)
++}, 'Default event values.')
++test(function() {
++  var ev = new ProgressEvent('test')
++  assert_equals(ev['initProgressEvent'], undefined)
++}, 'There must not be a initProgressEvent().')
++test(function() {
++  var ev = new ProgressEvent(
++      'I am an event', {type: 'trololol', bubbles: true, cancelable: false})
++  assert_equals(ev.type, 'I am an event')
++  assert_equals(ev.bubbles, true)
++  assert_equals(ev.cancelable, false)
++}, 'Basic test.')
++test(function() {
++  var ev = new ProgressEvent(null, {lengthComputable: 'hah', loaded: '2'})
++  assert_equals(ev.type, 'null')
++  assert_equals(ev.lengthComputable, true)
++  assert_equals(ev.loaded, 2)
++}, 'ECMAScript value conversion test.')
++test(function() {
++  var ev = new ProgressEvent(null, {loaded: 1, total: 2})
++  assert_equals(ev.type, 'null')
++  assert_equals(ev.loaded, 1)
++  assert_equals(ev.total, 2)
++}, 'Positive integer number test.')
++test(function() {
++  var ev = new ProgressEvent(null, {loaded: 0, total: 1})
++  assert_equals(ev.type, 'null')
++  assert_equals(ev.loaded, 0)
++  assert_equals(ev.total, 1)
++}, 'Zero test.')
++test(function() {
++  var ev = new ProgressEvent(null, {loaded: 1.5, total: 3.5})
++  assert_equals(ev.type, 'null')
++  assert_equals(ev.loaded, 1.5)
++  assert_equals(ev.total, 3.5)
++}, 'Decimal number test.')
++test(function() {
++  var ev = new ProgressEvent(null, {loaded: 1.5, total: 5})
++  assert_equals(ev.type, 'null')
++  assert_equals(ev.loaded, 1.5)
++  assert_equals(ev.total, 5)
++}, 'Mixed integer and decimal number test.')
++test(function() {
++  var ev = new ProgressEvent(null, {loaded: -1, total: -5.5})
++  assert_equals(ev.type, 'null')
++  assert_equals(ev.loaded, -1)
++  assert_equals(ev.total, -5.5)
++}, 'Negative number.')
++test(function() {
++  var ev = new ProgressEvent('Xx', {lengthcomputable: true})
++  assert_equals(ev.type, 'Xx')
++  assert_equals(ev.lengthComputable, false)
++}, 'ProgressEventInit members must be matched case-sensitively.')
+diff --git a/third_party/blink/web_tests/external/wpt/xhr/progressevent-constructor.html b/third_party/blink/web_tests/external/wpt/xhr/progressevent-constructor.html
+deleted file mode 100644
+index 3b9c774b8740dc9bfa8d01ae17cf7f6278068745..0000000000000000000000000000000000000000
+--- a/third_party/blink/web_tests/external/wpt/xhr/progressevent-constructor.html
++++ /dev/null
+@@ -1,77 +0,0 @@
+-<!doctype html>
+-<title>ProgressEvent constructor</title>
+-<link rel="help" href="https://xhr.spec.whatwg.org/#interface-progressevent">
+-<link rel="help" href="https://dom.spec.whatwg.org/#concept-event-constructor">
+-<link rel="help" href="https://dom.spec.whatwg.org/#interface-event">
+-<script src=/resources/testharness.js></script>
+-<script src=/resources/testharnessreport.js></script>
+-<div id=log></div>
+-<script>
+-test(function() {
+-  var ev = new ProgressEvent("test")
+-  assert_equals(ev.type, "test")
+-  assert_equals(ev.target, null)
+-  assert_equals(ev.currentTarget, null)
+-  assert_equals(ev.eventPhase, Event.NONE)
+-  assert_equals(ev.bubbles, false)
+-  assert_equals(ev.cancelable, false)
+-  assert_equals(ev.defaultPrevented, false)
+-  assert_equals(ev.isTrusted, false)
+-  assert_true(ev.timeStamp > 0)
+-  assert_true("initEvent" in ev)
+-  assert_equals(ev.lengthComputable, false)
+-  assert_equals(ev.loaded, 0)
+-  assert_equals(ev.total, 0)
+-}, "Default event values.")
+-test(function() {
+-  var ev = new ProgressEvent("test")
+-  assert_equals(ev["initProgressEvent"], undefined)
+-}, "There must not be a initProgressEvent().")
+-test(function() {
+-  var ev = new ProgressEvent("I am an event", { type: "trololol", bubbles: true, cancelable: false})
+-  assert_equals(ev.type, "I am an event")
+-  assert_equals(ev.bubbles, true)
+-  assert_equals(ev.cancelable, false)
+-}, "Basic test.")
+-test(function() {
+-  var ev = new ProgressEvent(null, { lengthComputable: "hah", loaded: "2" })
+-  assert_equals(ev.type, "null")
+-  assert_equals(ev.lengthComputable, true)
+-  assert_equals(ev.loaded, 2)
+-}, "ECMAScript value conversion test.")
+-test(function() {
+-  var ev = new ProgressEvent(null, { loaded: 1, total: 2 })
+-  assert_equals(ev.type, "null")
+-  assert_equals(ev.loaded, 1)
+-  assert_equals(ev.total, 2)
+-}, "Positive integer number test.")
+-test(function () {
+-  var ev = new ProgressEvent(null, { loaded: 0, total: 1 })
+-  assert_equals(ev.type, "null")
+-  assert_equals(ev.loaded, 0)
+-  assert_equals(ev.total, 1)
+-}, "Zero test.")
+-test(function () {
+-  var ev = new ProgressEvent(null, { loaded: 1.5, total: 3.5 })
+-  assert_equals(ev.type, "null")
+-  assert_equals(ev.loaded, 1.5)
+-  assert_equals(ev.total, 3.5)
+-}, "Decimal number test.")
+-test(function () {
+-  var ev = new ProgressEvent(null, { loaded: 1.5, total: 5 })
+-  assert_equals(ev.type, "null")
+-  assert_equals(ev.loaded, 1.5)
+-  assert_equals(ev.total, 5)
+-}, "Mixed integer and decimal number test.")
+-test(function () {
+-  var ev = new ProgressEvent(null, { loaded: -1, total: -5.5 })
+-  assert_equals(ev.type, "null")
+-  assert_equals(ev.loaded, -1)
+-  assert_equals(ev.total, -5.5)
+-}, "Negative number.")
+-test(function () {
+-  var ev = new ProgressEvent("Xx", { lengthcomputable: true})
+-  assert_equals(ev.type, "Xx")
+-  assert_equals(ev.lengthComputable, false)
+-}, "ProgressEventInit members must be matched case-sensitively.")
+-</script>
+diff --git a/third_party/blink/web_tests/http/tests/serviceworker/webexposed/global-interface-listing-service-worker-expected.txt b/third_party/blink/web_tests/http/tests/serviceworker/webexposed/global-interface-listing-service-worker-expected.txt
+index 423817419b532dd7857e0f56f43c46b17c839464..bb20613936730f0e730f2c59877237d74fd592dc 100644
+--- a/third_party/blink/web_tests/http/tests/serviceworker/webexposed/global-interface-listing-service-worker-expected.txt
++++ b/third_party/blink/web_tests/http/tests/serviceworker/webexposed/global-interface-listing-service-worker-expected.txt
+@@ -1763,6 +1763,12 @@ interface Permissions
+     method request
+     method requestAll
+     method revoke
++interface ProgressEvent : Event
++    attribute @@toStringTag
++    getter lengthComputable
++    getter loaded
++    getter total
++    method constructor
+ interface PromiseRejectionEvent : Event
+     attribute @@toStringTag
+     getter promise
+diff --git a/third_party/blink/web_tests/virtual/stable/http/tests/serviceworker/webexposed/global-interface-listing-service-worker-expected.txt b/third_party/blink/web_tests/virtual/stable/http/tests/serviceworker/webexposed/global-interface-listing-service-worker-expected.txt
+index 36f2e4f6b20e07dca89051156442b0c6413dc739..37d33b958d6d3a9a12c96187a99f8cb005466a02 100644
+--- a/third_party/blink/web_tests/virtual/stable/http/tests/serviceworker/webexposed/global-interface-listing-service-worker-expected.txt
++++ b/third_party/blink/web_tests/virtual/stable/http/tests/serviceworker/webexposed/global-interface-listing-service-worker-expected.txt
+@@ -1617,6 +1617,12 @@ interface Permissions
+     attribute @@toStringTag
+     method constructor
+     method query
++interface ProgressEvent : Event
++    attribute @@toStringTag
++    getter lengthComputable
++    getter loaded
++    getter total
++    method constructor
+ interface PromiseRejectionEvent : Event
+     attribute @@toStringTag
+     getter promise
+-- 
+2.43.0
+

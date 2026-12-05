@@ -1,0 +1,65 @@
+From 9d9f8b34d64eb2eaa480924d9cd60b646a03f01a Mon Sep 17 00:00:00 2001
+From: Helmut Januschka <helmut@januschka.com>
+Date: Mon, 28 Sep 2026 17:30:14 -0700
+Subject: [PATCH 076/111] Ship CSS text-decoration-inset
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Enable CSSTextDecorationInset by default.
+
+ChromeStatus: https://chromestatus.com/feature/5178263526834176
+I2S: https://groups.google.com/a/chromium.org/g/blink-dev/c/XqfJTwXB6FI/m/Gb-ftYGoDgAJ
+Bug: 468928416, 498974811
+Change-Id: I177fe03d66a65ee1af642abfa0b967c8cadc2421
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8407625
+Commit-Queue: Helmut Januschka <helmut@januschka.com>
+Reviewed-by: Philip Jägenstedt <foolip@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1706541}
+(cherry picked from commit a61d4928b04ed0513397a39340cfb268bd89665a)
+---
+ .../blink/renderer/platform/runtime_enabled_features.json5      | 2 +-
+ .../webexposed/css-properties-as-js-properties-expected.txt     | 1 +
+ .../virtual/stable/webexposed/css-property-listing-expected.txt | 1 +
+ 3 files changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index d1675c4e357ca8df3ba9b9744a1372aedaffc303..c955e7117a0d714bc16d80dc3870a3a6d9d8294e 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -2136,7 +2136,7 @@
+     {
+       // crbug.com/468928416, crbug.com/498974811
+       name: "CSSTextDecorationInset",
+-      status: "experimental",
++      status: "stable",
+     },
+     {
+       // https://issues.chromium.org/40675832: CSS `text-decoration-skip-ink: all` value
+diff --git a/third_party/blink/web_tests/virtual/stable/webexposed/css-properties-as-js-properties-expected.txt b/third_party/blink/web_tests/virtual/stable/webexposed/css-properties-as-js-properties-expected.txt
+index cf0830c7fe6778ce8972da411f3667a9e82b33fe..915edfee4ed7c7bd75b2c9e92e8517f1947f82d0 100644
+--- a/third_party/blink/web_tests/virtual/stable/webexposed/css-properties-as-js-properties-expected.txt
++++ b/third_party/blink/web_tests/virtual/stable/webexposed/css-properties-as-js-properties-expected.txt
+@@ -523,6 +523,7 @@ textBoxTrim
+ textCombineUpright
+ textDecoration
+ textDecorationColor
++textDecorationInset
+ textDecorationLine
+ textDecorationSkipInk
+ textDecorationStyle
+diff --git a/third_party/blink/web_tests/virtual/stable/webexposed/css-property-listing-expected.txt b/third_party/blink/web_tests/virtual/stable/webexposed/css-property-listing-expected.txt
+index 52509b35c64a5ec3132056304a4192d8434f106c..5a68fd6438c55913fdc485ab8731a86bb65c8ad3 100644
+--- a/third_party/blink/web_tests/virtual/stable/webexposed/css-property-listing-expected.txt
++++ b/third_party/blink/web_tests/virtual/stable/webexposed/css-property-listing-expected.txt
+@@ -422,6 +422,7 @@ All changes to this list should go through Blink's feature review process: http:
+     text-box-trim
+     text-combine-upright
+     text-decoration-color
++    text-decoration-inset
+     text-decoration-line
+     text-decoration-skip-ink
+     text-decoration-style
+-- 
+2.43.0
+

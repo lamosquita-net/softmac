@@ -1,0 +1,169 @@
+From 9e6d6eac485fb34a300a386a2fd4e5a81f81a0cb Mon Sep 17 00:00:00 2001
+From: MOTOR-48 <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 12:26:57 +0000
+Subject: [PATCH 17/20] flyweb: extensions check the declared Chrome version
+ (option A again)
+
+With the declared major above the real one (158 on the 156 engine), the
+Chrome Web Store has to see the declared version, or it answers 204 to
+extensions that need 157/158 and the install fails. As in the 1.15
+(extensiones.md, option A): minimum_chrome_version and the update
+manifest's prodversionmin are compared with flyweb_engine_full_version,
+and extension requests (prod=chromecrx and X-Goog-Update-Updater) send it as
+prodversion. Components keep the real version.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ ...-chrome_extensions_browser_client.cc.patch | 17 ++++++++
+ ...rs-minimum_chrome_version_checker.cc.patch | 17 ++++++++
+ ...update_client-update_query_params.cc.patch | 43 +++++++++++++++++++
+ ...-update_client-update_query_params.h.patch | 17 ++++++++
+ ...wser-updater-extension_downloader.cc.patch | 13 ++++++
+ 5 files changed, 107 insertions(+)
+ create mode 100644 patches/chrome-browser-extensions-chrome_extensions_browser_client.cc.patch
+ create mode 100644 patches/chrome-common-extensions-manifest_handlers-minimum_chrome_version_checker.cc.patch
+ create mode 100644 patches/components-update_client-update_query_params.cc.patch
+ create mode 100644 patches/components-update_client-update_query_params.h.patch
+ create mode 100644 patches/extensions-browser-updater-extension_downloader.cc.patch
+
+diff --git a/patches/chrome-browser-extensions-chrome_extensions_browser_client.cc.patch b/patches/chrome-browser-extensions-chrome_extensions_browser_client.cc.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb6b1f7132d56432bd78841779b3f20fc2a70d30
+--- /dev/null
++++ b/patches/chrome-browser-extensions-chrome_extensions_browser_client.cc.patch
+@@ -0,0 +1,17 @@
++diff --git a/chrome/browser/extensions/chrome_extensions_browser_client.cc b/chrome/browser/extensions/chrome_extensions_browser_client.cc
++index 982247172ea41944b49e337d67f6850d2e806c16..edb8542e6bc2059b7eb863c86b9d41c52fbb150f 100644
++--- a/chrome/browser/extensions/chrome_extensions_browser_client.cc
+++++ b/chrome/browser/extensions/chrome_extensions_browser_client.cc
++@@ -614,7 +614,11 @@ bool ChromeExtensionsBrowserClient::IsBackgroundUpdateAllowed() {
++ 
++ bool ChromeExtensionsBrowserClient::IsMinBrowserVersionSupported(
++     const std::string& min_version) {
++-  const base::Version& browser_version = version_info::GetVersion();
+++  // FlyWeb: the Web Store's prodversionmin is checked against the declared
+++  // Chrome version, as minimum_chrome_version is; otherwise an installed
+++  // extension would stop getting updates (softmac FlyWeb/docs/extensiones.md).
+++  const base::Version browser_version(
+++      version_info::constants::kFlyWebEngineFullVersion);
++   base::Version browser_min_version(min_version);
++   return !browser_version.IsValid() || !browser_min_version.IsValid() ||
++          browser_min_version.CompareTo(browser_version) <= 0;
+diff --git a/patches/chrome-common-extensions-manifest_handlers-minimum_chrome_version_checker.cc.patch b/patches/chrome-common-extensions-manifest_handlers-minimum_chrome_version_checker.cc.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..36691760aeaad9f7719775cedca439b3bbbf6d6a
+--- /dev/null
++++ b/patches/chrome-common-extensions-manifest_handlers-minimum_chrome_version_checker.cc.patch
+@@ -0,0 +1,17 @@
++diff --git a/chrome/common/extensions/manifest_handlers/minimum_chrome_version_checker.cc b/chrome/common/extensions/manifest_handlers/minimum_chrome_version_checker.cc
++index ef98f36ba69032e3e15943e0a393a5cce313cb6a..1a032bd16a83372ba0e2a6b7366bb8ed71afcb2f 100644
++--- a/chrome/common/extensions/manifest_handlers/minimum_chrome_version_checker.cc
+++++ b/chrome/common/extensions/manifest_handlers/minimum_chrome_version_checker.cc
++@@ -38,7 +38,11 @@ bool MinimumChromeVersionChecker::Parse(Extension* extension,
++     return false;
++   }
++ 
++-  const base::Version& current_version = version_info::GetVersion();
+++  // FlyWeb: compare with the Chrome version FlyWeb declares (the Web Store
+++  // serves FlyWeb the extensions for that version), not with the real engine.
+++  // softmac FlyWeb/docs/extensiones.md, option A.
+++  const base::Version current_version(
+++      version_info::constants::kFlyWebEngineFullVersion);
++   if (!current_version.IsValid()) {
++     NOTREACHED();
++   }
+diff --git a/patches/components-update_client-update_query_params.cc.patch b/patches/components-update_client-update_query_params.cc.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..28282afa71e3d2bbca0369fda119281781e7a1c1
+--- /dev/null
++++ b/patches/components-update_client-update_query_params.cc.patch
+@@ -0,0 +1,43 @@
++diff --git a/components/update_client/update_query_params.cc b/components/update_client/update_query_params.cc
++index b865f09a022cc39019911f56e4de0c04e5b6c35a..f63f7b9e848fa22f0f3ccd071967279250ff22fd 100644
++--- a/components/update_client/update_query_params.cc
+++++ b/components/update_client/update_query_params.cc
++@@ -5,6 +5,7 @@
++ #include "components/update_client/update_query_params.h"
++ 
++ #include "base/check.h"
+++#include "base/strings/string_util.h"
++ #include "base/system/sys_info.h"
++ #include "build/branding_buildflags.h"
++ #include "build/build_config.h"
++@@ -86,9 +87,16 @@ UpdateQueryParamsDelegate* g_delegate = nullptr;
++ 
++ // static
++ std::string UpdateQueryParams::Get(ProdId prod) {
+++  std::string extra_params = g_delegate ? g_delegate->GetExtraParams() : "";
+++  // FlyWeb: extension requests carry the declared version (see
+++  // GetProdVersionForCrx()); components keep the real one.
+++  if (prod == CRX) {
+++    base::ReplaceFirstSubstringAfterOffset(
+++        &extra_params, 0, "prodversion=" + GetProdVersion(),
+++        "prodversion=" + GetProdVersionForCrx());
+++  }
++   return absl::StrFormat("os=%s&arch=%s&prod=%s%s&acceptformat=crx3,puff", kOs,
++-                         kArch, GetProdIdString(prod),
++-                         g_delegate ? g_delegate->GetExtraParams() : "");
+++                         kArch, GetProdIdString(prod), extra_params);
++ }
++ 
++ // static
++@@ -121,6 +129,11 @@ std::string UpdateQueryParams::GetProdVersion() {
++   return std::string(version_info::GetVersionNumber());
++ }
++ 
+++// static
+++std::string UpdateQueryParams::GetProdVersionForCrx() {
+++  return version_info::constants::kFlyWebEngineFullVersion;
+++}
+++
++ // static
++ void UpdateQueryParams::SetDelegate(UpdateQueryParamsDelegate* delegate) {
++   CHECK(!g_delegate || !delegate || (delegate == g_delegate));
+diff --git a/patches/components-update_client-update_query_params.h.patch b/patches/components-update_client-update_query_params.h.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..2a628d16e83048753c348946f3ec2da837be7956
+--- /dev/null
++++ b/patches/components-update_client-update_query_params.h.patch
+@@ -0,0 +1,17 @@
++diff --git a/components/update_client/update_query_params.h b/components/update_client/update_query_params.h
++index d87115c07b9bd2ee45ce06850839f066b4f6aef7..bf3ad5fa1afdb1f6f4672a899a9ebc48a9536ed2 100644
++--- a/components/update_client/update_query_params.h
+++++ b/components/update_client/update_query_params.h
++@@ -45,6 +45,12 @@ class UpdateQueryParams {
++   // Returns the current version of Chrome/Chromium.
++   static std::string GetProdVersion();
++ 
+++  // FlyWeb: the version sent in extension requests (prod=CRX): the Chrome
+++  // version FlyWeb declares, the one minimum_chrome_version is checked
+++  // against. The Chrome Web Store only serves an extension whose
+++  // minimum_chrome_version fits it (it answers 204 otherwise).
+++  static std::string GetProdVersionForCrx();
+++
++   // Use this delegate.
++   static void SetDelegate(UpdateQueryParamsDelegate* delegate);
++ };
+diff --git a/patches/extensions-browser-updater-extension_downloader.cc.patch b/patches/extensions-browser-updater-extension_downloader.cc.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c5e2ddb43c585481f6f9bb176b69a5f47605587
+--- /dev/null
++++ b/patches/extensions-browser-updater-extension_downloader.cc.patch
+@@ -0,0 +1,13 @@
++diff --git a/extensions/browser/updater/extension_downloader.cc b/extensions/browser/updater/extension_downloader.cc
++index 4237494e97501d2ca9c3a2f4b508fad50d11ec63..24469c63666dae015558f59f564529ff4de7db65 100644
++--- a/extensions/browser/updater/extension_downloader.cc
+++++ b/extensions/browser/updater/extension_downloader.cc
++@@ -549,7 +549,7 @@ void ExtensionDownloader::CreateManifestLoader() {
++         kUpdateUpdaterHeader,
++         base::StringPrintf(
++             "%s-%s", UpdateQueryParams::GetProdIdString(UpdateQueryParams::CRX),
++-            UpdateQueryParams::GetProdVersion().c_str()));
+++            UpdateQueryParams::GetProdVersionForCrx().c_str()));
++     resource_request->credentials_mode = network::mojom::CredentialsMode::kOmit;
++   } else {
++     // Non-webstore sources may require HTTP auth.
+-- 
+2.43.0
+

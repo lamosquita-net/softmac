@@ -1,0 +1,660 @@
+From 0b9bed673512116ff61b0779bf852134bd3dc69f Mon Sep 17 00:00:00 2001
+From: Adriana Ixba <aixba@chromium.org>
+Date: Thu, 3 Dec 2026 12:06:57 -0800
+Subject: [PATCH 040/111] [M156] [PWA] Defer modal dialog close on visibility
+ changes
+
+Original change's description:
+> [PWA] Defer modal dialog close on visibility changes
+>
+> Web app modal dialogs close themselves when their underlying tab is
+> hidden or covered. Previously, this close ran synchronously, assuming
+> visibility could not change while the dialog was still being opened.
+> However, showing a modal dialog refreshes window occlusion, which can
+> immediately mark a covered tab as occluded and close the dialog
+> mid-open, freeing the modal dialog manager and delegate before Show()
+> finishes (use-after-free).
+>
+> Post visibility-driven dialog closure asynchronously onto the current
+> task runner so Show() completes first, and decline opening the install
+> flow dialog if another web-modal dialog is already active on the tab.
+>
+> Bug: 590077500
+> Change-Id: I8aade1a47f98391da0e6538cd385d87d7d26a75a
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8862186
+> Commit-Queue: Adriana Ixba <aixba@chromium.org>
+> Reviewed-by: Marijn Kruisselbrink <mek@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1758304}
+
+(cherry picked from commit e1e4f1f13f11703145f19509cf35c5c1078dfb53)
+
+Bug: 592450969,590077500
+Change-Id: I8aade1a47f98391da0e6538cd385d87d7d26a75a
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8887654
+Reviewed-by: Daniel Murphy <dmurph@chromium.org>
+Commit-Queue: Adriana Ixba <aixba@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2554}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../shortcuts/create_desktop_shortcut.cc      |   6 +-
+ .../create_desktop_shortcut_delegate.cc       |   8 +-
+ chrome/browser/ui/views/web_apps/BUILD.gn     |   5 +
+ .../web_app_detailed_install_dialog.cc        |   6 +
+ .../web_apps/web_app_diy_install_dialog.cc    |   6 +
+ .../web_app_install_dialog_delegate.cc        |   8 +-
+ .../web_app_install_dialog_delegate.h         |   1 +
+ .../web_app_install_flow_browsertest.cc       | 134 ++++++++++++++++++
+ .../web_app_install_flow_dialog_delegate.cc   |  32 ++++-
+ .../web_app_install_flow_dialog_delegate.h    |   1 +
+ .../web_app_install_not_supported_dialog.cc   |  11 +-
+ .../views/web_apps/web_app_launch_dialog.cc   |  10 ++
+ .../web_apps/web_app_modal_dialog_delegate.cc |  12 +-
+ .../web_apps/web_app_modal_dialog_delegate.h  |  10 ++
+ .../web_apps/web_app_simple_install_dialog.cc |   6 +
+ .../web_install_browsertest.cc                |   9 +-
+ 16 files changed, 253 insertions(+), 12 deletions(-)
+
+diff --git a/chrome/browser/ui/views/shortcuts/create_desktop_shortcut.cc b/chrome/browser/ui/views/shortcuts/create_desktop_shortcut.cc
+index 48db15afe5b13b02b921d6fe00793791cee338b6..eaf08ef96e525bc579cd6411414f638747389ad6 100644
+--- a/chrome/browser/ui/views/shortcuts/create_desktop_shortcut.cc
++++ b/chrome/browser/ui/views/shortcuts/create_desktop_shortcut.cc
+@@ -127,8 +127,10 @@ void ShowCreateDesktopShortcutDialog(
+   views::Widget* create_shortcuts_dialog_widget =
+       constrained_window::ShowWebModalDialogViews(dialog.release(),
+                                                   web_contents);
+-  delegate_weak_ptr->StartObservingForPictureInPictureOcclusion(
+-      create_shortcuts_dialog_widget);
++  if (delegate_weak_ptr) {
++    delegate_weak_ptr->StartObservingForPictureInPictureOcclusion(
++        create_shortcuts_dialog_widget);
++  }
+ }
+ 
+ }  // namespace
+diff --git a/chrome/browser/ui/views/shortcuts/create_desktop_shortcut_delegate.cc b/chrome/browser/ui/views/shortcuts/create_desktop_shortcut_delegate.cc
+index 8cfd2e6bac1e4e9436ebc07bfce0c9425f27b9b1..07c07487488c8774e1106f7e8d13e6a810e96e7e 100644
+--- a/chrome/browser/ui/views/shortcuts/create_desktop_shortcut_delegate.cc
++++ b/chrome/browser/ui/views/shortcuts/create_desktop_shortcut_delegate.cc
+@@ -6,10 +6,13 @@
+ 
+ #include <string>
+ 
++#include "base/functional/bind.h"
++#include "base/location.h"
+ #include "base/metrics/user_metrics.h"
+ #include "base/metrics/user_metrics_action.h"
+ #include "base/strings/strcat.h"
+ #include "base/strings/string_util.h"
++#include "base/task/sequenced_task_runner.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
+ #include "chrome/browser/picture_in_picture/scoped_picture_in_picture_occlusion_observation.h"
+@@ -90,7 +93,10 @@ void CreateDesktopShortcutDelegate::OnTitleUpdated(
+ void CreateDesktopShortcutDelegate::OnVisibilityChanged(
+     content::Visibility visibility) {
+   if (visibility == content::Visibility::HIDDEN) {
+-    CloseDialogAsIgnored();
++    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++        FROM_HERE,
++        base::BindOnce(&CreateDesktopShortcutDelegate::CloseDialogAsIgnored,
++                       weak_ptr_factory_.GetWeakPtr()));
+   }
+ }
+ 
+diff --git a/chrome/browser/ui/views/web_apps/BUILD.gn b/chrome/browser/ui/views/web_apps/BUILD.gn
+index 007cd118004523ac09aaa8f385e315b113371045..95fa619a2f8f926bc79a9b7c0ee3d750e198d927 100644
+--- a/chrome/browser/ui/views/web_apps/BUILD.gn
++++ b/chrome/browser/ui/views/web_apps/BUILD.gn
+@@ -127,9 +127,13 @@ source_set("browser_tests") {
+     "//chrome/browser/web_applications:web_applications_test_support",
+     "//chrome/test:test_support",
+     "//chrome/test:test_support_ui",
++    "//components/constrained_window",
+     "//components/infobars/content",
++    "//components/web_modal",
++    "//components/webapps/browser",
+     "//testing/gmock",
+     "//testing/gtest",
++    "//ui/base/mojom:ui_base_types",
+     "//ui/events:test_support",
+     "//ui/views:test_support",
+   ]
+@@ -451,6 +455,7 @@ source_set("web_app_install_flow_dialog_delegate_impl") {
+     "//components/strings:components_strings",
+     "//components/tabs:public",
+     "//components/url_formatter",
++    "//components/web_modal",
+     "//components/webapps/browser",
+     "//components/webapps/common",
+     "//content/public/browser",
+diff --git a/chrome/browser/ui/views/web_apps/web_app_detailed_install_dialog.cc b/chrome/browser/ui/views/web_apps/web_app_detailed_install_dialog.cc
+index 09797b53a86ffa97b700b45a1e4c2bbea76a1281..6309fd2dcc25ef8d119a84ffda76a2e128dd2d9d 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_detailed_install_dialog.cc
++++ b/chrome/browser/ui/views/web_apps/web_app_detailed_install_dialog.cc
+@@ -153,12 +153,18 @@ void ShowWebAppDetailedInstallDialog(
+   views::Widget* detailed_dialog_widget =
+       constrained_window::ShowWebModalDialogViews(dialog.release(),
+                                                   web_contents);
++  if (!delegate_weak_ptr) {
++    return;
++  }
+   if (IsWidgetCurrentSizeSmallerThanPreferredSize(detailed_dialog_widget,
+                                                   kDetailedMaxShrinkage)) {
+     delegate_weak_ptr->CloseDialogAsIgnored();
+     return;
+   }
+   delegate_weak_ptr->OnWidgetShownStartTracking(detailed_dialog_widget);
++  if (!delegate_weak_ptr) {
++    return;
++  }
+ 
+   base::RecordAction(base::UserMetricsAction("WebAppDetailedInstallShown"));
+ 
+diff --git a/chrome/browser/ui/views/web_apps/web_app_diy_install_dialog.cc b/chrome/browser/ui/views/web_apps/web_app_diy_install_dialog.cc
+index 68a426f2843c541292ff171eaa1e7a40a3cb4a2f..9c96bacc9050acff9d716e598965b781fe147477 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_diy_install_dialog.cc
++++ b/chrome/browser/ui/views/web_apps/web_app_diy_install_dialog.cc
+@@ -170,12 +170,18 @@ void ShowDiyAppInstallDialog(
+   views::Widget* diy_dialog_widget =
+       constrained_window::ShowWebModalDialogViews(dialog.release(),
+                                                   web_contents);
++  if (!delegate_weak_ptr) {
++    return;
++  }
+   if (IsWidgetCurrentSizeSmallerThanPreferredSize(diy_dialog_widget,
+                                                   kDiyMaxShrinkage)) {
+     delegate_weak_ptr->CloseDialogAsIgnored();
+     return;
+   }
+   delegate_weak_ptr->OnWidgetShownStartTracking(diy_dialog_widget);
++  if (!delegate_weak_ptr) {
++    return;
++  }
+ 
+   base::RecordAction(base::UserMetricsAction("WebAppDiyInstallShown"));
+   InstallDialogTestResponse auto_response =
+diff --git a/chrome/browser/ui/views/web_apps/web_app_install_dialog_delegate.cc b/chrome/browser/ui/views/web_apps/web_app_install_dialog_delegate.cc
+index 7522b5b5a13570e785cf0b65814c1d20201740f2..cd1f902d48d470465add6133fb1c8c5e7328f9e8 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_install_dialog_delegate.cc
++++ b/chrome/browser/ui/views/web_apps/web_app_install_dialog_delegate.cc
+@@ -277,6 +277,7 @@ void WebAppInstallDialogDelegate::OnDestroyed() {
+     return;
+   }
+ 
++  received_user_response_ = true;
+   install_tracker_->ReportResult(webapps::MlInstallUserResponse::kIgnored);
+   base::UmaHistogramEnumeration("WebApp.InstallConfirmation.CloseReason",
+                                 views::Widget::ClosedReason::kUnspecified);
+@@ -320,11 +321,14 @@ void WebAppInstallDialogDelegate::CloseDialogAsIgnored() {
+   if (!dialog_model() || !dialog_model()->host()) {
+     return;
+   }
+-  CHECK(install_tracker_);
+-  install_tracker_->ReportResult(webapps::MlInstallUserResponse::kIgnored);
+   dialog_model()->host()->Close();
+ }
+ 
++base::WeakPtr<WebAppModalDialogDelegate>
++WebAppInstallDialogDelegate::GetWeakPtr() {
++  return weak_ptr_factory_.GetWeakPtr();
++}
++
+ void WebAppInstallDialogDelegate::MeasureIphOnDialogClose() {
+   if (callback_.is_null()) {
+     return;
+diff --git a/chrome/browser/ui/views/web_apps/web_app_install_dialog_delegate.h b/chrome/browser/ui/views/web_apps/web_app_install_dialog_delegate.h
+index 9a692aa3e46f9808f77847fb4b40759b94c5e27b..fdc4dbd321f87fe69b38c068301a746a8d4a65e9 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_install_dialog_delegate.h
++++ b/chrome/browser/ui/views/web_apps/web_app_install_dialog_delegate.h
+@@ -117,6 +117,7 @@ class WebAppInstallDialogDelegate : public WebAppModalDialogDelegate {
+                              const gfx::Rect& new_bounds) override;
+   // WebAppModalDialogDelegate overrides:
+   void CloseDialogAsIgnored() override;
++  base::WeakPtr<WebAppModalDialogDelegate> GetWeakPtr() override;
+ 
+   InstallDialogType dialog_type() { return dialog_type_; }
+ 
+diff --git a/chrome/browser/ui/views/web_apps/web_app_install_flow_browsertest.cc b/chrome/browser/ui/views/web_apps/web_app_install_flow_browsertest.cc
+index eebfce62becf8baafaf60188af931ef49aad47da..d52bd9f262a42c8ad1cfb66d28daa084d9410878 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_install_flow_browsertest.cc
++++ b/chrome/browser/ui/views/web_apps/web_app_install_flow_browsertest.cc
+@@ -7,10 +7,12 @@
+ #include "base/scoped_observation.h"
+ #include "base/strings/strcat.h"
+ #include "base/strings/to_string.h"
++#include "base/test/bind.h"
+ #include "base/test/metrics/histogram_tester.h"
+ #include "base/test/metrics/user_action_tester.h"
+ #include "base/test/run_until.h"
+ #include "base/test/scoped_feature_list.h"
++#include "base/test/test_future.h"
+ #include "base/threading/thread_restrictions.h"
+ #include "chrome/app/chrome_command_ids.h"
+ #include "chrome/browser/ui/actions/chrome_action_id.h"
+@@ -35,8 +37,16 @@
+ #include "chrome/browser/web_applications/web_app_provider.h"
+ #include "chrome/common/chrome_features.h"
+ #include "chrome/test/base/ui_test_utils.h"
++#include "components/constrained_window/constrained_window_views.h"
++#include "components/web_modal/web_contents_modal_dialog_manager.h"
++#include "components/webapps/browser/install_result_code.h"
++#include "components/webapps/browser/installable/ml_install_result_reporter.h"
++#include "content/public/browser/visibility.h"
++#include "content/public/browser/web_contents.h"
+ #include "content/public/test/browser_test.h"
+ #include "ui/base/l10n/l10n_util.h"
++#include "ui/base/models/dialog_model.h"
++#include "ui/base/mojom/ui_base_types.mojom-shared.h"
+ #include "ui/events/event.h"
+ #include "ui/events/event_constants.h"
+ #include "ui/views/bubble/bubble_dialog_model_host.h"
+@@ -356,6 +366,130 @@ IN_PROC_BROWSER_TEST_F(WebAppInstallFlowBrowserTest,
+   EXPECT_EQ(1, action_tester.GetActionCount("WebAppSimpleDialogClosed"));
+ }
+ 
++// Verifies that synchronous `OnVisibilityChanged(OCCLUDED)` notifications
++// triggered while `Widget::Show()` is on the call stack defer dialog closure
++// safely instead of re-entrantly destroying the modal dialog manager or
++// delegate during `Show()`.
++IN_PROC_BROWSER_TEST_F(WebAppInstallFlowBrowserTest,
++                       OccludedDuringShowClosesDialogSafely) {
++  const GURL app_url =
++      embedded_https_test_server().GetURL("/banners/manifest_test_page.html");
++  ASSERT_TRUE(NavigateAndAwaitInstallabilityCheck(browser(), app_url));
++
++  ASSERT_TRUE(base::test::RunUntil([&]() {
++    return page_actions::PageActionTestAccessor(browser(), kActionInstallPwa)
++        .GetVisible();
++  }));
++
++  content::WebContents* web_contents =
++      browser()->tab_strip_model()->GetActiveWebContents();
++  ASSERT_NE(web_contents, nullptr);
++  ASSERT_EQ(web_contents->GetVisibility(), content::Visibility::VISIBLE);
++
++  base::WeakPtr<views::Widget> dialog_widget;
++  bool occluded_during_show = false;
++  views::AnyWidgetObserver observer(views::test::AnyWidgetTestPasskey{});
++  observer.set_shown_callback(
++      base::BindLambdaForTesting([&](views::Widget* widget) {
++        if (widget->GetName() == "WebAppInstallFlowDialog") {
++          dialog_widget = widget->GetWeakPtr();
++          occluded_during_show = true;
++          web_contents->WasOccluded();
++          EXPECT_EQ(web_contents->GetVisibility(),
++                    content::Visibility::OCCLUDED);
++          EXPECT_FALSE(widget->IsClosed());
++        }
++      }));
++
++  base::HistogramTester histograms;
++  base::test::TestFuture<const webapps::AppId&, webapps::InstallResultCode>
++      install_future;
++  web_app::SetInstalledCallbackForTesting(install_future.GetCallback());
++
++  chrome::ExecuteCommand(browser(), IDC_INSTALL_PWA);
++
++  ASSERT_TRUE(install_future.Wait());
++  EXPECT_TRUE(occluded_during_show);
++  EXPECT_EQ(install_future.Get<webapps::InstallResultCode>(),
++            webapps::InstallResultCode::kUserInstallDeclined);
++
++  if (dialog_widget) {
++    views::test::WidgetDestroyedWaiter(dialog_widget.get()).Wait();
++  }
++  histograms.ExpectTotalCount("WebApp.InstallConfirmation.CloseReason", 1);
++  provider().command_manager().AwaitAllCommandsCompleteForTesting();
++  web_contents->WasShown();
++}
++
++// Verifies that `WebAppInstallFlowDialogDelegate::Show()` declines immediately
++// instead of queuing behind an already-active web-modal dialog on the same
++// `WebContents`.
++IN_PROC_BROWSER_TEST_F(WebAppInstallFlowBrowserTest,
++                       DoesNotQueueBehindActiveModalDialog) {
++  const GURL app_url =
++      embedded_https_test_server().GetURL("/banners/manifest_test_page.html");
++  ASSERT_TRUE(NavigateAndAwaitInstallabilityCheck(browser(), app_url));
++
++  ASSERT_TRUE(base::test::RunUntil([&]() {
++    return page_actions::PageActionTestAccessor(browser(), kActionInstallPwa)
++        .GetVisible();
++  }));
++
++  content::WebContents* web_contents =
++      browser()->tab_strip_model()->GetActiveWebContents();
++  ASSERT_NE(web_contents, nullptr);
++
++  auto* modal_manager =
++      web_modal::WebContentsModalDialogManager::FromWebContents(web_contents);
++  ASSERT_NE(modal_manager, nullptr);
++  ASSERT_FALSE(modal_manager->IsDialogActive());
++
++  auto blocking_dialog = views::BubbleDialogModelHost::CreateModal(
++      ui::DialogModel::Builder()
++          .SetTitle(u"Blocking Dialog")
++          .AddCancelButton(base::DoNothing())
++          .Build(),
++      ui::mojom::ModalType::kChild);
++  views::Widget* blocking_widget = constrained_window::ShowWebModalDialogViews(
++      blocking_dialog.release(), web_contents);
++  ASSERT_NE(blocking_widget, nullptr);
++  ASSERT_TRUE(modal_manager->IsDialogActive());
++
++  bool install_dialog_shown = false;
++  views::AnyWidgetObserver observer(views::test::AnyWidgetTestPasskey{});
++  observer.set_shown_callback(
++      base::BindLambdaForTesting([&](views::Widget* widget) {
++        if (widget->GetName() == "WebAppInstallFlowDialog") {
++          install_dialog_shown = true;
++        }
++      }));
++
++  base::HistogramTester histograms;
++  base::test::TestFuture<const webapps::AppId&, webapps::InstallResultCode>
++      install_future;
++  web_app::SetInstalledCallbackForTesting(install_future.GetCallback());
++
++  chrome::ExecuteCommand(browser(), IDC_INSTALL_PWA);
++
++  ASSERT_TRUE(install_future.Wait());
++  EXPECT_EQ(install_future.Get<webapps::InstallResultCode>(),
++            webapps::InstallResultCode::kUserInstallDeclined);
++  EXPECT_FALSE(install_dialog_shown);
++  EXPECT_TRUE(modal_manager->IsDialogActive());
++  histograms.ExpectTotalCount("WebApp.InstallConfirmation.CloseReason", 0);
++  histograms.ExpectBucketCount(
++      "WebApp.MlInstall.DialogResponse",
++      webapps::MlInstallResultReporter::MlInstallResponse::kIgnored, 0);
++
++  views::test::WidgetDestroyedWaiter destroyed_waiter(blocking_widget);
++  blocking_widget->Close();
++  destroyed_waiter.Wait();
++
++  EXPECT_FALSE(modal_manager->IsDialogActive());
++  EXPECT_FALSE(install_dialog_shown);
++  provider().command_manager().AwaitAllCommandsCompleteForTesting();
++}
++
+ #if BUILDFLAG(IS_WIN)
+ 
+ enum class CheckboxOptions { kNeither, kShortcutOnly, kTaskbarOnly, kBoth };
+diff --git a/chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.cc b/chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.cc
+index 15fd9a14e148e0d0ad6a56ea73d3a4d44aaa35ca..81bb09684f66649fe704f9dea735cbbd594ee642 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.cc
++++ b/chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.cc
+@@ -30,6 +30,7 @@
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/actions/chrome_action_id.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+ #include "chrome/browser/ui/intent_picker_tab_helper.h"
+ #include "chrome/browser/ui/page_action/page_action_controller.h"
+ #include "chrome/browser/ui/page_action/page_action_icon_type.h"
+@@ -65,6 +66,7 @@
+ #include "components/strings/grit/components_strings.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "components/url_formatter/elide_url.h"
++#include "components/web_modal/web_contents_modal_dialog_manager.h"
+ #include "components/webapps/browser/installable/ml_install_operation_tracker.h"
+ #include "components/webapps/common/constants.h"
+ #include "content/public/browser/page_navigator.h"
+@@ -453,6 +455,7 @@ void WebAppInstallFlowDialogDelegate::OnDestroyed() {
+   if (received_user_response_) {
+     return;
+   }
++  received_user_response_ = true;
+   install_tracker_->ReportResult(webapps::MlInstallUserResponse::kIgnored);
+   base::UmaHistogramEnumeration("WebApp.InstallConfirmation.CloseReason",
+                                 views::Widget::ClosedReason::kUnspecified);
+@@ -493,11 +496,14 @@ void WebAppInstallFlowDialogDelegate::CloseDialogAsIgnored() {
+   if (!dialog_model() || !dialog_model()->host()) {
+     return;
+   }
+-  CHECK(install_tracker_);
+-  install_tracker_->ReportResult(webapps::MlInstallUserResponse::kIgnored);
+   dialog_model()->host()->Close();
+ }
+ 
++base::WeakPtr<WebAppModalDialogDelegate>
++WebAppInstallFlowDialogDelegate::GetWeakPtr() {
++  return weak_ptr_factory_.GetWeakPtr();
++}
++
+ void WebAppInstallFlowDialogDelegate::MeasureMetricsOnDialogClose(
+     bool was_closed_by_user_action) {
+   if (was_closed_by_user_action) {
+@@ -726,6 +732,22 @@ WebAppInstallFlowDialogDelegate::Show(
+     std::unique_ptr<ProgressDelay> progress_delay,
+     std::optional<ui::ImageModel> folder_image_model,
+     std::optional<std::u16string> folder_label) {
++  BrowserWindowInterface* browser =
++      web_contents ? GlobalBrowserCollection::GetInstance()->FindBrowserWithTab(
++                         web_contents)
++                   : nullptr;
++  const web_modal::WebContentsModalDialogManager* manager =
++      web_contents ? web_modal::WebContentsModalDialogManager::FromWebContents(
++                         web_contents)
++                   : nullptr;
++  if (!browser || !manager || manager->IsDialogActive()) {
++    CHECK(install_tracker);
++    install_tracker.reset();
++    std::move(callback).Run(/*user_accepted=*/false, nullptr,
++                            base::DoNothing());
++    return nullptr;
++  }
++
+   auto* browser_context = web_contents->GetBrowserContext();
+   Profile* profile = Profile::FromBrowserContext(browser_context);
+   PrefService* prefs = profile->GetPrefs();
+@@ -920,12 +942,18 @@ WebAppInstallFlowDialogDelegate::Show(
+ 
+   views::Widget* widget = constrained_window::ShowWebModalDialogViews(
+       dialog.release(), web_contents);
++  if (!delegate_weak_ptr) {
++    return nullptr;
++  }
+   if (IsWidgetCurrentSizeSmallerThanPreferredSize(
+           widget, GetMaxAllowedShrinkage(install_type))) {
+     delegate_weak_ptr->CloseDialogAsIgnored();
+     return nullptr;
+   }
+   delegate_weak_ptr->OnWidgetShownStartTracking(widget);
++  if (!delegate_weak_ptr) {
++    return nullptr;
++  }
+   InstallDialogTestResponse auto_response =
+       GetPwaInstallationDialogAutoResponseForTesting();  // IN-TEST
+   if (auto_response != InstallDialogTestResponse::kNone) {
+diff --git a/chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.h b/chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.h
+index 8d6c8a170cb68e8f35634727dda36c3a831d8d73..27ce366ab0304d334c949068b5327649f0b5a452 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.h
++++ b/chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.h
+@@ -124,6 +124,7 @@ class WebAppInstallFlowDialogDelegate : public WebAppModalDialogDelegate {
+                              const gfx::Rect& new_bounds) override;
+   // WebAppModalDialogDelegate overrides:
+   void CloseDialogAsIgnored() override;
++  base::WeakPtr<WebAppModalDialogDelegate> GetWeakPtr() override;
+ 
+   InstallDialogType dialog_type() const { return dialog_type_; }
+ 
+diff --git a/chrome/browser/ui/views/web_apps/web_app_install_not_supported_dialog.cc b/chrome/browser/ui/views/web_apps/web_app_install_not_supported_dialog.cc
+index 7c3d6f9dce0798b893bc2aa958dc604ce8fe333a..3561bf85d2366955052ca0fa295ad3988d9c7026 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_install_not_supported_dialog.cc
++++ b/chrome/browser/ui/views/web_apps/web_app_install_not_supported_dialog.cc
+@@ -52,10 +52,16 @@ class WebAppInstallNotSupportedDialogDelegate
+     if (!dialog_model() || !dialog_model()->host()) {
+       return;
+     }
+-    std::move(callback_).Run();
++    if (callback_) {
++      std::move(callback_).Run();
++    }
+     dialog_model()->host()->Close();
+   }
+ 
++  base::WeakPtr<WebAppModalDialogDelegate> GetWeakPtr() override {
++    return weak_ptr_factory_.GetWeakPtr();
++  }
++
+   base::WeakPtr<WebAppInstallNotSupportedDialogDelegate> AsWeakPtr() {
+     return weak_ptr_factory_.GetWeakPtr();
+   }
+@@ -126,6 +132,9 @@ void ShowInstallNotSupportedDialog(content::WebContents* web_contents,
+   views::Widget* install_not_supported_dialog_widget =
+       constrained_window::ShowWebModalDialogViews(dialog.release(),
+                                                   web_contents);
++  if (!delegate_weak_ptr) {
++    return;
++  }
+   delegate_weak_ptr->OnWidgetShownStartTracking(
+       install_not_supported_dialog_widget);
+ }
+diff --git a/chrome/browser/ui/views/web_apps/web_app_launch_dialog.cc b/chrome/browser/ui/views/web_apps/web_app_launch_dialog.cc
+index 26693435fe36fcb8fc662000b0476250aa0b8de0..0451d8af1e4d96bad5bdd1a2878a3bb00fe564cb 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_launch_dialog.cc
++++ b/chrome/browser/ui/views/web_apps/web_app_launch_dialog.cc
+@@ -103,6 +103,10 @@ class WebAppLaunchDialogDelegate : public WebAppModalDialogDelegate {
+     dialog_model()->host()->Close();
+   }
+ 
++  base::WeakPtr<WebAppModalDialogDelegate> GetWeakPtr() override {
++    return weak_ptr_factory_.GetWeakPtr();
++  }
++
+   base::WeakPtr<WebAppLaunchDialogDelegate> AsWeakPtr() {
+     return weak_ptr_factory_.GetWeakPtr();
+   }
+@@ -173,12 +177,18 @@ void ShowWebInstallAppLaunchDialog(
+   views::Widget* launch_dialog_widget =
+       constrained_window::ShowWebModalDialogViews(dialog.release(),
+                                                   web_contents);
++  if (!delegate_weak_ptr) {
++    return;
++  }
+   if (IsWidgetCurrentSizeSmallerThanPreferredSize(launch_dialog_widget,
+                                                   kLaunchMaxShrinkage)) {
+     delegate_weak_ptr->CloseDialogAsIgnored();
+     return;
+   }
+   delegate_weak_ptr->OnWidgetShownStartTracking(launch_dialog_widget);
++  if (!delegate_weak_ptr) {
++    return;
++  }
+ 
+   InstallDialogTestResponse auto_response =
+       GetPwaInstallationDialogAutoResponseForTesting();  // IN-TEST
+diff --git a/chrome/browser/ui/views/web_apps/web_app_modal_dialog_delegate.cc b/chrome/browser/ui/views/web_apps/web_app_modal_dialog_delegate.cc
+index 2d563af4eedd62de67977e73c7cead79a8346d06..4bf924e4a9b993eca80b695e58b917c374f9d943 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_modal_dialog_delegate.cc
++++ b/chrome/browser/ui/views/web_apps/web_app_modal_dialog_delegate.cc
+@@ -4,6 +4,9 @@
+ 
+ #include "chrome/browser/ui/views/web_apps/web_app_modal_dialog_delegate.h"
+ 
++#include "base/functional/bind.h"
++#include "base/location.h"
++#include "base/task/sequenced_task_runner.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -35,7 +38,7 @@ void WebAppModalDialogDelegate::OnWidgetShownStartTracking(
+ void WebAppModalDialogDelegate::OnVisibilityChanged(
+     content::Visibility visibility) {
+   if (visibility != content::Visibility::VISIBLE) {
+-    CloseDialogAsIgnored();
++    CloseDialogAsIgnoredSoon();
+   }
+ }
+ 
+@@ -59,6 +62,13 @@ void WebAppModalDialogDelegate::OnOcclusionStateChanged(bool occluded) {
+   }
+ }
+ 
++void WebAppModalDialogDelegate::CloseDialogAsIgnoredSoon() {
++  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++      FROM_HERE,
++      base::BindOnce(&WebAppModalDialogDelegate::CloseDialogAsIgnored,
++                     GetWeakPtr()));
++}
++
+ void WebAppModalDialogDelegate::MaybeRestoreFocusToInstallPageAction() {
+   content::WebContents* contents = web_contents();
+   if (!contents) {
+diff --git a/chrome/browser/ui/views/web_apps/web_app_modal_dialog_delegate.h b/chrome/browser/ui/views/web_apps/web_app_modal_dialog_delegate.h
+index da692c8cdacb11ca94be00a7f2e8e69a5d292e6c..ab0b7e6f4e32829c3fa2ce6f2c5d1d40077bfe6e 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_modal_dialog_delegate.h
++++ b/chrome/browser/ui/views/web_apps/web_app_modal_dialog_delegate.h
+@@ -6,6 +6,7 @@
+ #define CHROME_BROWSER_UI_VIEWS_WEB_APPS_WEB_APP_MODAL_DIALOG_DELEGATE_H_
+ 
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/scoped_observation.h"
+ #include "chrome/browser/picture_in_picture/picture_in_picture_occlusion_observer.h"
+ #include "chrome/browser/picture_in_picture/scoped_picture_in_picture_occlusion_observation.h"
+@@ -53,6 +54,15 @@ class WebAppModalDialogDelegate : public ui::DialogModelDelegate,
+   // Handle dialog close due to non-user actions - tab switch, navigation, etc.
+   virtual void CloseDialogAsIgnored() = 0;
+ 
++  // Returns a WeakPtr from the leaf subclass's WeakPtrFactory so posted tasks
++  // are invalidated before the subclass destructor runs.
++  virtual base::WeakPtr<WebAppModalDialogDelegate> GetWeakPtr() = 0;
++
++  // Posts `CloseDialogAsIgnored()` asynchronously on the current sequence to
++  // avoid re-entrantly destroying the dialog widget manager or `this` while
++  // Widget::Show() or observer notifications are on the call stack.
++  void CloseDialogAsIgnoredSoon();
++
+   // Attempts to restore focus to the PWA install page action button
+   // (kActionInstallPwa) in the toolbar if the dialog is closing, provided the
+   // tab and window are still active and the page action icon is visible.
+diff --git a/chrome/browser/ui/views/web_apps/web_app_simple_install_dialog.cc b/chrome/browser/ui/views/web_apps/web_app_simple_install_dialog.cc
+index 682d2fc8c6677a445671229fc956f76531e7b6d6..ebbadc2d54a96909d43e88288c244fae95700b58 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_simple_install_dialog.cc
++++ b/chrome/browser/ui/views/web_apps/web_app_simple_install_dialog.cc
+@@ -161,12 +161,18 @@ void ShowSimpleInstallDialogForWebApps(
+   views::Widget* simple_dialog_widget =
+       constrained_window::ShowWebModalDialogViews(dialog.release(),
+                                                   web_contents);
++  if (!delegate_weak_ptr) {
++    return;
++  }
+   if (IsWidgetCurrentSizeSmallerThanPreferredSize(simple_dialog_widget,
+                                                   kSimpleMaxShrinkage)) {
+     delegate_weak_ptr->CloseDialogAsIgnored();
+     return;
+   }
+   delegate_weak_ptr->OnWidgetShownStartTracking(simple_dialog_widget);
++  if (!delegate_weak_ptr) {
++    return;
++  }
+ 
+   base::RecordAction(base::UserMetricsAction("WebAppInstallShown"));
+   InstallDialogTestResponse auto_response =
+diff --git a/chrome/browser/web_applications/web_install_browsertest.cc b/chrome/browser/web_applications/web_install_browsertest.cc
+index d0c776c498f6a4bc37acf92ba1d4b14c932db567..f884a09bf196a64ed3d0744e7697ad6e15374bff 100644
+--- a/chrome/browser/web_applications/web_install_browsertest.cc
++++ b/chrome/browser/web_applications/web_install_browsertest.cc
+@@ -649,12 +649,15 @@ IN_PROC_BROWSER_TEST_P(WebInstallNotSupportedDialogBrowserTest,
+   views::Widget* widget = widget_waiter.WaitIfNeededAndGet();
+   ASSERT_NE(widget, nullptr);
+ 
+-  // Change focus to a new tab.
++  // Change focus to a new tab and wait for the deferred dialog closure.
++  views::test::WidgetDestroyedWaiter destroyed_waiter(widget);
+   chrome::NewTab(incognito_browser, NewTabTypes::kNoUserAction);
++  destroyed_waiter.Wait();
+ 
+-  // Validate JS results.
++  // Validate JS results once the WebInstallService Mojo reply arrives.
++  ASSERT_TRUE(base::test::RunUntil(
++      [&]() { return ErrorExists(incognito_web_contents); }));
+   EXPECT_FALSE(ResultExists(incognito_web_contents));
+-  EXPECT_TRUE(ErrorExists(incognito_web_contents));
+   EXPECT_EQ(GetErrorName(incognito_web_contents), kAbortError);
+ 
+   histograms.ExpectBucketCount(
+-- 
+2.43.0
+

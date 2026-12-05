@@ -1,0 +1,738 @@
+From 6d0ed941e56524fb3428a34eb9106f29d34a8e59 Mon Sep 17 00:00:00 2001
+From: Noam Rosenthal <nrosenthal@chromium.org>
+Date: Mon, 5 Oct 2026 07:13:54 -0700
+Subject: [PATCH 091/111] Sanitizer: place children of replaceWithChildren
+ elements correctly
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+When the streaming sanitizer replaces an open element with its children
+(replaceWithChildrenElements), nodes parsed under it have to be inserted
+where that element would have been, not merely under its parent. This
+went wrong in a few cases exercised by setHTML()/setHTMLUnsafe():
+
+- Foster parenting: an unwrapped element that was itself foster-parented
+  (e.g. <table><div>…</div><td>) lost its insertion point, so its
+  children ended up after the table instead of before it; and a table
+  whose parent is unwrapped foster-parented text into the wrong node.
+- <template>: a template has no light-tree children, so replacing it
+  with its children must drop its contents rather than hoist them into
+  the parent. This matches Sanitizer::ReplaceWithChildren for already
+  parsed trees and the existing sanitizer-api tree-construction cases
+  (whose failing baseline is now removed).
+- A declarative shadow root inside an unwrapped element must not be
+  attached on behalf of that element.
+- OwnerDocumentForCurrentNode and the custom element registry lookup now
+  resolve through unwrapped elements to the real intended parent.
+
+HTMLStackItem now records the replaced insertion location (parent and
+next child) when a foster-parented element is unwrapped, and
+HTMLConstructionSite::AdjustInsertionLocation / FindFosterSite /
+CreateElement consult it. ShouldInsertChild takes the adjusted location.
+
+New sanitizer-api WPT coverage uses setHTML()/setHTMLUnsafe(). The
+streamHTML() counterparts (stream-html-sanitizer.html, plus the scoped
+custom element registry case in stream-html-custom-element.html, which
+setHTMLUnsafe() cannot exercise yet, see crbug.com/569832084) are
+included too, since they are fixed by this same change.
+
+Bug: 569831431, 491743369
+Change-Id: I75d3930029c7d68fad8b7dea4c6e4d85f831d628
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8512657
+Commit-Queue: Noam Rosenthal <nrosenthal@google.com>
+Reviewed-by: Daniel Vogelheim <vogelheim@chromium.org>
+Cr-Commit-Position: refs/heads/main@{#1711249}
+(cherry picked from commit e41e8b17594ff8fe5ec8b0e273d77371ed552e58)
+---
+ .../html/parser/html_construction_site.cc     | 100 +++++++++----
+ .../core/html/parser/html_construction_site.h |   2 +-
+ .../core/html/parser/html_stack_item.h        |  18 +++
+ .../tentative/stream-html-custom-element.html |  28 ++++
+ .../tentative/stream-html-sanitizer.html      | 139 +++++++++++++++++-
+ .../sethtml-replace-with-children.html        | 103 +++++++++++++
+ .../sethtml-tree-construction-expected.txt    |   8 -
+ .../sethtml-tree-construction.sub.dat         |  68 +++++++++
+ 8 files changed, 427 insertions(+), 39 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-replace-with-children.html
+ delete mode 100644 third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-tree-construction-expected.txt
+
+diff --git a/third_party/blink/renderer/core/html/parser/html_construction_site.cc b/third_party/blink/renderer/core/html/parser/html_construction_site.cc
+index 34c7bf62a22006ed4ff4881d00bd802dd6ec7d94..02b45a9e2ebb46f7ecaa01b47f9b0debfab59039 100644
+--- a/third_party/blink/renderer/core/html/parser/html_construction_site.cc
++++ b/third_party/blink/renderer/core/html/parser/html_construction_site.cc
+@@ -280,9 +280,9 @@ void HTMLConstructionSite::FlushPendingText() {
+   pending_text_.Discard();
+ }
+ 
+-bool HTMLConstructionSite::ShouldInsertChild(ContainerNode* parent,
++bool HTMLConstructionSite::ShouldInsertChild(const InsertionLocation& location,
+                                              Node* child) {
+-  if (!parent->IsDocumentNode()) {
++  if (!location.parent->IsDocumentNode()) {
+     if (auto* active_sanitizer = ActiveSanitizer(child)) {
+       if (!active_sanitizer->Sanitize(child)) {
+         return false;
+@@ -359,12 +359,13 @@ void HTMLConstructionSite::Attach(InsertionLocation location,
+   }
+ 
+   DCHECK(location.parent);
+-  if (!ShouldInsertChild(location.parent, child)) {
++  InsertionLocation adjusted_location = AdjustInsertionLocation(location);
++  if (!ShouldInsertChild(adjusted_location, child)) {
+     return;
+   }
+ 
+   FlushPendingText();
+-  Insert(AdjustInsertionLocation(location), child);
++  Insert(adjusted_location, child);
+ 
+   if (auto* element_child = DynamicTo<Element>(child)) {
+     element_child->BeginParsingChildren();
+@@ -760,6 +761,18 @@ HTMLConstructionSite::CurrentInsertionLocation() {
+              : InsertionLocation{CurrentNode(), nullptr};
+ }
+ 
++// Returns true if `item` is an open element that the sanitizer replaces with
++// its children, so that nodes parsed under it are hoisted to its parent. A
++// <template> has no light-tree children: its parsed content is dropped along
++// with it, matching Sanitizer::ReplaceWithChildren for already-parsed trees.
++static bool IsUnwrappedBySanitizer(StreamingSanitizer* sanitizer,
++                                   HTMLStackItem* item) {
++  return item && item->IsElementNode() && item->NextItemInStack() &&
++         !IsA<HTMLTemplateElement>(item->GetNode()) &&
++         sanitizer->CheckSanitizerAction(item->GetNode()) ==
++             Sanitizer::Action::kReplaceWithChildren;
++}
++
+ HTMLConstructionSite::InsertionLocation
+ HTMLConstructionSite::AdjustInsertionLocation(InsertionLocation location) {
+   if (!RuntimeEnabledFeatures::StreamingSanitizerEnabled()) {
+@@ -769,19 +782,16 @@ HTMLConstructionSite::AdjustInsertionLocation(InsertionLocation location) {
+     return location;
+   }
+   if (auto* active_sanitizer = ActiveSanitizer()) {
+-    // Find the first inclusive ancestor of location.parent that is not replaced
+-    // with its children by the sanitizer.
+-    // Using Find here as it might not be the topmost item due to foster
+-    // parenting.
+-    // TODO(nrosenthal): See if we can refactor this to be more efficient by
+-    // doing this at the same time as foster parenting.
+     for (HTMLStackItem* parent_item =
+              open_elements_.Find(DynamicTo<Element>(location.parent));
+-         parent_item &&
+-         active_sanitizer->CheckSanitizerAction(location.parent) ==
+-             Sanitizer::Action::kReplaceWithChildren;
++         IsUnwrappedBySanitizer(active_sanitizer, parent_item);
+          parent_item = parent_item->NextItemInStack()) {
+-      location.parent = parent_item->GetNode();
++      if (parent_item->IsReplacedWithChildren()) {
++        location = {parent_item->ReplacedInsertionParent(),
++                    parent_item->ReplacedInsertionNextChild()};
++        break;
++      }
++      location.parent = parent_item->NextItemInStack()->GetNode();
+     }
+ 
+     // This can happen if the reference node moved right before closing the
+@@ -911,7 +921,9 @@ void HTMLConstructionSite::InsertHTMLTemplateElement(
+   bool should_attach_template = true;
+ 
+   if (!declarative_shadow_root_mode.IsNull() &&
+-      IsA<Element>(open_elements_.TopStackItem()->GetNode())) {
++      IsA<Element>(open_elements_.TopStackItem()->GetNode()) &&
++      CheckSanitizerAction(open_elements_.TopStackItem()->GetNode()) !=
++          Sanitizer::Action::kReplaceWithChildren) {
+     auto focus_delegation = template_element->FastHasAttribute(
+                                 html_names::kShadowrootdelegatesfocusAttr)
+                                 ? FocusDelegation::kDelegateFocus
+@@ -1136,11 +1148,11 @@ void HTMLConstructionSite::Reparent(HTMLStackItem* new_parent,
+   if (RemoveChildIfValidForRemoval(parent_node, child_node)) {
+     return;
+   }
+-  if (!ShouldInsertChild(parent_node, child_node)) {
++  InsertionLocation location = AdjustInsertionLocation({parent_node, nullptr});
++  if (!ShouldInsertChild(location, child_node)) {
+     return;
+   }
+-  InsertionLocation location = AdjustInsertionLocation({parent_node, nullptr});
+-  location.parent->ParserAppendChild(child_node);
++  Insert(location, child_node);
+ }
+ 
+ void HTMLConstructionSite::InsertAlreadyParsedChild(HTMLStackItem* new_parent,
+@@ -1155,10 +1167,10 @@ void HTMLConstructionSite::InsertAlreadyParsedChild(HTMLStackItem* new_parent,
+   if (RemoveChildIfValidForRemoval(parent_node, child_node)) {
+     return;
+   }
+-  if (!ShouldInsertChild(parent_node, child_node)) {
++  InsertionLocation location = AdjustInsertionLocation({parent_node, nullptr});
++  if (!ShouldInsertChild(location, child_node)) {
+     return;
+   }
+-  InsertionLocation location = AdjustInsertionLocation({parent_node, nullptr});
+   Insert(location, child_node);
+ }
+ 
+@@ -1196,7 +1208,8 @@ Document& HTMLConstructionSite::OwnerDocumentForCurrentNode() {
+   // be re-targeted to the .content() document of the template. This function is
+   // used in those places. The spec needs to be updated to reflect this
+   // behavior, and when that happens, a link to the spec should be placed here.
+-  ContainerNode* parent = CurrentNode();
++  ContainerNode* parent =
++      AdjustInsertionLocation(CurrentInsertionLocation()).parent;
+   while (auto* template_element = DynamicTo<HTMLTemplateElement>(parent)) {
+     if (auto* patch = template_element->GetPatch()) {
+       if (!patch->is_buffered()) {
+@@ -1275,8 +1288,20 @@ Element* HTMLConstructionSite::CreateElement(
+   // Look up intended parent's custom element registry. Note that if the
+   // intended parent is a template element, which means it will create a
+   // document fragment, the custom element registry should be null.
+-  if (open_elements_.StackDepth() > 1) {
+-    if (auto* tmpl = DynamicTo<HTMLTemplateElement>(CurrentNode())) {
++  ContainerNode* intended_parent = CurrentNode();
++  if (active_sanitizer) {
++    for (HTMLStackItem* parent_item = CurrentStackItem();
++         IsUnwrappedBySanitizer(active_sanitizer, parent_item);
++         parent_item = parent_item->NextItemInStack()) {
++      if (parent_item->IsReplacedWithChildren()) {
++        intended_parent = parent_item->ReplacedInsertionParent();
++        break;
++      }
++      intended_parent = parent_item->NextItemInStack()->GetNode();
++    }
++  }
++  if (intended_parent != open_elements_.RootNode()) {
++    if (auto* tmpl = DynamicTo<HTMLTemplateElement>(intended_parent)) {
+       if (tmpl->GetPatch() && !tmpl->GetPatch()->is_buffered()) {
+         // Keep custom_element_registry_
+       } else if (tmpl->IsShadowRootModeTemplate()) {
+@@ -1302,7 +1327,11 @@ Element* HTMLConstructionSite::CreateElement(
+       // the cached custom_element_registry_: during fragment parsing, when
+       // scoped registries are in use, or when a script has moved the current
+       // node to a different document mid-parse (stale cached registry).
+-      registry = CurrentElement()->customElementRegistry();
++      if (auto* element = DynamicTo<Element>(intended_parent)) {
++        registry = element->customElementRegistry();
++      } else if (auto* shadow = DynamicTo<ShadowRoot>(intended_parent)) {
++        registry = shadow->customElementRegistry();
++      }
+     }
+   }
+   // If the token has the "customelementregistry" content attribute, override
+@@ -1552,6 +1581,11 @@ void HTMLConstructionSite::FindFosterSite(InsertionLocation& location) {
+   }
+ 
+   // 2.5
++  if (last_table->IsReplacedWithChildren()) {
++    location.parent = last_table->ReplacedInsertionParent();
++    location.next_child = last_table->ReplacedInsertionNextChild();
++    return;
++  }
+   if (ContainerNode* parent = last_table->GetElement()->parentNode()) {
+     location.parent = parent;
+     if (!IsA<HTMLTemplateElement>(parent)) {
+@@ -1574,11 +1608,20 @@ void HTMLConstructionSite::FosterParent(Node* node) {
+   InsertionLocation location;
+   FindFosterSite(location);
+   DCHECK(location.parent);
+-  if (!ShouldInsertChild(location.parent, node)) {
++  InsertionLocation adjusted_location = AdjustInsertionLocation(location);
++  if (!ShouldInsertChild(adjusted_location, node)) {
++    if (auto* element = DynamicTo<Element>(node)) {
++      if (HTMLStackItem* item = open_elements_.Find(element);
++          item && CheckSanitizerAction(element) ==
++                      Sanitizer::Action::kReplaceWithChildren) {
++        item->SetReplacedInsertionLocation(adjusted_location.parent,
++                                           adjusted_location.next_child);
++      }
++    }
+     return;
+   }
+   FlushPendingText();
+-  Insert(AdjustInsertionLocation(location), node);
++  Insert(adjusted_location, node);
+   if (auto* element_child = DynamicTo<Element>(node)) {
+     element_child->BeginParsingChildren();
+   }
+@@ -1591,11 +1634,12 @@ void HTMLConstructionSite::FosterParentAlreadyParsedChild(Node* child) {
+   if (RemoveChildIfValidForRemoval(location.parent, child)) {
+     return;
+   }
+-  if (!ShouldInsertChild(location.parent, child)) {
++  InsertionLocation adjusted_location = AdjustInsertionLocation(location);
++  if (!ShouldInsertChild(adjusted_location, child)) {
+     return;
+   }
+   FlushPendingText();
+-  Insert(AdjustInsertionLocation(location), child);
++  Insert(adjusted_location, child);
+ }
+ 
+ void HTMLConstructionSite::PendingText::Trace(Visitor* visitor) const {
+diff --git a/third_party/blink/renderer/core/html/parser/html_construction_site.h b/third_party/blink/renderer/core/html/parser/html_construction_site.h
+index 1a90d1d137f134c83d8a030e38e8f784a5908923..9e55a7df7f4f08934353944427364e695a87c6a2 100644
+--- a/third_party/blink/renderer/core/html/parser/html_construction_site.h
++++ b/third_party/blink/renderer/core/html/parser/html_construction_site.h
+@@ -237,7 +237,7 @@ class HTMLConstructionSite final {
+ 
+   void MergeAttributesFromTokenIntoElement(AtomicHTMLToken*, Element*);
+ 
+-  bool ShouldInsertChild(ContainerNode* parent, Node* child);
++  bool ShouldInsertChild(const InsertionLocation& location, Node* child);
+   StreamingSanitizer* ActiveSanitizer(
+       Node* node_being_inserted = nullptr) const;
+   void SetAttributes(Element* element, AtomicHTMLToken* token);
+diff --git a/third_party/blink/renderer/core/html/parser/html_stack_item.h b/third_party/blink/renderer/core/html/parser/html_stack_item.h
+index 95663d9f6be77476987ae0a58f696eced452acff..be078b0e0648c30f4f9334f6e0c3e739c6270fa2 100644
+--- a/third_party/blink/renderer/core/html/parser/html_stack_item.h
++++ b/third_party/blink/renderer/core/html/parser/html_stack_item.h
+@@ -360,12 +360,27 @@ class HTMLStackItem final : public GarbageCollected<HTMLStackItem> {
+     visitor->Trace(node_);
+     visitor->Trace(next_item_in_stack_);
+     visitor->Trace(sanitizer_);
++    visitor->Trace(replaced_insertion_parent_);
++    visitor->Trace(replaced_insertion_next_child_);
+   }
+ 
+   void SetSanitizer(StreamingSanitizer* sanitizer) { sanitizer_ = sanitizer; }
+ 
+   StreamingSanitizer* GetSanitizer() const { return sanitizer_.Get(); }
+ 
++  void SetReplacedInsertionLocation(ContainerNode* parent, Node* next_child) {
++    is_replaced_with_children_ = true;
++    replaced_insertion_parent_ = parent;
++    replaced_insertion_next_child_ = next_child;
++  }
++  bool IsReplacedWithChildren() const { return is_replaced_with_children_; }
++  ContainerNode* ReplacedInsertionParent() const {
++    return replaced_insertion_parent_.Get();
++  }
++  Node* ReplacedInsertionNextChild() const {
++    return replaced_insertion_next_child_.Get();
++  }
++
+  private:
+   void SetNextItemInStack(HTMLStackItem* item) {
+     DCHECK(!item || (item && !next_item_in_stack_));
+@@ -405,11 +420,14 @@ class HTMLStackItem final : public GarbageCollected<HTMLStackItem> {
+   Member<HTMLStackItem> next_item_in_stack_{nullptr};
+ 
+   Member<StreamingSanitizer> sanitizer_;
++  Member<ContainerNode> replaced_insertion_parent_;
++  Member<Node> replaced_insertion_next_child_;
+ 
+   HTMLTokenName token_name_;
+   AtomicString namespace_uri_;
+   wtf_size_t num_token_attributes_ = 0;
+   bool is_document_fragment_node_;
++  bool is_replaced_with_children_ = false;
+ 
+   // Maintained by HTMLElementStack.
+   bool has_p_element_in_button_scope_ = false;
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-custom-element.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-custom-element.html
+index 80571c47243f5d680899f444f3e8b483e9aa4e7f..47175f5c89da58f2cd3011752cd4182667852eb2 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-custom-element.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-custom-element.html
+@@ -208,6 +208,34 @@ for (const method of [
+   "streamAppendHTML", "streamAppendHTMLUnsafe",
+   "streamPrependHTML", "streamPrependHTMLUnsafe",
+ ]) {
++  // D5: replaceWithChildrenElements preserves scoped customElementRegistry for children
++  promise_test(async (t) => {
++    const container = document.getElementById("container");
++    t.add_cleanup(() => container.replaceChildren());
++
++    const scoped = new CustomElementRegistry();
++    const scopedLog = [];
++    scoped.define("scoped-replaced-child", class extends HTMLElement {
++      constructor() { super(); scopedLog.push("constructed"); }
++      connectedCallback() { scopedLog.push("connected"); }
++    });
++
++    const inner = document.createElement("div", { customElementRegistry: scoped });
++    container.append(inner);
++
++    const writer = inner[method]({
++      sanitizer: {
++        elements: ["scoped-replaced-child"],
++        replaceWithChildrenElements: ["div"],
++      },
++    }).getWriter();
++    await writer.write("<div><scoped-replaced-child></scoped-replaced-child></div>");
++    await writer.close();
++
++    assert_array_equals(scopedLog, ["constructed", "connected"],
++      `${method} with replaceWithChildrenElements must preserve scoped customElementRegistry`);
++  }, `${method} with replaceWithChildrenElements preserves scoped customElementRegistry`);
++
+   promise_test(async (t) => {
+     const container = document.getElementById("container");
+     t.add_cleanup(() => container.replaceChildren());
+diff --git a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-sanitizer.html b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-sanitizer.html
+index 0dd5a5afad5d7fa61c3a3ab80a66ce9d1775e9b5..6066b2f92e443b60416c7627ed92051e73fe983a 100644
+--- a/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-sanitizer.html
++++ b/third_party/blink/web_tests/external/wpt/domparsing/tentative/stream-html-sanitizer.html
+@@ -175,11 +175,40 @@
+             replaceWithChildrenElements: ["template"],
+           },
+         }).getWriter();
+-        await writer.write("<template><span allowed=a>A</span></template>");
++        await writer.write(
++          "<b>before</b><template><span id=inner>A</span><template><i>nested</i></template></template><b>after</b>",
++        );
+         await writer.close();
+         assert_equals(parent.querySelector("template"), null);
++        // A <template> has no children in the light tree, so replacing it
++        // with its children drops its contents rather than hoisting them.
++        assert_equals(parent.querySelector("#inner"), null);
++        assert_equals(parent.querySelector("span, i"), null);
++        assert_html_equals(parent, placeholder, "<b>before</b><b>after</b>");
+       }, `element.${method}: sanitizer shouldn't allow escaping template`);
+ 
++      promise_test(async (t) => {
++        const parent = document.createElement("div");
++        const placeholder = document.createElement("div");
++        parent.appendChild(placeholder);
++        const writer = placeholder[method]({
++          sanitizer: {
++            replaceWithChildrenElements: ["template"],
++          },
++        }).getWriter();
++        await writer.write(
++          "<table><template><span id=inner>A</span></template><td>cell</td></table>",
++        );
++        await writer.close();
++        assert_equals(parent.querySelector("template"), null);
++        assert_equals(parent.querySelector("#inner"), null);
++        assert_html_equals(
++          parent,
++          placeholder,
++          "<table><tbody><tr><td>cell</td></tr></tbody></table>",
++        );
++      }, `element.${method}: replaced <template> inside a table drops its contents`);
++
+       promise_test(async (t) => {
+         const parent = document.createElement("div");
+         const placeholder = document.createElement("div");
+@@ -278,11 +307,117 @@
+       promise_test(async (t) => {
+         const parent = document.createElement("div");
+         const placeholder = document.createElement("div");
++        const existingChild = document.createElement("span");
++        existingChild.textContent = "keep";
++        placeholder.appendChild(existingChild);
+         parent.appendChild(placeholder);
+         assert_throws_js(TypeError, _ => {
+           placeholder[method]({sanitizer: {elements: ["div"], removeElements: ["div"]}});
+         });
+-      }, `element.${method}: passing an invalid sanitizer config should not create the stream`);
++        assert_equals(placeholder.parentNode, parent, "Target element must not be removed when sanitizer config throws");
++        assert_equals(placeholder.firstChild, existingChild, "Existing children must not be removed when sanitizer config throws");
++        assert_equals(placeholder.textContent, "keep");
++      }, `element.${method}: passing an invalid sanitizer config should not create the stream or mutate the DOM`);
++
++      promise_test(async (t) => {
++        const parent = document.createElement("div");
++        const placeholder = document.createElement("div");
++        parent.appendChild(placeholder);
++        const writer = placeholder[method]({
++          sanitizer: {
++            removeAttributes: ["onclick"],
++          },
++        }).getWriter();
++        // The sanitizer behaves as if it ran after parsing: the Noah's Ark
++        // clause compares the attributes from the start tag tokens, so these
++        // four <b> elements are all distinct and all four are reconstructed,
++        // even though the sanitizer strips the attribute that tells them apart.
++        await writer.write('<p><b onclick="1"><b onclick="2"><b onclick="3"><b onclick="4"></p>X');
++        await writer.close();
++        assert_html_equals(
++          parent,
++          placeholder,
++          "<p><b><b><b><b></b></b></b></b></p><b><b><b><b>X</b></b></b></b>",
++        );
++      }, `element.${method}: Noah's Ark clause compares attributes before sanitization`);
++
++      promise_test(async (t) => {
++        const parent = document.createElement("div");
++        const placeholder = document.createElement("div");
++        parent.appendChild(placeholder);
++        const writer = placeholder[method]({
++          sanitizer: {
++            removeAttributes: ["onclick"],
++          },
++        }).getWriter();
++        // Control: with identical attributes, the Noah's Ark clause caps the
++        // reconstructed formatting elements at three.
++        await writer.write('<p><b onclick="1"><b onclick="1"><b onclick="1"><b onclick="1"></p>X');
++        await writer.close();
++        assert_html_equals(
++          parent,
++          placeholder,
++          "<p><b><b><b><b></b></b></b></b></p><b><b><b>X</b></b></b>",
++        );
++      }, `element.${method}: Noah's Ark clause still applies to identical sanitized attributes`);
++
++      promise_test(async (t) => {
++        const parent = document.createElement("div");
++        const placeholder = document.createElement("div");
++        parent.appendChild(placeholder);
++        const writer = placeholder[method]({
++          sanitizer: {
++            replaceWithChildrenElements: ["div"],
++          },
++        }).getWriter();
++        await writer.write("<div><table><tr>foster<td>cell</td></tr></table></div>");
++        await writer.close();
++        assert_html_equals(
++          parent,
++          placeholder,
++          "foster<table><tbody><tr><td>cell</td></tr></tbody></table>",
++        );
++      }, `element.${method}: foster parenting when table's parent in stack is in replaceWithChildrenElements`);
++
++      promise_test(async (t) => {
++        const parent = document.createElement("div");
++        const placeholder = document.createElement("div");
++        parent.appendChild(placeholder);
++        const writer = placeholder[method]({
++          sanitizer: {
++            replaceWithChildrenElements: ["div"],
++          },
++        }).getWriter();
++        await writer.write("<table><div><span>Content</span></div><td>cell</td></table>");
++        await writer.close();
++        assert_html_equals(
++          parent,
++          placeholder,
++          "<span>Content</span><table><tbody><tr><td>cell</td></tr></tbody></table>",
++        );
++      }, `element.${method}: foster-parented replaceWithChildrenElements element unwraps before table`);
++
++      promise_test(async (t) => {
++        const parent = document.createElement("div");
++        const placeholder = document.createElement("div");
++        parent.appendChild(placeholder);
++        const writer = placeholder[method]({
++          sanitizer: {
++            replaceWithChildrenElements: ["div"],
++          },
++        }).getWriter();
++        await writer.write('<div><span id="child">text</span><template shadowrootmode="open"><p>dsd</p></template></div>');
++        await writer.close();
++        const span = parent.querySelector("#child");
++        assert_not_equals(span, null);
++        assert_equals(span.ownerDocument, document, "Child of replaced element has target ownerDocument");
++        assert_equals(placeholder.shadowRoot, null, "DSD inside replaced element must not attach to placeholder");
++        assert_equals(parent.shadowRoot, null, "DSD inside replaced element must not attach to parent");
++        if (!safe) {
++          const tpl = parent.querySelector("template");
++          assert_not_equals(tpl, null, "DSD template inside replaced element remains a plain <template>");
++        }
++      }, `element.${method}: replaceWithChildrenElements preserves ownerDocument and does not attach inner declarative shadow root`);
+     }
+   }
+ </script>
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-replace-with-children.html b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-replace-with-children.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ccb7dc1dd5c1067a920e67172cd4baf315f51ee
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-replace-with-children.html
+@@ -0,0 +1,103 @@
++<!DOCTYPE html>
++<html>
++<head>
++<title>setHTML()/setHTMLUnsafe() with replaceWithChildrenElements: insertion location of hoisted children</title>
++<link rel="help" href="https://wicg.github.io/sanitizer-api/#sanitize">
++<link rel="help" href="https://html.spec.whatwg.org/#dom-element-sethtmlunsafe">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++</head>
++<body>
++<div id="container"></div>
++<script>
++// When an element is replaced with its children while parsing, the nodes
++// parsed under it must behave as if they were parsed directly into the
++// element's parent: same node document, same custom element registry, and
++// no declarative shadow root is attached on behalf of the removed element.
++
++for (const method of ["setHTML", "setHTMLUnsafe"]) {
++  test(t => {
++    const container = document.getElementById("container");
++    t.add_cleanup(() => container.replaceChildren());
++    const target = document.createElement("div");
++    container.append(target);
++
++    target[method]('<div><span id="child">text</span></div>',
++                   { sanitizer: { replaceWithChildrenElements: ["div"] } });
++
++    const span = target.querySelector("#child");
++    assert_not_equals(span, null);
++    assert_equals(span.ownerDocument, document);
++    assert_equals(target.innerHTML, '<span id="child">text</span>');
++  }, `${method}: children of a replaced element get the target's node document`);
++
++  test(t => {
++    const container = document.getElementById("container");
++    t.add_cleanup(() => container.replaceChildren());
++    const target = document.createElement("div");
++    container.append(target);
++
++    target[method](
++      '<div><span id="child">text</span><template shadowrootmode="open"><p>dsd</p></template></div>',
++      { sanitizer: { replaceWithChildrenElements: ["div"] } });
++
++    assert_not_equals(target.querySelector("#child"), null);
++    assert_equals(target.shadowRoot, null,
++      "a declarative shadow root inside a replaced element must not attach to the target");
++    assert_equals(container.shadowRoot, null);
++    if (method === "setHTMLUnsafe") {
++      const tpl = target.querySelector("template");
++      assert_not_equals(tpl, null,
++        "the template inside a replaced element stays a plain <template>");
++      assert_equals(tpl.content.querySelector("p").textContent, "dsd");
++    }
++  }, `${method}: a declarative shadow root inside a replaced element is not attached`);
++}
++
++const ceLog = [];
++customElements.define("replaced-child-ce", class extends HTMLElement {
++  constructor() { super(); ceLog.push("constructed"); }
++  connectedCallback() { ceLog.push(`connected:${this.parentNode.localName}`); }
++});
++
++test(t => {
++  const container = document.getElementById("container");
++  t.add_cleanup(() => container.replaceChildren());
++  const target = document.createElement("div");
++  container.append(target);
++  ceLog.length = 0;
++
++  target.setHTMLUnsafe("<div><replaced-child-ce></replaced-child-ce></div>", {
++    sanitizer: {
++      elements: ["replaced-child-ce"],
++      replaceWithChildrenElements: ["div"],
++    },
++  });
++
++  assert_array_equals(ceLog, ["constructed", "connected:div"]);
++  assert_equals(target.firstChild.localName, "replaced-child-ce");
++  assert_equals(target.firstChild.parentNode, target);
++}, "setHTMLUnsafe: a custom element inside a replaced element is constructed and connected to the target");
++
++test(t => {
++  const container = document.getElementById("container");
++  t.add_cleanup(() => container.replaceChildren());
++  const target = document.createElement("div");
++  container.append(target);
++  ceLog.length = 0;
++
++  target.setHTMLUnsafe(
++    "<table><div><replaced-child-ce></replaced-child-ce></div><td>cell</td></table>", {
++    sanitizer: {
++      elements: ["replaced-child-ce", "table", "tbody", "tr", "td"],
++      replaceWithChildrenElements: ["div"],
++    },
++  });
++
++  assert_array_equals(ceLog, ["constructed", "connected:div"]);
++  assert_equals(target.innerHTML,
++    "<replaced-child-ce></replaced-child-ce><table><tbody><tr><td>cell</td></tr></tbody></table>");
++}, "setHTMLUnsafe: a custom element inside a foster-parented replaced element is connected before the table");
++</script>
++</body>
++</html>
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-tree-construction-expected.txt b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-tree-construction-expected.txt
+deleted file mode 100644
+index 1b47c1483b9825a81511e7a3ac698e4e2e6324f8..0000000000000000000000000000000000000000
+--- a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-tree-construction-expected.txt
++++ /dev/null
+@@ -1,8 +0,0 @@
+-This is a testharness.js-based test.
+-Found 2 FAIL, 0 TIMEOUT, 0 NOTRUN.
+-[FAIL] Testcase #79, "<template><b>Hello</b></template>", config: "{ "replaceWithChildrenElements": ["template"] }".
+-  assert_true: [object HTMLElement].isEqual(null) fails. Path: <DIV> / <B>. expected true got false
+-[FAIL] Testcase #80, "<div><template><b>Hello</b></template>after</div>", config: "{ "replaceWithChildrenElements": ["template"] }".
+-  assert_true: [object HTMLDivElement].isEqual([object HTMLDivElement]) fails. Path: <DIV> / <DIV>. expected true got false
+-Harness: the test ran to completion.
+-
+diff --git a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-tree-construction.sub.dat b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-tree-construction.sub.dat
+index a9d1b0c95b7d44d6dd382babcc011225bd312422..4f655c64f78dee9770e9da3777a0fea1128d6ccd 100644
+--- a/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-tree-construction.sub.dat
++++ b/third_party/blink/web_tests/external/wpt/sanitizer-api/sethtml-tree-construction.sub.dat
+@@ -664,3 +664,71 @@ test<div>p</div>tt<p>div</p><test>test</test>
+ #document
+ | <div>
+ |   "after"
++
++#data
++<b>before</b><template><span>A</span><template><i>nested</i></template></template><b>after</b>
++#config
++{ "replaceWithChildrenElements": ["template"] }
++#document
++| <b>
++|   "before"
++| <b>
++|   "after"
++
++#data
++<table><template><span>A</span></template><td>cell</td></table>
++#config
++{ "replaceWithChildrenElements": ["template"] }
++#document
++| <table>
++|   <tbody>
++|     <tr>
++|       <td>
++|         "cell"
++
++#data
++<div><div><b>Hello</b></div>after</div>
++#config
++{ "replaceWithChildrenElements": ["div"] }
++#document
++| <b>
++|   "Hello"
++| "after"
++
++#data
++<div><table><tr>foster<td>cell</td></tr></table></div>
++#config
++{ "replaceWithChildrenElements": ["div"] }
++#document
++| "foster"
++| <table>
++|   <tbody>
++|     <tr>
++|       <td>
++|         "cell"
++
++#data
++<table><div><span>Content</span></div><td>cell</td></table>
++#config
++{ "replaceWithChildrenElements": ["div"] }
++#document
++| <span>
++|   "Content"
++| <table>
++|   <tbody>
++|     <tr>
++|       <td>
++|         "cell"
++
++#data
++<table><tr><div><span>Content</span></div><td>cell</td></tr></table>
++#config
++{ "replaceWithChildrenElements": ["div"] }
++#document
++| <span>
++|   "Content"
++| <table>
++|   <tbody>
++|     <tr>
++|       <td>
++|         "cell"
+-- 
+2.43.0
+

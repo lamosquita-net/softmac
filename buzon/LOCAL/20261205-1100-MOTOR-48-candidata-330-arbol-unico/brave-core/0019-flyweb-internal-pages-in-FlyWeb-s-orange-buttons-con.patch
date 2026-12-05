@@ -1,0 +1,365 @@
+From b25639d44e56b64c0f36f8677923d42013d7dab1 Mon Sep 17 00:00:00 2001
+From: MOTOR-48 <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 22:32:18 +0000
+Subject: [PATCH 19/20] flyweb: internal pages in FlyWeb's orange (buttons,
+ controls, menus, focus)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Titín, 04-12 (DIRECTIVAS): FlyWeb's accent is the orange #FF9900, not blue.
+Every cr-button is orange with black text and glows on hover and focus;
+checkboxes, radios, toggles, sliders, tabs and the selected item of the
+side menus are orange. Orange text on white is 2.1:1, so in light mode
+links and the focus ring use the development app's violet #951B81 and the
+selected menu text stays dark. The FlySync pill keeps its own inverted
+buttons (black with orange text, and black outline).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ .../settings/brave_overrides/settings_menu.ts | 29 +++++----
+ .../brave_sync_page/flyweb_sync_account.html  | 19 ++++--
+ .../browser/resources/extensions/sidebar.ts   |  5 +-
+ .../browser/resources/history/side_bar.ts     |  5 +-
+ .../resources/password_manager/side_bar.ts    |  5 +-
+ ...-cr_elements-cr_button-cr_button.css.patch | 59 ++++++++++++++++++
+ .../resources/br_elements/br_shared_style.css | 10 ++--
+ .../resources/br_elements/br_shared_vars.css  | 60 ++++++++++++++++++-
+ 8 files changed, 161 insertions(+), 31 deletions(-)
+ create mode 100644 patches/ui-webui-resources-cr_elements-cr_button-cr_button.css.patch
+
+diff --git a/browser/resources/settings/brave_overrides/settings_menu.ts b/browser/resources/settings/brave_overrides/settings_menu.ts
+index 2467a2d92d2cc4bcdb2cd8a9dbb1e36e54ef0bfb..99afea4dacabd154a12a254642fb67142549c97d 100644
+--- a/browser/resources/settings/brave_overrides/settings_menu.ts
++++ b/browser/resources/settings/brave_overrides/settings_menu.ts
+@@ -85,10 +85,13 @@ RegisterStyleOverride(
+         background: transparent !important;
+       }
+ 
++      /* FlyWeb 3.3 (Titín, 04-12): the selected item in FlyWeb's orange
++         (bar and icon; also the text in dark mode). On white, orange text
++         is 2.1:1, so in light mode the text stays dark. */
+       .cr-nav-menu-item[selected] {
+-        --iron-icon-fill-color: var(--leo-color-icon-interactive);
++        --iron-icon-fill-color: var(--fw-orange);
+ 
+-        color: var(--leo-color-text-interactive) !important;
++        color: var(--fw-selected-text) !important;
+         background: transparent !important;
+       }
+ 
+@@ -116,18 +119,24 @@ RegisterStyleOverride(
+       }
+ 
+       a[href]:focus-visible {
+-        box-shadow: 0 0 0 4px rgba(160, 165, 235, 1) !important;
++        box-shadow: 0 0 0 3px var(--fw-focus-ring) !important;
+         outline: none !important;
+         border-radius: 6px !important;
+       }
+ 
+       a[href].selected {
+-        color: #DB2F04;
+-        font-weight: 400 !important;
++        color: var(--fw-selected-text);
++        font-weight: 600 !important;
++      }
++
++      a[href].selected cr-icon,
++      a[href].selected leo-icon {
++        --leo-icon-color: var(--fw-orange);
++        color: var(--fw-orange) !important;
+       }
+ 
+       a:hover, cr-icon:hover {
+-        color: #444DD0 !important;
++        color: var(--fw-accent-text) !important;
+       }
+ 
+       cr-icon, leo-icon {
+@@ -145,17 +154,13 @@ RegisterStyleOverride(
+         display: block;
+         height: 32px;
+         width: 4px;
+-        background: var(--leo-color-text-interactive);
++        background: var(--fw-orange);
+         border-radius: 0px 2px 2px 0px;
+       }
+ 
+       @media (prefers-color-scheme: dark) {
+-        a[href].selected {
+-          color: #FB5930;
+-        }
+-
+         a:hover, cr-icon:hover {
+-          color: #A6ABE9 !important;
++          color: var(--fw-orange) !important;
+         }
+       }
+ 
+diff --git a/browser/resources/settings/brave_sync_page/flyweb_sync_account.html b/browser/resources/settings/brave_sync_page/flyweb_sync_account.html
+index 7c86614b2c26e57085a35e128e3f58fd5cab6fd3..451565527a28b4be6d03a7af73682fef5a9f2fe0 100644
+--- a/browser/resources/settings/brave_sync_page/flyweb_sync_account.html
++++ b/browser/resources/settings/brave_sync_page/flyweb_sync_account.html
+@@ -98,21 +98,28 @@
+   {
+     color: #000;
+   }
+-  /* Buttons on the pill: white with black text, the main one black with
+-     white text (both 21:1). */
++  /* FlyWeb 3.3 (Titín, 04-12): buttons on the orange pill. The main one is
++     inverted, black with orange text (9.8:1); the other one has a black
++     outline and black text, no fill (9.8:1 on the pill). Both glow in black
++     on hover and focus (cr_button.css). */
+   .fw-banner cr-button
+   {
+-    --cr-button-background-color: #fff;
++    --cr-button-background-color: transparent;
+     --cr-button-border-color: #000;
+     --cr-button-text-color: #000;
+-    --cr-hover-background-color: rgba(0, 0, 0, 0.08);
++    --cr-button-glow-color: rgba(0, 0, 0, .45);
++    --cr-button-disabled-background-color: transparent;
++    --cr-button-disabled-border-color: rgba(0, 0, 0, .4);
++    --cr-button-disabled-text-color: rgba(0, 0, 0, .45);
++    --cr-focus-outline-color: #000;
+   }
+   .fw-banner cr-button.action-button
+   {
+     --cr-button-background-color: #000;
+     --cr-button-border-color: #000;
+-    --cr-button-text-color: #fff;
+-    --cr-hover-background-color: rgba(255, 255, 255, 0.16);
++    --cr-button-text-color: var(--fw-orange, rgb(255, 153, 0));
++    --cr-button-disabled-background-color: rgba(0, 0, 0, .4);
++    --cr-button-disabled-text-color: rgba(255, 153, 0, .6);
+   }
+   .fw-device
+   {
+diff --git a/chromium_src/chrome/browser/resources/extensions/sidebar.ts b/chromium_src/chrome/browser/resources/extensions/sidebar.ts
+index 65685616ae8f1b18bf45d464202bf2e654ce37af..8325db64bc5ae90e7ce9143781fce078507272da 100644
+--- a/chromium_src/chrome/browser/resources/extensions/sidebar.ts
++++ b/chromium_src/chrome/browser/resources/extensions/sidebar.ts
+@@ -33,8 +33,9 @@ injectStyle(ExtensionsSidebarElement, css`
+   }
+ 
+   .cr-nav-menu-item[selected] {
+-    --iron-icon-fill-color: var(--cr-link-color) !important;
+-    color: var(--cr-link-color) !important;
++    /* FlyWeb 3.3: selected item in FlyWeb's orange (br_shared_vars.css). */
++    --iron-icon-fill-color: var(--fw-orange) !important;
++    color: var(--fw-selected-text) !important;
+     background: transparent !important;
+   }
+ 
+diff --git a/chromium_src/chrome/browser/resources/history/side_bar.ts b/chromium_src/chrome/browser/resources/history/side_bar.ts
+index a526812034ff7c67081713a1cbadb3b68a52200f..04044a326c417fcb816b718f7543e442fcd3c0ed 100644
+--- a/chromium_src/chrome/browser/resources/history/side_bar.ts
++++ b/chromium_src/chrome/browser/resources/history/side_bar.ts
+@@ -35,8 +35,9 @@ injectStyle(HistorySideBarElement, css`
+     background: transparent !important;
+   }
+   .cr-nav-menu-item[selected] {
+-    --iron-icon-fill-color: var(--cr-link-color) !important;
+-    color: var(--cr-link-color) !important;
++    /* FlyWeb 3.3: selected item in FlyWeb's orange (br_shared_vars.css). */
++    --iron-icon-fill-color: var(--fw-orange) !important;
++    color: var(--fw-selected-text) !important;
+     background: transparent !important;
+   }
+   .cr-nav-menu-item cr-icon {
+diff --git a/chromium_src/chrome/browser/resources/password_manager/side_bar.ts b/chromium_src/chrome/browser/resources/password_manager/side_bar.ts
+index 38caf392079c499994d619d15740afa963f63257..e9f089b7107e9c1dbce21022289c942c5da98fec 100644
+--- a/chromium_src/chrome/browser/resources/password_manager/side_bar.ts
++++ b/chromium_src/chrome/browser/resources/password_manager/side_bar.ts
+@@ -29,8 +29,9 @@ RegisterStyleOverride(
+       }
+ 
+       .cr-nav-menu-item[selected] {
+-        --iron-icon-fill-color: var(--cr-link-color) !important;
+-        color: var(--cr-link-color) !important;
++        /* FlyWeb 3.3: selected item in FlyWeb's orange (br_shared_vars.css). */
++        --iron-icon-fill-color: var(--fw-orange) !important;
++        color: var(--fw-selected-text) !important;
+         background: transparent !important;
+       }
+ 
+diff --git a/patches/ui-webui-resources-cr_elements-cr_button-cr_button.css.patch b/patches/ui-webui-resources-cr_elements-cr_button-cr_button.css.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..700b2a01e329a6b01fa1f0370b92070a3a26e4dc
+--- /dev/null
++++ b/patches/ui-webui-resources-cr_elements-cr_button-cr_button.css.patch
+@@ -0,0 +1,59 @@
++diff --git a/ui/webui/resources/cr_elements/cr_button/cr_button.css b/ui/webui/resources/cr_elements/cr_button/cr_button.css
++index fac023087a87aac3183afc41e3a97e6dcce69d49..e6ed83cf7362d9c2b8373bde6c9d4435bed12ab1 100644
++--- a/ui/webui/resources/cr_elements/cr_button/cr_button.css
+++++ b/ui/webui/resources/cr_elements/cr_button/cr_button.css
++@@ -11,19 +11,25 @@
++  * #css_wrapper_metadata_end */
++ 
++ :host {
++-  --cr-button-background-color: transparent;
++-  --cr-button-border-color:  var(--color-button-border,
++-      var(--cr-fallback-color-tonal-outline));
++-  --cr-button-text-color: var(--color-button-foreground,
++-      var(--cr-fallback-color-primary));
+++  /* FlyWeb 3.3 (Titín, 04-12): every button of the internal pages, normal or
+++     prominent, is FlyWeb's orange with black text (br_shared_vars.css). On
+++     hover and keyboard focus it glows with its own colour instead of
+++     changing the fill; disabled is the same, faded. Without the FlyWeb
+++     variables (a page that does not load them) it stays as upstream. */
+++  --cr-button-background-color: var(--fw-orange, transparent);
+++  --cr-button-border-color: var(--fw-orange, var(--color-button-border,
+++      var(--cr-fallback-color-tonal-outline)));
+++  --cr-button-text-color: var(--fw-on-accent, var(--color-button-foreground,
+++      var(--cr-fallback-color-primary)));
+++  --cr-button-glow-color: rgba(var(--fw-orange-rgb), .6);
+++  --cr-hover-background-color: transparent;
+++  --cr-hover-on-prominent-background-color: transparent;
++   --cr-button-ripple-opacity: 1;
++-  --cr-button-ripple-color: var(--cr-active-background-color);
+++  --cr-button-ripple-color: rgba(0, 0, 0, .12);
++ 
++-  --cr-button-disabled-background-color: transparent;
++-  --cr-button-disabled-border-color: var(--color-button-border-disabled,
++-      var(--cr-fallback-color-disabled-background));
++-  --cr-button-disabled-text-color: var(--color-button-foreground-disabled,
++-      var(--cr-fallback-color-disabled-foreground));
+++  --cr-button-disabled-background-color: rgba(var(--fw-orange-rgb), .4);
+++  --cr-button-disabled-border-color: rgba(var(--fw-orange-rgb), .4);
+++  --cr-button-disabled-text-color: rgba(0, 0, 0, .5);
++ 
++   flex-shrink: 0;
++   display: inline-flex;
++@@ -123,11 +129,16 @@
++ }
++ 
++ :host-context(.focus-outline-visible):host(:focus) {
++-  box-shadow: none;
+++  box-shadow: 0 0 10px 3px var(--cr-button-glow-color, transparent);
++   outline: 2px solid var(--cr-focus-outline-color);
++   outline-offset: 2px;
++ }
++ 
+++/* FlyWeb 3.3: a soft glow around the button, in its own colour. */
+++:host(:hover) {
+++  box-shadow: 0 0 10px 3px var(--cr-button-glow-color, transparent);
+++}
+++
++ #background {
++   border-radius: inherit;
++   inset: 0;
+diff --git a/ui/webui/resources/br_elements/br_shared_style.css b/ui/webui/resources/br_elements/br_shared_style.css
+index 425cda01fdff63886d8d2e4fcb87ee1946a98b33..d46191174cf7a85149c7dbe26b92348194228d72 100644
+--- a/ui/webui/resources/br_elements/br_shared_style.css
++++ b/ui/webui/resources/br_elements/br_shared_style.css
+@@ -14,9 +14,10 @@
+       in containing apps.
+ */
+ 
++/* FlyWeb 3.3: checked controls in FlyWeb's orange (br_shared_vars.css). */
+ :host {
+-  --cr-radio-button-checked-color: var(--cr-link-color) !important;
+-  --cr-radio-button-checked-ripple-color: rgba(var(--cr-link-color-rgb), .2) !important;
++  --cr-radio-button-checked-color: var(--fw-orange) !important;
++  --cr-radio-button-checked-ripple-color: rgba(var(--fw-orange-rgb), .2) !important;
+ }
+ 
+ :focus {
+@@ -25,8 +26,9 @@
+ }
+ 
+ cr-checkbox {
+-  --cr-checkbox-checked-box-color: var(--cr-link-color) !important;
+-  --cr-checkbox-ripple-checked-color: var(--cr-link-color) !important;
++  --cr-checkbox-checked-box-color: var(--fw-orange) !important;
++  --cr-checkbox-ripple-checked-color: var(--fw-orange) !important;
++  --cr-checkbox-mark-color: var(--fw-on-accent) !important;
+ }
+ 
+ h1,
+diff --git a/ui/webui/resources/br_elements/br_shared_vars.css b/ui/webui/resources/br_elements/br_shared_vars.css
+index 276d3a1c0b63bc9517391d2d1cb0924651c101b9..2c7447ff613f1899a05487b6ab76603419c30259 100644
+--- a/ui/webui/resources/br_elements/br_shared_vars.css
++++ b/ui/webui/resources/br_elements/br_shared_vars.css
+@@ -14,12 +14,63 @@
+     shadow DOM.
+     See https://polymer-library.polymer-project.org/1.0/docs/devguide/styling
+ */
++/* FlyWeb 3.3 (Titín, 04-12; DIRECTIVAS): the accent of every flyweb:// page
++ * is FlyWeb's orange, #FF9900 (the notices' pill, the toasts and the welcome
++ * buttons), in light and dark. Black on it is 9.8:1. Orange text on white is
++ * 2.1:1 and does not pass AA, so in light mode accent TEXT (links, the
++ * selected item of the menu) uses the development app's violet, #951B81
++ * (FlyWeb/branding/O1-01.svg; 7.6:1 on white), and bars, icons, fills and
++ * controls stay orange. In dark mode everything is orange (7.5:1 on #202124).
++ * Only internal pages load this file; no web page sees it. */
+ html {
+-  --cr-link-color-rgb: 63, 57, 232;
+-  --cr-link-color: var(--leo-color-text-interactive, rgb(var(--cr-link-color-rgb))) !important;
++  --fw-orange-rgb: 255, 153, 0;
++  --fw-orange: rgb(var(--fw-orange-rgb));
++  --fw-violet-rgb: 149, 27, 129;
++  --fw-violet: rgb(var(--fw-violet-rgb));
++  --fw-on-accent: #000;
++  --fw-accent-text-rgb: var(--fw-violet-rgb);
++  --fw-accent-text: rgb(var(--fw-accent-text-rgb));
++  --fw-focus-ring: var(--fw-violet);
++  /* Selected item of a side menu: dark text on light (orange would be
++     2.1:1), orange on dark; its icon and bar are always orange. */
++  --fw-selected-text: var(--cr-primary-text-color);
++
++  --cr-link-color-rgb: var(--fw-accent-text-rgb) !important;
++  --cr-link-color: var(--fw-accent-text) !important;
++  --leo-color-text-interactive: var(--fw-accent-text) !important;
++  --leo-color-icon-interactive: var(--fw-orange) !important;
++  --color-link-foreground-default: var(--fw-accent-text) !important;
++
++  /* Buttons: cr_button.css (patch) fills every cr-button with these. */
++  --color-button-background-prominent: var(--fw-orange) !important;
++  --color-button-foreground-prominent: var(--fw-on-accent) !important;
++  --color-button-background-tonal: var(--fw-orange) !important;
++  --color-button-foreground-tonal: var(--fw-on-accent) !important;
++
++  /* Controls: checkbox, radio, toggle, slider, tabs, progress. */
++  --cr-checked-color: var(--fw-orange) !important;
++  --color-checkbox-check: var(--fw-on-accent) !important;
++  --color-toggle-button-track-on: var(--fw-orange) !important;
++  --color-toggle-button-thumb-on: var(--fw-on-accent) !important;
++  --color-toggle-button-thumb-on-hover: var(--fw-on-accent) !important;
++  --color-slider-active: var(--fw-orange) !important;
++  --color-slider-active-container: rgba(var(--fw-orange-rgb), .4) !important;
++  --color-slider-active-ripple: rgba(var(--fw-orange-rgb), .24) !important;
++  --color-slider-active-text: var(--fw-on-accent) !important;
++  --color-tab-nav-item-selected: var(--fw-orange) !important;
++  --color-sys-primary: var(--fw-orange) !important;
++  --color-sys-on-primary: var(--fw-on-accent) !important;
++  --cr-fallback-color-primary: var(--fw-orange) !important;
++  --cr-fallback-color-on-primary: var(--fw-on-accent) !important;
++
++  /* Focus ring: violet on light (orange would be 2.1:1 on white), orange on
++     dark. */
++  --color-sys-state-focus-ring: var(--fw-focus-ring) !important;
++  --cr-focus-outline-color: var(--fw-focus-ring) !important;
++  --flat-focus-shadow-color: var(--fw-focus-ring) !important;
++
+   --brave-focus-outline: auto 3px var(--flat-focus-shadow-color);
+   --disabled-color: rgb(241, 243, 244);
+-  --flat-focus-shadow-color: rgba(255, 69, 48, .4) !important;
+   --cr-selectable-focus_-_outline: var(--brave-focus-outline) !important;
+   --cr-primary-text-color: #343546 !important;
+   --cr-primary-text_-_font-weight: 600 !important;
+@@ -30,6 +81,9 @@ html {
+ 
+ @media (prefers-color-scheme: dark) {
+   html {
++    --fw-accent-text-rgb: var(--fw-orange-rgb);
++    --fw-focus-ring: var(--fw-orange);
++    --fw-selected-text: var(--fw-orange);
+     --cr-primary-text-color: #F4F4F4 !important;
+     --cr-secondary-text_-_color: #AEB1C2 !important;
+   }
+-- 
+2.43.0
+
