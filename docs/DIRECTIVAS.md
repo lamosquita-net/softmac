@@ -690,6 +690,9 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
     3.2.4 de solo seguridad no sale**: lo de siguiente-4 no es crítico ni se aprovecha y va en la 3.3.0, con una
     compilación menos. Si aparece algo «in the wild» o Crítico, la 3.2.4 vuelve. Fecha y contenido final, cuando MOTOR
     cierre la huella TLS (extensiones 0x12e0 y 0xca34) y el respaldo OpenGL de macOS 11–12.
+    **Primera candidata: 3.3.0 build 53** (Titín, 05-12): árbol único de MOTOR-48
+    (`buzon/LOCAL/20261205-1100-MOTOR-48-candidata-330-arbol-unico/`; chromium `92b29415db`, brave-core `2905ac477f`,
+    siguiente-4 hasta `0075`, época 42); compila LOCAL-25.
   - **Funciones que solo tienen Firefox o Safari, se esperan (Titín, 04-12):** `color-mix()` multicolor, `revert-rule`,
     `:heading`, `hanging-punctuation`, `chunks/windows`, `Promise.allKeyed`, `import defer`… no se portan de serie: ninguna
     versión de Chrome las tiene y delatarían la versión declarada. Llegan cuando Chrome las encienda. El **modo
