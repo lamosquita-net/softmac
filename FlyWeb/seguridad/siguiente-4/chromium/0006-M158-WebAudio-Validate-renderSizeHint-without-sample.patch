@@ -1,4 +1,4 @@
-From 25b67e5f1c434dc1aa60d92cf8f15b51f32c89a1 Mon Sep 17 00:00:00 2001
+From c7b41c4849c48b2633412e841832e43a3bfeb755 Mon Sep 17 00:00:00 2001
 From: Michael Wilson <mjwilson@chromium.org>
 Date: Sun, 15 Nov 2026 12:48:23 -0800
 Subject: [PATCH] [M158] [WebAudio] Validate renderSizeHint without sampleRate
@@ -22,6 +22,12 @@ Original change's description:
 > Cr-Commit-Position: refs/heads/main@{#1744831}
 
 (cherry picked from commit 353c02f83930ccc67f0013c701f69080541821cc)
+
+FlyWeb 156 adaptation (MOTOR-48, 05-12): in the 156 AudioArray has its copy
+deleted and declares no move, so `*allocated_values = {};` picks the
+deleted operator= and does not compile. Use
+`allocated_values->TryAllocate(0);`, which in the 156 does
+`allocation_ = {}` and returns true: same behaviour.
 
 Bug: 586067669,576427407
 Change-Id: I5af3e0c85ce2185195fe3e878e5ad19f00312856
@@ -378,7 +384,7 @@ index e427acd5b2..901839ae22 100644
  
  AudioListener::~AudioListener() {
 diff --git a/third_party/blink/renderer/modules/webaudio/audio_listener_handler.cc b/third_party/blink/renderer/modules/webaudio/audio_listener_handler.cc
-index 59412e4794..fa6a34dcd0 100644
+index 59412e4794..102e223a97 100644
 --- a/third_party/blink/renderer/modules/webaudio/audio_listener_handler.cc
 +++ b/third_party/blink/renderer/modules/webaudio/audio_listener_handler.cc
 @@ -4,6 +4,8 @@
@@ -417,7 +423,7 @@ index 59412e4794..fa6a34dcd0 100644
 +    if (!values->TryAllocate(render_quantum_frames)) {
 +      has_allocation_failed_ = true;
 +      for (AudioFloatArray* allocated_values : value_arrays) {
-+        *allocated_values = {};
++        allocated_values->TryAllocate(0);
 +      }
 +      break;
 +    }
