@@ -19,6 +19,7 @@ import sys
 
 NOTA = re.compile(r"buzon/([A-Z][A-Z0-9-]+)/(\d{8}-\d{4}-[A-Za-z0-9._-]+)")
 CREA = re.compile(r"git add|\btee\b|\bcp\b|\bmv\b|\bmkdir\b|(?<![0-9&])>\s*['\"]?\S*buzon/")
+HEREDOC = re.compile(r"(<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n).*?\n\2(?=\s|$)", re.S)
 EXCLUIDOS = {"COORDINACION"}
 REGISTRO = re.compile(r"^- (\d{8}-\d{4}) · (.+?) · (\S+) · (enviado|confirmado)\b")
 VENTANA_NOTAS = dt.timedelta(hours=24)
@@ -87,7 +88,8 @@ def notas_creadas(usos):
         if nombre in ("Write", "Edit", "MultiEdit"):
             textos = [entrada.get("file_path", "")]
         elif nombre == "Bash":
-            cmd = entrada.get("command", "")
+            # El cuerpo de un heredoc es el texto de la nota, no una nota creada: se quita antes de buscar rutas.
+            cmd = HEREDOC.sub(r"\1", entrada.get("command", ""))
             if "buzon" in cmd:
                 toca_buzon = True
             if CREA.search(cmd):
