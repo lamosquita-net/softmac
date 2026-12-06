@@ -35,5 +35,5 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261206-0225 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261206-0225-COORDINACION-revisar-anillo-foco-webui.md · hecho (20261206-0228, APTO)
 - 20261206-0225 · MOTOR-48 · buzon/NUBE-MOTOR/20261206-0225-COORDINACION-anillo-teselas-ntp.md · confirmado 20261206-0226 mensaje de MOTOR-48; entregado buzon/LOCAL/20261206-0226-MOTOR-48-anillo-teselas-ntp (20c8666d, árbol 66ce67e9a0, SHA OK)
 - 20261206-0247 · MOTOR-48 · buzon/NUBE-MOTOR/20261206-0247-COORDINACION-0003-build-55-no-compila.md · confirmado 20261206-0248 mensaje de MOTOR-48; entregado buzon/LOCAL/20261206-0248-MOTOR-48-0003-build-55 (0cac4176, árbol 3b0cfe39a3, SHA OK)
-- 20261206-0249 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261206-0249-COORDINACION-confirmar-0003-anillo.md · enviado
+- 20261206-0249 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261206-0249-COORDINACION-confirmar-0003-anillo.md · hecho (20261206-0250, APTO se mantiene)
 - 20261206-0249 · LOCAL-25 · buzon/LOCAL/20261206-0249-COORDINACION-0003-build-55.md · confirmado 20261206-0249 mensaje de LOCAL-25
