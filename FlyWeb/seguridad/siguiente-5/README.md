@@ -75,6 +75,19 @@ Verificado con `git am` sobre `1ed4eb552b`: árbol **`27b9e1bcb6`**. Revisión r
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `6d6aa59c08` [M159] CacheStorage, los *blobs* dejan de leer los datos laterales cuando se sobrescriben en el sitio**
+  (crbugs 589800509 y 585751738, merge 592896362; main `2979c2c3c3`; Change-Id `I7e4c9a21b8…`, 06-12).
+  - **El fallo:** una respuesta de `match()` lee el cuerpo y los datos laterales más tarde, con el tamaño que tenían
+    al hacer `match()`. `WriteSideData()` sobrescribe en el sitio la entrada de disco, así que el *blob* podía leer un
+    trozo truncado o una mezcla de lo viejo y lo nuevo. V8 se fía de la caché de código que lee de CacheStorage, de modo
+    que una página podía hacer que el *renderer* deserializase una caché de código corrupta.
+  - **El arreglo:** antes de sobrescribir, corta la lectura de datos laterales de todos los *blobs* de esa entrada.
+    Además, `Put()` sobre una entrada existente la descarta y crea una nueva.
+  - **Estado en la 156:** gravedad sin publicar; Mac y Linux. Brave no toca `content/browser/cache_storage`.
+    `cache_storage_cache_entry_handler.{cc,h}` y 3 de los 4 bloques de `cache_storage_cache.cc` aplican; falla el
+    bloque de `PutWriteBlobToCache()` (hacia la línea 2127) y un bloque de la prueba. No es el CacheStorage de
+    `d25d959` (`I1db4649586…`), que también sigue pendiente.
+  - Se espera su merge M156. Diff en el scratchpad `n1555`.
 - **8154 `605bc384c4` [M159] Wayland, `WaylandToplevelWindow` no activa *bubbles* mientras oculta la ventana** (crbug
   589323186; main #1755087). **Solo Linux** (sesiones Wayland). No aplica sobre la 156: fallan
   `wayland_toplevel_window.{cc,h}` y `wayland_window.cc` (adaptado en la 159). Va a **`siguiente-5`** (COORDINACIÓN-66,
