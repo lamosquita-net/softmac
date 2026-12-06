@@ -698,6 +698,11 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
     **Segunda candidata: 3.3.0 build 54** (Titín, 06-12: «claro que metemos los botones naranjas y todo lo que habíamos
     hablado, para eso hemos cerrado el contenido de esta Build»): la 53 más los botones e interruptores naranja de
     MOTOR-48 (brave-core `085c55b42e`). Lo que quede en azul en las páginas internas también entra.
+    **Audio con `DelayNode` (Titín, 06-12: «Solo en la 3.3.0»):** nuestro parche de `audio_param_handler.h` (crbug
+    357391257) pedía dos veces `rate_lock_` en `DelayHandler::Process`. Con un `DelayNode`, la página se queda muda y la
+    pestaña se cuelga al cerrar el audio. Está en todas las 3.x publicadas, desde la 3.0.1 como muy tarde. No es de
+    seguridad (SEGURIDAD-PORTES-33). El arreglo es el 0004 de MOTOR-48, con APTO, y va en la **3.3.0 build 56**; **no
+    sale 3.2.4** por esto.
   - **Funciones que solo tienen Firefox o Safari, se esperan (Titín, 04-12):** `color-mix()` multicolor, `revert-rule`,
     `:heading`, `hanging-punctuation`, `chunks/windows`, `Promise.allKeyed`, `import defer`… no se portan de serie: ninguna
     versión de Chrome las tiene y delatarían la versión declarada. Llegan cuando Chrome las encienda. El **modo
