@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001` | **`1ed4eb552b`** (sobre la base anterior: `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0002` | **`27b9e1bcb6`** (tras `0001`: `1ed4eb552b`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | — | — |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -55,6 +55,21 @@ La 8078 los recibe con el roll **`7d68e494df`** [M156] (05-12; Change-Id `I08e7b
 - **Montaje:** se aplican dentro de `src/third_party/libvpx/source/libvpx`, como `leveldb/0001` en `siguiente-4`. El
   roll toca además `README.chromium` y `vpx_version.h`; esos solo cambian el número de versión y no se llevan.
 
+
+## `chromium/0002`: [FlyWeb 156] la prueba de `siguiente-4/chromium/0014` compila en la 156 — **solo pruebas**
+
+Es el `0112` de MOTOR-48 tal cual: mismo autor, mismas fechas y mismo patch-id `13ecf11723`
+(`buzon/LOCAL/20261206-0945-MOTOR-48-chromium-0112-prueba-0014/`, encargo de COORDINACIÓN `NUBE-MOTOR/20261206-0944`, informe de
+LOCAL-25 `COORDINACION/20261206-1045` §8). Va aparte para no cambiar `siguiente-4`, que está cerrada, ni sus árboles intermedios.
+Verificado con `git am` sobre `1ed4eb552b`: árbol **`27b9e1bcb6`**. Revisión regla 17: **APTO**.
+
+- **El fallo:** la prueba de `0014` (EditorCommand de M158) usa `GetElementById("…")`. En la 156 ese ayudante está en
+  `PageTestBase` (de la que hereda `EditingTestBase`), pero **no en `SimTest`**. Las tres llamadas de
+  `EditingCommandSubframeTest` no compilan; la de `EditingCommandTest` sí compilaba.
+- **El arreglo:** las cuatro llamadas pasan a `GetDocument().getElementById(AtomicString("…"))`, que existe en las dos
+  bases y hace lo mismo. Cambiar también la de `EditingCommandTest` no hacía falta, pero no tiene efecto.
+- **Alcance:** solo `editing_command_test.cc`, así que el navegador no cambia.
+- **Para LOCAL:** `blink_unittests --gtest_filter='EditingCommand*'`. MOTOR dice que compila y pasa.
 
 ## Pendientes
 
