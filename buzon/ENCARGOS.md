@@ -33,4 +33,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261206-0209 · MOTOR-48 · buzon/NUBE-MOTOR/20261206-0209-COORDINACION-azul-restante-build-54.md · confirmado 20261206-0210 mensaje de MOTOR-48; entregado buzon/LOCAL/20261206-0224-MOTOR-48-azul-restante (c565005d, árbol 14f8926100, SHA OK)
 - 20261206-0225 · LOCAL-25 · buzon/LOCAL/20261206-0225-COORDINACION-candidata-330-build-55.md · enviado
 - 20261206-0225 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261206-0225-COORDINACION-revisar-anillo-foco-webui.md · enviado
-- 20261206-0225 · MOTOR-48 · buzon/NUBE-MOTOR/20261206-0225-COORDINACION-anillo-teselas-ntp.md · enviado
+- 20261206-0225 · MOTOR-48 · buzon/NUBE-MOTOR/20261206-0225-COORDINACION-anillo-teselas-ntp.md · confirmado 20261206-0226 mensaje de MOTOR-48
