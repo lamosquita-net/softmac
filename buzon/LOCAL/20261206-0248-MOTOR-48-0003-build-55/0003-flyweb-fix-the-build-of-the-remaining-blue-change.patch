@@ -1,0 +1,103 @@
+From 58f285c92f4514d7156e9bfe0801d4bae27868cb Mon Sep 17 00:00:00 2001
+From: MOTOR-48 <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 02:48:49 +0000
+Subject: [PATCH] flyweb: fix the build of the remaining-blue change
+
+- layout_theme.h only includes the forward mojom header, so the inline
+  InternalPageFocusRingColor() could not use ColorScheme::kDark: keep the
+  declaration in the header and move the body to layout_theme.cc.
+- app.global.scss goes through css-loader without sass: use /* */
+  comments instead of //.
+
+No change in behaviour.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ components/web-components/app.global.scss            |  4 ++--
+ ...-blink-renderer-core-layout-layout_theme.cc.patch | 11 +++++++++--
+ ...y-blink-renderer-core-layout-layout_theme.h.patch | 12 ++++--------
+ 3 files changed, 15 insertions(+), 12 deletions(-)
+
+diff --git a/components/web-components/app.global.scss b/components/web-components/app.global.scss
+index a036c6ed2d1148fd98144661f4db69b6aed62eb6..9d0a11fe3bab65d8b6e3cdf75d584fb8248cc456 100644
+--- a/components/web-components/app.global.scss
++++ b/components/web-components/app.global.scss
+@@ -14,8 +14,8 @@
+   --text2: #495057;
+   --text3: #868E96;
+   --interactive2: #FB542B;
+-  // FlyWeb 3.3 (Titín, 06-12; DIRECTIVAS #1322): FlyWeb's orange and violet
+-  // instead of Brave's blurple, in every page that uses these components.
++  /* FlyWeb 3.3 (Titín, 06-12; DIRECTIVAS #1322): FlyWeb's orange and violet
++     instead of Brave's blurple, in every page that uses these components. */
+   --interactive4: #FF9900;
+   --interactive5: #FF9900;
+   --interactive6: #951B81;
+diff --git a/patches/third_party-blink-renderer-core-layout-layout_theme.cc.patch b/patches/third_party-blink-renderer-core-layout-layout_theme.cc.patch
+index baf3951a5a3676da497ef115248f3c67cf30b41e..ae345d1acdc7a9a4b9554ce5ee216e980aad0795 100644
+--- a/patches/third_party-blink-renderer-core-layout-layout_theme.cc.patch
++++ b/patches/third_party-blink-renderer-core-layout-layout_theme.cc.patch
+@@ -1,8 +1,8 @@
+ diff --git a/third_party/blink/renderer/core/layout/layout_theme.cc b/third_party/blink/renderer/core/layout/layout_theme.cc
+-index e3735ca53c9cfca64dc31b2000414609dff1c82f..4bb9e4ba948c41ffe5e831e09dd4b20a7867f5a7 100644
++index e3735ca53c9cfca64dc31b2000414609dff1c82f..733757fea023b992f81b52ee4ee2a68c4b311a9e 100644
+ --- a/third_party/blink/renderer/core/layout/layout_theme.cc
+ +++ b/third_party/blink/renderer/core/layout/layout_theme.cc
+-@@ -917,6 +917,17 @@ void LayoutTheme::SetCustomFocusRingColor(const Color& c) {
++@@ -917,6 +917,24 @@ void LayoutTheme::SetCustomFocusRingColor(const Color& c) {
+    Page::PlatformColorsChanged();
+  }
+  
+@@ -16,6 +16,13 @@ index e3735ca53c9cfca64dc31b2000414609dff1c82f..4bb9e4ba948c41ffe5e831e09dd4b20a
+ +  internal_page_focus_ring_color_dark_ = dark;
+ +  Page::PlatformColorsChanged();
+ +}
+++
+++std::optional<Color> LayoutTheme::InternalPageFocusRingColor(
+++    mojom::blink::ColorScheme color_scheme) const {
+++  return color_scheme == mojom::blink::ColorScheme::kDark
+++             ? internal_page_focus_ring_color_dark_
+++             : internal_page_focus_ring_color_light_;
+++}
+ +
+  Color LayoutTheme::FocusRingColor(
+      mojom::blink::ColorScheme color_scheme) const {
+diff --git a/patches/third_party-blink-renderer-core-layout-layout_theme.h.patch b/patches/third_party-blink-renderer-core-layout-layout_theme.h.patch
+index 1bba5ffdc793423020ec5ad5537796e0371a264b..8f32f3f4f61bf334408fded7020aa36d822f8d35 100644
+--- a/patches/third_party-blink-renderer-core-layout-layout_theme.h.patch
++++ b/patches/third_party-blink-renderer-core-layout-layout_theme.h.patch
+@@ -1,5 +1,5 @@
+ diff --git a/third_party/blink/renderer/core/layout/layout_theme.h b/third_party/blink/renderer/core/layout/layout_theme.h
+-index 20fc02e0adb349cb1cecba646cec6aecfe18dfd5..bb91789a7fc591c9ff0059ff54b49c13c0ce9ffd 100644
++index 20fc02e0adb349cb1cecba646cec6aecfe18dfd5..22f4f26bcdeee3f9d5b6ea6bb2f030207f68ef75 100644
+ --- a/third_party/blink/renderer/core/layout/layout_theme.h
+ +++ b/third_party/blink/renderer/core/layout/layout_theme.h
+ @@ -134,6 +134,8 @@ class CORE_EXPORT LayoutTheme : public RefCounted<LayoutTheme> {
+@@ -11,20 +11,16 @@ index 20fc02e0adb349cb1cecba646cec6aecfe18dfd5..bb91789a7fc591c9ff0059ff54b49c13
+  
+    virtual Color TapHighlightColor() const { return kDefaultTapHighlightColor; }
+  
+-@@ -237,6 +239,12 @@ class CORE_EXPORT LayoutTheme : public RefCounted<LayoutTheme> {
++@@ -237,6 +239,8 @@ class CORE_EXPORT LayoutTheme : public RefCounted<LayoutTheme> {
+    std::optional<Color> CustomFocusRingColor() const {
+      return custom_focus_ring_color_;
+    }
+ +  std::optional<Color> InternalPageFocusRingColor(
+-+      mojom::blink::ColorScheme color_scheme) const {
+-+    return color_scheme == mojom::blink::ColorScheme::kDark
+-+               ? internal_page_focus_ring_color_dark_
+-+               : internal_page_focus_ring_color_light_;
+-+  }
+++      mojom::blink::ColorScheme color_scheme) const;
+  
+    Color DefaultSystemColor(CSSValueID,
+                             mojom::blink::ColorScheme color_scheme,
+-@@ -262,6 +270,8 @@ class CORE_EXPORT LayoutTheme : public RefCounted<LayoutTheme> {
++@@ -262,6 +266,8 @@ class CORE_EXPORT LayoutTheme : public RefCounted<LayoutTheme> {
+    void UpdateForcedColorsState();
+  
+    std::optional<Color> custom_focus_ring_color_;
+-- 
+2.43.0
+

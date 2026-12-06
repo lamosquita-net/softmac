@@ -1,0 +1,35 @@
+diff --git a/third_party/blink/renderer/core/layout/layout_theme.cc b/third_party/blink/renderer/core/layout/layout_theme.cc
+index 4bb9e4ba..733757fe 100644
+--- a/third_party/blink/renderer/core/layout/layout_theme.cc
++++ b/third_party/blink/renderer/core/layout/layout_theme.cc
+@@ -928,6 +928,13 @@ void LayoutTheme::SetInternalPageFocusRingColors(const Color& light,
+   Page::PlatformColorsChanged();
+ }
+ 
++std::optional<Color> LayoutTheme::InternalPageFocusRingColor(
++    mojom::blink::ColorScheme color_scheme) const {
++  return color_scheme == mojom::blink::ColorScheme::kDark
++             ? internal_page_focus_ring_color_dark_
++             : internal_page_focus_ring_color_light_;
++}
++
+ Color LayoutTheme::FocusRingColor(
+     mojom::blink::ColorScheme color_scheme) const {
+   if (color_scheme == mojom::blink::ColorScheme::kDark &&
+diff --git a/third_party/blink/renderer/core/layout/layout_theme.h b/third_party/blink/renderer/core/layout/layout_theme.h
+index bb91789a..22f4f26b 100644
+--- a/third_party/blink/renderer/core/layout/layout_theme.h
++++ b/third_party/blink/renderer/core/layout/layout_theme.h
+@@ -240,11 +240,7 @@ class CORE_EXPORT LayoutTheme : public RefCounted<LayoutTheme> {
+     return custom_focus_ring_color_;
+   }
+   std::optional<Color> InternalPageFocusRingColor(
+-      mojom::blink::ColorScheme color_scheme) const {
+-    return color_scheme == mojom::blink::ColorScheme::kDark
+-               ? internal_page_focus_ring_color_dark_
+-               : internal_page_focus_ring_color_light_;
+-  }
++      mojom::blink::ColorScheme color_scheme) const;
+ 
+   Color DefaultSystemColor(CSSValueID,
+                            mojom::blink::ColorScheme color_scheme,
