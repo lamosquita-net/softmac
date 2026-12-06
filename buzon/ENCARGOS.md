@@ -29,3 +29,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261205-2005 · LOCAL-25 · buzon/LOCAL/20261205-2005-COORDINACION-serie-chromium-a05bae2654.md · confirmado 20261205-2005 mensaje de LOCAL-25
 - 20261205-2005 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261205-2005-COORDINACION-revisar-0009-autopip-y-alinear-0006.md · hecho (20261205-2014, APTO)
 - 20261205-2217 · MOTOR-48 · buzon/NUBE-MOTOR/20261205-2217-COORDINACION-botones-naranja-leo-button.md · confirmado 20261205-2218 mensaje de MOTOR-48; entregado buzon/LOCAL/20261205-2300-MOTOR-48-botones-naranja-leo (72f423fe, árbol 085c55b42e, SHA OK)
+- 20261206-0023 · LOCAL-25 · buzon/LOCAL/20261206-0023-COORDINACION-candidata-330-build-54.md · enviado
