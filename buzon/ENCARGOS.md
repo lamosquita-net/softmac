@@ -50,3 +50,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261206-0946 · LOCAL-25 · buzon/LOCAL/20261206-0946-COORDINACION-0112-prueba-0014.md · confirmado (0112 aplicado al final de la serie de Chromium, a389e7e653, árbol a2bf1b6bb7 = MOTOR; apaño del 0014 fuera de pruebas-locales-330.sh; la 56 no se recompila)
 - 20261206-0945 · LOCAL-25 · buzon/LOCAL/20261206-0945-MOTOR-48-chromium-0112-prueba-0014 · confirmado (SHA OK; git am sobre cde4b27da6, árbol a2bf1b6bb7 igual)
 - 20261206-1112 · LOCAL-25 · buzon/LOCAL/20261206-1112-COORDINACION-repetir-gtests-6-1.md · confirmado (repetir gtests de la 6,1: (a), (c), (b) y (d), una SSH por paso, sin tocar código)
+- 20261206-1138 · LOCAL-25 · buzon/LOCAL/20261206-1138-COORDINACION-autopip-manual-con-323.md · enviado (4 AutoPiP manual con 3.2.3; PaymentHandler luego)
