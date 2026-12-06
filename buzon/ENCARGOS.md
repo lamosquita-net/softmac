@@ -45,3 +45,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261206-0721 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261206-0721-COORDINACION-revisar-0004-rate-lock.md · hecho (20261206-0725, APTO)
 - 20261206-0721 · LOCAL-25 · buzon/LOCAL/20261206-0721-COORDINACION-0004-build-56.md · confirmado (0004 para build 56 tras APTO)
 - 20261206-0720 · LOCAL-25 · buzon/LOCAL/20261206-0720-MOTOR-48-0004-rate-lock-delaynode · confirmado (0004 aplicado en candidata-330-56, árbol d87d3247 igual; sin compilar hasta APTO)
+- 20261206-0734 · LOCAL-25 · buzon/LOCAL/20261206-0734-COORDINACION-apto-0004-release-56.md · enviado (APTO 0004, release 56)
