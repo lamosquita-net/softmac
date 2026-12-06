@@ -46,4 +46,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261206-0721 · LOCAL-25 · buzon/LOCAL/20261206-0721-COORDINACION-0004-build-56.md · confirmado (0004 para build 56 tras APTO)
 - 20261206-0720 · LOCAL-25 · buzon/LOCAL/20261206-0720-MOTOR-48-0004-rate-lock-delaynode · confirmado (0004 aplicado en candidata-330-56, árbol d87d3247 igual; sin compilar hasta APTO)
 - 20261206-0734 · LOCAL-25 · buzon/LOCAL/20261206-0734-COORDINACION-apto-0004-release-56.md · confirmado (APTO 0004, release 56)
-- 20261206-0944 · MOTOR-48 · buzon/NUBE-MOTOR/20261206-0944-COORDINACION-0014-prueba-no-compila-156.md · enviado (0014 prueba no compila en 156, sin prisa)
+- 20261206-0944 · MOTOR-48 · buzon/NUBE-MOTOR/20261206-0944-COORDINACION-0014-prueba-no-compila-156.md · confirmado (0014 prueba no compila en 156, sin prisa)
