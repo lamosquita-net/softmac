@@ -1,0 +1,131 @@
+From 042fd2df13a7d452359a853fe1d1568d0b36a43c Mon Sep 17 00:00:00 2001
+From: MOTOR-48 <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 07:20:38 +0000
+Subject: [PATCH] flyweb: WebAudio DelayNode no longer locks the audio thread
+ on itself
+
+FlyWeb's audio_param_handler.h patch (completing Chromium 8669b50ce1c,
+crbug 357391257) makes IsAudioRate() read the rate under RateLock().
+DelayHandler::Process() already holds that lock (AutoTryLock) for the
+render quantum and then calls IsAudioRate() and
+CalculateSampleAccurateValues(), which calls IsAudioRate() again.
+base::Lock is not recursive, so the audio thread blocked on itself
+(blink_unittests AudioContextTest.DisposeOrphansHandlerWhenRunningWithout
+Pulling hangs 3 of 3).
+
+Add IsAudioRateLocked() (AssertAcquired) and
+CalculateSampleAccurateValuesLocked() for callers that hold the lock, and
+use them in DelayHandler::Process(), the only place in webaudio that takes
+RateLock(). Every other caller keeps the locked IsAudioRate().
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ ...ules-webaudio-audio_param_handler.cc.patch | 19 ++++++++++++
+ ...dules-webaudio-audio_param_handler.h.patch | 19 ++++++++++--
+ ...er-modules-webaudio-delay_handler.cc.patch | 30 +++++++++++++++++++
+ 3 files changed, 65 insertions(+), 3 deletions(-)
+ create mode 100644 patches/third_party-blink-renderer-modules-webaudio-audio_param_handler.cc.patch
+ create mode 100644 patches/third_party-blink-renderer-modules-webaudio-delay_handler.cc.patch
+
+diff --git a/patches/third_party-blink-renderer-modules-webaudio-audio_param_handler.cc.patch b/patches/third_party-blink-renderer-modules-webaudio-audio_param_handler.cc.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..7b466bc6be760ba060b7f60072ce2773acc4899c
+--- /dev/null
++++ b/patches/third_party-blink-renderer-modules-webaudio-audio_param_handler.cc.patch
+@@ -0,0 +1,19 @@
++diff --git a/third_party/blink/renderer/modules/webaudio/audio_param_handler.cc b/third_party/blink/renderer/modules/webaudio/audio_param_handler.cc
++index 2f4828436507e91b94e5466e4bb5e6407337f529..4d8a4dd0ad53e5372c6594aedef2ce4c6c71f8f2 100644
++--- a/third_party/blink/renderer/modules/webaudio/audio_param_handler.cc
+++++ b/third_party/blink/renderer/modules/webaudio/audio_param_handler.cc
++@@ -332,6 +332,14 @@ void AudioParamHandler::CalculateSampleAccurateValues(
++   CalculateFinalValues(values, IsAudioRate());
++ }
++ 
+++void AudioParamHandler::CalculateSampleAccurateValuesLocked(
+++    base::span<float> values) {
+++  DCHECK(IsAudioThread());
+++  DCHECK(!values.empty());
+++
+++  CalculateFinalValues(values, IsAudioRateLocked());
+++}
+++
++ void AudioParamHandler::CalculateFinalValues(base::span<float> values,
++                                              bool sample_accurate) {
++   DCHECK(IsAudioThread());
+diff --git a/patches/third_party-blink-renderer-modules-webaudio-audio_param_handler.h.patch b/patches/third_party-blink-renderer-modules-webaudio-audio_param_handler.h.patch
+index 25657913453560b4176be667430364a98143bf53..c7d8b5039b9d2df343e5606804a00020063d8ebe 100644
+--- a/patches/third_party-blink-renderer-modules-webaudio-audio_param_handler.h.patch
++++ b/patches/third_party-blink-renderer-modules-webaudio-audio_param_handler.h.patch
+@@ -1,16 +1,29 @@
+ diff --git a/third_party/blink/renderer/modules/webaudio/audio_param_handler.h b/third_party/blink/renderer/modules/webaudio/audio_param_handler.h
+-index 5847292fbe8d5baaba6f1bb735b30fc387f3e36c..f026f7799fea2ca8b8368abb5470d8576cee3a90 100644
++index 5847292fbe8d5baaba6f1bb735b30fc387f3e36c..043eef7e7774ff70427dbd6fb08d842d8ebd99bd 100644
+ --- a/third_party/blink/renderer/modules/webaudio/audio_param_handler.h
+ +++ b/third_party/blink/renderer/modules/webaudio/audio_param_handler.h
+-@@ -164,8 +164,10 @@ class MODULES_EXPORT AudioParamHandler final
++@@ -164,13 +164,24 @@ class MODULES_EXPORT AudioParamHandler final
+    // automations scheduled or if there are connections.
+    bool HasSampleAccurateValues() const;
+  
+ +  // FlyWeb: read the rate under `rate_lock_` too; the main thread sets it while
+ +  // the audio thread reads it (completes Chromium 8669b50ce1c, crbug 357391257).
+    bool IsAudioRate() const {
+--    return automation_rate_ == V8AutomationRate::Enum::kARate;
+ +    return GetAutomationRate() == V8AutomationRate::Enum::kARate;
+++  }
+++  // FlyWeb: the same, for a caller that already holds RateLock() (DelayHandler
+++  // takes it for the whole render quantum). base::Lock is not recursive, so
+++  // IsAudioRate() there would block the audio thread on itself.
+++  bool IsAudioRateLocked() const {
+++    RateLock().AssertAcquired();
++     return automation_rate_ == V8AutomationRate::Enum::kARate;
+    }
+  
+    // Calculates parameter values starting at the context's current time.  Must
++   // be called in the context's render thread.
++   void CalculateSampleAccurateValues(base::span<float> values);
+++  // FlyWeb: the same, with RateLock() already held by the caller.
+++  void CalculateSampleAccurateValuesLocked(base::span<float> values);
++ 
++   float IntrinsicValue() const {
++     return intrinsic_value_.load(std::memory_order_relaxed);
+diff --git a/patches/third_party-blink-renderer-modules-webaudio-delay_handler.cc.patch b/patches/third_party-blink-renderer-modules-webaudio-delay_handler.cc.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..5d8225defea0b912f00e6ec5e43c21937dde2480
+--- /dev/null
++++ b/patches/third_party-blink-renderer-modules-webaudio-delay_handler.cc.patch
+@@ -0,0 +1,30 @@
++diff --git a/third_party/blink/renderer/modules/webaudio/delay_handler.cc b/third_party/blink/renderer/modules/webaudio/delay_handler.cc
++index f04b6cace03e67523cdc551fb5f03a7acdb624cd..a72cc93f321ca04a06cc776d7b265ac3255af763 100644
++--- a/third_party/blink/renderer/modules/webaudio/delay_handler.cc
+++++ b/third_party/blink/renderer/modules/webaudio/delay_handler.cc
++@@ -66,12 +66,13 @@ void DelayHandler::Process(uint32_t frames_to_process) {
++                 destination_bus->NumberOfChannels());
++       DCHECK_EQ(source_bus->NumberOfChannels(), kernels_.size());
++ 
++-      if (delay_time_->IsAudioRate()) {
+++      // FlyWeb: rate_try_locker holds RateLock(); use the *Locked variants.
+++      if (delay_time_->IsAudioRateLocked()) {
++         for (unsigned i = 0; i < kernels_.size(); ++i) {
++           // Assumes that the automation rate cannot change in the middle of
++           // the process function. (See crbug.com/357391257)
++-          CHECK(delay_time_->IsAudioRate());
++-          delay_time_->CalculateSampleAccurateValues(
+++          CHECK(delay_time_->IsAudioRateLocked());
+++          delay_time_->CalculateSampleAccurateValuesLocked(
++               kernels_[i]->DelayTimes().first(frames_to_process));
++           kernels_[i]->ProcessARate(source_bus->Channel(i)->Span(),
++                                     destination_bus->Channel(i)->MutableSpan(),
++@@ -79,7 +80,7 @@ void DelayHandler::Process(uint32_t frames_to_process) {
++         }
++       } else {
++         for (unsigned i = 0; i < kernels_.size(); ++i) {
++-          CHECK(!delay_time_->IsAudioRate());
+++          CHECK(!delay_time_->IsAudioRateLocked());
++           kernels_[i]->SetDelayTime(delay_time_->FinalValue());
++           kernels_[i]->ProcessKRate(source_bus->Channel(i)->Span(),
++                                     destination_bus->Channel(i)->MutableSpan(),
+-- 
+2.43.0
+

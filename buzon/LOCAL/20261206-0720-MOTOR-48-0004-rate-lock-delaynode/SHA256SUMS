@@ -1,0 +1,3 @@
+e33f83789f800073ca9b6be973f6611329fcf27aae73ae821e70edaf229c07e9  0004-flyweb-WebAudio-DelayNode-no-longer-locks-the-audio-.patch
+b4e1791f648baad5cd2e8372df4b1f2b211c59c09fefc452fc1734b0392a65a4  chromium-incremental-webaudio.diff
+45261d22af0d86544b2573b3b5fd1036c9eba9a8b82dde54c4e4fc88c71503d0  README.md
