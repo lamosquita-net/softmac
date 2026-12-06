@@ -41,4 +41,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261206-0714 · LOCAL-25 · buzon/LOCAL/20261206-0714-COORDINACION-pila-dispose-orphans.md · confirmado (pila de DisposeOrphans con sample)
 - 20261206-0718 · MOTOR-48 · buzon/NUBE-MOTOR/20261206-0718-COORDINACION-rate-lock-delaynode.md · enviado (autobloqueo rate_lock_ DelayNode)
 - 20261206-0718 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261206-0718-COORDINACION-revisar-rate-lock-delaynode.md · enviado (autobloqueo rate_lock_ DelayNode)
-- 20261206-0718 · LOCAL-25 · buzon/LOCAL/20261206-0718-COORDINACION-probar-delaynode-web.md · enviado (autobloqueo rate_lock_ DelayNode)
+- 20261206-0718 · LOCAL-25 · buzon/LOCAL/20261206-0718-COORDINACION-probar-delaynode-web.md · confirmado (autobloqueo rate_lock_ DelayNode)
