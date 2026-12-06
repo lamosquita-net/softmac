@@ -42,3 +42,5 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261206-0718 · MOTOR-48 · buzon/NUBE-MOTOR/20261206-0718-COORDINACION-rate-lock-delaynode.md · confirmado (autobloqueo rate_lock_ DelayNode)
 - 20261206-0718 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261206-0718-COORDINACION-revisar-rate-lock-delaynode.md · acusado 20261206-0719 (espera la entrega de MOTOR-48)
 - 20261206-0718 · LOCAL-25 · buzon/LOCAL/20261206-0718-COORDINACION-probar-delaynode-web.md · confirmado (autobloqueo rate_lock_ DelayNode)
+- 20261206-0721 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261206-0721-COORDINACION-revisar-0004-rate-lock.md · enviado (revisar 0004 rate_lock_)
+- 20261206-0721 · LOCAL-25 · buzon/LOCAL/20261206-0721-COORDINACION-0004-build-56.md · enviado (0004 para build 56 tras APTO)
