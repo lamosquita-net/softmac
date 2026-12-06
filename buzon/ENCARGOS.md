@@ -37,4 +37,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261206-0247 · MOTOR-48 · buzon/NUBE-MOTOR/20261206-0247-COORDINACION-0003-build-55-no-compila.md · confirmado 20261206-0248 mensaje de MOTOR-48; entregado buzon/LOCAL/20261206-0248-MOTOR-48-0003-build-55 (0cac4176, árbol 3b0cfe39a3, SHA OK)
 - 20261206-0249 · SEGURIDAD-PORTES-33 · buzon/NUBE-SEGURIDAD-PORTES/20261206-0249-COORDINACION-confirmar-0003-anillo.md · hecho (20261206-0250, APTO se mantiene)
 - 20261206-0249 · LOCAL-25 · buzon/LOCAL/20261206-0249-COORDINACION-0003-build-55.md · confirmado 20261206-0249 mensaje de LOCAL-25
-- 20261206-0701 · LOCAL-25 · buzon/LOCAL/20261206-0701-COORDINACION-audio-gtests-55.md · enviado (repetir AudioContextTest solas; Coarsening explicada por el reloj de Brave)
+- 20261206-0701 · LOCAL-25 · buzon/LOCAL/20261206-0701-COORDINACION-audio-gtests-55.md · confirmado (repetir AudioContextTest solas; Coarsening explicada por el reloj de Brave)
