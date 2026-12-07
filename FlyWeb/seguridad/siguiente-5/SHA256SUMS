@@ -4,3 +4,7 @@ b14c77e2a40d40b34c2576884f96f39ddef05c1dd87c2620ee209ead72e37b7a  chromium/0001-
 9b3d6dec3646e06cb3e1a39400d4f9b574d094c9551cc2f94a3b540c87dec63d  chromium/0002-FlyWeb-156-Fix-editing_command_test-build-no-GetElem.patch
 57517cc6df2ba81292e7a84f9b10ed87ad27759d3936b5234ba95d1136e4a89f  chromium/0003-M156-performance_manager-Handle-opaque-origin-dedica.patch
 200f7d350e22db4264312425792a82c57331a98ed4bc759d37becc0f1a3e4671  chromium/0004-M156-Bound-worker-pending-error-event-IDs-to-avoid-s.patch
+04df43949885fb50d4dd18384e54692da9ea51a5b3eb87d7a669585fe6601952  chromium/0005-M156-Don-t-touch-the-JS-heap-when-a-response-body-fi.patch
+e7d94d5b85cf5dfa3ea617685e299ea6129cbfd09c0ede3eced6b44174b85e62  chromium/0006-M156-Workers-Guard-DedicatedWorkerHost-binders-befor.patch
+bfe4f1b226396b8837a4e314598078ffb16d6b0a08b52dea1815be35e7a76b98  chromium/0007-M156-Validate-object-lifetimes-during-service-worker.patch
+6784d9e944c100d39997dce610403b3a5df79dbfd1155373eb0835cc2303e864  brave-core/0001-v8-remove-unsound-ChangeFloat64ToTagged-folding-80fe.patch

@@ -14,9 +14,9 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0004` | **`327640bdf6`** (tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0007` | **`cc36aba8e4`** (tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
-| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | — | — |
+| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001` | `504167ed7b` |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
 | leveldb | `a79c687227` (`siguiente-4/leveldb/0001`) | — | — |
 
@@ -106,32 +106,77 @@ diferencias con el merge de la 8078 son solo el parámetro `SanitizeScriptErrors
 - **Para LOCAL:** `blink_unittests --gtest_filter='DedicatedWorkerTest.*'` (nuevas: `PendingErrorEventIdAdvancesPast32BitAndWrapsSafely`,
   `CanceledErrorEventClearedFromPendingErrorEvents` y `MissingWorkerObjectClearsPendingErrorEvents`).
 
+## `chromium/0005`: [M156] Fetch, no se toca el *heap* de JS al terminar de cargar el cuerpo de una respuesta (crbug 589392172)
+
+8078 **`291789f020`** (07-12; main `2ac7e7c337`; Change-Id `Ida38ae1949…`; *Pure-Cherry-Pick*). Aplica limpio; va como
+commit con autor y fechas originales. Sustituye a la espera del M159 8154 `1e943c2c84`, que es idéntico. Verificado con
+`git apply --cached` sobre `327640bdf6`: árbol **`d139b8244f`**. Gravedad sin publicar. Brave no toca `core/fetch`.
+
+- **El fallo:** el cuerpo puede terminar de cargar con el contexto congelado (por ejemplo, en la caché de ida y vuelta).
+  Entonces `json()` analizaba el cuerpo y rechazaba la promesa con un `SyntaxError` en el acto, y una carga fallida
+  creaba un `TypeError` en el acto: los dos crean objetos JS en el contexto congelado. En un *worker* congelado dentro
+  de una interrupción de V8, eso puede cambiar el *map* de un prototipo bajo código optimizado que sigue en la pila.
+- **El arreglo:** las dos cosas pasan a una tarea del *task runner* de red, que se congela con el contexto.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL:** `blink_unittests --gtest_filter='ServiceWorkerResponseTest.JsonWaitsUntilUnfrozen'`.
+
+## `chromium/0006`: [M156] *Workers*, los *binders* de `DedicatedWorkerHost` esperan a que empiece la carga del *script* (crbug 585386594)
+
+8078 **`88bf7cf5e0`** (07-12; main `2aaf64039e`; Change-Id `I3b36d6407a…`). Mismo crbug que `0003`. Sustituye a la espera
+del M159 8154 `f5678432e9`. Va con autor y fechas originales. **Un bloque de pruebas adaptado:** el de los `#include` de
+`dedicated_worker_test.cc` no aplicaba porque ese fichero ya lleva `0004`; las siete cabeceras se añaden a mano, las
+mismas del merge (lo dice una nota en el mensaje). El código, incluido `dedicated_worker_global_scope.cc` encima de
+`0004`, aplica limpio. Verificado con `git apply --cached` sobre `d139b8244f`: árbol **`c919e6c40a`**. Gravedad sin
+publicar. Brave sustituye `content/common/features.cc` por `chromium_src`, pero para cambiar valores por defecto de
+otras banderas; la nueva bandera no se toca.
+
+- **El fallo:** un *worker* dedicado podía pedir interfaces Mojo al navegador por `BrowserInterfaceBroker` antes de que
+  `DidStartScriptLoad()` terminase. Además, un *worker* de URL `data:` u origen opaco podía conservar
+  `is_isolated_context_` y Direct Sockets.
+- **El arreglo:** el *broker* se envuelve en `DedicatedWorkerInterfaceBroker`, que exige `VerifyScriptLoadStarted()`
+  (bandera `kVerifyScriptLoadStartedForDedicatedWorkerBinders`; para `DedicatedWorkerHostFactory`, siempre), y
+  `DedicatedWorkerGlobalScope::Initialize()` quita el contexto aislado y Direct Sockets a esos *workers*.
+- **Alcance:** Mac y Linux, proceso del navegador y *renderer*.
+- **Para LOCAL:** `content_unittests --gtest_filter='DedicatedWorkerServiceImplTest.*'` y
+  `blink_unittests --gtest_filter='DedicatedWorkerTest.*:DedicatedWorkerOpaqueOriginIsolationTest.*'` (junto con la de `0004`).
+
+## `chromium/0007`: [M156] *Service workers*, tiempos de vida al enfocar un cliente (crbug 581368754)
+
+8078 **`124a773b72`** (07-12; main `d45b3f26b7`; Change-Id `Ib6bcaa2d84…`; *Pure-Cherry-Pick*). Aplica limpio; va como
+commit con autor y fechas originales. Su gemelo M159 es 8154 `0a061a72f4`. Verificado con `git apply --cached` sobre
+`c919e6c40a`: árbol **`cc36aba8e4`**. Gravedad sin publicar. Brave no toca `service_worker_client_utils.cc`.
+
+- **El fallo:** en `clients.focus()` y `openWindow()`, enfocar el marco o su vista, o activar el `WebContents`, puede
+  disparar de forma síncrona avisos de foco, llamadas al método de entrada de la plataforma o *callbacks* del delegado
+  que destruyan el `WebContents` o el `ServiceWorkerClient`; luego se seguía con objetos ya destruidos (uso tras
+  liberar en el navegador).
+- **El arreglo:** vigila esos objetos con `WeakPtr` en `FocusWindowClient()` y `DidOpenURL()` y, si alguno desaparece,
+  devuelve `FocusError::CLIENT_NOT_FOUND`.
+- **Alcance:** Mac y Linux, proceso del navegador.
+- **Para LOCAL:** `content_unittests --gtest_filter='*ServiceWorkerVersionTest.FocusClient*'` (pruebas parametrizadas).
+
+## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
+
+**Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
+sin publicar. Aplica tal cual en el árbol de V8 de FlyWeb, encima de `siguiente-4/brave-core/0001`–`0015`, con sus
+pruebas. `simplified-operator-reducer.cc` ya llevaba un parche de FlyWeb; el `.patch` se regenera contra 15.6.75.66
+(`917584bd`). Verificado con `git apply --cached` sobre `d98211e3da`: árbol **`504167ed7b`**.
+
+- **El fallo:** `SimplifiedOperatorReducer` plegaba `ChangeFloat64ToTagged(ChangeTaggedToFloat64(x))` en `x`. Pero
+  `ChangeFloat64ToTagged` convierte en Smi los enteros de rango Smi, mientras que `ChangeTaggedToFloat64` también acepta
+  un HeapNumber con un valor de rango Smi; el grafo plegado podía dejar un HeapNumber donde se esperaba un Smi.
+- **El arreglo:** se quita el plegado. Pruebas: mjsunit `compiler/regress-592434809.js` y
+  `SimplifiedOperatorReducerTest.ChangeFloat64ToTaggedWithChangeTaggedToFloat64`.
+- **Época de caché:** cambia código optimizado. La subida 41 → 42 de `siguiente-4/brave-core/0013` lo cubre solo si va
+  en la 3.3.0; en una versión posterior, la época tiene que subir otra vez con esa versión.
+- Cuando la base de FlyWeb suba a un 156 con la V8 15.6.75.102, este parche sobra.
+- **Para D8-LINUX:** `d8`, mjsunit `compiler/regress-592434809` y `compiler/*`; `v8_unittests
+  --gtest_filter='SimplifiedOperatorReducerTest.*'`.
+
 ## Pendientes
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
-- **8154 `1e943c2c84` [M159] Fetch, no se toca el *heap* de JS al terminar de cargar el cuerpo de una respuesta**
-  (crbugs 589392172 y 593677740; main `2ac7e7c337`; Change-Id `Ida38ae1949…`; *Pure-Cherry-Pick*, 06-12).
-  - **El fallo:** el cuerpo puede terminar de cargar con el contexto congelado (por ejemplo, en la caché de ida y vuelta).
-    Entonces `json()` analizaba el cuerpo y rechazaba la promesa con un `SyntaxError` en el acto, y una carga fallida
-    creaba un `TypeError` en el acto: los dos crean objetos JS en el contexto congelado. En un *worker* congelado dentro
-    de una interrupción de V8, eso puede cambiar el *map* de un prototipo bajo código optimizado que sigue en la pila.
-  - **El arreglo:** las dos cosas pasan a una tarea del *task runner* de red, que se congela con el contexto.
-  - **Estado en la 156:** gravedad sin publicar; Mac y Linux. **Aplica limpio** (`core/fetch/body.cc` y
-    `response_test.cc`, prueba `ServiceWorkerResponseTest.JsonWaitsUntilUnfrozen`); Brave no toca `core/fetch`. Se
-    espera su merge M156. Diff en el scratchpad `n0150`.
-- **8154 `f5678432e9` [M159] *Workers*, los *binders* de `DedicatedWorkerHost` esperan a que empiece la carga del
-  *script*** (crbug 585386594, el mismo de `chromium/0003`; merge 592897928; main `2aaf64039e`; Change-Id `I3b36d6407a…`, 06-12).
-  - **El fallo:** un *worker* dedicado podía pedir interfaces Mojo al navegador por `BrowserInterfaceBroker` antes de
-    `DidStartScriptLoad()`, con un estado de seguridad aún sin fijar. Además, un *worker* de URL `data:` u origen opaco
-    podía conservar `is_isolated_context_` y Direct Sockets.
-  - **El arreglo:** envuelve el *broker* en `DedicatedWorkerInterfaceBroker`, que exige `VerifyScriptLoadStarted()`
-    (bandera `kVerifyScriptLoadStartedForDedicatedWorkerBinders`; para `DedicatedWorkerHostFactory`, siempre), y en
-    `DedicatedWorkerGlobalScope::Initialize()` quita el contexto aislado y Direct Sockets a esos *workers*.
-  - **Estado en la 156:** gravedad sin publicar; Mac y Linux. Aplican `features.{cc,h}` y la prueba de *compute
-    pressure*; fallan bloques de `dedicated_worker_host.{cc,h}`, `dedicated_worker_global_scope.cc` (sobre `0004`),
-    `dedicated_worker_service_impl_unittest.cc` y `dedicated_worker_test.cc`. Se espera su merge M156. Diff en el
-    scratchpad `n0035/w`.
 - **8154 `6d6aa59c08` [M159] CacheStorage, los *blobs* dejan de leer los datos laterales cuando se sobrescriben en el sitio**
   (crbugs 589800509 y 585751738, merge 592896362; main `2979c2c3c3`; Change-Id `I7e4c9a21b8…`, 06-12).
   - **El fallo:** una respuesta de `match()` lee el cuerpo y los datos laterales más tarde, con el tamaño que tenían
