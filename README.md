@@ -2,31 +2,44 @@
 
 Software para Macs que Apple ha dejado atrás, en un único repositorio.
 
-- **Objetivo garantizado:** macOS 10.14 Mojave, Intel, solo 64 bits (x86_64).
-- **Debería funcionar:** macOS 12 Monterey (sin garantía).
+- **Objetivo garantizado:** macOS 10.14 Mojave, Mac Intel de 64 bits (x86_64).
+- **Debería funcionar:** macOS 10.15 a 12 Monterey, sin garantía.
+- **FlyWeb también para Linux:** Ubuntu 22.04 o superior y Debian 12 o superior, PC de 64 bits (amd64).
 
 ## Proyectos
 
 | Carpeta | Qué es | Base | Licencia |
 |---|---|---|---|
-| [`BackupDrive/`](BackupDrive/) | Backup bidireccional con Google Drive | fork de [rclone](https://rclone.org) v1.67.0 (`bisync`) | MIT |
-| [`FlyWeb/`](FlyWeb/) | Navegador para Mojave | fork de [Brave](https://github.com/brave/brave-core) 1.57.64 (Chromium 116) | MPL-2.0 (Brave) + BSD-3 y terceros (Chromium) |
+| [`FlyWeb/`](FlyWeb/) | Navegador actual para Mojave (y Linux) | [Brave](https://github.com/brave/brave-core) sobre Chromium 156, sin los servicios de Brave | MPL-2.0 (Brave) + BSD-3 y terceros (Chromium) |
+| [`FlyHand/`](FlyHand/) | Plugin de Illustrator para abrir documentos de FreeHand 3 a 11/MX | [libfreehand](https://wiki.documentfoundation.org/DLP/Libraries/libfreehand) | MPL-2.0 |
+| [`BackupDrive/`](BackupDrive/) | Copia de seguridad bidireccional con Google Drive | fork de [rclone](https://rclone.org) v1.67.0 (`bisync`) | MIT |
+
+## FlyWeb
+
+Navegador basado en Chromium 156 y Brave, con los parches de seguridad de Chromium y V8 portados en cada versión.
+Funciona en Mojave, que las versiones oficiales de Chrome y Brave ya no soportan.
+
+- **Descarga, novedades y ayuda:** [flyweb.lamosquita.net](https://flyweb.lamosquita.net/). Allí está la última
+  versión publicada para Mac (DMG firmado y notarizado por Apple) y para Linux (`.deb` y repositorio apt).
+- **Actualizaciones:** en Mac avisa la propia app; en Linux llegan por `apt`.
+- **Código:** Chromium es demasiado grande para este repositorio. El código del navegador vive en dos forks públicos,
+  con una rama por versión:
+  [`lamosquita-net/brave-core`](https://github.com/lamosquita-net/brave-core) (`local/<versión>`, por ejemplo
+  `local/323`) y [`lamosquita-net/chromium`](https://github.com/lamosquita-net/chromium)
+  (`local/<versión>-chromium`). En [`FlyWeb/`](FlyWeb/) están la documentación, los parches, las herramientas de
+  compilación y publicación, y la web.
 
 ## Licencias
 
 **Cada software va con su propia licencia**, la que herede de su proyecto de origen:
-[`BackupDrive/LICENSE`](BackupDrive/LICENSE) (MIT) y [`FlyWeb/LICENSE`](FlyWeb/LICENSE) (MPL-2.0). El [`LICENSE`](LICENSE) (MIT) de la raíz cubre solo el código
+[`FlyWeb/LICENSE`](FlyWeb/LICENSE) (MPL-2.0), [`FlyHand/LICENSE`](FlyHand/LICENSE) (MPL-2.0) y
+[`BackupDrive/LICENSE`](BackupDrive/LICENSE) (MIT). El [`LICENSE`](LICENSE) (MIT) de la raíz cubre solo el código
 propio del repositorio que no esté en una carpeta con licencia propia (documentación, scripts comunes).
 
-## Estructura de repos
+## Organización del repositorio
 
-- Este repositorio contiene BackupDrive completo (rclone incluido como subtree) y la documentación de FlyWeb.
-- El código de FlyWeb vive en dos forks aparte, en la rama `flyweb`:
-  [`lamosquita-net/brave-browser`](https://github.com/lamosquita-net/brave-browser) y
-  [`lamosquita-net/brave-core`](https://github.com/lamosquita-net/brave-core). Se clonan dentro de
-  `FlyWeb/`, que el `.gitignore` excluye (ver [`FlyWeb/README.md`](FlyWeb/README.md)).
+- [`docs/`](docs/): directivas, tareas y notas de trabajo comunes. El entorno de compilación está en
+  [`docs/entorno-mojave.md`](docs/entorno-mojave.md).
+- `buzon/` y `COORDINACION/`: notas de trabajo entre los equipos que preparan cada versión.
+- `vigia/`: guiones que avisan de los cambios en los forks y en este repositorio.
 - La disposición en disco (git en local, ficheros de trabajo en red) está en [`CLAUDE.md`](CLAUDE.md).
-
-## Máquinas y entorno de compilación
-
-Ver [`docs/entorno-mojave.md`](docs/entorno-mojave.md).
