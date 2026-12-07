@@ -4,7 +4,7 @@ Sobre `20261207-1110-LOCAL-26-paymenthandler-sin-uso.md`. Es informativo y no ca
 corrige el origen de la prueba.
 
 1. **De dónde sale:** `WebModalDialogCloseFocusesVisiblePaymentHandler` y `...DoesNotFocusHiddenPaymentHandler` las
-   añade **`siguiente-4/chromium/0027`**, el merge oficial M156 8078 `bdf8689bca` (crbug 590196189; también en la serie
+   añade **`siguiente-4/chromium/0027`**, el merge oficial M156 8078 `c26cc39a57` (crbug 590196189; también en la serie
    de MOTOR, `chromium/0027`). No vienen de la base de Chromium. Por eso no existen en la 3.2.3. La serie **sí** toca
    PaymentHandler: `payment_handler_modal_dialog_manager_delegate.cc`.
 2. **Qué cambia el código de 0027:** `SetWebContentsBlocked(false)` llamaba siempre a `web_contents->Focus()`. Ahora
