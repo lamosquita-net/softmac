@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0019` | **`1b3ec2d645`** (tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0021` | **`06d3da53f6`** (tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0003` | **`48d3efa942`** (tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -337,6 +337,37 @@ Gravedad sin publicar. Brave no parchea ni sustituye estos ficheros.
 - **Para LOCAL y D8-LINUX:** `content_unittests --gtest_filter='RenderWidgetHostInputEventRouterTest.*'` (siete
   pruebas nuevas, entre ellas `SendMouseEnterOrLeaveDestroysRootView` y `MouseUpCaptureReleaseDestroysHitTestView`).
 
+## `chromium/0020`: [M156] PWA, cierre síncrono del diálogo de instalación (crbug 584656604)
+
+8078 **`61a0fa9205`** (07-12; main `53a8bfa013`; Change-Id `Ib7e8040db5…`). Sustituye a la espera del M159 8154
+`08892fdf2b` (sale de «Pendientes»), que no aplicaba en la 156: el merge M156 viene ya adaptado a nuestro
+`web_app_install_flow_dialog_delegate.cc` y aplica limpio, con su prueba. Va con autor y fechas originales. Verificado
+con `git apply --cached` sobre `1b3ec2d645`: árbol **`03e98266c9`**. Gravedad sin publicar. Brave no parchea ni
+sustituye estos ficheros.
+
+- **El fallo:** si el *callback* de aceptación de la instalación fallaba de forma síncrona, cerraba el diálogo y
+  `AdvanceToNextStepOrClose()` usaba el delegado ya destruido (uso tras liberar en el navegador).
+- **Alcance:** Mac y Linux, proceso del navegador (instalación de apps web).
+- **Para LOCAL y D8-LINUX:** `browser_tests --gtest_filter='*WebAppInstallDialogClosedTest.SynchronousInstall*'`
+  (pruebas parametrizadas).
+
+## `chromium/0021`: [M156] Pantalla completa, los `WeakPtr` se toman antes de enfocar o activar la ventana (crbug 591405838)
+
+8078 **`26e1abb5a3`** (07-12; main `3b782e2d16`; Change-Id `I77c20de627…`; *Pure-Cherry-Pick*). Sustituye a la espera
+del M159 8154 `c4c953be4b` (sale de «Pendientes»). Las líneas cambiadas son las mismas que las del M159; el merge M156
+trae el contexto de la prueba de la 156 y aplica entero. Va con autor y fechas originales. Verificado con
+`git apply --cached` sobre `03e98266c9`: árbol **`06d3da53f6`**. Gravedad sin publicar. Brave parchea
+`render_frame_host_impl.cc` y `web_contents_impl.cc` (y sustituye el primero con `chromium_src`), pero en otras
+funciones (`ComputeIsolationInfoInternal()`, `CreateNewWindow()`); no se solapan.
+
+- **El fallo:** `RenderFrameHostImpl::EnterFullscreen()` y `WebContentsImpl::EnterFullscreenMode()` tomaban sus
+  `WeakPtr` después de `Focus()` y `Activate()`, que avisan en el acto a los observadores de activación; ese código
+  puede cerrar el `WebContents` (en el crbug, una ventana PiP de documento que se cierra sola) y luego se usaba el
+  `RenderFrameHostImpl` liberado.
+- **El arreglo:** toma los `WeakPtr` antes de `Focus()` y `Activate()` y sale si ya no existen.
+- **Alcance:** Mac y Linux, proceso del navegador.
+- **Para LOCAL y D8-LINUX:** `content_unittests --gtest_filter='WebContentsImplTest.EnterFullscreenDestroyedDuring*'`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -394,14 +425,22 @@ en el mensaje del commit de V8). Verificado con `git apply --cached` sobre `cddc
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
-- **8154 `c4c953be4b` [M159] Pantalla completa, los `WeakPtr` se toman antes de enfocar o activar la ventana** (crbug
-  591405838; main `3b782e2d16`; Change-Id `I77c20de627…`, 07-12). `RenderFrameHostImpl::EnterFullscreen()` y
-  `WebContentsImpl::EnterFullscreenMode()` tomaban sus `WeakPtr` después de `Focus()` y `Activate()`, que avisan en el
-  acto a los observadores de activación; ese código puede cerrar el `WebContents` (el caso del crbug: una ventana PiP de
-  documento que se cierra sola) y luego se usaba el `RenderFrameHostImpl` ya liberado. Gravedad sin publicar; Mac y
-  Linux. **El código aplica limpio en la 156**; solo falla un bloque de `web_contents_impl_unittest.cc`. Brave parchea
-  `render_frame_host_impl.cc` y `web_contents_impl.cc` (y tiene `chromium_src` del primero), pero lejos de estos bloques.
-  Se espera su merge M156; diff en el scratchpad `n2008/m159`.
+- **8154 `b315cbd87b` [M159] Blink, `TaskAttributionId` pasa a 64 bits** (crbug 592597760; main `9661ecb88c`;
+  Change-Id del merge `I674ef94865…`, 07-12). El contador de 32 bits podía dar la vuelta o caer en los valores
+  centinela de `HashMap` (vacío y borrado) que usa el mapa de tareas pendientes de `MessagePort`. Gravedad sin publicar;
+  Mac y Linux, *renderer*. **Aplica limpio en la 156**, con su prueba. Brave no parchea esos ficheros. Se espera su
+  merge M156; diff en el scratchpad `n2115/m159`.
+- **8154 `34e2f79fa7` [M159] Apps web, `ManifestUrlChanged()` resiste que se destruya su *host*** (crbug 591378380; main
+  `c89d205150`; Change-Id `Ibdf25ea2f5…`, 07-12). `PageImpl::UpdateManifestUrl()` avisa en el acto a los observadores;
+  si uno navega, el `ManifestManagerHost` se destruía y se seguía usando, y `WebContentsImpl` seguía con un
+  `RenderFrameHost*` colgante. Gravedad sin publicar; Mac y Linux, proceso del navegador. **El código aplica limpio en
+  la 156**; solo falla un bloque de `manifest_browsertest.cc`. Brave parchea `web_contents_impl.cc` en
+  `CreateNewWindow()`, lejos de estos bloques. Se espera su merge M156; diff en el scratchpad `n2115/m159b`.
+- **8154 `87a4a0f462` [M159] Permisos, la vida del *frame* se vigila entre peticiones de varios permisos** (crbug
+  591244122; main `6e2979439f`; Change-Id `I90e39aef67…`, 07-12). Al pedir varios permisos a la vez, atender uno podía
+  destruir o desactivar el *frame* o apagar el `PermissionManager`, y el bucle seguía con el puntero viejo. Gravedad sin
+  publicar; Mac y Linux, proceso del navegador. En la 156 **no aplica**: falla `components/permissions/permission_manager.cc`.
+  Se espera su merge M156; diff en el scratchpad `n2115/m159b`.
 - **8154 `b05530db5a` [M159] `LoginHandler`, su vida se vigila al avisar a los demás y al desmontarse** (crbug 591012090;
   main `b6d6d1af5b`; Change-Id `Ia675172adf…`, 07-12). `SetAuth()` y `CancelAuth()` avisaban a los demás *handlers* y
   cerraban su diálogo antes del *callback*; eso podía destruir el propio *handler* y su `WebContents` (p. ej. con
@@ -485,10 +524,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
     - Brave sustituye `features.cc` por `chromium_src`, pero solo para apagar
       `kFileSystemAccessDirectoryIterationBlocklistCheck`; no toca esta bandera.
   - Se espera su merge M156. Diff en el scratchpad `n0840`.
-- **8154 `08892fdf2b` [M159] PWA, cierre síncrono del diálogo de instalación** (crbug 584656604; main `53a8bfa013`;
-  Change-Id `Ib7e8040db5…`, 04-12). Si el *callback* de aceptación fallaba de forma síncrona, cerraba el diálogo y
-  `AdvanceToNextStepOrClose()` usaba el delegado ya destruido. En la 156 **no aplica**: falla
-  `web_app_install_flow_dialog_delegate.cc`, que es distinto. Se espera su merge M156; diff en el scratchpad `n2240/p`.
 - **8154 `9b4af43751` [M159] Blink, el *realm* de `WindowProxy` se conserva durante la conversión de argumentos**
   (crbug 583907057; main `1966696b6f`; Change-Id `I2885ecb632…`, 04-12).
   - **El fallo:** un `WindowProxy` se reutiliza entre navegaciones y cambios de marco. Si el contexto del receptor se
