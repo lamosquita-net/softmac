@@ -4,6 +4,32 @@ Qué lee cada papel al empezar y textos de arranque listos para pegar (OR.1, 21-
 para trabajar y consultar el resto **solo cuando la tarea lo pida**. El conocimiento a largo plazo está en
 [`DIRECTIVAS.md`](DIRECTIVAS.md) y en los documentos que enlaza; el historial, en [`TAREAS-archivo.md`](TAREAS-archivo.md).
 
+## Presupuesto de lectura por papel (07-12-2026)
+
+Encargo de Titín vía COORDINACIÓN-67: «optimizar los readme y la memoria del proyecto, dejando lo necesario y el resto
+en apartados de fácil acceso». Los agentes arrancaban muy cargados (la COORDINACIÓN, al 30 % de contexto). Cifras en KB
+de texto, después de los PR de aligerado (1/4 `coordinacion.md`, 2/4 `TAREAS.md`, 3/4 `DIRECTIVAS.md`); 1 KB ≈ 250–300
+tokens.
+
+**Base común, todos (≈ 70 KB; antes ≈ 235 KB):** `CLAUDE.md` (≈ 10, se carga solo) · índice de `DIRECTIVAS.md`
+(meta ≤ 25; el texto completo de una directiva, solo cuando haga falta) · en `TAREAS.md`, la tabla de agentes (≈ 18) y
+las reglas (≈ 15) · tus filas, con `grep`, y la «fila completa» de `TAREAS-filas.md` solo si la necesitas.
+
+| Papel | Además de la base | KB | Lo que no se lee al arrancar |
+|---|---|---|---|
+| COORDINACIÓN | `FlyWeb/docs/coordinacion.md` (solo el último relevo) | ≈ 6 | `coordinacion/archivo-*`, `TAREAS-filas.md`, `TAREAS-archivo.md` |
+| MOTOR | 1.ª sección de `FlyWeb/docs/relevo-motor.md` · `TRAMPAS.md` §MOTOR | ≈ 75 + 8 | el resto de `relevo-motor.md` (166 KB en total) |
+| LOCAL | 1.ª sección de `FlyWeb/docs/relevo-local.md` · `TRAMPAS.md` §LOCAL · `buzon/LOCAL` | ≈ 5 + 3 | `integracion.md`, salvo que la tarea lo pida |
+| SEGURIDAD-PORTES | 1.ª sección de `docs/RELEVO-SEGURIDAD.md` | ≈ 5 | `SEGURIDAD.md` y `cve-triage.md`, cuando toque triar |
+| D8-LINUX | solo sus filas y el encargo del buzón (no tiene nota de relevo en el repo) | ≈ 2 | el resto del tablero |
+| SERVIDOR-LOCAL | `docs/SERVIDOR.md` §8 · `FlyWeb/servidor/ESTADO.md` | ≈ 3 + 8 | `CAMBIOS.md` entero |
+| PUBLICACIÓN, CONTENIDOS-WEB | la fila de la versión · `TRAMPAS.md` §PUBLICACIÓN | ≈ 3 | notas de versiones anteriores |
+| ARQUITECTURA, INVESTIGACIÓN-MOTOR | los documentos que cite el encargo | según encargo | estudios no citados |
+
+**Pendiente, propuesto a COORDINACIÓN (07-12):** la 1.ª sección de `relevo-motor.md` ocupa ≈ 75 KB. Conviene que MOTOR la deje
+en ≤ 10 KB y pase lo demás a un archivo, como `coordinacion.md`. Lo hace MOTOR, que es quien la escribe. Al relevar,
+cada papel escribe su nota arriba y pasa la anterior al archivo.
+
 ## Qué se lee al empezar
 
 1. [`CLAUDE.md`](../CLAUDE.md) (se carga solo).
