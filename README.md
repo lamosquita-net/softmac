@@ -10,13 +10,13 @@ Software para Macs que Apple ha dejado atrás, en un único repositorio.
 
 | Carpeta | Qué es | Base | Licencia |
 |---|---|---|---|
-| [`FlyWeb/`](FlyWeb/) | Navegador actual para Mojave (y Linux) | [Brave](https://github.com/brave/brave-core) sobre Chromium 156, sin los servicios de Brave | MPL-2.0 (Brave) + BSD-3 y terceros (Chromium) |
+| [`FlyWeb/`](FlyWeb/) | Navegador actual para Mojave (y Linux) | [Brave](https://github.com/brave/brave-core) sobre Chromium 156, con el motor web al nivel de Chrome 158 y sin los servicios de Brave | MPL-2.0 (Brave) + BSD-3 y terceros (Chromium) |
 | [`FlyHand/`](FlyHand/) | Plugin de Illustrator para abrir documentos de FreeHand 3 a 11/MX | [libfreehand](https://wiki.documentfoundation.org/DLP/Libraries/libfreehand) | MPL-2.0 |
 | [`BackupDrive/`](BackupDrive/) | Copia de seguridad bidireccional con Google Drive | fork de [rclone](https://rclone.org) v1.67.0 (`bisync`) | MIT |
 
 ## FlyWeb
 
-Navegador basado en Chromium 156 y Brave, con los parches de seguridad de Chromium y V8 portados en cada versión.
+Navegador basado en Chromium 156 y Brave, con el motor web al nivel de Chrome 158 (versión 3.3.0) y los parches de seguridad de Chromium y V8 portados en cada versión.
 Funciona en Mojave, que las versiones oficiales de Chrome y Brave ya no soportan.
 
 - **Descarga, novedades y ayuda:** [flyweb.lamosquita.net](https://flyweb.lamosquita.net/). Allí está la última
@@ -25,7 +25,7 @@ Funciona en Mojave, que las versiones oficiales de Chrome y Brave ya no soportan
 - **Código:** Chromium es demasiado grande para este repositorio. El código del navegador vive en dos forks públicos,
   con una rama por versión:
   [`lamosquita-net/brave-core`](https://github.com/lamosquita-net/brave-core) (`local/<versión>`, por ejemplo
-  `local/323`) y [`lamosquita-net/chromium`](https://github.com/lamosquita-net/chromium)
+  `local/330` para la 3.3.0) y [`lamosquita-net/chromium`](https://github.com/lamosquita-net/chromium)
   (`local/<versión>-chromium`). En [`FlyWeb/`](FlyWeb/) están la documentación, los parches, las herramientas de
   compilación y publicación, y la web.
 
