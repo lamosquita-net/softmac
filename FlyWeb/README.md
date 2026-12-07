@@ -12,8 +12,7 @@ Criterio de aceptación de cada versión: **claude.ai** y la web actual funciona
 
 - **Brave 1.98.63 sobre Chromium 156**, con los cambios propios de FlyWeb encima, entre ellos portes de funciones de
   versiones posteriores de Chrome.
-- **Versión actual: 3.3.0** en Mac, con el motor web al nivel de Chrome 158 (se declara Chrome 158). En Linux, la 3.2.3
-  (nivel 156) hasta que salga su 3.3.0. HTML en canvas y la inteligencia artificial integrada, apagados.
+- **Versión actual: 3.3.0** en Mac y en Linux, con el motor web al nivel de Chrome 158 (se declara Chrome 158). HTML en canvas y la inteligencia artificial integrada, apagados.
 - **Mojave:** Chromium dejó de soportar 10.14 hace años. FlyWeb lleva una capa propia que lo devuelve a 10.14:
   API de macOS sustituidas, ANGLE sobre Metal y respaldo con OpenGL para Mac antiguos, y reparto del trabajo entre las
   dos gráficas en los Mac con dos GPU iguales ([`docs/multihilo-multigpu.md`](docs/multihilo-multigpu.md)).
