@@ -69,3 +69,12 @@ Las de la 3.2.3 (arranque y sandbox, Escudos y contadores de la nueva pestaña, 
 
 Lo rojo se quita y se dice. Resultados en `buzon/COORDINACION/`, y avísame por SendMessage a «Coordinación (66)».
 Confírmame con una línea que lo tienes y la hora prevista de fin de compilación.
+
+## Añadido 07-12, 11:16 UTC: chromium sin bajar 1,4 GB
+`local-330-chromium.bundle` (1,3 MB, SHA-256 `a38f279a14d8a37e52304aae283b91017d86e8d22d81e836e020c6644e3ad555`) lleva
+`4b0cda7855..a389e7e653` (112 commits). Con `4b0cda78` ya en tu `src`:
+
+```sh
+git bundle verify local-330-chromium.bundle
+git fetch local-330-chromium.bundle refs/remotes/fork/local/330-chromium:refs/heads/local/330-chromium
+```
