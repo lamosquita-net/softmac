@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>rt</title>
+<script>
+// LOCAL-25 · AudioContext en tiempo real: oscilador → (DelayNode si ?delay=1) → destino
+window.prueba = async (conDelay) => {
+  const ctx = new AudioContext(); window.ctx = ctx;
+  const g = ctx.createGain(); g.gain.value = 0.0001;   // casi sin volumen
+  const o = ctx.createOscillator(); o.frequency.value = 440;
+  if (conDelay) { const d = ctx.createDelay(1); d.delayTime.value = 0.05; o.connect(d); d.connect(g); }
+  else o.connect(g);
+  g.connect(ctx.destination); o.start();
+  await ctx.resume();
+  return ctx.state;
+};
+</script>
+<script>
+// Rama a-rate (SEGURIDAD-PORTES-33): DelayNode sonando; a mitad, delayTime.automationRate = 'a-rate' (y vuelta a 'k-rate').
+window.pruebaARate = async () => {
+  const ctx = new AudioContext(); window.ctx = ctx;
+  const g = ctx.createGain(); g.gain.value = 0.0001;
+  const o = ctx.createOscillator(); const d = ctx.createDelay(1); window.dn = d;
+  d.delayTime.value = 0.05; d.delayTime.setValueAtTime(0.05, 0); d.delayTime.linearRampToValueAtTime(0.2, 4);
+  o.connect(d); d.connect(g); g.connect(ctx.destination); o.start(); await ctx.resume();
+  return ctx.state + ' rate=' + d.delayTime.automationRate;
+};
+</script>

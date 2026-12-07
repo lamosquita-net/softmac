@@ -52,3 +52,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261206-1112 · LOCAL-25 · buzon/LOCAL/20261206-1112-COORDINACION-repetir-gtests-6-1.md · confirmado (repetir gtests de la 6,1: (a), (c), (b) y (d), una SSH por paso, sin tocar código)
 - 20261206-1138 · LOCAL-25 · buzon/LOCAL/20261206-1138-COORDINACION-autopip-manual-con-323.md · confirmado (4 AutoPiP con PiP manual con la 3.2.3; PaymentHandler con la 6,1 sin uso)
 - 20261207-0955 · LOCAL-26 · relevo de LOCAL-25 por SendMessage (AutoPiP manual con la 3.2.3 y PaymentHandler en la 6,1; brief de 20261206-1138) · confirmado 20261207-0955 mensaje de LOCAL-26
+- 20261207-1000 · D8-LINUX-6 · buzon/D8-LINUX/20261207-0959-COORDINACION-66-compilar-3.3.0-56/ · enviado (Titín pidió el plan por D8-LINUX-6; ramas local/330 y local/330-chromium subidas)

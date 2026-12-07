@@ -1,0 +1,45 @@
+PID 35815 perfil /tmp/l25-delay-b56.yhR1IP
+
+== tiempo real, DelayNode con cambio de automationRate
+  arranque: running rate=a-rate
+    currentTime 0 → 1.8750113378684807 en 2 s | pestaña: 2
+  cambio a a-rate: a-rate
+    currentTime 1.8750113378684807 → 3.889342403628118 en 2 s | pestaña: 2
+  cambio a k-rate: k-rate
+    currentTime 3.889342403628118 → 5.897868480725624 en 2 s | pestaña: 2
+  cambio a a-rate: a-rate
+    currentTime 5.897868480725624 → 7.90639455782313 en 2 s | pestaña: 2
+  ctx.close(): cerrado
+  pestaña después: 2
+salida arate.py 0
+versión: Chrome/156.0.8078.120
+
+== OfflineAudioContext, sin DelayNode (control)
+  startRendering: TERMINA en 2 ms, 44100 muestras
+  pestaña responde: 2 (0 ms)
+
+== OfflineAudioContext, CON DelayNode
+  startRendering: TERMINA en 2 ms, 44100 muestras
+  pestaña responde: 2 (0 ms)
+
+== tiempo real, sin DelayNode (control)
+  estado tras resume: running
+  currentTime: 0 → 2.94312925170068 en 3 s
+  ctx.state: running | pestaña responde: 2 (0 ms)
+  click en la página (Input): ok
+  ctx.close() con corte de 5 s en JS: cerrado
+  pestaña responde después: 2 (0 ms)
+
+== tiempo real, CON DelayNode
+  estado tras resume: running
+  currentTime: 0.005804988662131519 → 2.94312925170068 en 3 s
+  ctx.state: running | pestaña responde: 2 (0 ms)
+  click en la página (Input): ok
+  ctx.close() con corte de 5 s en JS: cerrado
+  pestaña responde después (conexión nueva): 2 (0 ms)
+  otra pestaña nueva responde: 2 (1 ms)
+  Target.closeTarget de la colgada: {'success': True}
+
+Browser.close: enviado
+salida delay.py 0
+FIN

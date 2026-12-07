@@ -1,0 +1,50 @@
+From 47207c30b7453cf82ffb8b436eeaa8555f579916 Mon Sep 17 00:00:00 2001
+From: lamosquita <developer@lamosquita.com>
+Date: Thu, 5 Nov 2026 09:39:23 +0100
+Subject: FlyWeb B1d: honor Chromium's explicit Metal device id on macOS <
+ 10.15
+
+Chromium now passes the display GPU as its default device and the other
+FirePro D500 for high-performance WebGL, so the explicit device id is
+honored. FLYWEB_METAL_DISPLAY_GPU=1 forces the screen GPU again.
+Experimental: no gain measured on MacPro6,1 (Aquarium is CPU bound).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/libANGLE/renderer/metal/DisplayMtl.mm | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/libANGLE/renderer/metal/DisplayMtl.mm b/src/libANGLE/renderer/metal/DisplayMtl.mm
+index c892757..327650f 100644
+--- a/src/libANGLE/renderer/metal/DisplayMtl.mm
++++ b/src/libANGLE/renderer/metal/DisplayMtl.mm
+@@ -240,10 +240,16 @@ angle::ObjCPtr<id<MTLDevice>> DisplayMtl::getMetalDeviceMatchingAttribute(
+     // MacPro6,1 (two FirePro D500) the device id Chromium passes is IOKit's "active" GPU,
+     // which is often the headless one, and every frame then crosses cards. Set
+     // FLYWEB_METAL_ACTIVE_GPU=1 to keep the stock choice (for A/B measurements).
++    // FlyWeb B1d (two GPUs): Chromium now passes the display GPU as its default device
++    // and the other card for high-performance WebGL, so an explicit device id is honored;
++    // FLYWEB_METAL_DISPLAY_GPU=1 forces every display onto the screen GPU again.
+     if (@available(macOS 10.15, *))
+     {
+     }
+-    else if (angle::GetEnvironmentVar("FLYWEB_METAL_ACTIVE_GPU").empty())
++    else if (angle::GetEnvironmentVar("FLYWEB_METAL_ACTIVE_GPU").empty() &&
++             ((attribs.get(EGL_PLATFORM_ANGLE_DEVICE_ID_HIGH_ANGLE, 0) == 0 &&
++               attribs.get(EGL_PLATFORM_ANGLE_DEVICE_ID_LOW_ANGLE, 0) == 0) ||
++              !angle::GetEnvironmentVar("FLYWEB_METAL_DISPLAY_GPU").empty()))
+     {
+         auto displayDevice =
+             angle::adoptObjCPtr(CGDirectDisplayCopyCurrentMetalDevice(CGMainDisplayID()));
+@@ -269,6 +275,8 @@ angle::ObjCPtr<id<MTLDevice>> DisplayMtl::getMetalDeviceMatchingAttribute(
+         {
+             if ([device registryID] == deviceId)
+             {
++                NSLog(@"FlyWeb: Metal device by id: %@ (registryID %llx)", [device name],
++                      [device registryID]);  // FlyWeb B1d
+                 return device;
+             }
+         }
+-- 
+2.55.0
+

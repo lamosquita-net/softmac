@@ -1,0 +1,335 @@
+From 21ac545cf3a2f4acc2aed7b6a4edec2d1f5ad07c Mon Sep 17 00:00:00 2001
+From: Thomas Smith <thomsmit@google.com>
+Date: Tue, 1 Dec 2026 23:51:26 -0500
+Subject: Use 64-bit generation IDs in ClipStack
+
+Original change's description:
+> [ganesh] Use 64-bit generation IDs in ClipStack
+>
+> ClipStack's process-wide next_gen_id() counter was 32-bit and could wrap
+> around while a clip remained active. On wraparound, GetSWMaskFP() could
+> assign a duplicate UniqueKey to a second SW mask proxy, overwriting the
+> live entry in GrUniquelyKeyedProxyRegistry so the older proxy's
+> destructor removed the newer proxy's entry by key, leading to double-
+> wrapped textures and dangling pointers in OpsTask::fSampledProxies. It
+> could also alias OpsTask::fLastClipStackGenID for stencil clips.
+>
+> Widen ClipStack generation IDs and the internal stencil clip ID plumbing
+> (StencilMaskHelper, StencilClip, GrAppliedHardClip, SurfaceDrawContext,
+> and OpsTask) from uint32_t to uint64_t, and encode both 32-bit halves of
+> the gen ID in ClipStack::Mask's UniqueKey.
+>
+> Bug: b/591012098
+> Change-Id: Ia2be2712453e8731b8add0670417d96fae923a41
+> Reviewed-on: https://skia-review.googlesource.com/c/skia/+/1446737
+> Commit-Queue: Thomas Smith <thomsmit@google.com>
+> Reviewed-by: Michael Ludwig <michaelludwig@google.com>
+
+(cherry picked from commit 885334dc951a6cbb686b78daff8e2960bcc18130)
+
+Bug: 592896696,b/591012098
+Change-Id: Ia2be2712453e8731b8add0670417d96fae923a41
+Reviewed-on: https://skia-review.googlesource.com/c/skia/+/1448156
+Auto-Submit: Chrome Cherry Picker <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Bot-Commit: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+---
+ src/gpu/ganesh/ClipStack.cpp          | 33 ++++++++++++++-------------
+ src/gpu/ganesh/ClipStack.h            |  8 +++----
+ src/gpu/ganesh/GrAppliedClip.h        |  8 +++----
+ src/gpu/ganesh/StencilClip.h          | 12 ++++++----
+ src/gpu/ganesh/StencilMaskHelper.cpp  |  2 +-
+ src/gpu/ganesh/StencilMaskHelper.h    |  2 +-
+ src/gpu/ganesh/SurfaceDrawContext.cpp |  4 ++--
+ src/gpu/ganesh/SurfaceDrawContext.h   |  4 ++--
+ src/gpu/ganesh/ops/OpsTask.h          |  2 +-
+ 9 files changed, 39 insertions(+), 36 deletions(-)
+
+diff --git a/src/gpu/ganesh/ClipStack.cpp b/src/gpu/ganesh/ClipStack.cpp
+index 3c3e896..b82a056 100644
+--- a/src/gpu/ganesh/ClipStack.cpp
++++ b/src/gpu/ganesh/ClipStack.cpp
+@@ -227,16 +227,16 @@ GrClipEdgeType get_clip_edge_type(SkClipOp op, GrAA aa) {
+     }
+ }
+ 
+-static uint32_t kInvalidGenID  = 0;
+-static uint32_t kEmptyGenID    = 1;
+-static uint32_t kWideOpenGenID = 2;
++static constexpr uint64_t kInvalidGenID  = 0;
++static constexpr uint64_t kEmptyGenID    = 1;
++static constexpr uint64_t kWideOpenGenID = 2;
+ 
+-uint32_t next_gen_id() {
++uint64_t next_gen_id() {
+     // 0-2 are reserved for invalid, empty & wide-open
+-    static const uint32_t kFirstUnreservedGenID = 3;
+-    static std::atomic<uint32_t> nextID{kFirstUnreservedGenID};
++    static constexpr uint64_t kFirstUnreservedGenID = 3;
++    static std::atomic<uint64_t> nextID{kFirstUnreservedGenID};
+ 
+-    uint32_t id;
++    uint64_t id;
+     do {
+         id = nextID.fetch_add(1, std::memory_order_relaxed);
+     } while (id < kFirstUnreservedGenID);
+@@ -419,7 +419,7 @@ GrSurfaceProxyView render_sw_mask(GrRecordingContext* context,
+ 
+ void render_stencil_mask(GrRecordingContext* rContext,
+                          skgpu::ganesh::SurfaceDrawContext* sdc,
+-                         uint32_t genID,
++                         uint64_t genID,
+                          const SkIRect& bounds,
+                          const skgpu::ganesh::ClipStack::Element** elements,
+                          int count,
+@@ -803,12 +803,13 @@ ClipStack::Mask::Mask(const SaveRecord& current, const SkIRect& drawBounds)
+     // The gen ID should not be invalid, empty, or wide open, since those do not require masks
+     SkASSERT(fGenID != kInvalidGenID && fGenID != kEmptyGenID && fGenID != kWideOpenGenID);
+ 
+-    UniqueKey::Builder builder(&fKey, kDomain, 5, "clip_mask");
+-    builder[0] = fGenID;
+-    builder[1] = drawBounds.fLeft;
+-    builder[2] = drawBounds.fRight;
+-    builder[3] = drawBounds.fTop;
+-    builder[4] = drawBounds.fBottom;
++    UniqueKey::Builder builder(&fKey, kDomain, 6, "clip_mask");
++    builder[0] = static_cast<uint32_t>(fGenID);
++    builder[1] = static_cast<uint32_t>(fGenID >> 32);
++    builder[2] = drawBounds.fLeft;
++    builder[3] = drawBounds.fRight;
++    builder[4] = drawBounds.fTop;
++    builder[5] = drawBounds.fBottom;
+     SkASSERT(fKey.isValid());
+ 
+     SkDEBUGCODE(fOwner = &current;)
+@@ -864,7 +865,7 @@ ClipStack::SaveRecord::SaveRecord(const SaveRecord& prior,
+     SkASSERT(startingElementIndex >= prior.fStartingElementIndex);
+ }
+ 
+-uint32_t ClipStack::SaveRecord::genID() const {
++uint64_t ClipStack::SaveRecord::genID() const {
+     if (fState == ClipState::kEmpty) {
+         return kEmptyGenID;
+     } else if (fState == ClipState::kWideOpen) {
+@@ -1623,7 +1624,7 @@ void ClipStack::clip(RawElement&& element) {
+ 
+     bool wasDeferred;
+     SaveRecord& save = this->writableSaveRecord(&wasDeferred);
+-    SkDEBUGCODE(uint32_t oldGenID = save.genID();)
++    SkDEBUGCODE(uint64_t oldGenID = save.genID();)
+     SkDEBUGCODE(int elementCount = fElements.count();)
+     if (!save.addElement(std::move(element), &fElements)) {
+         if (wasDeferred) {
+diff --git a/src/gpu/ganesh/ClipStack.h b/src/gpu/ganesh/ClipStack.h
+index 1c3f713..0fdfc1c 100644
+--- a/src/gpu/ganesh/ClipStack.h
++++ b/src/gpu/ganesh/ClipStack.h
+@@ -206,7 +206,7 @@ private:
+ 
+         const UniqueKey& key() const { return fKey; }
+         const SkIRect&   bounds() const { return fBounds; }
+-        uint32_t         genID() const { return fGenID; }
++        uint64_t         genID() const { return fGenID; }
+ 
+         bool appliesToDraw(const SaveRecord& current, const SkIRect& drawBounds) const;
+         void invalidate(GrProxyProvider* proxyProvider);
+@@ -219,7 +219,7 @@ private:
+         // If the draw had different bounds it would select a different set of masked elements.
+         // Repeatedly querying an unmodified save record with the same bounds is idempotent.
+         SkIRect     fBounds;
+-        uint32_t    fGenID;
++        uint64_t    fGenID;
+ 
+         SkDEBUGCODE(const SaveRecord* fOwner;)
+     };
+@@ -249,7 +249,7 @@ private:
+         bool            canBeUpdated() const { return (fDeferredSaveCount == 0); }
+ 
+         ClipState       state() const;
+-        uint32_t        genID() const;
++        uint64_t        genID() const;
+ 
+         // Deferred save manipulation
+         void pushSave() {
+@@ -303,7 +303,7 @@ private:
+         // because if kDifference then there is an implicit extra outer bounds at the device edges.
+         SkClipOp  fStackOp;
+         ClipState fState;
+-        uint32_t  fGenID;
++        uint64_t  fGenID;
+     };
+ 
+     // Adds the element to the clip, handling allocating a new save record on the stack if
+diff --git a/src/gpu/ganesh/GrAppliedClip.h b/src/gpu/ganesh/GrAppliedClip.h
+index 8693e3c..d3e6ceb 100644
+--- a/src/gpu/ganesh/GrAppliedClip.h
++++ b/src/gpu/ganesh/GrAppliedClip.h
+@@ -47,7 +47,7 @@ public:
+ 
+     const GrScissorState& scissorState() const { return fScissorState; }
+     const GrWindowRectsState& windowRectsState() const { return fWindowRectsState; }
+-    uint32_t stencilStackID() const { return fStencilStackID; }
++    uint64_t stencilStackID() const { return fStencilStackID; }
+     bool hasStencilClip() const { return SK_InvalidGenID != fStencilStackID; }
+ 
+     /**
+@@ -73,7 +73,7 @@ public:
+         fWindowRectsState.set(windows, mode);
+     }
+ 
+-    void addStencilClip(uint32_t stencilStackID) {
++    void addStencilClip(uint64_t stencilStackID) {
+         SkASSERT(SK_InvalidGenID == fStencilStackID);
+         fStencilStackID = stencilStackID;
+     }
+@@ -92,7 +92,7 @@ public:
+ private:
+     GrScissorState             fScissorState;
+     GrWindowRectsState         fWindowRectsState;
+-    uint32_t                   fStencilStackID = SK_InvalidGenID;
++    uint64_t                   fStencilStackID = SK_InvalidGenID;
+ };
+ 
+ /**
+@@ -113,7 +113,7 @@ public:
+ 
+     const GrScissorState& scissorState() const { return fHardClip.scissorState(); }
+     const GrWindowRectsState& windowRectsState() const { return fHardClip.windowRectsState(); }
+-    uint32_t stencilStackID() const { return fHardClip.stencilStackID(); }
++    uint64_t stencilStackID() const { return fHardClip.stencilStackID(); }
+     bool hasStencilClip() const { return fHardClip.hasStencilClip(); }
+     int hasCoverageFragmentProcessor() const { return fCoverageFP != nullptr; }
+     const GrFragmentProcessor* coverageFragmentProcessor() const {
+diff --git a/src/gpu/ganesh/StencilClip.h b/src/gpu/ganesh/StencilClip.h
+index 5c65e57..3fb917f 100644
+--- a/src/gpu/ganesh/StencilClip.h
++++ b/src/gpu/ganesh/StencilClip.h
+@@ -11,6 +11,8 @@
+ #include "src/gpu/ganesh/GrAppliedClip.h"
+ #include "src/gpu/ganesh/GrFixedClip.h"
+ 
++#include <cstdint>
++
+ namespace skgpu::ganesh {
+ 
+ /**
+@@ -18,22 +20,22 @@ namespace skgpu::ganesh {
+  */
+ class StencilClip final : public GrHardClip {
+ public:
+-    explicit StencilClip(const SkISize& rtDims, uint32_t stencilStackID = SK_InvalidGenID)
++    explicit StencilClip(const SkISize& rtDims, uint64_t stencilStackID = SK_InvalidGenID)
+             : fFixedClip(rtDims)
+             , fStencilStackID(stencilStackID) {}
+ 
+     StencilClip(const SkISize& rtDims,
+                 const SkIRect& scissorRect,
+-                uint32_t stencilStackID = SK_InvalidGenID)
++                uint64_t stencilStackID = SK_InvalidGenID)
+             : fFixedClip(rtDims, scissorRect)
+             , fStencilStackID(stencilStackID) {}
+ 
+     const GrFixedClip& fixedClip() const { return fFixedClip; }
+     GrFixedClip& fixedClip() { return fFixedClip; }
+ 
+-    uint32_t stencilStackID() const { return fStencilStackID; }
++    uint64_t stencilStackID() const { return fStencilStackID; }
+     bool hasStencilClip() const { return SK_InvalidGenID != fStencilStackID; }
+-    void setStencilClip(uint32_t stencilStackID) { fStencilStackID = stencilStackID; }
++    void setStencilClip(uint64_t stencilStackID) { fStencilStackID = stencilStackID; }
+ 
+     SkIRect getConservativeBounds() const final {
+         return fFixedClip.getConservativeBounds();
+@@ -62,7 +64,7 @@ public:
+ 
+ private:
+     GrFixedClip fFixedClip;
+-    uint32_t    fStencilStackID;
++    uint64_t    fStencilStackID;
+ 
+     using INHERITED = GrClip;
+ };
+diff --git a/src/gpu/ganesh/StencilMaskHelper.cpp b/src/gpu/ganesh/StencilMaskHelper.cpp
+index 69e3a01..f26cb6f 100644
+--- a/src/gpu/ganesh/StencilMaskHelper.cpp
++++ b/src/gpu/ganesh/StencilMaskHelper.cpp
+@@ -367,7 +367,7 @@ StencilMaskHelper::StencilMaskHelper(GrRecordingContext* rContext,
+         , fClip(sdc->dimensions()) {
+ }
+ 
+-bool StencilMaskHelper::init(const SkIRect& bounds, uint32_t genID,
++bool StencilMaskHelper::init(const SkIRect& bounds, uint64_t genID,
+                              const GrWindowRectangles& windowRects, int numFPs) {
+     if (!fSDC->mustRenderClip(genID, bounds, numFPs)) {
+         return false;
+diff --git a/src/gpu/ganesh/StencilMaskHelper.h b/src/gpu/ganesh/StencilMaskHelper.h
+index db565f0..5b1a174 100644
+--- a/src/gpu/ganesh/StencilMaskHelper.h
++++ b/src/gpu/ganesh/StencilMaskHelper.h
+@@ -48,7 +48,7 @@ public:
+     StencilMaskHelper(GrRecordingContext*, SurfaceDrawContext*);
+ 
+     // Returns true if the stencil mask must be redrawn
+-    bool init(const SkIRect& maskBounds, uint32_t genID,
++    bool init(const SkIRect& maskBounds, uint64_t genID,
+               const GrWindowRectangles& windowRects, int numFPs);
+ 
+     // Draw a single rect into the stencil clip using the specified op
+diff --git a/src/gpu/ganesh/SurfaceDrawContext.cpp b/src/gpu/ganesh/SurfaceDrawContext.cpp
+index d3c8da3..3ac5cd1 100644
+--- a/src/gpu/ganesh/SurfaceDrawContext.cpp
++++ b/src/gpu/ganesh/SurfaceDrawContext.cpp
+@@ -1494,7 +1494,7 @@ void SurfaceDrawContext::drawDrawable(std::unique_ptr<SkDrawable::GpuDrawHandler
+     this->addOp(std::move(op));
+ }
+ 
+-void SurfaceDrawContext::setLastClip(uint32_t clipStackGenID,
++void SurfaceDrawContext::setLastClip(uint64_t clipStackGenID,
+                                      const SkIRect& devClipBounds,
+                                      int numClipAnalyticElements) {
+     auto opsTask = this->getOpsTask();
+@@ -1503,7 +1503,7 @@ void SurfaceDrawContext::setLastClip(uint32_t clipStackGenID,
+     opsTask->fLastClipNumAnalyticElements = numClipAnalyticElements;
+ }
+ 
+-bool SurfaceDrawContext::mustRenderClip(uint32_t clipStackGenID,
++bool SurfaceDrawContext::mustRenderClip(uint64_t clipStackGenID,
+                                         const SkIRect& devClipBounds,
+                                         int numClipAnalyticElements) {
+     auto opsTask = this->getOpsTask();
+diff --git a/src/gpu/ganesh/SurfaceDrawContext.h b/src/gpu/ganesh/SurfaceDrawContext.h
+index 24e3838..2bb7644 100644
+--- a/src/gpu/ganesh/SurfaceDrawContext.h
++++ b/src/gpu/ganesh/SurfaceDrawContext.h
+@@ -523,13 +523,13 @@ public:
+ 
+     // called to note the last clip drawn to the stencil buffer.
+     // TODO: remove after clipping overhaul.
+-    void setLastClip(uint32_t clipStackGenID,
++    void setLastClip(uint64_t clipStackGenID,
+                      const SkIRect& devClipBounds,
+                      int numClipAnalyticElements);
+ 
+     // called to determine if we have to render the clip into SB.
+     // TODO: remove after clipping overhaul.
+-    bool mustRenderClip(uint32_t clipStackGenID,
++    bool mustRenderClip(uint64_t clipStackGenID,
+                         const SkIRect& devClipBounds,
+                         int numClipAnalyticElements);
+ 
+diff --git a/src/gpu/ganesh/ops/OpsTask.h b/src/gpu/ganesh/ops/OpsTask.h
+index 3b8f42b..b53e67b 100644
+--- a/src/gpu/ganesh/ops/OpsTask.h
++++ b/src/gpu/ganesh/ops/OpsTask.h
+@@ -287,7 +287,7 @@ private:
+     bool fMustPreserveStencil = false;
+     bool fCannotMergeBackward = false;
+ 
+-    uint32_t fLastClipStackGenID = SK_InvalidUniqueID;
++    uint64_t fLastClipStackGenID = SK_InvalidUniqueID;
+     SkIRect fLastDevClipBounds;
+     int fLastClipNumAnalyticElements;
+ 
+-- 
+2.55.0
+

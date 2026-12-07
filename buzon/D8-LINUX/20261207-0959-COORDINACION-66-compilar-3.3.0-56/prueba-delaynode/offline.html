@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>offline</title>
+<script>
+// LOCAL-25 · OfflineAudioContext: oscilador → (DelayNode si conDelay) → destino, con corte
+window.prueba = (conDelay, corte_ms) => {
+  const ctx = new OfflineAudioContext(2, 44100, 44100);
+  const o = ctx.createOscillator();
+  if (conDelay) { const d = ctx.createDelay(1); d.delayTime.value = 0.05; o.connect(d); d.connect(ctx.destination); }
+  else o.connect(ctx.destination);
+  o.start(); const t0 = performance.now();
+  return Promise.race([
+    ctx.startRendering().then(b => 'TERMINA en ' + Math.round(performance.now() - t0) + ' ms, ' + b.length + ' muestras'),
+    new Promise(r => setTimeout(() => r('CORTE a ' + corte_ms + ' ms sin terminar'), corte_ms))]);
+};
+</script>
