@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0002` | **`27b9e1bcb6`** (tras `0001`: `1ed4eb552b`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0004` | **`327640bdf6`** (tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | — | — |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -70,6 +70,41 @@ Verificado con `git am` sobre `1ed4eb552b`: árbol **`27b9e1bcb6`**. Revisión r
   bases y hace lo mismo. Cambiar también la de `EditingCommandTest` no hacía falta, pero no tiene efecto.
 - **Alcance:** solo `editing_command_test.cc`, así que el navegador no cambia.
 - **Para LOCAL:** `blink_unittests --gtest_filter='EditingCommand*'`. MOTOR dice que compila y pasa.
+
+## `chromium/0003`: [M156] WebMemoryAggregator, *workers* dedicados de origen opaco (crbug 585386594)
+
+8078 **`f733475b02`** (06-12; main `2b200f9447`; Change-Id `I237c96ef6f…`; *Pure-Cherry-Pick*). Aplica limpio; va como
+commit con autor y fechas originales. Verificado con `git apply --cached` sobre `27b9e1bcb6`: árbol **`92bba7b5f9`**. Gravedad sin
+publicar. Brave no toca `components/performance_manager/v8_memory`.
+
+- **El fallo:** `AggregationPointVisitor::OnWorkerEntered()` daba por hecho que un *worker* dedicado tiene siempre el
+  origen de su padre y tenía un `NOTREACHED()` para el caso `kCrossOriginAggregationPoint`. Un *worker* de origen opaco
+  (URL `data:`, *worker* con CSP sandbox o anidado en uno) llega a ese caso, y el `NOTREACHED()` cierra el proceso del
+  navegador al medir la memoria (`performance.measureUserAgentSpecificMemory()`).
+- **El arreglo:** acepta los *workers* opacos cuyo origen precursor es el de su cliente y los cuenta como «origen cruzado
+  agregado», sin enseñar su URL.
+- **Alcance:** Mac y Linux, proceso del navegador.
+- **Para LOCAL:** `components_unittests --gtest_filter='WebMemoryAggregatorTest.*'` (nueva: `AggregateOpaqueOriginWorker`).
+
+## `chromium/0004`: [M156] *Workers*, los identificadores de errores pendientes no caen en las claves reservadas (crbug 590795360)
+
+8078 **`c0032d8835`** (06-12; main `ccef545a05`; Change-Id `Idb38d4bec7…`). **Adaptado:** el merge de la 8078 choca con
+la fontanería de `SanitizeScriptErrors` que ya llevamos (de main `6da616e5ce`, en la 3.0.1/`0011` y la 3.1.5/`0026`). Por
+eso el código es el del commit de main, que encaja con nuestro árbol, y las pruebas siguen al merge de la 8078: se
+añaden `console_message.h` y `console_message_storage.h` a `dedicated_worker_test.cc`, como hace ese merge. Lleva autor y
+fechas del merge 8078 y una nota en el mensaje. Verificado con `git apply --cached` sobre `92bba7b5f9`: árbol **`327640bdf6`**. Las
+diferencias con el merge de la 8078 son solo el parámetro `SanitizeScriptErrors` de `ExceptionThrown()` y
+`ReportException()`. Gravedad sin publicar.
+
+- **El fallo:** `WorkerGlobalScope` guardaba los `ErrorEvent` pendientes en un `HeapHashMap` con clave `int` de 32 bits
+  que crecía sin límite. Al dar la vuelta podía valer 0 o −1, que son las claves vacía y borrada de la tabla. Una entrada
+  con esa clave no se recorre en el GC de Oilpan ni se encuentra después (uso tras liberar posible en el *renderer*).
+- **El arreglo:** el mapa pasa a `DedicatedWorkerGlobalScope` con clave `uint64_t` en [1, UINT64_MAX − 1], saltando las
+  que siguen ocupadas. Las entradas canceladas o huérfanas se borran en `ExceptionHandled()`. Se quita el parámetro
+  `exception_id`, que no se usaba, de `ReportException()` de los *workers* compartidos y de servicio.
+- **Alcance:** Mac y Linux, *renderer* (*workers* dedicados, compartidos y de servicio).
+- **Para LOCAL:** `blink_unittests --gtest_filter='DedicatedWorkerTest.*'` (nuevas: `PendingErrorEventIdAdvancesPast32BitAndWrapsSafely`,
+  `CanceledErrorEventClearedFromPendingErrorEvents` y `MissingWorkerObjectClearsPendingErrorEvents`).
 
 ## Pendientes
 

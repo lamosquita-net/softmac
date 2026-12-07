@@ -2,3 +2,5 @@ b14c77e2a40d40b34c2576884f96f39ddef05c1dd87c2620ee209ead72e37b7a  chromium/0001-
 5dd06e1b278e352558f995dbc92179b0fb533923e4c5414438ff30c101a4f176  libvpx/0001-vp9-Check-mv_limits-for-reuse-part-MV-in-NEWMV-searc.patch
 2a8fa301ec791c2db0b7e1eab88cf71a270eccca21b04619cddffe0c312b975e  libvpx/0002-vp9-Fix-dynamic-SVC-when-LAST-is-the-inter-layer-ref.patch
 9b3d6dec3646e06cb3e1a39400d4f9b574d094c9551cc2f94a3b540c87dec63d  chromium/0002-FlyWeb-156-Fix-editing_command_test-build-no-GetElem.patch
+57517cc6df2ba81292e7a84f9b10ed87ad27759d3936b5234ba95d1136e4a89f  chromium/0003-M156-performance_manager-Handle-opaque-origin-dedica.patch
+200f7d350e22db4264312425792a82c57331a98ed4bc759d37becc0f1a3e4671  chromium/0004-M156-Bound-worker-pending-error-event-IDs-to-avoid-s.patch

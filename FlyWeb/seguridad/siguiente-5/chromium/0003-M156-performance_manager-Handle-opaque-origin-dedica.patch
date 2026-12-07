@@ -1,0 +1,220 @@
+From a4a9b32e7a49bbe0031fd6d185e1955ae46cd03f Mon Sep 17 00:00:00 2001
+From: Ted Janeczko <tjaneczko@google.com>
+Date: Sun, 6 Dec 2026 15:56:50 -0800
+Subject: [PATCH] [M156] performance_manager: Handle opaque-origin dedicated
+ workers in WebMemoryAggregator
+
+Original change's description:
+> performance_manager: Handle opaque-origin dedicated workers in WebMemoryAggregator
+>
+> Allow opaque-origin dedicated workers whose precursor tuple matches
+> their client frame or worker in AggregationPointVisitor::OnWorkerEntered(),
+> and aggregate kCrossOriginAggregationPoint workers without exposing
+> their URLs.
+>
+> Bug: 585386594
+> Change-Id: I237c96ef6f2e023f1054540c089b603e45dfcc91
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8835097
+> Reviewed-by: Joe Mason <joenotcharles@google.com>
+> Commit-Queue: Ted Janeczko <tjaneczko@google.com>
+> Cr-Commit-Position: refs/heads/main@{#1752668}
+
+(cherry picked from commit 2b200f9447e1edad10a6d6737f8b0548f486fb7f)
+
+Bug: 592898552,585386594
+Change-Id: I237c96ef6f2e023f1054540c089b603e45dfcc91
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8887919
+Commit-Queue: Ted Janeczko <tjaneczko@google.com>
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2602}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../v8_memory/v8_memory_test_helpers.cc       | 28 +++++++++++--
+ .../v8_memory/v8_memory_test_helpers.h        | 12 ++++++
+ .../v8_memory/web_memory_aggregator.cc        | 39 ++++++++++++++-----
+ .../web_memory_aggregator_unittest.cc         | 30 ++++++++++++++
+ 4 files changed, 96 insertions(+), 13 deletions(-)
+
+diff --git a/components/performance_manager/v8_memory/v8_memory_test_helpers.cc b/components/performance_manager/v8_memory/v8_memory_test_helpers.cc
+index 2a13455f86..cb3df42eef 100644
+--- a/components/performance_manager/v8_memory/v8_memory_test_helpers.cc
++++ b/components/performance_manager/v8_memory/v8_memory_test_helpers.cc
+@@ -317,9 +317,19 @@ WorkerNodeImpl* WebMemoryTestHarness::AddWorkerNode(
+     std::string script_url,
+     std::optional<base::ByteSize> bytes,
+     FrameNodeImpl* parent) {
+-  auto* worker_node = AddWorkerNodeImpl(
+-      worker_type, parent->GetOrigin().value_or(url::Origin()), script_url,
+-      bytes);
++  return AddWorkerNodeWithOrigin(worker_type,
++                                 parent->GetOrigin().value_or(url::Origin()),
++                                 std::move(script_url), bytes, parent);
++}
++
++WorkerNodeImpl* WebMemoryTestHarness::AddWorkerNodeWithOrigin(
++    WorkerNode::WorkerType worker_type,
++    const url::Origin& origin,
++    std::string script_url,
++    std::optional<base::ByteSize> bytes,
++    FrameNodeImpl* parent) {
++  auto* worker_node =
++      AddWorkerNodeImpl(worker_type, origin, std::move(script_url), bytes);
+   worker_node->AddClientFrame(parent);
+   return worker_node;
+ }
+@@ -338,8 +348,18 @@ WorkerNodeImpl* WebMemoryTestHarness::AddWorkerNode(
+     std::string script_url,
+     std::optional<base::ByteSize> bytes,
+     WorkerNodeImpl* parent) {
++  return AddWorkerNodeWithOrigin(worker_type, parent->GetOrigin(),
++                                 std::move(script_url), bytes, parent);
++}
++
++WorkerNodeImpl* WebMemoryTestHarness::AddWorkerNodeWithOrigin(
++    WorkerNode::WorkerType worker_type,
++    const url::Origin& origin,
++    std::string script_url,
++    std::optional<base::ByteSize> bytes,
++    WorkerNodeImpl* parent) {
+   auto* worker_node =
+-      AddWorkerNodeImpl(worker_type, parent->GetOrigin(), script_url, bytes);
++      AddWorkerNodeImpl(worker_type, origin, std::move(script_url), bytes);
+   worker_node->AddClientWorker(parent);
+   return worker_node;
+ }
+diff --git a/components/performance_manager/v8_memory/v8_memory_test_helpers.h b/components/performance_manager/v8_memory/v8_memory_test_helpers.h
+index dd5d712b05..91f8d8f8e1 100644
+--- a/components/performance_manager/v8_memory/v8_memory_test_helpers.h
++++ b/components/performance_manager/v8_memory/v8_memory_test_helpers.h
+@@ -320,6 +320,18 @@ class WebMemoryTestHarness : public GraphTestHarness {
+                                 std::optional<base::ByteSize> bytes,
+                                 WorkerNodeImpl* parent);
+ 
++  WorkerNodeImpl* AddWorkerNodeWithOrigin(WorkerNode::WorkerType worker_type,
++                                          const url::Origin& origin,
++                                          std::string script_url,
++                                          std::optional<base::ByteSize> bytes,
++                                          FrameNodeImpl* parent);
++
++  WorkerNodeImpl* AddWorkerNodeWithOrigin(WorkerNode::WorkerType worker_type,
++                                          const url::Origin& origin,
++                                          std::string script_url,
++                                          std::optional<base::ByteSize> bytes,
++                                          WorkerNodeImpl* parent);
++
+   void SetBlinkMemory(std::optional<base::ByteSize> bytes);
+ 
+   ProcessNode* process_node() const { return process_.get(); }
+diff --git a/components/performance_manager/v8_memory/web_memory_aggregator.cc b/components/performance_manager/v8_memory/web_memory_aggregator.cc
+index 9d82905649..7a5a217b94 100644
+--- a/components/performance_manager/v8_memory/web_memory_aggregator.cc
++++ b/components/performance_manager/v8_memory/web_memory_aggregator.cc
+@@ -325,20 +325,33 @@ void AggregationPointVisitor::OnWorkerEntered(const WorkerNode* worker_node) {
+   DCHECK(worker_node);
+   // TODO(crbug.com/40165276): Support service and shared workers.
+   DCHECK_EQ(worker_node->GetWorkerType(), WorkerNode::WorkerType::kDedicated);
+-  // A dedicated worker is guaranteed to have the same origin as its parent,
+-  // which means that a dedicated worker cannot be a cross-origin aggregation
+-  // point.
++  // Dedicated workers generally have the same origin as their parent, except
++  // when a worker node has an opaque origin derived from its creator (e.g.
++  // data: URL workers, nested workers created by a CSP-sandboxed parent worker,
++  // or CSP-sandboxed workers enumerated after script load).
+ #if DCHECK_IS_ON()
+   auto client_frames = worker_node->GetClientFrames();
+   DCHECK(std::ranges::all_of(
+       client_frames, [worker_node](const FrameNode* client) {
+-        return client->GetOrigin().has_value() &&
+-               client->GetOrigin()->IsSameOriginWith(worker_node->GetOrigin());
++        if (!client->GetOrigin().has_value()) {
++          return false;
++        }
++        if (client->GetOrigin()->IsSameOriginWith(worker_node->GetOrigin())) {
++          return true;
++        }
++        return worker_node->GetOrigin().opaque() &&
++               client->GetOrigin()->GetTupleOrPrecursorTupleIfOpaque() ==
++                   worker_node->GetOrigin().GetTupleOrPrecursorTupleIfOpaque();
+       }));
+   auto client_workers = worker_node->GetClientWorkers();
+   DCHECK(std::ranges::all_of(
+       client_workers, [worker_node](const WorkerNode* client) {
+-        return client->GetOrigin().IsSameOriginWith(worker_node->GetOrigin());
++        if (client->GetOrigin().IsSameOriginWith(worker_node->GetOrigin())) {
++          return true;
++        }
++        return worker_node->GetOrigin().opaque() &&
++               client->GetOrigin().GetTupleOrPrecursorTupleIfOpaque() ==
++                   worker_node->GetOrigin().GetTupleOrPrecursorTupleIfOpaque();
+       }));
+ #endif
+   NodeAggregationType aggregation_type = GetNodeAggregationType(
+@@ -370,13 +383,21 @@ void AggregationPointVisitor::OnWorkerEntered(const WorkerNode* worker_node) {
+       break;
+     }
+ 
++    case NodeAggregationType::kCrossOriginAggregationPoint:
++      // An opaque-origin dedicated worker (e.g., data: URL or CSP-sandboxed
++      // worker) created by a same-origin context is cross-origin to the
++      // requesting node and must not expose its URL.
++      aggregation_point = WebMemoryAggregator::CreateBreakdownEntry(
++          AttributionScope::kCrossOriginAggregated, std::nullopt,
++          aggregation_result_.get());
++      WebMemoryAggregator::CopyBreakdownAttribution(
++          enclosing_.top().aggregation_point, aggregation_point);
++      break;
++
+     case NodeAggregationType::kCrossOriginAggregated:
+       // Update the enclosing aggregation point in-place.
+       aggregation_point = enclosing_.top().aggregation_point;
+       break;
+-
+-    case NodeAggregationType::kCrossOriginAggregationPoint:
+-      NOTREACHED();
+   }
+ 
+   // Now update the memory used in the chosen aggregation point.
+diff --git a/components/performance_manager/v8_memory/web_memory_aggregator_unittest.cc b/components/performance_manager/v8_memory/web_memory_aggregator_unittest.cc
+index d3dd190191..b7baa264aa 100644
+--- a/components/performance_manager/v8_memory/web_memory_aggregator_unittest.cc
++++ b/components/performance_manager/v8_memory/web_memory_aggregator_unittest.cc
+@@ -766,6 +766,36 @@ TEST_F(WebMemoryAggregatorTest, CanvasMemory) {
+   }
+ }
+ 
++TEST_F(WebMemoryAggregatorTest, AggregateOpaqueOriginWorker) {
++  FrameNodeImpl* main_frame =
++      AddFrameNode("https://example.com/", base::ByteSize(10));
++  url::Origin opaque_worker_origin =
++      main_frame->GetOrigin()->DeriveNewOpaqueOrigin();
++  WorkerNodeImpl* opaque_worker = AddWorkerNodeWithOrigin(
++      WorkerNode::WorkerType::kDedicated, opaque_worker_origin,
++      "https://example.com/sandboxed_worker.js", base::ByteSize(25),
++      main_frame);
++  WorkerNodeImpl* nested_worker = AddWorkerNodeWithOrigin(
++      WorkerNode::WorkerType::kDedicated,
++      opaque_worker_origin.DeriveNewOpaqueOrigin(),
++      "data:text/javascript,nested", base::ByteSize(15), opaque_worker);
++
++  WebMemoryAggregator aggregator(main_frame);
++  auto expected_result = CreateExpectedMemoryMeasurement({
++      ExpectedMemoryBreakdown(base::ByteSize(10), AttributionScope::kWindow,
++                              "https://example.com/"),
++      ExpectedMemoryBreakdown(base::ByteSize(40),
++                              AttributionScope::kCrossOriginAggregated,
++                              std::nullopt),
++  });
++  auto result = aggregator.AggregateMeasureMemoryResult();
++  EXPECT_EQ(NormalizeMeasurement(result),
++            NormalizeMeasurement(expected_result));
++
++  nested_worker->RemoveClientWorker(opaque_worker);
++  opaque_worker->RemoveClientFrame(main_frame);
++}
++
+ }  // namespace v8_memory
+ 
+ }  // namespace performance_manager
+-- 
+2.43.0
+
