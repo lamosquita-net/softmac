@@ -14,9 +14,9 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0014` | **`f26f04abb4`** (tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0015` | **`b366ce588e`** (tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
-| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0002` | **`cddc3631f5`** (tras `0001`: `504167ed7b`) |
+| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0003` | **`48d3efa942`** (tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
 | leveldb | `a79c687227` (`siguiente-4/leveldb/0001`) | — | — |
 
@@ -253,6 +253,23 @@ sus bloques acaban hacia la línea 2816 y este entra hacia la 5514: no se pisan.
 - **Alcance:** Mac y Linux, *renderer*.
 - **Para LOCAL:** la prueba de choque WPT `css/css-ruby/crashtests/ruby-overflow-rewind-duplicate-annotation.html`.
 
+## `chromium/0015`: [M156] *View transitions*, se limpia `::view-transition` si se sustituye `<html>` a mitad de la transición (crbug 591927059)
+
+8078 **`cad7c791ce`** (07-12; main `c3b89124d9`; Change-Id `I41e7331135…`). Merge con notas de conflicto de la propia
+rama M156 (mantiene `OriginatingElement()` y usa `scope_element` en `HasContainmentBoundary()`). El código aplica limpio.
+**Un bloque de pruebas adaptado:** nuestra `view_transition_test.cc` ya lleva pruebas de parches anteriores al final,
+así que las dos pruebas nuevas se añaden al final, tal cual (lo dice una nota en el mensaje). Los ayudantes que usan
+existen en la 156. Va con autor y fechas originales. Su gemelo M159 es 8154 `3d2f4afd96`. Verificado con
+`git apply --cached` sobre `f26f04abb4`: árbol **`b366ce588e`**. Gravedad sin publicar. Brave no toca `view_transition`.
+
+- **El fallo:** `ViewTransitionStyleTracker` guardaba el `<html>` inicial. Si se sustituía `<html>` durante la
+  transición, `::view-transition` se quedaba colgado del `<html>` nuevo al terminar, y la invalidación se hacía sobre
+  el elemento viejo, ya separado del documento.
+- **El arreglo:** no guarda el elemento raíz y vuelve a `documentElement()`; la comprobación de nulo de
+  `InvalidateStyleAndCompositing()` solo protege `SetNeedsStyleRecalc()`.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL:** `blink_unittests --gtest_filter='*ViewTransitionTest.ReplaceDocumentElement*'` (pruebas parametrizadas).
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -290,10 +307,32 @@ nuevos (`js-generic-lowering.{cc,h}` y la prueba), regenerados contra 15.6.75.66
 - Cuando la base de FlyWeb suba a un 156 con la V8 15.6.75.103, este parche sobra.
 - **Para D8-LINUX:** `d8`, mjsunit `compiler/regress-592453632` y `compiler/*`.
 
+## `brave-core/0003`: V8, sin ejecución de JS en `ErrorUtils::MakeGenericError` (crbug 590962346; *sandbox*)
+
+**Merge oficial a la 15.6 `0e8b3265fe`** (15.6.75.104; main `c243dda57c`; bugs 592895808 y 590962346; 07-12). Gravedad
+sin publicar. El código y la prueba aplican tal cual. **El bloque de `mjsunit.status` va a mano:** nuestro fichero ya
+salta `sandbox/regress/regress-581560002` por un parche anterior de FlyWeb, así que la línea nueva va justo después (nota
+en el mensaje del commit de V8). Verificado con `git apply --cached` sobre `cddc3631f5`: árbol **`48d3efa942`**.
+
+- **El fallo (escape de *sandbox*):** `MakeGenericError` pasa el mensaje a `ErrorUtils::Construct`, que llama a
+  `Object::ToString()`. Con el *map* de la cadena corrompido desde dentro del *sandbox*, podía ejecutarse un `toString()`
+  del usuario al crear el error interno.
+- **El arreglo:** un `DisallowJavascriptExecution` en `MakeGenericError`. Prueba mjsunit
+  `sandbox/regress/regress-590962346.js`.
+- **Época de caché:** no cambia (solo C++ del *runtime*).
+- **Para D8-LINUX:** `d8`, mjsunit `sandbox/regress/regress-590962346` (necesita `v8_enable_sandbox` y el modo de
+  pruebas del *sandbox*).
+
 ## Pendientes
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `b756ca2312` [M159] Safe Browsing, `ChromeControllerClient::Proceed()` comprueba `OpenInChrome()` y su propia
+  vida** (crbug 585390410; main `a96a56a327`; Change-Id `I592d77ef25…`, 07-12). Desde la página de aviso de Safe
+  Browsing en una ventana de app, `OpenInChrome()` mueve la pestaña y activa la ventana destino; durante eso, el
+  `ChromeControllerClient` podía destruirse y se seguía usando (uso tras liberar en el navegador). **El fallo existe en
+  la 156**, pero allí el fichero está en `chrome/browser/safe_browsing/chrome_controller_client.cc` (en la 159 se movió
+  a `interstitials/`), así que el diff no aplica. Se espera su merge M156. Diff en el scratchpad `n1541/oc`.
 - **8154 `15343d70c7` [M159] `GetMediaDeviceIDSalt()`, sin uso tras liberar del `RenderFrameHost`** (crbug 592700902;
   main `feabb586b4`; Change-Id `I0cabe9bc4c…`, 07-12). `BrowsingDataAccessed()` podía destruir de forma síncrona el
   marco (y empezar a cerrar el `BrowserContext`), y después se usaban su `StorageKey` y el contexto. El arreglo copia
