@@ -19,3 +19,5 @@ ef9124ef61c08d1eeb7faf3afa1397ba35ddd090d298e55b6dc8054a89385fea  brave-core/000
 b1437584c8ae028c02a0ed659b53dc6c10fb214123e0bfdcf238031eb10b1fff  chromium/0015-M156-vt-Clear-view-transition-when-html-is-replaced-.patch
 cb1704382cc5eeefcd11d9727b64d60c5d5ee4f7acdb2d7db4139449248a6d27  brave-core/0003-v8-disallow-JS-execution-in-ErrorUtils-MakeGenericEr.patch
 41450477005b1540993c6f1ed3ac531e0c569e2e001bb86feee68bdc0549bc4f  chromium/0016-M156-animation-trigger-Copy-document-triggers-before.patch
+c57d4674bd8d5810558b0ed6ef261b38fa966bb62d8ac5f4c1b012be2fc7ff50  chromium/0017-M156-Fullscreen-hide-popovers-after-adding-element-t.patch
+2367ca43b507549bf02ffcdb97097aaa7321682798836f4f1ae229dd463396f6  chromium/0018-M156-Presentation-API-Fix-UAF-in-PresentationAvailab.patch

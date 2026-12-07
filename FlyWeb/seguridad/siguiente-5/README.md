@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0016` | **`887c8dd9af`** (tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0018` | **`e40cab4164`** (tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0003` | **`48d3efa942`** (tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -287,6 +287,40 @@ prueba (`TimelineTrigger(TimelineTriggerRangeList*)`, `CreateCompositorTrigger()
 - **Alcance:** no cambia el binario del navegador; solo `blink_unittests`.
 - **Para LOCAL y D8-LINUX:** `blink_unittests --gtest_filter='DocumentAnimationsTest.UpdateCompositorAnimationTriggersAllowsTriggerAdditionDuringUpdate'`.
 
+## `chromium/0017`: [M156] Pantalla completa, los *popovers* se ocultan después de añadir el elemento a la capa superior (crbug 591946354)
+
+8078 **`24b203d6cc`** (07-12; main `b1bfc0c667`; Change-Id `I17a3d7a271…`). Sustituye a la espera del M159 8154
+`e82aa398cb` (sale de «Pendientes»); el código es idéntico y solo cambia la prueba, que en la 156 busca los elementos con
+`main_doc.getElementById()`. Aplica limpio, con su prueba, su WPT y el alta de `fullscreen_test.cc` en
+`core/fullscreen/build.gni`. Va con autor y fechas originales. Verificado con `git apply --cached` sobre `887c8dd9af`:
+árbol **`d7b9749ef6`**. Gravedad sin publicar. Brave no parchea ni sustituye estos ficheros.
+
+- **El fallo:** `GoFullscreen()` llamaba a `HideAllPopoversUntil()`, que lanza `beforetoggle` de forma síncrona, antes de
+  añadir el elemento a la capa superior. Desde ese evento, el *script* podía mover el elemento a otro documento (un
+  *iframe*), y acababa en la capa superior del documento viejo.
+- **El arreglo:** `HideAllPopoversUntil()` pasa al final de `GoFullscreen()`, como en `HTMLDialogElement::showModal()`;
+  si `beforetoggle` mueve o quita el elemento, `Fullscreen::ElementRemoved()` sale de pantalla completa limpiamente.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** `blink_unittests --gtest_filter='FullscreenTest.MoveTargetToIframeInPopoverBeforetoggle'`
+  y la WPT `external/wpt/fullscreen/api/element-request-fullscreen-and-remove-in-beforetoggle.tentative.html`.
+
+## `chromium/0018`: [M156] Presentation API, sin uso tras liberar en `PresentationAvailabilityState` (crbug 586152802)
+
+8078 **`91aaab738b`** (07-12; main `5d622427d6`; Change-Id `Ifb4c484ffd…`; *Pure-Cherry-Pick*). No estaba en el corpus.
+Aplica limpio. Va con autor y fechas originales. Verificado con `git apply --cached` sobre `d7b9749ef6`: árbol
+**`e40cab4164`**. Gravedad sin publicar. Brave no parchea ni sustituye estos ficheros.
+
+- **El fallo:** `PresentationAvailabilityState` guardaba un puntero crudo al `PresentationService` del `HeapMojoRemote`
+  de `PresentationController`. Al resolver una promesa o lanzar un evento en `UpdateAvailability()`, el *script* podía
+  separar el *frame*; `ContextDestroyed()` reiniciaba el *remote* y `MaybeStopListeningToURL()` usaba el puntero ya
+  liberado.
+- **El arreglo:** guarda el `PresentationController` y pide el servicio con el nuevo
+  `GetPresentationServicePtr()`, que devuelve `nullptr` con el contexto destruido; `UpdateAvailability()` vuelve a
+  comprobarlo tras cada *callback* y limpia la escucha con `ClearListeners()`. Las pruebas nuevas llegan en un CL
+  aparte; este solo adapta las existentes al constructor nuevo.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** `blink_unittests --gtest_filter='PresentationAvailabilityStateTest.*'`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -414,12 +448,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
     - Brave sustituye `features.cc` por `chromium_src`, pero solo para apagar
       `kFileSystemAccessDirectoryIterationBlocklistCheck`; no toca esta bandera.
   - Se espera su merge M156. Diff en el scratchpad `n0840`.
-- **8154 `e82aa398cb` [M159] Pantalla completa, los *popovers* se ocultan después de añadir el elemento a la capa
-  superior** (crbug 591946354; main `b1bfc0c667`; Change-Id `I17a3d7a271…`, 04-12). `GoFullscreen()` llamaba a
-  `HideAllPopoversUntil()`, que lanza `beforetoggle` de forma síncrona, antes de añadir el elemento a la capa superior.
-  Desde ese evento, el *script* podía mover el elemento a otro documento, que acababa en la capa superior del documento
-  viejo. Gravedad sin publicar; Mac y Linux. **Aplica limpio en la 156**, con su prueba y su WPT. Se espera su merge M156;
-  diff en el scratchpad `n2240/f`.
 - **8154 `08892fdf2b` [M159] PWA, cierre síncrono del diálogo de instalación** (crbug 584656604; main `53a8bfa013`;
   Change-Id `Ib7e8040db5…`, 04-12). Si el *callback* de aceptación fallaba de forma síncrona, cerraba el diálogo y
   `AdvanceToNextStepOrClose()` usaba el delegado ya destruido. En la 156 **no aplica**: falla
