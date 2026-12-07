@@ -220,6 +220,9 @@ static const NSTimeInterval kPollSeconds = 2.0;
   if ([result isEqualToString:@"ok"]) what = @"correcta";
   else if ([result isEqualToString:@"error"]) what = @"con errores";
   else if ([result isEqualToString:@"interrupted"]) what = @"interrumpida";
+  else if ([result isEqualToString:@"disk-missing"]) {
+    return [NSString stringWithFormat:@"Disco desconectado (comprobado %@)", [self describeDate:finished]];
+  }
   return [NSString stringWithFormat:@"Última sincronización %@: %@", what,
                                     [self describeDate:finished]];
 }
@@ -663,6 +666,7 @@ static const NSTimeInterval kPollSeconds = 2.0;
     @"skipped" : @"✗",
     @"needs-resync" : @"⚠",
     @"blocked" : @"⚠",
+    @"disk-missing" : @"⏏",
     @"never" : @"○",
   };
   NSString *mark = labels[result] ?: @"?";
@@ -686,6 +690,8 @@ static const NSTimeInterval kPollSeconds = 2.0;
     detail = @"Detenido por seguridad: borraría o cambiaría muchos ficheros a la vez (no se ha tocado nada)";
   } else if ([result isEqualToString:@"needs-resync"]) {
     detail = @"Falta la primera sincronización";
+  } else if ([result isEqualToString:@"disk-missing"]) {
+    detail = @"Disco desconectado: se sincronizará solo al conectarlo";
   } else if ([result isEqualToString:@"never"]) {
     detail = @"Todavía no se ha sincronizado";
   }

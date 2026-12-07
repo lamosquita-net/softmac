@@ -33,7 +33,9 @@
 #    "profiles":[{"local":…,"remote":…,"result":…,"exit":N,"finished":…}],"log":…}
 # "profiles" lista todos los perfiles del fichero, cada uno con su último resultado (aunque esta ejecución
 # no lo haya tocado, p. ej. con --profile): ok | error | skipped (carpeta inexistente o línea incompleta) |
-# needs-resync (falta la primera sincronización) | blocked (el freno de borrados se activó) | never (nunca se ha ejecutado).
+# needs-resync (falta la primera sincronización) | blocked (el freno de borrados se activó) | never (nunca se ha ejecutado) |
+# disk-missing (no está el disco de la carpeta o de las versiones; no es un error). El "result" general es disk-missing si
+# solo faltaba el disco. «volumes» guarda <nombre>|<Volume UUID> de cada disco externo (ver check_volume).
 # Bloqueo: si ya hay una ejecución en curso, esta sale sin hacer nada (código 0).
 # Avisos: notificación de macOS si algún perfil falla (BACKUPDRIVE_NOTIFY=0 para desactivarlos).
 # Registro: ~/Library/Logs/BackupDrive/backupdrive.log, rotado a 5 MB (se guardan 4 anteriores).
@@ -223,6 +225,74 @@ notify() {
 log() { echo "$*"; echo "$*" >> "$LOG"; }
 
 rc_() { "$BIN" --config "$CONF" "$@" </dev/null; }
+
+# --- Discos externos (carpetas y versiones en /Volumes/<nombre>/…) ---
+# Se anota el Volume UUID de cada disco en «volumes» (<nombre>|<UUID>) la primera vez que se ve montado. Al empezar cada
+# pasada: si /Volumes/<nombre> no es ese disco, se busca por UUID. Si está montado con otro nombre (un renombrado sin
+# querer en el Finder, 07-12), se le devuelve el suyo con «diskutil rename»: cambiar las rutas cambiaría el id de los
+# perfiles y el estado de bisync, y obligaría a otra primera sincronización. Si no está, sus perfiles quedan
+# «disk-missing» (no es un error: launchd lo reintenta en la siguiente pasada) y no se toca nada.
+VOLUMES_DIR=${BACKUPDRIVE_VOLUMES:-/Volumes}
+DISKUTIL=${BACKUPDRIVE_DISKUTIL:-diskutil}
+VOLFILE="$APP_DIR/volumes"
+MISSING_VOLS="|"
+RENAMED_VOLS=""
+vol_name() { # ruta -> nombre del disco si está en $VOLUMES_DIR/<nombre>/…
+  case "$1" in "$VOLUMES_DIR"/?*) r=${1#"$VOLUMES_DIR"/}; echo "${r%%/*}" ;; esac
+}
+du_field() { # disco (ruta o UUID), campo de «diskutil info» -> valor
+  "$DISKUTIL" info "$1" 2>/dev/null | sed -n "s/^ *$2: *//p" | head -1
+}
+saved_uuid() { [ -f "$VOLFILE" ] && awk -F'|' -v n="$1" '$1 == n { print $2; exit }' "$VOLFILE"; }
+save_uuid() { # nombre, UUID
+  t=$(mktemp "$APP_DIR/.volumes.XXXXXX")
+  { [ -f "$VOLFILE" ] && awk -F'|' -v n="$1" '$1 != n' "$VOLFILE"; printf '%s|%s\n' "$1" "$2"; } > "$t"
+  mv "$t" "$VOLFILE"
+}
+vol_missing() { case "$MISSING_VOLS" in *"|$1|"*) return 0 ;; esac; return 1; }
+check_volume() { # nombre -> 0 si /Volumes/<nombre> es el disco anotado (tras devolverle el nombre si hacía falta)
+  n=$1; mp="$VOLUMES_DIR/$n"; u=$(saved_uuid "$n" || true)
+  if [ -z "$u" ]; then
+    [ -d "$mp" ] || { log "No está el disco «$n» ($mp): ¿desconectado?"; return 1; }
+    nu=$(du_field "$mp" "Volume UUID")
+    [ -z "$nu" ] || { save_uuid "$n" "$nu"; log "Disco «$n»: anotado su UUID ($nu) para reconocerlo si cambia de nombre"; }
+    return 0
+  fi
+  if [ -d "$mp" ]; then
+    [ "$(du_field "$mp" "Volume UUID")" = "$u" ] && return 0
+  fi
+  rmp=$(du_field "$u" "Mount Point")
+  if [ -z "$rmp" ]; then
+    log "No está el disco «$n» (UUID $u): ¿desconectado? Se reintenta en la siguiente pasada"
+    return 1
+  fi
+  if [ -d "$mp" ]; then
+    # Una carpeta vacía que dejó un desmontaje brusco, u otro disco con el mismo nombre: no se renombra encima.
+    log "El disco «$n» está montado en $rmp, pero $mp es otra cosa (otro disco o una carpeta): no sincronizo sus carpetas"
+    return 1
+  fi
+  log "El disco «$n» se llama ahora «${rmp##*/}» ($rmp): le devuelvo su nombre"
+  if "$DISKUTIL" rename "$u" "$n" >> "$LOG" 2>&1 && [ -d "$mp" ] && [ "$(du_field "$mp" "Volume UUID")" = "$u" ]; then
+    RENAMED_VOLS="$RENAMED_VOLS «${rmp##*/}» → «$n»"
+    return 0
+  fi
+  log "No se pudo devolver el nombre «$n» al disco montado en $rmp: no sincronizo sus carpetas"
+  return 1
+}
+check_volumes() { # todos los discos de los perfiles de esta pasada y el de las versiones del Mac
+  seen="|"
+  { echo "$VERSIONS_ROOT"; while IFS='|' read -r l r rest; do
+      case "$l" in ''|'#'*) continue ;; esac
+      [ -z "$ONLY" ] || [ "$l" = "$ONLY" ] || continue
+      echo "$l"
+    done < "$PROFILES"; } > "$WORK/vol.paths"
+  while IFS= read -r p; do
+    n=$(vol_name "$p"); [ -n "$n" ] || continue
+    case "$seen" in *"|$n|"*) continue ;; esac
+    seen="$seen$n|"
+    check_volume "$n" </dev/null || MISSING_VOLS="$MISSING_VOLS$n|"
+  done < "$WORK/vol.paths"
+}
 cutoff_date() { # días -> AAAAMMDD de hace N días (BSD date en macOS, GNU en las pruebas)
   date -v-"$1"d +%Y%m%d 2>/dev/null || date -d "-$1 days" +%Y%m%d
 }
@@ -293,7 +363,7 @@ sync_profile() { # local remote días % nº
   esac
   if [ "$VERSIONS_ROOT" != "$APP_DIR/versions" ] && [ ! -d "$VERSIONS_ROOT" ]; then
     log "No está la carpeta de versiones del Mac ($VERSIONS_ROOT; ¿disco desconectado?): no sincronizo $ldir"
-    return 1
+    return 5
   fi
   case "$vm/" in "${ldir%/}/"*)
     log "La carpeta de versiones del Mac ($VERSIONS_ROOT) está dentro de $ldir: bisync no lo permite"; return 1 ;;
@@ -414,13 +484,18 @@ sync_profile() { # local remote días % nº
 }
 
 collect_profiles
+prev_result=$(sed -n 's/.*"finished":"[^"]*","result":"\([a-z-]*\)".*/\1/p' "$STATUS" 2>/dev/null | head -1 || true)
 write_status running running ""
 trap 'write_status idle interrupted "$(now)"; exit 130' INT TERM
+
+check_volumes
+[ -z "$RENAMED_VOLS" ] || notify "Un disco había cambiado de nombre y se lo he devuelto:$RENAMED_VOLS"
 
 status=0
 failed=""
 needs_resync=""
 blocked=""
+dmissing=""
 matched=0
 while IFS='|' read -r local_dir remote days mod_pct mod_n; do
   case "$local_dir" in ''|'#'*) continue ;; esac
@@ -432,6 +507,11 @@ while IFS='|' read -r local_dir remote days mod_pct mod_n; do
   if [ -z "$remote" ]; then
     echo "Perfil incompleto: $local_dir" >&2; status=1; failed="$failed $local_dir"
     save_profile "$local_dir" "" skipped 2; write_status running running ""; continue
+  fi
+  vn=$(vol_name "$local_dir"); vv=$(vol_name "$VERSIONS_ROOT")
+  if { [ -n "$vn" ] && vol_missing "$vn"; } || { [ -n "$vv" ] && vol_missing "$vv"; }; then
+    status=1; dmissing="$dmissing $local_dir"
+    save_profile "$local_dir" "$remote" disk-missing 5; write_status running running ""; continue
   fi
   if [ ! -d "$local_dir" ]; then
     echo "No existe $local_dir" >&2; status=1; failed="$failed $local_dir"
@@ -458,7 +538,7 @@ while IFS='|' read -r local_dir remote days mod_pct mod_n; do
       save_conflicts "$local_dir" "$cf"
     fi
   fi
-  if [ "$DRY" = 0 ] && [ "$rc" != 3 ]; then
+  if [ "$DRY" = 0 ] && [ "$rc" != 3 ] && [ "$rc" != 5 ]; then
     case "$rc" in 0) ares=ok ;; 4) ares=blocked ;; *) ares=error ;; esac
     save_activity "$STATE_DIR/$(profile_id "$local_dir" "$remote").activity" "$ares" "$days"
   fi
@@ -469,6 +549,8 @@ while IFS='|' read -r local_dir remote days mod_pct mod_n; do
     4) status=1; blocked="$blocked $local_dir"
        log "FRENADO: la pasada borraría más del $MAX_DELETE % de los ficheros, o cambiaría el contenido de muchos (¿cifrado?), en $local_dir; no se ha tocado nada. Si es lo que quieres: backupdrive-sync.sh --profile \"$local_dir\" --dry-run y luego --force"
        save_profile "$local_dir" "$remote" blocked 4 ;;
+    5) status=1; dmissing="$dmissing $local_dir"
+       save_profile "$local_dir" "$remote" disk-missing 5 ;;
     *) status=1; failed="$failed $local_dir"
        save_profile "$local_dir" "$remote" error "$rc" ;;
   esac
@@ -483,10 +565,15 @@ fi
 
 if [ "$status" -eq 0 ]; then
   write_status idle ok "$(now)"
+elif [ -z "$failed$blocked$needs_resync" ]; then
+  # Solo faltaba el disco: no es un error. Se avisa una vez (no en cada pasada mientras siga desconectado).
+  write_status idle disk-missing "$(now)"
+  [ "$prev_result" = disk-missing ] || notify "Disco desconectado: no se ha sincronizado$dmissing. Se reintentará solo al conectarlo."
 else
   write_status idle error "$(now)"
   [ -z "$failed" ] || notify "Fallo al sincronizar:$failed. Ver $LOG"
   [ -z "$blocked" ] || notify "Frenado por seguridad (borrados o cambios masivos):$blocked. No se ha tocado nada."
   [ -z "$needs_resync" ] || notify "Falta la primera sincronización de:$needs_resync (menú de BackupDrive)"
+  [ -z "$dmissing" ] || [ "$prev_result" = disk-missing ] || notify "Disco desconectado: no se ha sincronizado$dmissing."
 fi
 exit $status
