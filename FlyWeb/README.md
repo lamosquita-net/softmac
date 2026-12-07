@@ -1,90 +1,57 @@
 # FlyWeb
 
-Navegador de lamosquita.net para macOS 10.14 Mojave. Criterio de aceptación: **claude.ai** y la web actual funcionan
-por completo.
+Navegador de lamosquita.net para los Mac Intel que se quedaron en **macOS 10.14 Mojave**, y también para Linux.
+Criterio de aceptación de cada versión: **claude.ai** y la web actual funcionan por completo.
 
-## Base: Brave 1.57.64
+- **Descarga, novedades y ayuda:** [flyweb.lamosquita.net](https://flyweb.lamosquita.net/).
+- **Mac:** macOS 10.14 Mojave o superior, Intel x86_64. DMG firmado y notarizado por Apple; se actualiza desde la app.
+  Solo Mojave está garantizado; de 10.15 a 12 funciona sin garantía.
+- **Linux:** Ubuntu 22.04 o superior y Debian 12 o superior, amd64. Paquete `.deb` con repositorio apt propio.
 
-- `brave-core` **v1.57.64** sobre **Chromium 116.0.5845.188**. Chromium 116 es la última versión
-  que Google soportó oficialmente en macOS 10.13/10.14. Por eso funciona mejor en Mojave que las
-  versiones modernas parcheadas de Chromium Legacy.
-- Brave ya está organizado como **parches sobre Chromium**: `brave-browser` (scripts de compilación),
-  `brave-core` (código y `patches/`) y `brave/chromium` (Chromium en el tag fijado).
-- Alternativa descartada por ahora: [Chromium Legacy](https://github.com/blueboxd/chromium-legacy)
-  (Chromium moderno para 10.7–10.14; exige SDK 14+ y clang 18+, y tiene fallos en Mojave).
+## Base
 
-## Licencias y marca
-
-- `brave-core`: **MPL-2.0**. Los ficheros de Brave que modifiquemos siguen siendo MPL-2.0 y su
-  código fuente debe publicarse si distribuimos binarios. Los ficheros nuevos pueden llevar otra licencia.
-- Chromium: BSD-3 más licencias de terceros. Hay que distribuir `about:credits`.
-- **"Brave" y su logotipo son marcas registradas**: la MPL no da permiso para usarlas. Hay que cambiar
-  nombre, iconos, bundle id (`net.lamosquita.flyweb`) y URLs de actualización.
-- Hay que desactivar o sustituir los servicios de Brave: actualizaciones, Rewards, Sync, estadísticas
-  y claves de API.
-
-## Riesgo principal: seguridad
-
-Chromium 116 es de septiembre de 2023. Desde entonces se han corregido cientos de fallos de
-seguridad, varios explotados activamente. Un fork congelado en 1.57.64 es **inseguro por diseño**.
-Posibles mitigaciones (hay que decidir cuál):
-
-1. Portar a nuestra base los parches de seguridad críticos de Chromium (V8, Skia, WebRTC, etc.).
-   Es mucho trabajo continuo.
-2. A medio plazo, llevar los parches de compatibilidad con Mojave de Chromium Legacy a una versión
-   más nueva de Brave.
-3. Usarlo solo para sitios de confianza (claude.ai, Google Drive, etc.) y no como navegador general.
+- **Brave 1.98.63 sobre Chromium 156**, con los cambios propios de FlyWeb encima, entre ellos portes de funciones de
+  versiones posteriores de Chrome.
+- **Mojave:** Chromium dejó de soportar 10.14 hace años. FlyWeb lleva una capa propia que lo devuelve a 10.14:
+  API de macOS sustituidas, ANGLE sobre Metal y respaldo con OpenGL para Mac antiguos, y reparto del trabajo entre las
+  dos gráficas en los Mac con dos GPU iguales ([`docs/multihilo-multigpu.md`](docs/multihilo-multigpu.md)).
+- **Seguridad:** en cada versión se portan los arreglos de seguridad de Chromium, V8, Skia, ANGLE y demás dependencias
+  ([`seguridad/`](seguridad/)). Los explotados activamente y los críticos se publican en cuanto se pueden portar.
+- **Sin servicios de Brave:** fuera Rewards, Wallet, News, Talk, VPN, Leo y estadísticas. Ninguna petición va a Brave.
+  - Las actualizaciones, los componentes, las listas de Escudos y la sincronización (FlySync, con cuenta y cifrado en
+    el cliente) van a servidores propios de lamosquita.net.
+- Versiones: el segundo dígito (3.1, 3.2, 3.3…) son avances propios; el tercero (3.2.1, 3.2.2…), tandas de seguridad y
+  arreglos ([`docs/plan-3x.md`](docs/plan-3x.md)).
 
 ## Dónde vive el código
 
-El árbol completo (Chromium más dependencias) ocupa entre 100 y 150 GB con la compilación, y no cabe en GitHub.
+El árbol completo (Chromium más dependencias) ocupa más de 100 GB con la compilación y no cabe en este repositorio.
 
 | Qué | Dónde |
 |---|---|
-| Nuestros commits sobre Brave | forks [`lamosquita-net/brave-core`](https://github.com/lamosquita-net/brave-core) y [`lamosquita-net/brave-browser`](https://github.com/lamosquita-net/brave-browser), rama **`flyweb`** (desde el tag `v1.57.64`) |
-| Árbol de trabajo de los forks | `FlyWeb/brave-core/` y `FlyWeb/brave-browser/`: repos aparte, excluidos por el `.gitignore` de softmac |
-| Checkout de Chromium y compilación | `~/proyectos/flyweb-build/`, en local (no se sube ni se sincroniza) |
-| Esta carpeta | documentación ([`docs/rebranding.md`](docs/rebranding.md): qué cambiar para quitar la marca Brave), `scripts/` (montaje y compilación) y `patches/` (parches sobre Chromium que no encajen en `brave-core`) |
+| Cambios sobre Brave | fork [`lamosquita-net/brave-core`](https://github.com/lamosquita-net/brave-core), rama `local/<versión>` (por ejemplo, `local/323`) |
+| Cambios sobre Chromium | fork [`lamosquita-net/chromium`](https://github.com/lamosquita-net/chromium), rama `local/<versión>-chromium` |
+| V8 | parches en `patches/v8/` de brave-core |
+| Skia, ANGLE, LevelDB y otras dependencias | commits propios sobre la revisión que fija Chromium, entregados como series de parches con cada versión |
+| Esta carpeta | documentación ([`docs/`](docs/)), herramientas de compilación, pruebas y publicación ([`tools/`](tools/)), seguridad ([`seguridad/`](seguridad/)), marca ([`branding/`](branding/)), web ([`web/`](web/)) y servidor ([`servidor/`](servidor/)) |
 
-Para montarlo en un Mac nuevo, ver la tabla "Estructura en disco" de [`CLAUDE.md`](../CLAUDE.md):
+Las ramas `flyweb` de `brave-core` y `brave-browser` son las de las versiones 1.x y 2.x, sobre Brave 1.57 y 1.69; ya no
+se usan.
 
-```sh
-git clone -b flyweb https://github.com/lamosquita-net/brave-browser.git FlyWeb/brave-browser
-git clone -b flyweb https://github.com/lamosquita-net/brave-core.git FlyWeb/brave-core
-```
+## Compilación y publicación
 
-## Compilación
-
-Chromium 116 compila oficialmente con **Xcode 14.3 (14E222b) y el SDK de macOS 13.3**
-(`build/config/mac/mac_sdk.gni`: `mac_sdk_official_version = "13.3"`).
-
-- **Host: MacPro7,1** (Sequoia, Xcode 26.3). Usar el `MacOSX13.3.sdk` extraído de Xcode 14.3.1
-  mediante `mac_sdk_path`, no el SDK 26.
-- **Pruebas: MacPro6,1 y MacPro5,1** (Mojave). Su Xcode 11.3.1 no sirve para compilar Chromium 116.
+- **Mac:** se compila en un MacPro7,1 con macOS 15 Sequoia, con el SDK de Xcode 26 y destino mínimo 10.14. Los shaders
+  de Metal de ANGLE, con Xcode 15.4.
+- **Pruebas en Mojave:** MacPro6,1 y MacPro5,1.
+- **Linux:** se compila y se prueba en una máquina Ubuntu ([`docs/pruebas-linux.md`](docs/pruebas-linux.md)).
+- **Un solo guion para las dos plataformas:**
+  [`tools/release-3x/flyweb-release.sh`](tools/release-3x/README.md) `<manifiesto> <paso>`. Comprueba árboles y
+  argumentos y compila. Firmar, empaquetar y publicar son pasos aparte.
 
 ```sh
-FlyWeb/scripts/setup-build.sh   # una vez: worktrees + npm run init (descarga Chromium, varias horas)
-FlyWeb/scripts/build.sh         # cada compilación: pone los worktrees en el último commit de "flyweb" y compila
+flyweb-release.sh 3.2.3-mac.manifiesto comprobar   # solo lee: commits, árboles, disco y RAM
+flyweb-release.sh 3.2.3-mac.manifiesto todo        # parches, gn, compilar y revisar, parando al primer fallo
 ```
-
-Modos de compilación (`build.sh <modo>`):
-
-| Modo | Para qué | Coste |
-|---|---|---|
-| `Static` (por defecto) | Probar en la 6,1 y la 5,1: `.app` autocontenido | Sin ThinLTO; enlazado moderado |
-| `Component` | Iterar rápido en la 7,1 (no se puede copiar a otro Mac) | Enlazado incremental muy rápido; DCHECKs activos |
-| `Release` | Publicar | `is_official_build` activa ThinLTO en Mac: enlazado lento y mucha RAM |
-
-Checkout más ligero: la rama `nube/gclient-slim` de brave-core no descarga NaCl ni VK-GL-CTS (ver `docs/TAREAS.md` F0.7).
-
-Flujo: editar en `FlyWeb/brave-core/` (red) → commit en `flyweb` → `build.sh`. Solo se compila lo que tiene commit.
-Rutas configurables con `FLYWEB_BUILD`, `FLYWEB_GITDIRS`, `FLYWEB_SDK` y `FLYWEB_BRANCH`.
-
-**Sin probar todavía:** que Chromium 116 acepte `mac_sdk_path` con Xcode 26 activo (`build/mac/find_sdk.py`
-y `sdk_info.py` consultan `xcodebuild`). Si falla, habrá que apuntar `DEVELOPER_DIR` a un Xcode 14.3.1
-o poner la versión como argumento de gn.
-
-`mac_deployment_target = "10.13"` es el valor por defecto de Chromium 116, así que no hay que cambiarlo.
 
 ## Licencia de esta carpeta
 
