@@ -484,6 +484,13 @@ en el mensaje del commit de V8). Verificado con `git apply --cached` sobre `cddc
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `d12ba1705d` [M159] DOM, el *detach* del *layout* de nodos movidos espera a que la asignación de *slots* esté
+  limpia** (crbugs 581933391 y 577332498; main `bbf2432695`; Change-Id `Ia21e7a7b99…`, 07-12). `Node::FlatTreeParentChanged()`
+  miraba el árbol plano (si el nodo entraba en un subárbol con *display lock*) con la asignación de *slots* sucia; ahora
+  los nodos se apuntan y se resuelven en la siguiente actualización de estilo. Gravedad sin publicar; Mac y Linux,
+  *renderer*. **El código aplica limpio en la 156**; fallan bloques de tres pruebas (`document_timeline_test.cc`,
+  `node_test.cc`, `html_canvas_element_test.cc`). Brave tiene `chromium_src` de `document.cc`, sin macros. Se espera su
+  merge M156; diff en el scratchpad `n2225/d`.
 - **8154 `87a4a0f462` [M159] Permisos, la vida del *frame* se vigila entre peticiones de varios permisos** (crbug
   591244122; main `6e2979439f`; Change-Id `I90e39aef67…`, 07-12). Al pedir varios permisos a la vez, atender uno podía
   destruir o desactivar el *frame* o apagar el `PermissionManager`, y el bucle seguía con el puntero viejo. Gravedad sin
