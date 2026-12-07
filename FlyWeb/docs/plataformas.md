@@ -3,6 +3,11 @@
 ARQUITECTURA, 13-11-2026. Encargo de COORDINACIÓN-41 (buzón `20261113-2200`) por la directiva «Plataformas»
 (`docs/DIRECTIVAS.md:385-391`). **Solo papel: nada compilado ni medido.** Restricción: coste cero.
 
+> **Puesta al día, 07-12-2026 (ARQUITECTURA, encargo de COORDINACIÓN-67):** Titín ha decidido empezar Android
+> (DIRECTIVAS, «Android, se empieza»). §3.2 remite ahora a [`android.md`](android.md), con sus decisiones, los hitos
+> A1–A6 revisados y el primer paso. Google Play deja de ser un bloqueo (§1.6 y §2.4). Ubuntu ya está publicada; la
+> medida de U1 (1 h 40 min, 41 GB) corrige el «3–5 h» de §2.2 y §4. Lo demás del estudio queda como estaba.
+
 Marcas: **[V]** leído por mí en la fuente citada; **[R]** dato del repositorio recogido por un barrido delegado, con su
 ruta (he comprobado los que sostienen la conclusión); **[F]** fuente web abierta el 13-11-2026 por un agente de búsqueda,
 que yo no he reabierto; **[I]** inferencia mía; **[S]** suposición.
@@ -24,7 +29,8 @@ que yo no he reabierto; **[I]** inferencia mía; **[S]** suposición.
    enlace con ThinLTO en Linux, 45 en Windows y 30–60 en Android con símbolos completos [V]. Solución sin coste:
    fichero de intercambio y menos símbolos. **El disco es el problema antes que la RAM** (§2.2).
 6. **Dos avisos que no son técnicos:**
-   - publicar en Google Play o en el App Store expone datos personales de Titín (§2.4): lo decide él;
+   - publicar en el App Store expone datos personales de Titín (§2.4): lo decide él. **Google Play, decidido (07-12):**
+     se publica en su cuenta, cuyos datos ya muestra la tienda; deja de ser un bloqueo;
    - la directiva «Nada de `chrome` entero en la Ubuntu» (`DIRECTIVAS.md:172-175`) choca con la nueva: hay que
      conciliarlas (COORDINACIÓN).
 
@@ -83,14 +89,12 @@ Linux 5) [R: `brave-propio.md:304,317`]. Las carpetas `android/` (1 665 ficheros
 
 ### 2.4 Tiendas y datos personales
 
-- **Google Play** muestra de toda cuenta personal el nombre legal, el país y el correo. La declaración de comerciante
-  de la UE es obligatoria antes del 1-02-2027; como comerciante se publican además teléfono y dirección [F:
-  [Google, 13628312](https://support.google.com/googleplay/android-developer/answer/13628312) y
-  [17594752](https://support.google.com/googleplay/android-developer/answer/17594752)].
+- **Google Play: decidido por Titín (07-12), ya no es un bloqueo.** Se publica en su cuenta, que ya publica otra app y
+  ya muestra sus datos de desarrollador: lo que enseña la tienda ya es público. En el repo, la web y los servidores sus
+  datos siguen prohibidos, y la ficha que redactemos tampoco los lleva (`android.md` §4).
 - **App Store:** como comerciante se publican dirección o apartado de correos, teléfono y correo en los 27 países; como
   no comerciante, nada [F: [Apple, DSA](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/)].
-- Qué declarar es una decisión legal de Titín, no técnica. La regla del proyecto es que sus datos no salen a sitios
-  públicos; aquí saldrían por la tienda.
+- En el App Store, qué declarar sigue siendo una decisión legal de Titín, no técnica, cuando toque iOS.
 
 ## 3. Plataforma por plataforma
 
@@ -146,29 +150,17 @@ Coste: cuatro hitos, sin compilaciones propias (se prueban con las versiones que
 
 ### 3.2 Android
 
-| Hito | Qué |
-|---|---|
-| A1 | Medir la compilación oficial para arm64 (`symbol_level=1`) en la misma máquina |
-| A2 | **Decidir la interfaz:** la de Chromium para Android con nuestra marca, o la capa Java de Brave (1 665 ficheros sin portar a la 156). Es el hito grande |
-| A3 | Shields y sync en Android (motor común; panel y ajustes, propios) |
-| A4 | Requisitos de Play (abajo) |
-| A5 | Pruebas en teléfonos reales |
-| A6 | Prueba cerrada y paso a producción |
+**Puesto al día el 07-12-2026 en [`android.md`](android.md)**, con las decisiones de Titín: Google Play sí; primeras
+versiones con la interfaz de Chromium para Android y nuestra marca, y después una interfaz propia de FlyWeb sin la
+capa Java de Brave; se compila en la Ubuntu y se prueba en los emuladores de Android Studio del Mac; sin teléfono y
+sin comprar nada. Ahí están los hitos A1–A6 revisados, la interfaz (I1–I3), disco y RAM, los requisitos de Play
+(API 36, AAB, 16 KB y DEX desde 02-2027), las actualizaciones solo por Play, lo que Android añade a cada tanda y el
+primer paso (A1). Lo que había aquí el 13-11 queda sustituido por ese documento.
 
-- **Solo se compila en Linux** [V: `android_build_instructions.md:24`]. Misma máquina, otra carpeta de salida: más disco.
-- **Propio de Android:** toda la interfaz (Java), el almacén de claves, permisos, y que **no hay actualizador propio**:
-  Play prohíbe descargar código ejecutable fuera de la tienda [F: [política](https://support.google.com/googleplay/android-developer/answer/9888379)].
-  Es menos trabajo, y también menos control: una retirada depende de Google.
-- **Google Play** [F]:
-  - cuota única de 25 USD, ya pagada ([registro](https://support.google.com/googleplay/android-developer/answer/6112435));
-  - si la cuenta personal se creó después del 13-11-2023, **12 probadores durante 14 días seguidos** antes de producción
-    ([14151465](https://support.google.com/googleplay/android-developer/answer/14151465)). No sé de cuándo es la cuenta [S];
-  - nivel de API 36 para apps nuevas ([target-sdk](https://developer.android.com/google/play/requirements/target-sdk)),
-    AAB, 64 bits, páginas de 16 KB desde el 1-02-2027 ([page-sizes](https://developer.android.com/guide/practices/page-sizes));
-  - desde febrero de 2027, requisito de optimización de DEX para apps con más de 10 MB de DEX
-    ([17492799](https://support.google.com/googleplay/android-developer/answer/17492799)); un navegador puede superarlo [I];
-  - no hay política específica para navegadores.
-- **Tanda:** compilación (una por arquitectura), prueba en aparato, y revisión de Play, que no controlamos.
+- **Solo se compila en Linux** [V: `android_build_instructions.md:24`]: «Building the Android client on Windows or Mac
+  is not supported and doesn't work». Misma máquina que Linux, otra carpeta de salida.
+- **Propio de Android:** la interfaz (Java), el almacén de claves, los permisos y que **no hay actualizador propio**
+  (Play prohíbe bajar código fuera de la tienda).
 
 ### 3.3 Windows
 
@@ -235,7 +227,7 @@ Coste: cuatro hitos, sin compilaciones propias (se prueban con las versiones que
 |---|---|---|---|---|---|
 | 0 Fábrica de Mac | 4 | — | la de siempre | 0 | la abarata |
 | 1 Ubuntu | 6 | Sí, con intercambio; falta disco | 3–5 h [S] | 0 | Baja |
-| 2 Android | 6, con A2 y A3 grandes | Sí, con `symbol_level=1`; más disco | 3–5 h por arquitectura [S] | 0 | Media, más la revisión de Play |
+| 2 Android ([`android.md`](android.md)) | 6, con A2 grande | Sí: 20 GB por enlace con `symbol_level<2`; falta mirar el disco | sin medir (A1); Linux, 1 h 40 min desde cero [R] | 0 | Media, más la revisión de Play |
 | 3 iOS, motor propio | sin contar | no aplica (7,1) | ocupa la 7,1 | 0 | Alta, con plazo por contrato |
 | 4 Windows | 4 | Al límite (45 GB por enlace) | sin medir | **≥ 49 EUR/año** | Alta |
 
@@ -249,7 +241,8 @@ Coste: cuatro hitos, sin compilaciones propias (se prueban con las versiones que
 5. **No Flathub, Snap ni AppImage como primera vía en Linux.** Repositorio `apt` propio.
 6. **No compilar la oficial con símbolos completos** en esa máquina, ni quitar ThinLTO para que quepa.
 7. **No automatizar la firma de bak.**
-8. **No declarar nada en las tiendas** sin que Titín decida antes qué datos suyos acepta publicar.
+8. **No declarar nada en el App Store** sin que Titín decida antes qué datos suyos acepta publicar (Google Play: decidido
+   el 07-12).
 9. **No comprar nada todavía:** U1 dice en una tarde si la máquina basta.
 
 ## 6. Fuentes y límites
@@ -266,7 +259,7 @@ Coste: cuatro hitos, sin compilaciones propias (se prueban con las versiones que
 - **Sin verificar:**
   - si Apple concede el permiso de motor a una cuenta de particular;
   - si un autónomo español cuenta como «organización» para Artifact Signing;
-  - de cuándo es la cuenta de Google Play de Titín;
+  - de cuándo es la cuenta de Google Play de Titín (pregunta abierta en `android.md` §9);
   - que quitar ThinLTO desactive CFI en Linux;
   - cuánto disco libre hay hoy en la máquina de Ubuntu (el dato es del 05-11).
 - **Mías y sin medir:** los tiempos de compilación, el 10–20 % de parches de más por tanda, el número de hitos y la
