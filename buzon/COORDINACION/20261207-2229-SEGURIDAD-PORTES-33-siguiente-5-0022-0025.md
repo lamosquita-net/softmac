@@ -17,3 +17,7 @@ aplican limpio, con sus pruebas, y sustituyen esperas de M159 que salen de «Pen
   Windows, TSF) y `8aa3504d8d` (bots). 8154 `99245f91d6` (ventana de nivel superior al arrastrar pestañas; bug `b:`
   funcional con `CHECK` de refuerzo), `ca9e5529ec` (bots), `e52050e7be` (Android) y `663d08b531` (versión 159.0.8154.100).
 - V8, Skia, boletín y tags sin cambios.
+
+**Añadido (22:40):** 8154 `d12ba1705d` [M159] DOM, el *detach* del *layout* de nodos movidos espera a que la asignación de
+*slots* esté limpia (crbugs 581933391 y 577332498). El código aplica en la 156; fallan bloques de tres pruebas. Anotado en
+«Pendientes» (commit `ef43bfa4` de siguiente-5) hasta su merge M156.
