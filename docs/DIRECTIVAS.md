@@ -14,6 +14,9 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
 
 ## Producto y plataforma
 
+- **Con cada versión publicada se ponen al día la web y los README de GitHub** (Titín, 07-12-2026), en el mismo
+  encargo: `FlyWeb/web/` (portada, ayuda, privacidad), `README.md`, `FlyWeb/README.md` y `docs/entorno-mojave.md`.
+  Las notas de versiones anteriores no se tocan.
 - **NADA de datos personales del HUMANO, en ningún sitio** (Titín, 10-10 y 02-12-2026, «que quede grabado a fuego»):
   ni en el repo, ni en la web, ni en los servidores, ni en texto ni en imagen. **El aviso legal no los necesita**:
   titular «lamosquita» y contacto admin@lamosquita.net. No se proponen, no se piden y no se preparan vías para

@@ -12,6 +12,8 @@ Criterio de aceptación de cada versión: **claude.ai** y la web actual funciona
 
 - **Brave 1.98.63 sobre Chromium 156**, con los cambios propios de FlyWeb encima, entre ellos portes de funciones de
   versiones posteriores de Chrome.
+- **Versión actual: 3.3.0** en Mac, con el motor web al nivel de Chrome 158 (se declara Chrome 158). En Linux, la 3.2.3
+  (nivel 156) hasta que salga su 3.3.0. HTML en canvas y la inteligencia artificial integrada, apagados.
 - **Mojave:** Chromium dejó de soportar 10.14 hace años. FlyWeb lleva una capa propia que lo devuelve a 10.14:
   API de macOS sustituidas, ANGLE sobre Metal y respaldo con OpenGL para Mac antiguos, y reparto del trabajo entre las
   dos gráficas en los Mac con dos GPU iguales ([`docs/multihilo-multigpu.md`](docs/multihilo-multigpu.md)).
@@ -29,7 +31,7 @@ El árbol completo (Chromium más dependencias) ocupa más de 100 GB con la comp
 
 | Qué | Dónde |
 |---|---|
-| Cambios sobre Brave | fork [`lamosquita-net/brave-core`](https://github.com/lamosquita-net/brave-core), rama `local/<versión>` (por ejemplo, `local/323`) |
+| Cambios sobre Brave | fork [`lamosquita-net/brave-core`](https://github.com/lamosquita-net/brave-core), rama `local/<versión>` (por ejemplo, `local/330`) |
 | Cambios sobre Chromium | fork [`lamosquita-net/chromium`](https://github.com/lamosquita-net/chromium), rama `local/<versión>-chromium` |
 | V8 | parches en `patches/v8/` de brave-core |
 | Skia, ANGLE, LevelDB y otras dependencias | commits propios sobre la revisión que fija Chromium, entregados como series de parches con cada versión |
@@ -49,8 +51,8 @@ se usan.
   argumentos y compila. Firmar, empaquetar y publicar son pasos aparte.
 
 ```sh
-flyweb-release.sh 3.2.3-mac.manifiesto comprobar   # solo lee: commits, árboles, disco y RAM
-flyweb-release.sh 3.2.3-mac.manifiesto todo        # parches, gn, compilar y revisar, parando al primer fallo
+flyweb-release.sh 3.3.0-mac.manifiesto comprobar   # solo lee: commits, árboles, disco y RAM
+flyweb-release.sh 3.3.0-mac.manifiesto todo        # parches, gn, compilar y revisar, parando al primer fallo
 ```
 
 ## Licencia de esta carpeta

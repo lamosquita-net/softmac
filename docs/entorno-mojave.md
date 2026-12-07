@@ -4,13 +4,15 @@ Máquinas de referencia:
 
 | Máquina | CPU | RAM | Sistema | Uso |
 |---|---|---|---|---|
-| MacPro7,1 | Xeon W Cascade Lake, 16 núcleos / 32 hilos (con AVX-512), SSD PCIe 2 TB | 96 GB | macOS 15 Sequoia, Xcode 26.3 | **host principal**: compila FlyWeb para Mac (Chromium 156) y trabajo diario |
+| MacPro7,1 | Xeon W Cascade Lake, 16 núcleos / 32 hilos (con AVX-512), SSD PCIe 2 TB | 96 GB | macOS 15 Sequoia, Xcode 26.3 | **host principal**: compila FlyWeb para Mac (Chromium 156, motor 158; rama `local/330`) y trabajo diario |
 | MacPro6,1 | Xeon E5 Ivy Bridge, 12 núcleos / 24 hilos (con AVX) | 64 GB | Mojave 10.14, Xcode 11.3.1 | probar FlyWeb en Mojave; compilar BackupDrive y apps Cocoa |
 | MacPro5,1 | 2× Xeon Westmere, 8 núcleos / 16 hilos (sin AVX) | 48 GB | Mojave 10.14 | pruebas de «peor caso»: sin AVX y GPU antigua |
 | PC con Ubuntu | x86_64 | — | Ubuntu | compila, empaqueta y prueba FlyWeb para Linux |
 
 ## FlyWeb en la MacPro7,1
 
+- Versión actual: **3.3.0**, ramas `local/330` (brave-core) y `local/330-chromium` (Chromium 156, con el motor web al
+  nivel de Chrome 158).
 - Se compila con el **Xcode 26.3 del sistema** y su SDK, con `mac_deployment_target` y `mac_min_system_version` en
   **10.14**, solo `x86_64`.
 - Los shaders internos de Metal de ANGLE se compilan con el `metal` de **Xcode 15.4**, guardado aparte junto a los demás
