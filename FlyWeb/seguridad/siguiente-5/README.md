@@ -110,6 +110,16 @@ diferencias con el merge de la 8078 son solo el parámetro `SanitizeScriptErrors
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `1e943c2c84` [M159] Fetch, no se toca el *heap* de JS al terminar de cargar el cuerpo de una respuesta**
+  (crbugs 589392172 y 593677740; main `2ac7e7c337`; Change-Id `Ida38ae1949…`; *Pure-Cherry-Pick*, 06-12).
+  - **El fallo:** el cuerpo puede terminar de cargar con el contexto congelado (por ejemplo, en la caché de ida y vuelta).
+    Entonces `json()` analizaba el cuerpo y rechazaba la promesa con un `SyntaxError` en el acto, y una carga fallida
+    creaba un `TypeError` en el acto: los dos crean objetos JS en el contexto congelado. En un *worker* congelado dentro
+    de una interrupción de V8, eso puede cambiar el *map* de un prototipo bajo código optimizado que sigue en la pila.
+  - **El arreglo:** las dos cosas pasan a una tarea del *task runner* de red, que se congela con el contexto.
+  - **Estado en la 156:** gravedad sin publicar; Mac y Linux. **Aplica limpio** (`core/fetch/body.cc` y
+    `response_test.cc`, prueba `ServiceWorkerResponseTest.JsonWaitsUntilUnfrozen`); Brave no toca `core/fetch`. Se
+    espera su merge M156. Diff en el scratchpad `n0150`.
 - **8154 `f5678432e9` [M159] *Workers*, los *binders* de `DedicatedWorkerHost` esperan a que empiece la carga del
   *script*** (crbug 585386594, el mismo de `chromium/0003`; merge 592897928; main `2aaf64039e`; Change-Id `I3b36d6407a…`, 06-12).
   - **El fallo:** un *worker* dedicado podía pedir interfaces Mojo al navegador por `BrowserInterfaceBroker` antes de
