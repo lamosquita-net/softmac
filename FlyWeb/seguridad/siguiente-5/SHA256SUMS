@@ -28,3 +28,5 @@ a1ae9db0b97ac698522ee3b4bf711dde0aedb9e73d7e72ea37145a0bb13936d6  chromium/0019-
 4becd0ccbb9f480a43f794cd9ce7cb2bc5233a1c9159b35f9eb01e6b34a5ad6a  chromium/0023-M156-blink-Widen-TaskAttributionId-to-64-bits.patch
 a38eaf079ace6d8cdbc7ecf795cabd83b9ad8ec9658edc83c0e5102a43849b5e  chromium/0024-M156-webapps-Guard-ManifestUrlChanged-against-host-d.patch
 9de614d9b520308dbeb88c26efe600f01a9f9371b4d9b2188dcc030c3886b264  chromium/0025-M156-Don-t-blur-form-controls-synchronously-on-field.patch
+2dd0b8ee53dfaf139415574b03d9a352207f5a3dc4cc9e5756a8c563404f8606  chromium/0026-M156-frame-Prevent-mutating-LocalFrameView-plugins_-.patch
+c6098d3c81dbe31321705cbb59e04bf609c70e17ba07e16a8a1a65f2fb1783c4  chromium/0027-M156-Track-BFCache-buffered-bytes-via-RAII-on-loader.patch

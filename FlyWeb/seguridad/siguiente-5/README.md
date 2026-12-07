@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0025` | **`8898023668`** (tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0027` | **`052bf5669e`** (tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0003` | **`48d3efa942`** (tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -427,6 +427,43 @@ ese fichero, pero sus bloques más cercanos están en las líneas 568 y 1383, as
   `remove-child-with-focused-disabled-legend-control-crash.html`) y
   `blink_unittests --gtest_filter='InsertTextCommandTest.*:ReplaceSelectionCommandTest.*'`.
 
+## `chromium/0026`: [M156] `LocalFrameView`, no se toca `plugins_` mientras se recorre (crbug 591965513)
+
+8078 **`5c4453d6c2`** (07-12; main `6d509a19a5`; Change-Id `I7ca6ec1502…`). No estaba en el corpus. Aplica limpio, con su
+prueba. Va con autor y fechas originales. Verificado con `git apply --cached` sobre `8898023668`: árbol
+**`f8e4923035`**. Gravedad sin publicar. Añade la bandera `LocalFrameViewCheckPluginsIteration` (`stable`) en
+`runtime_enabled_features.json5` hacia la línea 4027; los bloques de Brave más cercanos están en las líneas 3913 y 4286,
+así que no se solapan.
+
+- **El fallo:** durante `UpdateStyleAndLayoutIfNeededRecursive()`, un recálculo perezoso de la asignación de *slots*
+  podía quitar un *plugin* (`RemovePlugin()`) y rehacer la tabla `plugins_` bajo el iterador activo (uso tras liberar).
+- **El arreglo:** `ForAllPlugins()` lleva la cuenta de los recorridos activos y `AddPlugin()`/`RemovePlugin()` hacen
+  `CHECK` si se llaman en mitad de uno (cierre controlado en vez de memoria corrupta); con la bandera apagada se recorre
+  una copia.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** `blink_unittests --gtest_filter='LocalFrameViewDeathTest.*:LocalFrameViewTest.PluginsMutationUsesSnapshotWhenKillSwitchDisabled'`.
+
+## `chromium/0027`: [M156] BFCache, los bytes en búfer se cuentan con RAII en los *loaders* (crbug 590196192)
+
+8078 **`9f3bdf9901`** (07-12; main `46e107ae57`; Change-Id `I5b2a623300…`); es la etiqueta **156.0.8078.149**. No estaba
+en el corpus. Cambio grande (30 ficheros: *loaders* de `platform/loader/fetch`, `LocalDOMWindow`, `LocalFrame`,
+`DedicatedWorkerGlobalScope`), pero aplica limpio sobre la serie, también encima de `0004`–`0011` (*workers*) y de
+`0008` (`ResponseBodyLoader` reentrante). Va con autor y fechas originales. Verificado con `git apply --cached` sobre
+`f8e4923035`: árbol **`052bf5669e`**. Gravedad sin publicar. Brave sustituye `local_dom_window.{cc,h}` y
+`local_frame.{cc,h}` con `chromium_src` y parchea `local_dom_window.cc`, pero sus macros (`outerHeight`, `screenX`,
+`ScriptEnabled`, `CopyImageAtViewportPoint`…) y su bloque (`CanExecuteScripts()`, línea 497) no tocan lo que cambia
+aquí; ningún `chromium_src` ni parche de Brave en `third_party/blink` usa las funciones que se quitan
+(`DidBufferLoadWhileInBackForwardCache()` y compañía).
+
+- **El fallo:** la cuenta de bytes en búfer de una página en la BFCache se llevaba a mano en varios sitios (por *frame*,
+  por *worker* y en todo el proceso) y no siempre se devolvía al cancelar, abortar o destruir el *loader*.
+- **El arreglo:** `BackForwardCacheBufferLimitTracker::ScopedBufferedBytes`, guardado en cada dueño del búfer
+  (`MojoURLLoaderClient`, `BackgroundURLLoader::Context`, `ResponseBodyLoader`), devuelve la cuenta él solo.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** `blink_platform_unittests --gtest_filter='ResponseBodyLoaderTest.BackForwardCache*:BackgroundResourceFecherTest.BufferIncoming*'`
+  (el nombre `Fecher` es el de la prueba original) y las pruebas modificadas de `MojoURLLoaderClient*`,
+  `ResourceRequestSender*` y `URLLoader*`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -484,6 +521,16 @@ en el mensaje del commit de V8). Verificado con `git apply --cached` sobre `cddc
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `d526109377` [M159] `RenderProcessHostIsReadyObserver` se borra antes de ejecutar su tarea** (crbug 589891956;
+  main `12f5e29455`; Change-Id `I2db36a49fc…`, 07-12). Si la tarea destruía el `RenderProcessHost` de forma síncrona, el
+  observador se borraba dos veces. Gravedad sin publicar; Mac y Linux, proceso del navegador. **El código aplica limpio
+  en la 156** (`render_process_host_impl.cc`); solo falla un bloque de `render_process_host_unittest.cc`. Brave no
+  parchea ese fichero. Se espera su merge M156; diff en el scratchpad `n2345/m159`.
+- **8154 `6012c1b84b` [M159] Page Info, uso tras liberar en `SafetyTipPageInfoBubbleView::RenderFrameDeleted()`** (crbug
+  591240683; main `6548cf5797`; Change-Id `I739a6dcae9…`, 07-12). Con la pestaña oculta y el *renderer* caído, ocultar la
+  burbuja podía recargar y cambiar de `RenderFrameHost` en mitad del aviso. Gravedad sin publicar; Mac y Linux. En la 156
+  **no aplica**: fallan `page_info_bubble_view_base.{cc,h}` y su prueba. Se espera su merge M156; diff en el scratchpad
+  `n2345/m159`.
 - **8154 `d12ba1705d` [M159] DOM, el *detach* del *layout* de nodos movidos espera a que la asignación de *slots* esté
   limpia** (crbugs 581933391 y 577332498; main `bbf2432695`; Change-Id `Ia21e7a7b99…`, 07-12). `Node::FlatTreeParentChanged()`
   miraba el árbol plano (si el nodo entraba en un subárbol con *display lock*) con la asignación de *slots* sucia; ahora
