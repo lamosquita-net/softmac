@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0013` | **`8296051160`** (tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0014` | **`f26f04abb4`** (tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001` | `504167ed7b` |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -238,6 +238,21 @@ Gravedad sin publicar. Brave no toca `customize_buttons`. `weak_ptr_factory_` ya
 - **Para LOCAL:** `browser_tests --gtest_filter='*CustomizeButtonsHandlerBrowserTest.*SidePanelDestroysHandler*'`
   (pruebas parametrizadas).
 
+## `chromium/0014`: [M156] *Ruby*, se conserva el *break token* al desbordar la línea (crbug 591937782)
+
+8078 **`d3aab7de43`** (07-12; main `d3196b8474`; Change-Id `Id03ecd906d…`). Aplica limpio; va como commit con autor y
+fechas originales. Sustituye a la espera del M159 8154 `b7c044ee69`, que es idéntico. Verificado con `git apply --cached`
+sobre `8296051160`: árbol **`f26f04abb4`**. Gravedad sin publicar. Brave parchea `runtime_enabled_features.json5`, pero
+sus bloques acaban hacia la línea 2816 y este entra hacia la 5514: no se pisan.
+
+- **El fallo:** al tratar el desbordamiento de línea, reintentar una columna *ruby* partible después del principio de la
+  línea podía partir la base sin acortarla. Sin otra oportunidad de corte anterior, el corte de línea seguía desde la
+  mitad de la base, se perdía el *break token* del *ruby* y la anotación se maquetaba dos veces.
+- **El arreglo:** se para la línea cuando el desbordamiento acaba en una columna *ruby* partida al final de la línea y se
+  descartan los candidatos de corte viejos al rebobinar. Bandera de emergencia `RubyHandleOverflowBreakToken` (activa).
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL:** la prueba de choque WPT `css/css-ruby/crashtests/ruby-overflow-rewind-duplicate-annotation.html`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -261,6 +276,16 @@ pruebas. `simplified-operator-reducer.cc` ya llevaba un parche de FlyWeb; el `.p
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `126534cb` [M159] `Range::createContextualFragment()` sin el analizador rápido** (crbug 589812277; main
+  `f916599083`; Change-Id `I748975f11f…`, 07-12). Con una política por defecto de Trusted Types que pone
+  `runScripts` a falso, el fragmento devuelto al *script* podía salir del analizador rápido con hijos «sin notificar»;
+  sus mutaciones posteriores se saltaban versiones del árbol, actualizaciones de `Range`, invalidaciones de `NodeList` y
+  `MutationObserver`. En la 156 no aplica (`fragment_parser.{cc,h}` son distintos). Se espera su merge M156. Diff en el
+  scratchpad `n1125/fp`.
+- **V8 15.9 `60cf6efeac` [M159] maglev, los *phi* de receptor de excepción no se fijan a la ranura del parámetro**
+  (crbug 592533078; main `5cb7df043a`; Change-Id `If86ce0fd2f…`, 07-12). Confusión de tipos: un trampolín de excepción
+  podía escribir un Smi encima de un puntero a HeapNumber vivo. No aplica en nuestra 15.6 (`maglev-regalloc.cc`
+  distinto). Se espera su merge a la 15.6. Diff en el scratchpad `n1125/mg`.
 - **V8 15.9 `6e078c7e91` [M159] turbofan, se conserva la entrada de control al bajar llamadas a *closures* y *arrays***
   (crbug 592453632; main `15a524cbb8`; Change-Id `Ia957b807b6…`, 07-12) y **V8 15.9 `9651a1a12a` [M159]
   [snapshot][sandbox], sin `LocalIsolate::AsIsolate()` fuera del hilo principal** (crbugs 590863690 y 592453996;
@@ -268,10 +293,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   tal cual en nuestra V8 15.6 (`js-generic-lowering.cc` y `local-isolate.h` cambian; la prueba de *sandbox* no existe).
   Gravedad sin publicar. Se espera su merge a la 15.6 (iría como `brave-core/0002`+). Diffs en el scratchpad `n1020/a`
   y `n1020/b`.
-- **8154 `b7c044ee` [M159] *ruby*, se conserva el *break token* al desbordar la línea** (crbug 591937782; main
-  `d3196b8474`; Change-Id `Id03ecd906d…`, 07-12). La anotación *ruby* podía maquetarse dos veces. Bandera de
-  emergencia `RubyHandleOverflowBreakToken`. Gravedad sin publicar. **Aplica limpio en la 156**; se espera su merge
-  M156. Diff en el scratchpad `n1020/r`.
 - **8154 `a6632d9378` [M159] *Prerender*, se cancela con navegaciones del marco principal inesperadas o solapadas**
   (crbugs 537548152, 534328375; main del 1745293; Change-Id `I4292e3fe95…`, 07-12). Un `CHECK` del navegador podía
   saltar con dos navegaciones solapadas en una página pre-renderizada (cierre del navegador). En la 156 no aplica
