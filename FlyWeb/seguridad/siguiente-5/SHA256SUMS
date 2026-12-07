@@ -8,3 +8,5 @@ b14c77e2a40d40b34c2576884f96f39ddef05c1dd87c2620ee209ead72e37b7a  chromium/0001-
 e7d94d5b85cf5dfa3ea617685e299ea6129cbfd09c0ede3eced6b44174b85e62  chromium/0006-M156-Workers-Guard-DedicatedWorkerHost-binders-befor.patch
 bfe4f1b226396b8837a4e314598078ffb16d6b0a08b52dea1815be35e7a76b98  chromium/0007-M156-Validate-object-lifetimes-during-service-worker.patch
 6784d9e944c100d39997dce610403b3a5df79dbfd1155373eb0835cc2303e864  brave-core/0001-v8-remove-unsound-ChangeFloat64ToTagged-folding-80fe.patch
+a6f9007a988b931a3d9d1c7351f04c9b193d31273eaf1f4f965aebad439c4fe4  chromium/0008-M156-Prevent-re-entrant-OnStateChange-in-ResponseBod.patch
+9b1556ad366fa2d13f7d54590dc27059cd3d3cd6ed647cbd7683f078b108f19c  chromium/0009-M156-CacheStorage-validate-index-cache_dir-is-a-lowe.patch

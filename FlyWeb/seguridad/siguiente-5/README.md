@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0007` | **`cc36aba8e4`** (tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0009` | **`69f7c1ceea`** (tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001` | `504167ed7b` |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -155,6 +155,36 @@ commit con autor y fechas originales. Su gemelo M159 es 8154 `0a061a72f4`. Verif
 - **Alcance:** Mac y Linux, proceso del navegador.
 - **Para LOCAL:** `content_unittests --gtest_filter='*ServiceWorkerVersionTest.FocusClient*'` (pruebas parametrizadas).
 
+## `chromium/0008`: [M156] `ResponseBodyLoader`, sin `OnStateChange()` reentrante (crbugs 589555669 y 589824263)
+
+8078 **`c145bb65a9`** (07-12; main `2a777cfdf9`; Change-Id `I3d1b20b532…`). Aplica limpio; va como commit con autor y
+fechas originales. Su gemelo M159 es 8154 `f9ebd36dd0`. Verificado con `git apply --cached` sobre `cc36aba8e4`: árbol
+**`012c79fa59`**. Gravedad sin publicar. Brave no toca `platform/loader/fetch`.
+
+- **El fallo:** `ResponseBodyLoader::OnStateChange()` y el de su `DelegatingBytesConsumer` podían ejecutarse de forma
+  reentrante cuando un bucle de mensajes anidado corría durante un *callback* síncrono del cliente (por ejemplo, al
+  congelar o reanudar un *worker*).
+- **El arreglo:** protege `OnStateChange()` contra la reentrada, recuerda cuándo el cargador ha terminado para ignorar
+  avisos posteriores, separa los trozos en `Buffer::DispatchChunk()` antes de avisar al dueño y exige que
+  `DataPipeBytesConsumer::BeginRead()` no se reentre con una lectura en dos fases abierta.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL:** `blink_platform_unittests --gtest_filter='ResponseBodyLoader*'`.
+
+## `chromium/0009`: [M156] CacheStorage, `cache_dir` del índice tiene que ser un UUID en minúsculas (crbug 577334550)
+
+8078 **`5126cc44d1`** (07-12; main `c747910939`; Change-Id `I332c5a84b9…`). Aplica limpio; va como commit con autor y
+fechas originales. Verificado con `git apply --cached` sobre `012c79fa59`: árbol **`69f7c1ceea`**. Gravedad sin
+publicar. Brave no toca `content/browser/cache_storage`. No es ninguno de los dos CacheStorage pendientes (`6d6aa59c08`
+y `d25d959`).
+
+- **El fallo:** al leer el índice de CacheStorage solo se comprobaba que `cache_dir` existiera antes de añadirlo a la
+  ruta con `AppendASCII()`. Chrome siempre lo genera como UUID, así que un índice manipulado en disco podía apuntar
+  fuera del directorio de la caché.
+- **El arreglo:** `ReadAndMigrateIndexInPool()` exige `base::Uuid::ParseLowercase(cache_dir).is_valid()` (si una
+  entrada no vale, empieza con un índice vacío) y `LoadIndexDidReadIndex()` lo comprueba con `CHECK`.
+- **Alcance:** Mac y Linux, proceso del navegador (*storage*).
+- **Para LOCAL:** `content_unittests --gtest_filter='CacheStorageManagerTest.IndexInvalidCacheDirStartsFresh'`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -169,7 +199,8 @@ pruebas. `simplified-operator-reducer.cc` ya llevaba un parche de FlyWeb; el `.p
   `SimplifiedOperatorReducerTest.ChangeFloat64ToTaggedWithChangeTaggedToFloat64`.
 - **Época de caché:** cambia código optimizado. La subida 41 → 42 de `siguiente-4/brave-core/0013` lo cubre solo si va
   en la 3.3.0; en una versión posterior, la época tiene que subir otra vez con esa versión.
-- Cuando la base de FlyWeb suba a un 156 con la V8 15.6.75.102, este parche sobra.
+- Cuando la base de FlyWeb suba a un 156 con la V8 15.6.75.102, este parche sobra: la 8078 la trae desde el roll
+  `9b573eb090` (07-12).
 - **Para D8-LINUX:** `d8`, mjsunit `compiler/regress-592434809` y `compiler/*`; `v8_unittests
   --gtest_filter='SimplifiedOperatorReducerTest.*'`.
 
