@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0009` | **`69f7c1ceea`** (tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0011` | **`d2d2eec245`** (tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001` | `504167ed7b` |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -184,6 +184,28 @@ y `d25d959`).
   entrada no vale, empieza con un índice vacío) y `LoadIndexDidReadIndex()` lo comprueba con `CHECK`.
 - **Alcance:** Mac y Linux, proceso del navegador (*storage*).
 - **Para LOCAL:** `content_unittests --gtest_filter='CacheStorageManagerTest.IndexInvalidCacheDirStartsFresh'`.
+
+## `chromium/0010`–`0011`: [M156] *Workers*, no se desmonta un *worker* congelado dentro de una interrupción de V8 (crbugs 575891843 y 592893701)
+
+8078 **`656cc0fd6c`** (07-12; main `13b112f613`; Change-Id `I797cb48b7e…`) y **`5602e2a9b4`** (07-12; main `9430b534c8`;
+Change-Id `If5957d6165…`). El segundo corrige una regresión del primero (2 s de espera al navegar con un *worker* así), por
+eso van juntos. Aplican limpio; van como commits con autor y fechas originales. Verificado con `git apply --cached` sobre
+`69f7c1ceea`: árboles **`72f0fde7dd`** y **`d2d2eec245`**. Gravedad sin publicar. Brave no toca `core/workers/worker_thread*`.
+Es el mismo problema de fondo que `0005` (escrituras en el *heap* dentro de una interrupción de V8).
+
+- **El fallo:** un *worker* ocupado se pausa o congela con una interrupción de la API de V8, que ejecuta un bucle de
+  mensajes anidado encima del *script* interrumpido. V8 puede atender esas interrupciones en puntos donde el código
+  optimizado da por hecho que nadie escribe en el *heap*. Los pasos de cierre que se ejecutaban en ese bucle (tras
+  `self.close()` o cuando `Terminate()` publicaba `PrepareForShutdownOnWorkerThread()`) destruían el contexto con el
+  *script* interrumpido aún en la pila.
+- **El arreglo (`0010`):** mientras el *worker* está pausado dentro de una interrupción, `DidProcessTask()` aplaza el
+  final de la tarea (microtareas y `close()`), y `PrepareForShutdownOnWorkerThread()` solo sale del bucle anidado y deja
+  el resto para cuando termine la tarea interrumpida. **`0011`:** en vez de esperar a la terminación forzosa a los 2 s,
+  termina el *script* interrumpido en el acto; se para en la primera comprobación de pila al volver de la interrupción.
+- **Alcance:** Mac y Linux, *renderer* (*workers*).
+- **Para LOCAL:** `blink_unittests --gtest_filter='WorkerThreadTest.*'` (nuevas: `FreezeClosingScript`,
+  `TerminateFrozenScriptThatFinishes`, `ResumeFrozenClosingScript` y `TerminateFrozenScriptSkipsMicrotasks`; solo se
+  desactivan en Linux con TSan).
 
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
