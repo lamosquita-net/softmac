@@ -294,6 +294,12 @@ nuevos (`js-generic-lowering.{cc,h}` y la prueba), regenerados contra 15.6.75.66
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `15343d70c7` [M159] `GetMediaDeviceIDSalt()`, sin uso tras liberar del `RenderFrameHost`** (crbug 592700902;
+  main `feabb586b4`; Change-Id `I0cabe9bc4c…`, 07-12). `BrowsingDataAccessed()` podía destruir de forma síncrona el
+  marco (y empezar a cerrar el `BrowserContext`), y después se usaban su `StorageKey` y el contexto. El arreglo copia
+  antes lo necesario y vigila el contexto con un `WeakPtr`. Navegador, Mac y Linux. En la 156 no aplica (fallan
+  `chrome_content_browser_client.cc` y su prueba); el `chromium_src` de Brave sobre ese fichero no toca esta función.
+  Se espera su merge M156. Diff en el scratchpad `n1437`.
 - **8154 `126534cb` [M159] `Range::createContextualFragment()` sin el analizador rápido** (crbug 589812277; main
   `f916599083`; Change-Id `I748975f11f…`, 07-12). Con una política por defecto de Trusted Types que pone
   `runScripts` a falso, el fragmento devuelto al *script* podía salir del analizador rápido con hijos «sin notificar»;
