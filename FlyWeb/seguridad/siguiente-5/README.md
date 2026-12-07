@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0018` | **`e40cab4164`** (tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0019` | **`1b3ec2d645`** (tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0003` | **`48d3efa942`** (tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -321,6 +321,22 @@ Aplica limpio. Va con autor y fechas originales. Verificado con `git apply --cac
 - **Alcance:** Mac y Linux, *renderer*.
 - **Para LOCAL y D8-LINUX:** `blink_unittests --gtest_filter='PresentationAvailabilityStateTest.*'`.
 
+## `chromium/0019`: [M156] Entrada, sin uso tras liberar ni punteros colgantes al repartir eventos de ratón (crbug 592265120)
+
+8078 **`b8d1bed007`** (07-12; main `4801122fe3`; Change-Id `Id989bd0b0d…`). Sustituye a la espera del M159 8154
+`0c3cd0867a` (sale de «Pendientes»). El merge M156 aplica entero, también el bloque de la prueba que fallaba con el M159.
+Va con autor y fechas originales. Verificado con `git apply --cached` sobre `e40cab4164`: árbol **`1b3ec2d645`**.
+Gravedad sin publicar. Brave no parchea ni sustituye estos ficheros.
+
+- **El fallo:** en el proceso del navegador, el reparto síncrono de un evento de ratón podía destruir el *router*, la
+  vista raíz o la vista destino a mitad de camino, y se seguían usando.
+- **El arreglo:** `RenderWidgetHostInputEventRouter` y `RenderWidgetTargeter` los vigilan con `WeakPtr` y
+  `ScopedInputDispatchPins`, limpian los punteros crudos del resultado del *hit test* antes de repartir y comprueban que
+  siguen vivos antes de seguir vaciando la cola o de actualizar el cursor.
+- **Alcance:** Mac y Linux, proceso del navegador.
+- **Para LOCAL y D8-LINUX:** `content_unittests --gtest_filter='RenderWidgetHostInputEventRouterTest.*'` (siete
+  pruebas nuevas, entre ellas `SendMouseEnterOrLeaveDestroysRootView` y `MouseUpCaptureReleaseDestroysHitTestView`).
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -378,6 +394,27 @@ en el mensaje del commit de V8). Verificado con `git apply --cached` sobre `cddc
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `c4c953be4b` [M159] Pantalla completa, los `WeakPtr` se toman antes de enfocar o activar la ventana** (crbug
+  591405838; main `3b782e2d16`; Change-Id `I77c20de627…`, 07-12). `RenderFrameHostImpl::EnterFullscreen()` y
+  `WebContentsImpl::EnterFullscreenMode()` tomaban sus `WeakPtr` después de `Focus()` y `Activate()`, que avisan en el
+  acto a los observadores de activación; ese código puede cerrar el `WebContents` (el caso del crbug: una ventana PiP de
+  documento que se cierra sola) y luego se usaba el `RenderFrameHostImpl` ya liberado. Gravedad sin publicar; Mac y
+  Linux. **El código aplica limpio en la 156**; solo falla un bloque de `web_contents_impl_unittest.cc`. Brave parchea
+  `render_frame_host_impl.cc` y `web_contents_impl.cc` (y tiene `chromium_src` del primero), pero lejos de estos bloques.
+  Se espera su merge M156; diff en el scratchpad `n2008/m159`.
+- **8154 `b05530db5a` [M159] `LoginHandler`, su vida se vigila al avisar a los demás y al desmontarse** (crbug 591012090;
+  main `b6d6d1af5b`; Change-Id `Ia675172adf…`, 07-12). `SetAuth()` y `CancelAuth()` avisaban a los demás *handlers* y
+  cerraban su diálogo antes del *callback*; eso podía destruir el propio *handler* y su `WebContents` (p. ej. con
+  `PopunderPreventer`), que se seguían usando. Gravedad sin publicar; Mac y Linux. En la 156 **no aplica**: fallan
+  `login_handler.cc` y la prueba de navegador. Brave no parchea esos ficheros. Se espera su merge M156; diff en el
+  scratchpad `n2008/m159`.
+- **8154 `fc994536dd` [M159] Restaurar ventana, el grupo de pestañas enfocado solo se aplica al restaurar la ventana
+  entera** (crbugs 585798277 y 579214222; main `6045ca7ac2`; Change-Id `Ie429814802…`, 07-12). En
+  `TabRestoreServiceHelper::RestoreEntryById()`, al restaurar la última pestaña o grupo de una ventana cerrada,
+  `RemoveEntryById()` destruía la entrada y luego se leía `window.tab_groups` (uso tras liberar). Gravedad sin publicar;
+  Mac y Linux. **El código aplica limpio en la 156** (`components/sessions/core/tab_restore_service_helper.cc`); solo
+  falla un bloque de `tab_restore_service_unittest.cc`. Brave no parchea ese fichero. Se espera su merge M156; diff en
+  el scratchpad `n2008/m159`.
 - **8154 `b756ca2312` [M159] Safe Browsing, `ChromeControllerClient::Proceed()` comprueba `OpenInChrome()` y su propia
   vida** (crbug 585390410; main `a96a56a327`; Change-Id `I592d77ef25…`, 07-12). Desde la página de aviso de Safe
   Browsing en una ventana de app, `OpenInChrome()` mueve la pestaña y activa la ventana destino; durante eso, el
@@ -460,14 +497,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   - **El arreglo:** el generador de *bindings* (`bind_gen/interface.py`) captura ese contexto antes de convertir.
   - **Estado en la 156:** gravedad sin publicar; afecta a Mac y Linux. Fallan 3 de los 8 bloques de `interface.py`
     (el generador es distinto en la 156); el resto aplica. Se espera su merge M156. Diff en el scratchpad `n2133/w`.
-- **8154 `0c3cd0867a` [M159] Entrada, uso tras liberar y punteros colgantes al repartir eventos de ratón** (crbug
-  592265120; main `4801122fe3`; Change-Id `Id989bd0b0d…`, 04-12). En el proceso del navegador, el reparto síncrono de un
-  evento de ratón podía destruir el *router*, la vista raíz o la vista destino a mitad de camino.
-  `RenderWidgetHostInputEventRouter` y `RenderWidgetTargeter` pasan a vigilarlos con `WeakPtr` y
-  `ScopedInputDispatchPins`. Gravedad sin publicar; Mac y Linux. **El código aplica limpio en la 156**
-  (`components/input/render_widget_host_input_event_router.cc` y `render_widget_targeter.cc`). Solo falla un bloque de
-  la prueba `render_widget_host_input_event_router_unittest.cc`. Brave no parchea esos ficheros. Es M159: se espera su
-  merge M156. Diff en el scratchpad `n1702/d1`.
 - **8154 `8c93c29b64` [M159] PiP de vídeo, un estado viejo podía cerrar el PiP de otra pestaña** (crbug 590106548; main
   `41a9ad3b0d`; Change-Id `Ice275d4186…`, 04-12). `VideoPictureInPictureWindowControllerImpl::Close()` no limpiaba la
   sesión si la ventana estaba oculta; si luego salía el *renderer* de esa pestaña, se cerraba el PiP activo de otra. Error

@@ -21,3 +21,4 @@ cb1704382cc5eeefcd11d9727b64d60c5d5ee4f7acdb2d7db4139449248a6d27  brave-core/000
 41450477005b1540993c6f1ed3ac531e0c569e2e001bb86feee68bdc0549bc4f  chromium/0016-M156-animation-trigger-Copy-document-triggers-before.patch
 c57d4674bd8d5810558b0ed6ef261b38fa966bb62d8ac5f4c1b012be2fc7ff50  chromium/0017-M156-Fullscreen-hide-popovers-after-adding-element-t.patch
 2367ca43b507549bf02ffcdb97097aaa7321682798836f4f1ae229dd463396f6  chromium/0018-M156-Presentation-API-Fix-UAF-in-PresentationAvailab.patch
+a1ae9db0b97ac698522ee3b4bf711dde0aedb9e73d7e72ea37145a0bb13936d6  chromium/0019-M156-Prevent-use-after-free-and-dangling-pointers-du.patch
