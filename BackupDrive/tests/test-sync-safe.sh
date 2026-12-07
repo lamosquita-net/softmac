@@ -242,6 +242,67 @@ content "$MAC5/sub/d.txt" solo-drive "resync path1: lo que solo está en Drive b
 run --profile "$MAC5"
 [ "$(result)" = ok ] && ok "tras el resync path1, pasada normal ok" || fail "tras el resync path1, pasada normal ($(result))"
 
+# --- 16. Disco externo: renombrado sin querer (se le devuelve el nombre) y desconectado (disk-missing, no error) ---
+# /Volumes falso y un diskutil falso: cada disco montado es una carpeta con su UUID en .uuid.
+VOLS="$T/Volumes"; mkdir -p "$VOLS/USB" "$T/bin"
+cat > "$T/bin/diskutil" <<'EOF'
+#!/bin/sh
+V=$BACKUPDRIVE_VOLUMES
+case "$1" in
+  info)
+    case "$2" in
+      "$V"/?*) r=${2#"$V"/}; mp="$V/${r%%/*}"
+               if [ -f "$mp/.uuid" ]; then printf '   Volume UUID:  %s\n   Mount Point:  %s\n' "$(cat "$mp/.uuid")" "$mp"
+               else printf '   Volume UUID:  ARRANQUE\n   Mount Point:  /\n'; fi ;;
+      /*) printf '   Volume UUID:  ARRANQUE\n   Mount Point:  /\n' ;;
+      *) for u in "$V"/*/.uuid; do
+           [ -f "$u" ] && [ "$(cat "$u")" = "$2" ] && { printf '   Volume UUID:  %s\n   Mount Point:  %s\n' "$2" "${u%/.uuid}"; exit 0; }
+         done
+         echo "Could not find disk: $2" >&2; exit 1 ;;
+    esac ;;
+  rename)
+    for u in "$V"/*/.uuid; do
+      [ -f "$u" ] && [ "$(cat "$u")" = "$2" ] && { mv "${u%/.uuid}" "$V/$3"; exit 0; }
+    done
+    exit 1 ;;
+esac
+EOF
+chmod +x "$T/bin/diskutil"
+export BACKUPDRIVE_VOLUMES="$VOLS" BACKUPDRIVE_DISKUTIL="$T/bin/diskutil"
+echo UUID-USB-1 > "$VOLS/USB/.uuid"
+MAC6="$VOLS/USB/mac6"; DRIVE6="$T/drive6"; mkdir -p "$MAC6"
+i=1; while [ $i -le 20 ]; do echo "k$i" > "$MAC6/k$i.txt"; i=$((i + 1)); done
+printf '%s\n' "$MAC6|fake:$DRIVE6|90|20|5" >> "$BACKUPDRIVE_DIR/profiles"
+gresult() { sed -n 's/.*"finished":"[^"]*","result":"\([a-z-]*\)".*/\1/p' "$BACKUPDRIVE_DIR/status.json"; }
+presult() { tr '{' '\n' < "$BACKUPDRIVE_DIR/status.json" | grep -F "\"local\":\"$1\"" | sed -n 's/.*"result":"\([a-z-]*\)".*/\1/p'; }
+run --profile "$MAC6" --resync
+[ "$(presult "$MAC6")" = ok ] && ok "disco externo: primera sincronización ok" || fail "disco externo: primera sincronización ($(presult "$MAC6"))"
+grep -qx 'USB|UUID-USB-1' "$BACKUPDRIVE_DIR/volumes" && ok "disco externo: UUID anotado" || fail "disco externo: UUID sin anotar"
+# Renombrado en el Finder: /Volumes/USB pasa a /Volumes/U
+mv "$VOLS/USB" "$VOLS/U"; echo nuevo > "$VOLS/U/mac6/k21.txt"
+run --profile "$MAC6"
+[ "$(presult "$MAC6")" = ok ] && ok "renombrado: la pasada sale ok" || fail "renombrado: pasada ($(presult "$MAC6"))"
+[ -d "$VOLS/USB" ] && [ ! -e "$VOLS/U" ] && ok "renombrado: el disco recupera su nombre" || fail "renombrado: el disco no recupera su nombre"
+content "$DRIVE6/k21.txt" nuevo "renombrado: lo nuevo sube a Drive"
+grep -q 'le devuelvo su nombre' "$BACKUPDRIVE_LOG_DIR/backupdrive.log" && ok "renombrado: queda en el registro" || fail "renombrado: no está en el registro"
+# Desconectado
+mv "$VOLS/USB" "$T/usb-fuera"
+run --profile "$MAC6"
+[ "$(presult "$MAC6")" = disk-missing ] && ok "desconectado: perfil disk-missing" || fail "desconectado: perfil ($(presult "$MAC6"))"
+[ "$(gresult)" = disk-missing ] && ok "desconectado: resultado general disk-missing (no error)" || fail "desconectado: resultado general ($(gresult))"
+[ "$(count "$DRIVE6")" = 21 ] && ok "desconectado: Drive no pierde nada" || fail "desconectado: Drive tiene $(count "$DRIVE6") ficheros"
+[ ! -e "$VOLS/USB" ] && ok "desconectado: no se crea /Volumes/USB" || fail "desconectado: se ha creado /Volumes/USB"
+# Carpeta vacía con el nombre del disco (desmontaje brusco) y el disco montado como «USB 1»: no se toca nada
+mkdir "$VOLS/USB"; mv "$T/usb-fuera" "$VOLS/USB 1"
+run --profile "$MAC6"
+[ "$(presult "$MAC6")" = disk-missing ] && ok "carpeta impostora: disk-missing" || fail "carpeta impostora ($(presult "$MAC6"))"
+[ -d "$VOLS/USB 1/mac6" ] && [ "$(count "$DRIVE6")" = 21 ] && ok "carpeta impostora: no renombra ni borra" || fail "carpeta impostora: ha tocado algo"
+rmdir "$VOLS/USB"
+run --profile "$MAC6"
+[ "$(presult "$MAC6")" = ok ] && [ -d "$VOLS/USB/mac6" ] && ok "sin la carpeta impostora, recupera el nombre y sincroniza" \
+  || fail "sin la carpeta impostora ($(presult "$MAC6"))"
+unset BACKUPDRIVE_VOLUMES BACKUPDRIVE_DISKUTIL
+
 [ -n "${KEEP_LOG:-}" ] && cp "$BACKUPDRIVE_LOG_DIR/backupdrive.log" "$KEEP_LOG"
 echo "$((n - fails))/$n correctas"
 [ "$fails" -eq 0 ]
