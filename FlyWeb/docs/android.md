@@ -16,20 +16,88 @@ mía; **[S]** suposición.
    emuladores de Android Studio del Mac; no hay teléfono Android y no se compra ninguno.
 2. **El motor es común, la interfaz no.** Blink, V8, red, los parches de seguridad, la huella de Chrome 158 y el motor
    de los Escudos y de FlySync son C++ y sirven tal cual. Lo que es nuevo es la capa Java de Android.
-3. **No cargamos con la capa Java de Brave.** Son 1 665 ficheros (506 de Java y Kotlin, 1 135 recursos y 115 clases
-   que reescriben el bytecode de Chromium) sin portar a la 156 [V: `git ls-tree` de `local/330`]. Una quinta parte es
-   lo que FlyWeb ya quitó en escritorio (Wallet 101, VPN 40, Rewards 13). Se parte de la app pública de Chromium
-   (`chrome_public`) y solo se toman de Brave piezas sueltas, si sirven (§3).
+3. **Se parte de nuestro FlyWeb, no de un Chromium limpio** (§1.1, corregido el 07-12). El árbol es el de la 3.3.0
+   (brave-core `local/330`, nuestro chromium con las series, la seguridad y Flynk 158). De Chromium solo se toma la
+   «carcasa» Java de Android (la interfaz) para la primera versión. La razón es que la capa Java de Brave que hay en
+   nuestro árbol es la de Brave 1.69, para Chromium 128, y nadie la ha portado a la 156 [V].
 4. **La máquina basta.** U1 compiló la 156 oficial para Linux desde cero en 1 h 40 min, con un pico de 24,3 GB y
    41 GB de disco [R: buzón `COORDINACION/20261123-0032-D8-LINUX-5-U1-medida.md`]. Para Android, con `symbol_level`
    menor que 2, Chromium reserva 20 GB por enlace, menos que los 30 de Linux [V: `concurrent_links.gni:34-42,108-113`].
    **Lo que hay que mirar es el disco:** quedaban 143 GB libres el 24-11 y desde entonces se han compilado la 3.2.2, la
    3.2.3 y la 3.3.0 de Linux.
-5. **Primer paso: A1** (§6). Medir la 156 sin parches para Android en la Ubuntu, en una carpeta aparte, y abrir el APK
-   en un emulador del Mac. No toca nada de lo publicado. Lo encarga COORDINACIÓN a D8-LINUX.
+5. **Primer paso: A1, con nuestro árbol** (§1.1; sustituye al de §10 con la 156 sin parches). Compilar para Android
+   nuestro FlyWeb en la Ubuntu, en una carpeta aparte, contar lo roto y abrir el APK en el emulador de la 7,1. No toca
+   nada de lo publicado. Lo encarga COORDINACIÓN a D8-LINUX cuando Titín lo vea.
 6. **Lo que tiene que decidir o contestar Titín**, en §9: si su cuenta de Play está obligada a la prueba de 12 personas
    durante 14 días, en qué Mac está Android Studio, quién guarda la clave de subida a Play y cuándo empieza a diseñar la
    interfaz propia.
+
+## 1.1 De qué se parte: nuestro árbol (respuesta a Titín, 07-12)
+
+Titín: «nuestro flyweb es una base de brave no solo chromium y eso es lo que quería, incluso mi versión de flynk
+adaptada». **Es así.** La primera versión de este documento no lo dejaba claro.
+
+**El producto es FlyWeb, con nuestro Brave y nuestro Flynk.** Para Android se compila el mismo árbol que la 3.3.0 de
+Mac y Linux: nuestro brave-core (`local/330`, Brave 1.98.63 con la poda y nuestros cambios), nuestro chromium (series,
+seguridad, huella 158) y nuestra V8. **El Chromium «sin parches» de A1 era solo una medida de la máquina**, como U1 en
+Linux. Se cambia (abajo).
+
+**Qué va en Android y qué es solo de Mac (Flynk):**
+
+| Parte | ¿En Android? |
+|---|---|
+| Motor Flynk 158: Blink, V8 y red al nivel de Chrome 158, con la huella de Chrome 158 | **Sí**, el mismo código |
+| Parches de seguridad (todas las tandas) | **Sí** |
+| Privacidad de Brave y nuestra: Escudos y sus listas, protección contra huella, sin servicios de Brave ni de Google | **Sí**, el motor. Los paneles, propios (§3) |
+| FlySync (cliente y servidor) y el cifrado `fw1` | **Sí**. Cambia solo dónde se guarda la clave |
+| Marca, idiomas e identidad (`net.lamosquita.flyweb`) | **Sí** |
+| Capa de Mojave y Catalina (traducir a macOS 10.14, ANGLE sobre Metal 2.1, Dawn) | **No**: es solo de Mac. Ya va marcada así para que Linux y Android compilen sin ella [R: `base-siguiente.md:153-155`] |
+| Sparkle, llavero de macOS, DMG, notarización | **No**. En Android actualiza Play |
+
+Dicho sin jerga: **lo que hace FlyWeb por dentro va entero**; lo que hace falta para que funcione en Macs viejos se
+queda en el Mac.
+
+**¿Compila hoy nuestro brave-core para Android? Todavía no, y hay que medir cuánto falta** [V: `git` sobre
+`origin/local/330`, comparado con `v1.69.168`]:
+
+- **La parte nativa (C++)** casi no se tocó. La poda no entró en los bloques de Android, y en `browser/`, `components/` y
+  `chromium_src/` siguen 317 ficheros de Android. Calculo que compila con arreglos [I].
+- **Los parches de Android sobre Chromium** bajaron de 56 en la 1.69 a 23 en la 3.3.0: 33 se cayeron al portar a la 156
+  (12 de ellos marcados «otra plataforma» en `brave-propio.md` §11.2) [V].
+- **La capa Java (`android/`) es la de Brave 1.69 sin portar.** Tiene los mismos 1 665 ficheros que la 1.69 y solo 87
+  cambiados (la marca). Le faltan 28 versiones de Chromium. Además, 354 de sus ficheros nombran lo que la poda borró en
+  escritorio (Wallet, Rewards, VPN, News, Ads, Leo).
+
+**Las dos vías para la interfaz** (la decide Titín con los números de A1):
+
+- **(a) Carcasa de Chromium + nuestro motor.** Es lo que propone §3: la interfaz de Chromium para Android, nuestra
+  marca, naranja y violeta, y Escudos y FlySync como páginas internas. Es la vía más barata de mantener. Hace falta
+  desenganchar la capa Java de Brave de la app, con un parche pequeño [I].
+- **(b) Interfaz de Brave para Android, adaptada.** Esta vía no tomaría la capa de la 1.69. Tomaría la de **Brave
+  1.98.63**, que ya está hecha para Chromium 156, como se tomó a Brave 1.98 de «donante» en escritorio (B2). Sale
+  con aspecto de Brave desde el primer día (panel de Escudos, ajustes, NTP). Pero hay que quitarle Wallet, Rewards,
+  VPN, News y Leo, y mantener sus 115 clases que reescriben Chromium en cada base. Como no seguimos a Brave por número
+  (DIRECTIVAS, 22-10), ese porte sería nuestro en cada base. La capa de la 1.98.63 no está descargada en la 7,1 [V].
+
+Mi recomendación sigue siendo **(a)**: Titín quiere rediseñar la interfaz y, para eso, la carcasa de Chromium es la
+base más ligera. Pero **(b) es viable y no la descarto sin medirla**. Si al medirla salen pocos errores, da una
+primera versión «FlyWeb de Brave» antes.
+
+**A1, cambiado: con nuestro árbol** (lo encarga COORDINACIÓN cuando Titín lo vea; Titín dijo el 07-12 «A1 todavía
+no»):
+
+1. El árbol de la 3.3.0 que ya usa la Ubuntu para Linux, **en una carpeta aparte**, con `target_os = ['linux',
+   'android']` y la bajada de las dependencias de Android (ficheros oficiales de Chromium).
+2. `-k 0`, x64, Release, contando lo roto por separado: C++ de brave-core, parches de Android y Java de la 1.69 (método P2).
+3. Si lo nativo compila: APK x64 con la carcasa de Chromium (vía a) para abrirlo en el emulador de la 7,1.
+4. Medir lo mismo que U1: tiempo, RAM y disco. El AAB arm64 oficial, cuando el x64 arranque.
+5. Opcional, con el sí de Titín para bajarlo: contar los errores de la capa Java de Brave 1.98.63 (vía b) sobre el
+   mismo árbol.
+
+Coste: **lo mismo de máquina que el A1 limpio**, una compilación de 1,5–2 h [S, por U1 y la 3.3.0-56], porque las
+fuentes ya están en la Ubuntu. Solo se bajan las dependencias de Android. A cambio, el informe ya es el porte real
+(lo que antes era A2), no una medida de laboratorio. **A1 y A2 se juntan.** Si lo roto en C++ es mucho, la medida
+limpia de la 156 sirve de control y se hace después.
 
 ## 2. Por qué Chromium para Android «solo se compila en Linux»
 
@@ -163,12 +231,11 @@ la marca, los idiomas, móvil y tableta, giro, modo oscuro, permisos y versiones
 
 ## 6. Hitos (A1–A6, revisados) y quién hace qué
 
-Los tamaños son orientativos [S] hasta que A1 y A2 den datos, como pasó con U1.
+Los tamaños son orientativos [S] hasta que A1 dé datos, como pasó con U1. Desde el 07-12, A1 incluye lo que era A2 (§1.1).
 
 | Hito | Qué | Quién (lo encarga COORDINACIÓN) | Puerta | Tamaño |
 |---|---|---|---|---|
-| **A1** | Medir la **156 sin parches** para Android: APK x64 y AAB arm64 oficial con `symbol_level=1`. Tiempo, RAM, disco. Abrir el APK x64 en el emulador del Mac | D8-LINUX compila; Titín o quien tenga el Mac abre el APK | No cabe en disco, no enlaza o no arranca: se para | 1 tarde de máquina, más la bajada |
-| **A2** | **Motor de FlyWeb en Android sin la capa Java de Brave:** nuestro chromium (seguridad, huella) y lo nativo de brave-core, con `-k 0`, contando lo roto (método P2) y separando C++ de Java | D8-LINUX compila; MOTOR arregla brave-core; ARQUITECTURA decide con los números | Da el tamaño real del porte | Grande; sin cifra hasta medir |
+| **A1** (= A1 + A2 antiguos; §1.1) | **Nuestro FlyWeb para Android:** el árbol de la 3.3.0 con `-k 0`, contando lo roto (C++ de brave-core, parches de Android, Java de Brave 1.69). APK x64 con la carcasa de Chromium y abrirlo en el emulador de la 7,1. Tiempo, RAM y disco | D8-LINUX compila; MOTOR arregla brave-core; ARQUITECTURA decide con los números; Titín elige la vía (a) o (b) | No cabe en disco o lo roto en C++ es demasiado: se para y se mide la 156 limpia como control | 1 compilación de 1,5–2 h [S], más la bajada de Android; los arreglos, sin cifra hasta medir |
 | **A3** | **I1:** marca, `net.lamosquita.flyweb`, naranja y violeta, Escudos con nuestras listas, FlySync y su clave en el almacén de Android, huella 158 «Android». Páginas WebUI comunes con escritorio | MOTOR (brave-core), D8-LINUX (compilar y probar), SEGURIDAD-PORTES revisa (regla 17) | Titín ve capturas del emulador (regla de lo visible) | Medio |
 | **A4** | **Play:** AAB arm64, API 36, 16 KB, DEX, clave de subida en bak, ficha de la tienda sin datos nuestros, formulario de seguridad de datos, página de privacidad de Android en la web | ARQUITECTURA (papel), SERVIDOR-LOCAL (web), Titín (Play Console) | La pista interna acepta el AAB | Medio |
 | **A5** | **Pruebas:** emuladores (móvil y tableta, Android 10 y 16), pista interna, informe previo al lanzamiento, Test Lab, `regress` de d8 en arm64 | D8-LINUX, Titín (emulador), quien Titín elija (pista interna) | Sin caídas en el informe previo; claude.ai completo | Medio |
@@ -181,7 +248,7 @@ habla de teléfonos reales: son el emulador y las herramientas de Play. La inter
 
 **Agentes:** COORDINACIÓN encarga y traslada. D8-LINUX compila y mide, y no hace commits (sus notas van por Drive).
 MOTOR lleva brave-core en Android. SEGURIDAD-PORTES añade la clase Android al triaje (§8). LOCAL y PUBLICACIÓN siguen
-con Mac: Android no ocupa la 7,1. SERVIDOR-LOCAL lleva la web. ARQUITECTURA vuelve en A2 y A4.
+con Mac: Android no ocupa la 7,1. SERVIDOR-LOCAL lleva la web. ARQUITECTURA vuelve tras A1 y en A4.
 
 ## 7. Actualizaciones: solo por Play
 
@@ -231,6 +298,9 @@ con Mac: Android no ocupa la 7,1. SERVIDOR-LOCAL lleva la web. ARQUITECTURA vuel
 6. **A1 todavía no:** antes hay que ver cómo encaja Android en la Ubuntu actual, con sus limitaciones.
 
 ## 10. Primer paso: A1, barato y sin riesgo
+
+> **Sustituido el 07-12 por el A1 con nuestro árbol de §1.1.** Lo de abajo (la 156 sin parches) queda como medida de
+> control, solo si el A1 con nuestro árbol falla en C++.
 
 Encargo para D8-LINUX, **a través de COORDINACIÓN** (ARQUITECTURA no encarga a nadie):
 
