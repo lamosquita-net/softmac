@@ -14,6 +14,16 @@ sandbox, seguridad). Fuente: fila OR.1 de `TAREAS.md`; plan en [`migracion-128.m
 
 ## Producto y plataforma
 
+- **Android, se empieza (Titín, 07-12-2026; COORDINACIÓN-67), tras publicar la 3.3.0 en Mac y Linux:** paso (2) de
+  «Plataformas» (13-11). Empieza ARQUITECTURA, poniendo al día `plataformas.md` §3.2 con estas decisiones, y se va afinando.
+  - **Google Play: sí**, en la cuenta de Titín, que ya publica otra app y ya muestra sus datos de desarrollador. No choca
+    con la regla de datos personales (nació por el NIF en GitHub): lo que muestra la tienda ya es público. En repo, web y
+    servidores siguen prohibidos.
+  - **Interfaz:** las primeras versiones pueden ir con la de Chromium para Android y nuestra marca; después, Titín quiere
+    ver y **reinterpretar la interfaz como «su» FlyWeb** (diseño propio, no la capa Java de Brave tal cual).
+  - **Máquinas:** Chromium para Android se compila en Linux (la Ubuntu); en el Mac, Titín tiene Android Studio con
+    emuladores de móvil y tableta, que sirven para probar el APK. **Titín no tiene ningún teléfono Android**: las pruebas,
+    en emuladores mientras no se decida otra cosa (sin comprar nada).
 - **Con cada versión publicada se ponen al día la web y los README de GitHub** (Titín, 07-12-2026), en el mismo
   encargo: `FlyWeb/web/` (portada, ayuda, privacidad), `README.md`, `FlyWeb/README.md` y `docs/entorno-mojave.md`.
   Las notas de versiones anteriores no se tocan.
