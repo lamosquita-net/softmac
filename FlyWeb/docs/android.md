@@ -221,6 +221,15 @@ con Mac: Android no ocupa la 7,1. SERVIDOR-LOCAL lleva la web. ARQUITECTURA vuel
 5. **Cuándo empezar I2** (diseñar la interfaz propia): propuesta, con las primeras capturas de I1, después de A3.
 6. **Número de versión** de la primera de Android y si se publica como beta: cuando llegue A6.
 
+**Respuestas de Titín (07-12-2026):**
+1. La cuenta de Play es **de empresa (comercial)** y ya publica otra app: no aplica lo de 12 probadores durante 14 días.
+2. Android Studio está en la **7,1**.
+3. Las claves de Play y cómo se sube ya están resueltas en la 7,1 (las usa otro proyecto suyo, cuyos agentes saben
+   dónde están). Se seguirá ese mismo camino; su ubicación no se escribe en este repo.
+4. Colores dinámicos de Android: **apagados**.
+5. I2: de acuerdo con la propuesta.
+6. **A1 todavía no:** antes hay que ver cómo encaja Android en la Ubuntu actual, con sus limitaciones.
+
 ## 10. Primer paso: A1, barato y sin riesgo
 
 Encargo para D8-LINUX, **a través de COORDINACIÓN** (ARQUITECTURA no encarga a nadie):
