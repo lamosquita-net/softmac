@@ -15,3 +15,4 @@ a6f9007a988b931a3d9d1c7351f04c9b193d31273eaf1f4f965aebad439c4fe4  chromium/0008-
 51c4e040d8a3f9ea6eb930c37fc5639a7e28e45202df304abef0e7e97a0eff4a  chromium/0012-M156-Guard-SharedWorkerServiceImpl-ConnectToWorker-a.patch
 772744a0bbd33f3e8b5832cb3e85be29b7c4285a2c1420bf6fa27dd13074ec12  chromium/0013-M156-Protect-CustomizeButtonsHandler-against-synchro.patch
 6ae21314bb77d792880c45b748cd14f8fd3bd61aa24b481864b01b572ef89ffd  chromium/0014-M156-ruby-Preserve-ruby-break-token-on-overflow.patch
+ef9124ef61c08d1eeb7faf3afa1397ba35ddd090d298e55b6dc8054a89385fea  brave-core/0002-v8-preserve-control-input-on-lowered-closure-and-arr.patch

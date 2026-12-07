@@ -16,7 +16,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 |---|---|---|---|
 | chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0014` | **`f26f04abb4`** (tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
-| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001` | `504167ed7b` |
+| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0002` | **`cddc3631f5`** (tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
 | leveldb | `a79c687227` (`siguiente-4/leveldb/0001`) | — | — |
 
@@ -272,6 +272,24 @@ pruebas. `simplified-operator-reducer.cc` ya llevaba un parche de FlyWeb; el `.p
 - **Para D8-LINUX:** `d8`, mjsunit `compiler/regress-592434809` y `compiler/*`; `v8_unittests
   --gtest_filter='SimplifiedOperatorReducerTest.*'`.
 
+## `brave-core/0002`: V8, turbofan conserva la entrada de control en las llamadas bajadas de *closures* y *arrays* (crbug 592453632)
+
+**Merge oficial a la 15.6 `561d8a30db`** (15.6.75.103; main `15a524cbb8`; bugs 593676832 y 592453632; 07-12). Gravedad
+sin publicar. Aplica tal cual en el árbol de V8 de FlyWeb, encima de `siguiente-4/brave-core/0001`–`0015` y de
+`brave-core/0001`, con su prueba. Sustituye a la espera del merge 15.9 `6e078c7e91`. El de la 15.6 viene adaptado por
+Google: añade además una sobrecarga de `ReplaceWithRuntimeCall()` con propiedades explícitas. Los tres `.patch` son
+nuevos (`js-generic-lowering.{cc,h}` y la prueba), regenerados contra 15.6.75.66 (`917584bd`). Verificado con
+`git apply --cached` sobre `504167ed7b`: árbol **`cddc3631f5`**.
+
+- **El fallo:** `LowerJSCreateClosure` y `LowerJSCreateEmptyLiteralArray` quitaban la entrada de control de las llamadas
+  a *builtins*, que podían subir por encima del `SwitchOnGeneratorState` de un bucle reanudable (generadores y funciones
+  `async`).
+- **El arreglo:** se conserva la entrada de control y las llamadas se marcan `kNoDeopt | kNoThrow`. Prueba mjsunit
+  `compiler/regress-592453632.js`.
+- **Época de caché:** cambia código optimizado; vale lo mismo que en `brave-core/0001`.
+- Cuando la base de FlyWeb suba a un 156 con la V8 15.6.75.103, este parche sobra.
+- **Para D8-LINUX:** `d8`, mjsunit `compiler/regress-592453632` y `compiler/*`.
+
 ## Pendientes
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
@@ -286,13 +304,10 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   (crbug 592533078; main `5cb7df043a`; Change-Id `If86ce0fd2f…`, 07-12). Confusión de tipos: un trampolín de excepción
   podía escribir un Smi encima de un puntero a HeapNumber vivo. No aplica en nuestra 15.6 (`maglev-regalloc.cc`
   distinto). Se espera su merge a la 15.6. Diff en el scratchpad `n1125/mg`.
-- **V8 15.9 `6e078c7e91` [M159] turbofan, se conserva la entrada de control al bajar llamadas a *closures* y *arrays***
-  (crbug 592453632; main `15a524cbb8`; Change-Id `Ia957b807b6…`, 07-12) y **V8 15.9 `9651a1a12a` [M159]
-  [snapshot][sandbox], sin `LocalIsolate::AsIsolate()` fuera del hilo principal** (crbugs 590863690 y 592453996;
-  main `bea67dfc76`; Change-Id `I462485237…`, 07-12). Llegan a la 159 con el roll 8154 `f8c885270c`. Ninguno aplica
-  tal cual en nuestra V8 15.6 (`js-generic-lowering.cc` y `local-isolate.h` cambian; la prueba de *sandbox* no existe).
-  Gravedad sin publicar. Se espera su merge a la 15.6 (iría como `brave-core/0002`+). Diffs en el scratchpad `n1020/a`
-  y `n1020/b`.
+- **V8 15.9 `9651a1a12a` [M159] [snapshot][sandbox], sin `LocalIsolate::AsIsolate()` fuera del hilo principal**
+  (crbugs 590863690 y 592453996; main `bea67dfc76`; Change-Id `I462485237…`, 07-12). No aplica tal cual en nuestra V8
+  15.6 (`local-isolate.h` cambia; la prueba de *sandbox* no existe). Gravedad sin publicar. Se espera su merge a la 15.6.
+  Diff en el scratchpad `n1020/b`. (Su compañero de turbofan `6e078c7e91` ya tiene merge a la 15.6: `brave-core/0002`.)
 - **8154 `a6632d9378` [M159] *Prerender*, se cancela con navegaciones del marco principal inesperadas o solapadas**
   (crbugs 537548152, 534328375; main del 1745293; Change-Id `I4292e3fe95…`, 07-12). Un `CHECK` del navegador podía
   saltar con dos navegaciones solapadas en una página pre-renderizada (cierre del navegador). En la 156 no aplica
