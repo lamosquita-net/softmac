@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0012` | **`4d5d41d437`** (tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0013` | **`8296051160`** (tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001` | `504167ed7b` |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -223,6 +223,21 @@ aleatorización de huellas), pero no `shared_worker_service_impl.*`, y sus macro
 - **Alcance:** Mac y Linux, proceso del navegador.
 - **Para LOCAL:** `content_unittests --gtest_filter='SharedWorkerServiceImplTest.*'` (nuevas: `AllowSharedWorker*`).
 
+## `chromium/0013`: [M156] `CustomizeButtonsHandler`, sin uso tras liberar al abrir o cerrar el panel lateral (crbug 589895018)
+
+8078 **`6fe8b46a41`** (07-12; main `f73dcc4e39`; Change-Id `I23875fc52b…`; *Pure-Cherry-Pick*). Aplica limpio; va como
+commit con autor y fechas originales. Verificado con `git apply --cached` sobre `4d5d41d437`: árbol **`8296051160`**.
+Gravedad sin publicar. Brave no toca `customize_buttons`. `weak_ptr_factory_` ya existe en la 156.
+
+- **El fallo:** abrir o cerrar el panel lateral de «Personalizar Chrome» desde `SetCustomizeChromeSidePanelVisible()`
+  podía destruir de forma síncrona el `WebContents` dueño del manejador, que seguía usándose después (uso tras liberar
+  en el navegador).
+- **El arreglo:** toma un `WeakPtr` antes y sale si el manejador ya no existe.
+- **Alcance:** Mac y Linux, proceso del navegador; solo donde se use esa página interna (alcance probablemente menor en
+  FlyWeb, que usa su propia página de nueva pestaña).
+- **Para LOCAL:** `browser_tests --gtest_filter='*CustomizeButtonsHandlerBrowserTest.*SidePanelDestroysHandler*'`
+  (pruebas parametrizadas).
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -246,6 +261,21 @@ pruebas. `simplified-operator-reducer.cc` ya llevaba un parche de FlyWeb; el `.p
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **V8 15.9 `6e078c7e91` [M159] turbofan, se conserva la entrada de control al bajar llamadas a *closures* y *arrays***
+  (crbug 592453632; main `15a524cbb8`; Change-Id `Ia957b807b6…`, 07-12) y **V8 15.9 `9651a1a12a` [M159]
+  [snapshot][sandbox], sin `LocalIsolate::AsIsolate()` fuera del hilo principal** (crbugs 590863690 y 592453996;
+  main `bea67dfc76`; Change-Id `I462485237…`, 07-12). Llegan a la 159 con el roll 8154 `f8c885270c`. Ninguno aplica
+  tal cual en nuestra V8 15.6 (`js-generic-lowering.cc` y `local-isolate.h` cambian; la prueba de *sandbox* no existe).
+  Gravedad sin publicar. Se espera su merge a la 15.6 (iría como `brave-core/0002`+). Diffs en el scratchpad `n1020/a`
+  y `n1020/b`.
+- **8154 `b7c044ee` [M159] *ruby*, se conserva el *break token* al desbordar la línea** (crbug 591937782; main
+  `d3196b8474`; Change-Id `Id03ecd906d…`, 07-12). La anotación *ruby* podía maquetarse dos veces. Bandera de
+  emergencia `RubyHandleOverflowBreakToken`. Gravedad sin publicar. **Aplica limpio en la 156**; se espera su merge
+  M156. Diff en el scratchpad `n1020/r`.
+- **8154 `a6632d9378` [M159] *Prerender*, se cancela con navegaciones del marco principal inesperadas o solapadas**
+  (crbugs 537548152, 534328375; main del 1745293; Change-Id `I4292e3fe95…`, 07-12). Un `CHECK` del navegador podía
+  saltar con dos navegaciones solapadas en una página pre-renderizada (cierre del navegador). En la 156 no aplica
+  (fallan `preload_handler.cc`, `prerender_final_status.h` y la prueba). Se espera su merge M156. Diff en `n1020/p`.
 - **8154 `6d6aa59c08` [M159] CacheStorage, los *blobs* dejan de leer los datos laterales cuando se sobrescriben en el sitio**
   (crbugs 589800509 y 585751738, merge 592896362; main `2979c2c3c3`; Change-Id `I7e4c9a21b8…`, 06-12).
   - **El fallo:** una respuesta de `match()` lee el cuerpo y los datos laterales más tarde, con el tamaño que tenían
