@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0021` | **`06d3da53f6`** (tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0025` | **`8898023668`** (tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0003` | **`48d3efa942`** (tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -368,6 +368,65 @@ funciones (`ComputeIsolationInfoInternal()`, `CreateNewWindow()`); no se solapan
 - **Alcance:** Mac y Linux, proceso del navegador.
 - **Para LOCAL y D8-LINUX:** `content_unittests --gtest_filter='WebContentsImplTest.EnterFullscreenDestroyedDuring*'`.
 
+## `chromium/0022`: [M156] FileChooser, sin uso tras liberar con una desconexión Mojo reentrante (crbug 589865723)
+
+8078 **`6375eb633e`** (07-12; main `f6cb8d42f5`; Change-Id `Iac57a5496f…`; *Pure-Cherry-Pick*). Sustituye a la espera
+del M159 8154 `d4f2329358` (sale de «Pendientes»). Aplica limpio, con su prueba. Va con autor y fechas originales.
+Verificado con `git apply --cached` sobre `06d3da53f6`: árbol **`ed175ee604`**. Gravedad sin publicar. Brave no parchea
+ni sustituye estos ficheros.
+
+- **El fallo:** los *callbacks* Mojo de `FileChooser` usaban `Unretained(this)` con `AddRef()`/`Release()` a mano, y un
+  bucle anidado podía llamar a `DidCloseChooser()` en mitad del reparto síncrono de `DidChooseFiles()`.
+- **El arreglo:** `RetainedRef(this)` en los *callbacks*, y `file_chooser_` se limpia antes del reparto síncrono.
+- **Alcance:** Mac y Linux, *renderer* (`<input type=file>`).
+- **Para LOCAL y D8-LINUX:** `blink_unittests --gtest_filter='FileInputTypeTest.DisconnectDuring*'`.
+
+## `chromium/0023`: [M156] Blink, `TaskAttributionId` pasa a 64 bits (crbug 592597760)
+
+8078 **`330d6cf2c0`** (07-12; main `9661ecb88c`; Change-Id del merge `I41255039d5…`). Sustituye a la espera del M159
+8154 `b315cbd87b` (sale de «Pendientes»). Aplica limpio, con su prueba. Va con autor y fechas originales. Verificado con
+`git apply --cached` sobre `ed175ee604`: árbol **`979a6cb93c`**. Gravedad sin publicar. Brave no parchea ni sustituye
+estos ficheros.
+
+- **El fallo:** el contador de 32 bits de `TaskAttributionId` podía dar la vuelta o caer en los valores centinela de
+  `HashMap` (vacío y borrado) que usa el mapa de tareas pendientes de `MessagePort`.
+- **El arreglo:** el identificador y su tipo Mojo pasan a 64 bits; solo valen los positivos con signo, y se comprueba al
+  asignarlos, al deserializarlos y al indexar las tareas de `MessagePort`.
+- **Alcance:** Mac y Linux, *renderer* y el límite Mojo.
+- **Para LOCAL y D8-LINUX:** `blink_common_unittests --gtest_filter='TaskAttributionIdMojomTraitsTest.*'`.
+
+## `chromium/0024`: [M156] Apps web, `ManifestUrlChanged()` resiste que se destruya su *host* (crbug 591378380)
+
+8078 **`3723de2105`** (07-12; main `c89d205150`; Change-Id `Ibdf25ea2f5…`). Sustituye a la espera del M159 8154
+`34e2f79fa7` (sale de «Pendientes»); el merge M156 trae la prueba de navegador adaptada a la 156 y aplica entero. Va con
+autor y fechas originales. Verificado con `git apply --cached` sobre `979a6cb93c`: árbol **`0dcd7c1680`**. Gravedad
+sin publicar. Brave parchea `web_contents_impl.cc` en `CreateNewWindow()`, lejos de estos bloques.
+
+- **El fallo:** `PageImpl::UpdateManifestUrl()` avisa en el acto a los observadores; si uno navega, el
+  `ManifestManagerHost` se destruía y se seguía usando, y `WebContentsImpl::OnManifestUrlChanged()` seguía recorriendo
+  observadores con un `RenderFrameHost*` colgante.
+- **El arreglo:** `WeakPtr` del *host* alrededor de `UpdateManifestUrl()`, y un aviso nuevo
+  `NotifyDidUpdateWebManifestURL()` que deja de avisar si la página se destruye o deja de ser la principal.
+- **Alcance:** Mac y Linux, proceso del navegador.
+- **Para LOCAL y D8-LINUX:** `content_browsertests --gtest_filter='ManifestBrowserTest.ManifestUrlChanged_*'`.
+
+## `chromium/0025`: [M156] Formularios, `<fieldset>` deja de quitar el foco de forma síncrona (crbug 591240690)
+
+8078 **`c30e568d61`** (07-12; main `f47429fe36`; Change-Id `I743f670972…`). Sustituye a la espera del M159 8154
+`bed66dbbe1` (sale de «Pendientes»); el merge M156 aplica entero. Va con autor y fechas originales. Verificado con
+`git apply --cached` sobre `0dcd7c1680`: árbol **`8898023668`**. Gravedad sin publicar. Añade la bandera
+`AvoidSynchronousBlurOnFieldsetChange` (`stable`) en `runtime_enabled_features.json5` hacia la línea 853. Brave parchea
+ese fichero, pero sus bloques más cercanos están en las líneas 568 y 1383, así que no se solapan.
+
+- **El fallo:** `HTMLFieldSetElement::DisabledAttributeChanged()` y `ChildrenChanged()` llamaban a `blur()` en mitad de
+  una mutación del DOM, lo que podía actualizar el estilo y el árbol de *layout* a destiempo.
+- **El arreglo:** con la bandera activa, el foco se corrige de forma asíncrona al pintar (regla de *focus fixup* de
+  HTML). Quita una prueba interna que dependía del `blur()` síncrono y ajusta otras dos.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** las WPT de `external/wpt/html/semantics/forms/the-fieldset-element/` (entre ellas
+  `remove-child-with-focused-disabled-legend-control-crash.html`) y
+  `blink_unittests --gtest_filter='InsertTextCommandTest.*:ReplaceSelectionCommandTest.*'`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -425,17 +484,6 @@ en el mensaje del commit de V8). Verificado con `git apply --cached` sobre `cddc
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
-- **8154 `b315cbd87b` [M159] Blink, `TaskAttributionId` pasa a 64 bits** (crbug 592597760; main `9661ecb88c`;
-  Change-Id del merge `I674ef94865…`, 07-12). El contador de 32 bits podía dar la vuelta o caer en los valores
-  centinela de `HashMap` (vacío y borrado) que usa el mapa de tareas pendientes de `MessagePort`. Gravedad sin publicar;
-  Mac y Linux, *renderer*. **Aplica limpio en la 156**, con su prueba. Brave no parchea esos ficheros. Se espera su
-  merge M156; diff en el scratchpad `n2115/m159`.
-- **8154 `34e2f79fa7` [M159] Apps web, `ManifestUrlChanged()` resiste que se destruya su *host*** (crbug 591378380; main
-  `c89d205150`; Change-Id `Ibdf25ea2f5…`, 07-12). `PageImpl::UpdateManifestUrl()` avisa en el acto a los observadores;
-  si uno navega, el `ManifestManagerHost` se destruía y se seguía usando, y `WebContentsImpl` seguía con un
-  `RenderFrameHost*` colgante. Gravedad sin publicar; Mac y Linux, proceso del navegador. **El código aplica limpio en
-  la 156**; solo falla un bloque de `manifest_browsertest.cc`. Brave parchea `web_contents_impl.cc` en
-  `CreateNewWindow()`, lejos de estos bloques. Se espera su merge M156; diff en el scratchpad `n2115/m159b`.
 - **8154 `87a4a0f462` [M159] Permisos, la vida del *frame* se vigila entre peticiones de varios permisos** (crbug
   591244122; main `6e2979439f`; Change-Id `I90e39aef67…`, 07-12). Al pedir varios permisos a la vez, atender uno podía
   destruir o desactivar el *frame* o apagar el `PermissionManager`, y el bucle seguía con el puntero viejo. Gravedad sin
@@ -543,11 +591,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   la 156 y `kFileSystemAccessWriteBlocklistCheck` está activa, pero **Brave apaga por defecto la API
   (`kFileSystemAccessAPI`)**: alcance reducido. Se espera el merge M156.
 
-- **8154 `bed66dbbe1`** [M159] «Don't blur form controls synchronously on <fieldset> changes» (main `f47429fe36`; crbug
-  591240690; Change-Id `I743f670972…`; 04-12). `HTMLFieldSetElement` llamaba a `blur()` de forma síncrona en mitad de
-  una mutación del DOM. Mac y Linux. En la 156 aplica todo salvo `xml_document_parser_sim_test.cc`; añade una entrada a
-  `runtime_enabled_features.json5`, que Brave también parchea: se espera el merge M156.
-
 - **8154 `7a296207a3`** [M159] «Swap/copy pending updates before executing them in LocalFrameView» (main `f817c8449e`;
   crbug 589815785; Change-Id `I4307a2f396…`; 04-12). Invalidación de iteradores al ejecutar las actualizaciones pendientes
   de `LocalFrameView`. Mac y Linux. **Aplica limpio en la 156**; se espera el merge M156.
@@ -557,11 +600,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   prueba, pero falla `network_context.cc`; además Brave parchea `network_context.cc`
   (`patches/services-network-network_context.cc.patch`), así que habrá que comprobar su parche encima: se espera el
   merge M156.
-- **8154 `d4f2329358` [M159] FileChooser, uso tras liberar con desconexión Mojo reentrante** (crbug 589865723; main
-  `f6cb8d42f5`; Change-Id `Iac57a5496f…`; 03-12). `blink::RetainedRef(this)` en vez de `Unretained` + `AddRef/Release`
-  manuales, y `file_chooser_` se limpia antes del evento síncrono de `DidChooseFiles()`. Aplica a Mac y Linux. **Aplica
-  limpio en la 156** (`RetainedRef` existe en `wtf/functional.h`), pero es M159: se espera su merge M156 (pregunta
-  abierta a Titín sobre adaptar ya los M159 sencillos).
 - **Roll de V8 en la 8078 (`5231d2c91e`, 03-12):** la 8078 pasa a V8 15.6.75.99, que ya lleva los merges de
   `brave-core/0001`, `0005` y `0006`. Si la base de FlyWeb sube a un 156 posterior a ese roll, esos tres sobran. El
   04-12 llegó otro roll (8078 `a84190f9`) hasta la **15.6.75.101**, que lleva también `brave-core/0010`.

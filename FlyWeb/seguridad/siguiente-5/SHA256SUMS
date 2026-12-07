@@ -24,3 +24,7 @@ c57d4674bd8d5810558b0ed6ef261b38fa966bb62d8ac5f4c1b012be2fc7ff50  chromium/0017-
 a1ae9db0b97ac698522ee3b4bf711dde0aedb9e73d7e72ea37145a0bb13936d6  chromium/0019-M156-Prevent-use-after-free-and-dangling-pointers-du.patch
 47ad4764fcf60d13d9d80e4937bc9cdae69ff38b59a778f2dd30c83653f71a93  chromium/0020-M156-PWA-Handle-synchronous-completion-in-install-fl.patch
 3fc056b4bc9852136f8ee7522552e4af46d6c7071c68a423e6aa56b5cf63354c  chromium/0021-M156-Take-fullscreen-WeakPtrs-before-focusing-or-act.patch
+3dc2cce263223dd8de24e14fd25e174bd190d33aedb0f46042c638c3b085b1a4  chromium/0022-M156-Avoid-UAF-in-FileChooser-on-re-entrant-Mojo-dis.patch
+4becd0ccbb9f480a43f794cd9ce7cb2bc5233a1c9159b35f9eb01e6b34a5ad6a  chromium/0023-M156-blink-Widen-TaskAttributionId-to-64-bits.patch
+a38eaf079ace6d8cdbc7ecf795cabd83b9ad8ec9658edc83c0e5102a43849b5e  chromium/0024-M156-webapps-Guard-ManifestUrlChanged-against-host-d.patch
+9de614d9b520308dbeb88c26efe600f01a9f9371b4d9b2188dcc030c3886b264  chromium/0025-M156-Don-t-blur-form-controls-synchronously-on-field.patch
