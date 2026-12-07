@@ -110,8 +110,8 @@ valores tienen por defecto los de esta instalación:
 - `usuario=flywebfirma`
 
 **Al actualizar desde la versión de #1254:** basta con instalar el script nuevo y crear `apt.conf`. `estado.json` y los
-llaveros guardados sirven igual. **Las líneas antiguas de `apt-aprobados` (las de la 3.2.2-50 y la 3.2.2-51), sin
-tercera columna, ya solo valen para `pruebas`:** con ellas ya no se puede firmar `stable`. Esas dos versiones ya están
+llaveros guardados sirven igual. **Las líneas antiguas de `apt-aprobados` (las de la 3.2.2-50 a la 3.3.0-56), sin
+tercera columna, ya solo valen para `pruebas`:** con ellas ya no se puede firmar `stable`. Esas versiones ya están
 firmadas, así que no hace falta tocarlas; para volver a firmar alguna en `stable` habría que añadir `stable` al final
 de su línea.
 
