@@ -110,6 +110,18 @@ diferencias con el merge de la 8078 son solo el parámetro `SanitizeScriptErrors
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `f5678432e9` [M159] *Workers*, los *binders* de `DedicatedWorkerHost` esperan a que empiece la carga del
+  *script*** (crbug 585386594, el mismo de `chromium/0003`; merge 592897928; main `2aaf64039e`; Change-Id `I3b36d6407a…`, 06-12).
+  - **El fallo:** un *worker* dedicado podía pedir interfaces Mojo al navegador por `BrowserInterfaceBroker` antes de
+    `DidStartScriptLoad()`, con un estado de seguridad aún sin fijar. Además, un *worker* de URL `data:` u origen opaco
+    podía conservar `is_isolated_context_` y Direct Sockets.
+  - **El arreglo:** envuelve el *broker* en `DedicatedWorkerInterfaceBroker`, que exige `VerifyScriptLoadStarted()`
+    (bandera `kVerifyScriptLoadStartedForDedicatedWorkerBinders`; para `DedicatedWorkerHostFactory`, siempre), y en
+    `DedicatedWorkerGlobalScope::Initialize()` quita el contexto aislado y Direct Sockets a esos *workers*.
+  - **Estado en la 156:** gravedad sin publicar; Mac y Linux. Aplican `features.{cc,h}` y la prueba de *compute
+    pressure*; fallan bloques de `dedicated_worker_host.{cc,h}`, `dedicated_worker_global_scope.cc` (sobre `0004`),
+    `dedicated_worker_service_impl_unittest.cc` y `dedicated_worker_test.cc`. Se espera su merge M156. Diff en el
+    scratchpad `n0035/w`.
 - **8154 `6d6aa59c08` [M159] CacheStorage, los *blobs* dejan de leer los datos laterales cuando se sobrescriben en el sitio**
   (crbugs 589800509 y 585751738, merge 592896362; main `2979c2c3c3`; Change-Id `I7e4c9a21b8…`, 06-12).
   - **El fallo:** una respuesta de `match()` lee el cuerpo y los datos laterales más tarde, con el tamaño que tenían
