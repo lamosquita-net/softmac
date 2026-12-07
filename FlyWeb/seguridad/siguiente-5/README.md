@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0011` | **`d2d2eec245`** (tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0012` | **`4d5d41d437`** (tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001` | `504167ed7b` |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -206,6 +206,22 @@ Es el mismo problema de fondo que `0005` (escrituras en el *heap* dentro de una 
 - **Para LOCAL:** `blink_unittests --gtest_filter='WorkerThreadTest.*'` (nuevas: `FreezeClosingScript`,
   `TerminateFrozenScriptThatFinishes`, `ResumeFrozenClosingScript` y `TerminateFrozenScriptSkipsMicrotasks`; solo se
   desactivan en Linux con TSan).
+
+## `chromium/0012`: [M156] *Shared workers*, `ConnectToWorker()` vigila sus objetos alrededor de `AllowSharedWorker()` (crbug 591240684)
+
+8078 **`17332eabe8`** (07-12; main `31b1bcdea5`; Change-Id `Ica5c091a28…`). Aplica limpio; va como commit con autor y
+fechas originales. Su gemelo M159 es 8154 `d5ff281f77`. Verificado con `git apply --cached` sobre `d2d2eec245`: árbol
+**`4d5d41d437`**. Gravedad sin publicar. Brave sustituye `shared_worker_host.{cc,h}` por `chromium_src` (para la
+aleatorización de huellas), pero no `shared_worker_service_impl.*`, y sus macros no tocan lo que cambia aquí.
+
+- **El fallo:** `ContentBrowserClient::AllowSharedWorker()` avisa a `PageSpecificContentSettings`, que puede actualizar de
+  forma síncrona la barra de direcciones, mover el foco y provocar cambios o cierres de marco que destruyen el
+  `RenderFrameHostImpl`, el `SharedWorkerConnectorImpl` o el propio `SharedWorkerServiceImpl` antes de volver (uso tras
+  liberar en el navegador).
+- **El arreglo:** `storage_key_override` pasa por valor, `ScriptLoadFailed()` pasa a ser estática y, tras
+  `AllowSharedWorker()`, se comprueban el `WeakPtr` del servicio, el `WeakDocumentPtr` y el `GlobalRenderFrameHostId`.
+- **Alcance:** Mac y Linux, proceso del navegador.
+- **Para LOCAL:** `content_unittests --gtest_filter='SharedWorkerServiceImplTest.*'` (nuevas: `AllowSharedWorker*`).
 
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 

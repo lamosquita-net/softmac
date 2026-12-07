@@ -12,3 +12,4 @@ a6f9007a988b931a3d9d1c7351f04c9b193d31273eaf1f4f965aebad439c4fe4  chromium/0008-
 9b1556ad366fa2d13f7d54590dc27059cd3d3cd6ed647cbd7683f078b108f19c  chromium/0009-M156-CacheStorage-validate-index-cache_dir-is-a-lowe.patch
 2149d50d91541af75320f165d5eb505c993e7bcd542e8aa47ec33fec96805884  chromium/0010-M156-Workers-Don-t-tear-down-a-worker-frozen-inside-.patch
 47752beeb9c646258665afd80fc767b84487545fbe0981a13df724fd9dcb6f4a  chromium/0011-M156-Workers-Terminate-a-frozen-script-right-away-wh.patch
+51c4e040d8a3f9ea6eb930c37fc5639a7e28e45202df304abef0e7e97a0eff4a  chromium/0012-M156-Guard-SharedWorkerServiceImpl-ConnectToWorker-a.patch
