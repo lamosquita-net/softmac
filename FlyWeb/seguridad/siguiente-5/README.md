@@ -333,6 +333,12 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   `ChromeControllerClient` podía destruirse y se seguía usando (uso tras liberar en el navegador). **El fallo existe en
   la 156**, pero allí el fichero está en `chrome/browser/safe_browsing/chrome_controller_client.cc` (en la 159 se movió
   a `interstitials/`), así que el diff no aplica. Se espera su merge M156. Diff en el scratchpad `n1541/oc`.
+- **8154 `fbba8c16ed` [M159] Intersticial SSL, su vida se vigila alrededor de `OpenInChrome()`** (mismo crbug
+  585390410; main `6cbc9b9a75`; Change-Id `I3c566fd33b…`, 07-12). Es el hermano del anterior para la página de error
+  de certificado (`ssl_error_controller_client.{cc,h}`, `controller_client.h`, `ssl_error_ui.cc`,
+  `blocked_interception_ui.cc`). En la 156 **el código aplica**; fallan `chrome/browser/ssl/BUILD.gn` (solo
+  dependencias de pruebas) y `ssl_browsertest.cc`. Brave no parchea esos ficheros. Se espera su merge M156 (iría junto
+  con el de `b756ca2312`). Diff en el scratchpad `n1648`.
 - **8154 `15343d70c7` [M159] `GetMediaDeviceIDSalt()`, sin uso tras liberar del `RenderFrameHost`** (crbug 592700902;
   main `feabb586b4`; Change-Id `I0cabe9bc4c…`, 07-12). `BrowsingDataAccessed()` podía destruir de forma síncrona el
   marco (y empezar a cerrar el `BrowserContext`), y después se usaban su `StorageKey` y el contexto. El arreglo copia
