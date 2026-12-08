@@ -670,6 +670,13 @@ en el mensaje del commit de V8). Verificado con `git apply --cached` sobre `cddc
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **V8 15.9 `184e9d7c2a` [M159] [sandbox][wasm] Descomprimir parámetros *tagged*** (crbug 588202889, 336507783;
+  main `de018b9af0`; Change-Id `I9879c46ae8…`; merge del 20-11, visto el 08-12 al llegar su puerto a loong64
+  `631f9cc120`, que no aplica). Capa extra de defensa del *sandbox*: descomprime al entrar los parámetros *tagged* de
+  las funciones Wasm (salvo el 0) y los valores de retorno tras llamadas Wasm en Liftoff, Turboshaft y los
+  *wrappers* genéricos, y las ranuras de parámetros de pila al recorrer la pila en el GC. Gravedad sin publicar; x64,
+  Mac y Linux. En nuestra 15.6 **no aplica** tal cual (`instruction-selector.cc` y `code-generator-x64.cc`; diff de
+  1203 líneas). Se espera su merge a la 15.6 (brave-core/0004+); diff en el scratchpad `n1400`.
 - **8154 `4612517729` [M159] Layout, `CHECK` de reentrada en `BlockNode::Layout()`** (crbug 593322593, 592731119,
   591240691, 591913154, 591919004, 590200893; main `980b8c4167`; Change-Id `Ibc1abfcca3…`, 08-12). Marca el `LayoutObject`
   mientras se maqueta y aborta si se vuelve a entrar en su `Layout()` (salvo el pase de medida del balanceo de
