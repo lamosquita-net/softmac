@@ -670,6 +670,13 @@ en el mensaje del commit de V8). Verificado con `git apply --cached` sobre `cddc
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `4612517729` [M159] Layout, `CHECK` de reentrada en `BlockNode::Layout()`** (crbug 593322593, 592731119,
+  591240691, 591913154, 591919004, 590200893; main `980b8c4167`; Change-Id `Ibc1abfcca3…`, 08-12). Marca el `LayoutObject`
+  mientras se maqueta y aborta si se vuelve a entrar en su `Layout()` (salvo el pase de medida del balanceo de
+  columnas): convierte varios *use-after-free* de maquetación en cierres seguros. Bandera `ReentrantLayoutCheck`
+  (estable). Gravedad sin publicar; Mac y Linux, *renderer*. En la 156 **no aplica** (`BlockNode::Layout()` recibe
+  `break_token`/`early_break` sueltos en vez de `FragmentationLayoutInput`; `SameSizeAsLayoutObject` distinto). Se espera
+  su merge M156; diff en el scratchpad `n1047`.
 - **8154 `2c03dff4ff` [M159] DOM, `ParserRemoveChild()` comparte la lógica de `RemoveChild()`** (crbug 593211514; main
   `3d6e67b274`; Change-Id `I6a152baa9a…`, 08-12). Las retiradas del analizador (p. ej. el algoritmo de la «agencia de
   adopción» de HTML) se saltaban pasos previos como `WillRemoveChild()` y dejaban estado viejo en la selección, los
