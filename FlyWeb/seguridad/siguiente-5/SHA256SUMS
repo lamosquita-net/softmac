@@ -41,3 +41,4 @@ b7fdb089ce2859bc29358a2c676e7abf8ed565ef1389a82aa79d25583f9e1706  chromium/0030-
 977e32b14efea7d26ac393eadc2de56f02377edbb89242545e250ae0bc98a5de  chromium/0036-M156-Snapshot-image-resource-sets-before-iterating-i.patch
 117d8816c20fadd9abdbc5109b93098ce2eebaba50adbaf28ae6c40a0dbf16ef  chromium/0037-M156-Use-strict-loader-deferral-when-freezing-Shared.patch
 881edff630ebb04970b039a95820d9fabf430704087a97b62ccb8d053f92e598  brave-core/0004-v8-don-t-pin-Maglev-exception-receiver-phis-to-the-p.patch
+6ed43dff0bb8e7cddd0fd71ab45b77b7e7670cc25e8ca1c9689cfb3238e920ef  chromium/0038-M156-Mark-local-mask-image-references-as-tree-scoped.patch

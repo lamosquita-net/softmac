@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0037` | **`bd7b1e0b48`** (tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0038` | **`f9959cf8ba`** (tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0004` | **`3197429578`** (tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -612,6 +612,24 @@ solo sustituye `shared_worker_content_settings_proxy.{cc,h}`, otros ficheros.
 - **Alcance:** Mac y Linux, *renderer*.
 - **Para LOCAL y D8-LINUX:** `blink_unittests --gtest_filter='WebSharedWorkerMixedContentUseCounterTest.*'` (incluye
   `FreezeUsesStrictLoaderFreezeModeAndResumeRestoresExecution`).
+
+## `chromium/0038`: [M156] CSS, las referencias locales de `mask-image` dependen del ámbito del árbol (crbug 591913153)
+
+8078 **`c4b5c2ce0d`** (08-12; main `b8888f6760`; Change-Id `I9ec8175074…`; bugs 593676927 y 591913153). No estaba en el
+corpus. El diff de main no aplica en la prueba unitaria (otros `#include` de cabecera), pero el del merge de la 8078 aplica
+limpio y cambia exactamente las mismas líneas. Va con autor y fechas originales. Verificado con `git apply --cached` sobre
+`bd7b1e0b48`: árbol **`f9959cf8ba`**. Gravedad sin publicar. Brave no parchea ni sustituye estos ficheros.
+
+- **El fallo:** las referencias locales de `mask-image` (`url(#m)`) se resuelven contra el ámbito del árbol del que sale
+  la regla (`OriginatingTreeScope()`), pero el estilo calculado no se marcaba como dependiente de ese ámbito; con la caché
+  de propiedades (`MatchedPropertiesCache`) podía compartirse entre el documento y un *shadow DOM* y apuntar a la máscara
+  equivocada.
+- **El arreglo:** `StyleResolverState::GetStyleImage()` llama a `SetHasTreeScopedReference()` para los `mask-image`
+  locales, como ya hacía `GetSVGResource()`.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** `blink_unittests --gtest_filter='MatchedPropertiesCacheTest.LocalMaskImageNotSharedAcrossTreeScopes'`
+  y las WPT `css/css-masking/crashtests/mask-image-local-mask-shadow-dom-crash.html` y
+  `css/css-masking/mask-image/mask-image-url-local-mask-shadow-dom.html`.
 
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
