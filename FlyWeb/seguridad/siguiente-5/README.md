@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0028` | **`f1ebc49f04`** (tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0032` | **`5bf9f1a160`** (tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0003` | **`48d3efa942`** (tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -477,6 +477,72 @@ Bluetooth son los controladores del selector (`components/permissions/bluetooth_
 - **Alcance:** Mac y Linux, proceso del navegador (Web Bluetooth).
 - **Para LOCAL y D8-LINUX:** `content_unittests --gtest_filter='WebBluetoothServiceImplTest.*DuringDestruction'`.
 
+## `chromium/0029`: [M156] CacheStorage, los *blobs* dejan de leer los datos laterales cuando se sobrescriben en el sitio (crbugs 589800509 y 585751738)
+
+8078 **`545962be51`** (08-12; main `2979c2c3c3`; Change-Id `I7e4c9a21b8…`). Sustituye a la espera del M159 8154
+`6d6aa59c08` (sale de «Pendientes»), cuyo bloque de `PutWriteBlobToCache()` no aplicaba en la 156; el merge M156 viene
+adaptado y aplica entero, con su prueba. Va con autor y fechas originales. Verificado con `git apply --cached` sobre
+`f1ebc49f04`: árbol **`41dddcc4e7`**. Gravedad sin publicar. Brave no toca `content/browser/cache_storage`.
+
+- **El fallo:** una respuesta de `match()` lee el cuerpo y los datos laterales más tarde, con el tamaño que tenían al
+  hacer `match()`. `WriteSideData()` sobrescribía la entrada en el sitio, así que el *blob* podía leer un trozo truncado o
+  mezclado; V8 se fía de la caché de código que lee de CacheStorage, de modo que una página podía hacer que el
+  *renderer* deserializase una caché de código corrupta.
+- **El arreglo:** antes de sobrescribir, corta la lectura de datos laterales de todos los *blobs* de esa entrada, y
+  `Put()` sobre una entrada existente la descarta y crea una nueva.
+- **Alcance:** Mac y Linux, proceso del navegador (*storage*) y *renderer*.
+- **Para LOCAL y D8-LINUX:** `content_unittests --gtest_filter='*CacheStorageCacheTestP.WriteSideData*:*CacheStorageCacheTestP.PutReopeningEntryKeepsReplacedEntryReadable*'`
+  (pruebas parametrizadas).
+
+## `chromium/0030`: [M156] `RenderProcessGone()` resiste que se borre su propio `RenderFrameHost` (crbug 590106540)
+
+8078 **`f715d1153d`** (08-12; main `1b2a0b68b2`; Change-Id `I8c660f340b…`). No estaba en el corpus. Aplica limpio, con
+su prueba. Va con autor y fechas originales. Verificado con `git apply --cached` sobre `41dddcc4e7`: árbol
+**`675b6c1a2a`**. Gravedad sin publicar. Brave parchea y sustituye `render_frame_host_impl.cc`, pero en
+`ComputeIsolationInfoInternal()`, `CreateNewWindow()` y `BindTrustTokenQueryAnswerer`, lejos de estos bloques (líneas
+4515–4622, 4959 y 19344).
+
+- **El fallo:** si un `RenderFrameHost` especulativo con una navegación pendiente perdía su proceso,
+  `ResetOwnedNavigationRequests()` podía soltar la última `SiteInstance`, cerrar el proceso, expulsar de la BFCache la
+  página que se iba a restaurar y descartar ese mismo `RenderFrameHost`; `RenderProcessGone()` seguía usándolo.
+- **El arreglo:** `WeakPtr` en `RenderProcessGone()` y salida temprana tras cada llamada que ejecuta observadores o
+  *callbacks*.
+- **Alcance:** Mac y Linux, proceso del navegador.
+- **Para LOCAL y D8-LINUX:** `content_browsertests --gtest_filter='BackForwardCacheBrowserTest.EvictDuringRestoreDiscardsDyingSpeculativeRFHSafely'`.
+
+## `chromium/0031`: [M156] BFCache, los parámetros de *commit* se validan en `CommitPageActivation()` (crbugs 590071824 y 590106544)
+
+8078 **`354501180f`** (08-12; main `604cada33e`; Change-Id `I0e8264e196…`). No estaba en el corpus. Aplica limpio, con
+sus pruebas. Va con autor y fechas originales. Verificado con `git apply --cached` sobre `675b6c1a2a`: árbol
+**`e24298ff36`**. Gravedad sin publicar. Brave parchea y sustituye `navigation_request.cc` (sin macros) y
+`render_frame_host_impl.h` (macros `CopyImageAt`, `embedding_token_`, `BindTrustTokenQueryAnswerer`), pero sus bloques
+(4007, 6052, 6176 y 6859) no se solapan con los del merge (2413, 7540 y 7711) y el merge no toca esas macros.
+
+- **El fallo:** al restaurar una página de la BFCache, el `RenderFrameHost` principal pasaba a
+  `speculative_render_frame_host_` antes de validar los parámetros de *commit*; si la validación fallaba, la página se
+  quedaba ahí con sus documentos hasta que el proceso moría en una tarea posterior, rompiendo invariantes.
+- **El arreglo:** valida una copia de los parámetros al principio de `CommitPageActivation()`; si falla, cancela la
+  navegación (`kFailedSecurityCheck`) y expulsa la entrada de la caché antes de que entre en
+  `speculative_render_frame_host_`.
+- **Alcance:** Mac y Linux, proceso del navegador.
+- **Para LOCAL y D8-LINUX:** `content_browsertests --gtest_filter='BackForwardCacheBrowserTest.FailedRestore*:HighCacheSizeBackForwardCacheBrowserTest.FailedRestoreValidationWithEvictionOfOtherCachedPage'`.
+
+## `chromium/0032`: [M156] `RenderProcessHostIsReadyObserver` se borra antes de ejecutar su tarea (crbug 589891956)
+
+8078 **`916e09ab40`** (08-12; main `12f5e29455`; Change-Id `I2db36a49fc…`). Sustituye a la espera del M159 8154
+`d526109377` (sale de «Pendientes»). **Un bloque de pruebas adaptado:** el último bloque de
+`render_process_host_browsertest.cc` (las pruebas nuevas al final del fichero) no aplicaba porque en la 156 el fichero
+termina con otra prueba; se han añadido tal cual antes del cierre de `namespace content` (lo dice una nota en el
+mensaje). El código aplica limpio. Va con autor y fechas originales. Verificado con `git apply --cached` sobre
+`e24298ff36`: árbol **`5bf9f1a160`**. Gravedad sin publicar. Brave no parchea `render_process_host_impl.cc`.
+
+- **El fallo:** `RenderProcessHostIsReadyObserver::CallTask()` ejecutaba la tarea antes de borrarse; si la tarea
+  destruía el `RenderProcessHost`, el observador se borraba dos veces.
+- **El arreglo:** el observador se borra antes de ejecutar la tarea.
+- **Alcance:** Mac y Linux, proceso del navegador.
+- **Para LOCAL y D8-LINUX:** `content_unittests --gtest_filter='RenderProcessHostUnitTest.PostTaskWhenProcessIsReadyCleanupDuringTask'`
+  y `content_browsertests --gtest_filter='RenderProcessHostTestBase.EarlySwapCrashedFrameInRenderViewReady'`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -540,11 +606,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   restaurando, destruyendo el `NavigationRequest` en curso. Gravedad sin publicar; Mac y Linux, proceso del navegador.
   En la 156 **no aplica**: falla `navigation_request.cc` (que Brave además parchea y sustituye con `chromium_src`). Se
   espera su merge M156; diff en el scratchpad `n0058/m159`.
-- **8154 `d526109377` [M159] `RenderProcessHostIsReadyObserver` se borra antes de ejecutar su tarea** (crbug 589891956;
-  main `12f5e29455`; Change-Id `I2db36a49fc…`, 07-12). Si la tarea destruía el `RenderProcessHost` de forma síncrona, el
-  observador se borraba dos veces. Gravedad sin publicar; Mac y Linux, proceso del navegador. **El código aplica limpio
-  en la 156** (`render_process_host_impl.cc`); solo falla un bloque de `render_process_host_unittest.cc`. Brave no
-  parchea ese fichero. Se espera su merge M156; diff en el scratchpad `n2345/m159`.
 - **8154 `6012c1b84b` [M159] Page Info, uso tras liberar en `SafetyTipPageInfoBubbleView::RenderFrameDeleted()`** (crbug
   591240683; main `6548cf5797`; Change-Id `I739a6dcae9…`, 07-12). Con la pestaña oculta y el *renderer* caído, ocultar la
   burbuja podía recargar y cambiar de `RenderFrameHost` en mitad del aviso. Gravedad sin publicar; Mac y Linux. En la 156
@@ -611,19 +672,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   (crbugs 537548152, 534328375; main del 1745293; Change-Id `I4292e3fe95…`, 07-12). Un `CHECK` del navegador podía
   saltar con dos navegaciones solapadas en una página pre-renderizada (cierre del navegador). En la 156 no aplica
   (fallan `preload_handler.cc`, `prerender_final_status.h` y la prueba). Se espera su merge M156. Diff en `n1020/p`.
-- **8154 `6d6aa59c08` [M159] CacheStorage, los *blobs* dejan de leer los datos laterales cuando se sobrescriben en el sitio**
-  (crbugs 589800509 y 585751738, merge 592896362; main `2979c2c3c3`; Change-Id `I7e4c9a21b8…`, 06-12).
-  - **El fallo:** una respuesta de `match()` lee el cuerpo y los datos laterales más tarde, con el tamaño que tenían
-    al hacer `match()`. `WriteSideData()` sobrescribe en el sitio la entrada de disco, así que el *blob* podía leer un
-    trozo truncado o una mezcla de lo viejo y lo nuevo. V8 se fía de la caché de código que lee de CacheStorage, de modo
-    que una página podía hacer que el *renderer* deserializase una caché de código corrupta.
-  - **El arreglo:** antes de sobrescribir, corta la lectura de datos laterales de todos los *blobs* de esa entrada.
-    Además, `Put()` sobre una entrada existente la descarta y crea una nueva.
-  - **Estado en la 156:** gravedad sin publicar; Mac y Linux. Brave no toca `content/browser/cache_storage`.
-    `cache_storage_cache_entry_handler.{cc,h}` y 3 de los 4 bloques de `cache_storage_cache.cc` aplican; falla el
-    bloque de `PutWriteBlobToCache()` (hacia la línea 2127) y un bloque de la prueba. No es el CacheStorage de
-    `d25d959` (`I1db4649586…`), que también sigue pendiente.
-  - Se espera su merge M156. Diff en el scratchpad `n1555`.
 - **8154 `605bc384c4` [M159] Wayland, `WaylandToplevelWindow` no activa *bubbles* mientras oculta la ventana** (crbug
   589323186; main #1755087). **Solo Linux** (sesiones Wayland). No aplica sobre la 156: fallan
   `wayland_toplevel_window.{cc,h}` y `wayland_window.cc` (adaptado en la 159). Va a **`siguiente-5`** (COORDINACIÓN-66,

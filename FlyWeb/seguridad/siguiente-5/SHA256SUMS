@@ -31,3 +31,7 @@ a38eaf079ace6d8cdbc7ecf795cabd83b9ad8ec9658edc83c0e5102a43849b5e  chromium/0024-
 2dd0b8ee53dfaf139415574b03d9a352207f5a3dc4cc9e5756a8c563404f8606  chromium/0026-M156-frame-Prevent-mutating-LocalFrameView-plugins_-.patch
 c6098d3c81dbe31321705cbb59e04bf609c70e17ba07e16a8a1a65f2fb1783c4  chromium/0027-M156-Track-BFCache-buffered-bytes-via-RAII-on-loader.patch
 89d08691c2f1ff39fb7b0242220a28cb573ef330d53fcebeda04ae304327906b  chromium/0028-M156-bluetooth-Avoid-reentry-during-WebBluetoothServ.patch
+323c082a601fb08ea3099e00807f9b7c48df416adc7f60d4007a6c9110f0ae7c  chromium/0029-M156-CacheStorage-invalidate-blobs-on-in-place-side-.patch
+b7fdb089ce2859bc29358a2c676e7abf8ed565ef1389a82aa79d25583f9e1706  chromium/0030-M156-Guard-RenderProcessGone-against-deleting-this.patch
+611afada703b8195a72df779615b15676fa750764287b504c699071e69f861dc  chromium/0031-M156-Validate-BFCache-commit-params-in-CommitPageAct.patch
+4867c0047fd9f36db5cfcc95abcaa2cf17441840e5de31864360b078da6b329d  chromium/0032-M156-Delete-RenderProcessHostIsReadyObserver-before-.patch
