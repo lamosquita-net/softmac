@@ -600,6 +600,20 @@ en el mensaje del commit de V8). Verificado con `git apply --cached` sobre `cddc
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `8f7fd4840b` [M159] Web Serial, `Flush()` y la E/S del *data pipe* en `BluetoothSerialPortImpl`** (crbug
+  585117773; main `d6a8b2bc32`; Change-Id `I242389c8e8…`, 08-12; *Pure-Cherry-Pick*). Sin descripción pública del fallo.
+  Gravedad sin publicar; Mac y Linux, servicio de dispositivos (puertos serie por Bluetooth). **Aplica limpio en la 156**,
+  con su prueba. Brave no parchea ese fichero. Se espera su merge M156; diff en el scratchpad `n0205/m159`.
+- **8154 `2c03dff4ff` [M159] DOM, `ParserRemoveChild()` comparte la lógica de `RemoveChild()`** (crbug 593211514; main
+  `3d6e67b274`; Change-Id `I6a152baa9a…`, 08-12). Las retiradas del analizador (p. ej. el algoritmo de la «agencia de
+  adopción» de HTML) se saltaban pasos previos como `WillRemoveChild()` y dejaban estado viejo en la selección, los
+  `Range`, la asignación de *slots* y el `StyleEngine`. Gravedad sin publicar; Mac y Linux, *renderer*. En la 156 **no
+  aplica** (`container_node.h`). Se espera su merge M156; diff en el scratchpad `n0205/m159`.
+- **8154 `4c4f4f87de` [M159] Gamepad, tamaño mínimo de los informes de salida de los mandos de Switch** (crbug
+  589385544; main `5b89d44620`; Change-Id `I94fb09919a…`, 08-12; *Pure-Cherry-Pick*). Sin descripción pública. Gravedad
+  sin publicar; Mac y Linux, servicio de dispositivos. En la 156 **no aplica** (`nintendo_controller.cc`). Brave solo
+  parchea `game_controller_data_fetcher_mac.mm`, otro fichero. Se espera su merge M156; diff en el scratchpad
+  `n0205/m159b`.
 - **8154 `9309aa081c` [M159] `NavigationRequest` se vigila alrededor de `AddOrUpdateFrameEntry()`** (crbug 590077502;
   main `d92260059e`; Change-Id `I8fd4946428…`, 08-12). Al sustituir la entrada raíz de una `NavigationEntry` sin sitio,
   se podía soltar la última `SiteInstance`, cerrar el proceso y expulsar de la BFCache la página que se estaba
