@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0044` | **`c0d2772498`** (tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0046` | **`c4c7021077`** (tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0004` | **`3197429578`** (tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001` | **`1833cd57cf`** |
@@ -730,6 +730,43 @@ con la macro `ExperimentalSetNulledName`, que no toca lo que cambia este merge; 
 - **Para LOCAL y D8-LINUX:** la WPT
   `html/browsers/browsing-the-web/navigating-across-documents/navigate-in-blur-during-commit.html`.
 
+## `chromium/0045`: [M156] MimeHandlerView, los contenedores de marco se vacían al navegar (crbugs 589215599, 586382780)
+
+8078 **`4499cf1f9a`** (08-12; main `c7042e6eee`; Change-Id `If07d44f4fc…`; bugs 594607230, 589215599 y 586382780;
+*Pure-Cherry-Pick*). No estaba en el corpus. Aplica limpio, con sus pruebas. Va con autor y fechas originales.
+Verificado con `git apply --cached` sobre `c0d2772498`: árbol **`c9b5d4142b`**. Gravedad sin publicar. Brave no parchea
+ni sustituye ninguno de los ficheros.
+
+- **El fallo:** `MimeHandlerViewContainerManager` sobrevive a las navegaciones entre documentos que reutilizan el mismo
+  `RenderFrame`, y `ReadyToCommitNavigation()` no vaciaba `frame_containers_`: contenedores viejos, mensajes
+  `postMessage` en cola y los `embed.postMessage` retenidos pasaban al documento nuevo y se ejecutaban en su contexto.
+  Además, `AreFramesAlive()` no comprobaba que el elemento siguiera en el documento y la jerarquía del marco de origen,
+  así que `DidLoad()` podía activar un elemento reubicado solo por la URL.
+- **El arreglo:** `ReadyToCommitNavigation()` vacía `frame_containers_` y llama a `SelfDeleteIfNecessary()`;
+  `AreFramesAlive()` comprueba documento y marco padre, sin efectos secundarios, y `DidLoad()` descarta los contenedores
+  viejos y sigue buscando.
+- **Alcance:** Mac y Linux, *renderer* (visor de PDF y otros tipos MIME con MimeHandlerView).
+- **Para LOCAL y D8-LINUX:** `browser_tests` con
+  `--gtest_filter='*ChromeMimeHandlerViewTest.RetainedPostMessageClearedAcrossSameSiteNavigation*:*ChromeMimeHandlerViewTest.QueuedPostMessageClearedAcrossSameSiteNavigation*:*ChromeMimeHandlerViewTest.ReparentedEmbedDoesNotHijackDidLoad*'`
+  (pruebas parametrizadas de `chrome/browser/guest_view/mime_handler_view/chrome_mime_handler_view_browsertest.cc`).
+
+## `chromium/0046`: [M156] DOM, el *detach* del *layout* de nodos movidos espera a que la asignación de *slots* esté limpia (crbugs 581933391, 577332498)
+
+8078 **`e38831cfb0`** (08-12; main `bbf2432695`; Change-Id `Ia21e7a7b99…`; bugs 593322355, 581933391 y 577332498).
+Es el merge M156 de la 8154 `d12ba1705d`, que estaba en «Pendientes» (allí fallaban bloques de tres pruebas; este aplica
+limpio, con sus pruebas y su WPT). Va con autor y fechas originales. Verificado con `git apply --cached` sobre
+`c9b5d4142b`: árbol **`c4c7021077`**. Gravedad sin publicar. Brave tiene `chromium_src` de `document.cc` (solo incluye
+el original y añade código, sin macros) y de `html_canvas_element.cc` (el merge solo toca su prueba); no parchea el resto.
+
+- **El fallo:** `Node::FlatTreeParentChanged()` miraba el árbol plano (si el nodo entraba en un subárbol con *display
+  lock*, para desmontar su `LayoutObject`) con la asignación de *slots* sucia.
+- **El arreglo:** `StyleEngine` apunta los nodos movidos y, en la siguiente actualización de estilo, tras actualizar
+  los *slots*, desmonta los que han quedado bajo un *display lock* (`DetachDisplayLockedFlatTreeMovedNodesIfNeeded()`).
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** `blink_unittests` con
+  `--gtest_filter='NodeTest.moveBefore_DetachInDisplayLockedSubtree:NodeTest.moveBefore_DirtyStyleRecalcRootMovedViaDirtySlotIntoLock:NodeTest.SingleStyleRecalcRootDetachedWhenMovedIntoDisplayLock:*HTMLCanvasElementTest.MoveBeforeIntoDisplayLockedElementDetachesLayout*'`
+  y la WPT `html/canvas/element/manual/draw-element-image/privacy/box-reflect-images-ignored.tentative.https.sub.html`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -849,13 +886,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   burbuja podía recargar y cambiar de `RenderFrameHost` en mitad del aviso. Gravedad sin publicar; Mac y Linux. En la 156
   **no aplica**: fallan `page_info_bubble_view_base.{cc,h}` y su prueba. Se espera su merge M156; diff en el scratchpad
   `n2345/m159`.
-- **8154 `d12ba1705d` [M159] DOM, el *detach* del *layout* de nodos movidos espera a que la asignación de *slots* esté
-  limpia** (crbugs 581933391 y 577332498; main `bbf2432695`; Change-Id `Ia21e7a7b99…`, 07-12). `Node::FlatTreeParentChanged()`
-  miraba el árbol plano (si el nodo entraba en un subárbol con *display lock*) con la asignación de *slots* sucia; ahora
-  los nodos se apuntan y se resuelven en la siguiente actualización de estilo. Gravedad sin publicar; Mac y Linux,
-  *renderer*. **El código aplica limpio en la 156**; fallan bloques de tres pruebas (`document_timeline_test.cc`,
-  `node_test.cc`, `html_canvas_element_test.cc`). Brave tiene `chromium_src` de `document.cc`, sin macros. Se espera su
-  merge M156; diff en el scratchpad `n2225/d`.
 - **8154 `87a4a0f462` [M159] Permisos, la vida del *frame* se vigila entre peticiones de varios permisos** (crbug
   591244122; main `6e2979439f`; Change-Id `I90e39aef67…`, 07-12). Al pedir varios permisos a la vez, atender uno podía
   destruir o desactivar el *frame* o apagar el `PermissionManager`, y el bucle seguía con el puntero viejo. Gravedad sin

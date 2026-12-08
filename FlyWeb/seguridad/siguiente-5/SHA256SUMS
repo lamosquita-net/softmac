@@ -49,3 +49,5 @@ d9364cf772431f2204278e116e7fa756e93c6d81d9a4cc2d1c7e67c3985efd5a  chromium/0042-
 e2562a7fc0e9e29bf134ead3b7b2aa15a96640a4505ef72a17a93f0dcd1a36a8  chromium/0043-M156-Vulnerability-Stop-using-map-iterator-after-mod.patch
 4e4e6b87856c06e7001e4551a21c9a20adaa3d2bf072926e22d13619321ac86c  chromium/0044-M156-Keep-FrameNavigationDisabler-active-across-Fram.patch
 9d8bac623c4f034392983a9b788caf7f685e1ce8e805761e12591631d518103e  skia/0001-M156-skif-Modify-FilterResult-analyzeBounds-for-int-.patch
+5d3e3a22892d162dc16b3b06154eb82778fddd9a750d9e8254662c56a5b07102  chromium/0045-M156-MimeHandlerView-Clear-frame-containers-on-navig.patch
+b04a8b53d6bc32531540e41e019501a1a3db58a32d19a40f37417ba4e7d3c2bd  chromium/0046-M156-Postpone-layout-detach-of-moved-elements-until-.patch
