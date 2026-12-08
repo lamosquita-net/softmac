@@ -46,3 +46,4 @@ d5d695fa65198832533db9f7f1e7232a5e04b81ebfda7b03c4b2afb36a99c71c  chromium/0039-
 bf7f74d80cbdc47c91b65a30e0569f4e9ebf25e7c7bacd6fe43d950e7d7618d3  chromium/0040-M156-permissions-Guard-PermissionPromptBubble-ShowBu.patch
 3b41456c9a99ae0f72e86d10cafdf35a656a226240aa8c5119baef42b83029e9  chromium/0041-M156-Guard-NavigationRequest-lifetime-across-AddOrUp.patch
 d9364cf772431f2204278e116e7fa756e93c6d81d9a4cc2d1c7e67c3985efd5a  chromium/0042-M156-css-Don-t-hold-a-StyleImageCache-entry-across-F.patch
+e2562a7fc0e9e29bf134ead3b7b2aa15a96640a4505ef72a17a93f0dcd1a36a8  chromium/0043-M156-Vulnerability-Stop-using-map-iterator-after-mod.patch
