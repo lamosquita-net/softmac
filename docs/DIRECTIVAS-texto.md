@@ -216,6 +216,30 @@ Las superadas o cumplidas están en [`DIRECTIVAS-archivo.md`](DIRECTIVAS-archivo
 
 ## Organización
 
+<a id="d-arranque-ligero"></a>
+- **Documentos de arranque ligeros, revisados en cada relevo** (Titín, 08-12-2026; COORDINACIÓN-67). Motivo: el
+  07-12, COORDINACIÓN-67 arrancó al 30 % del contexto solo con lo que lee al empezar. Ese día se aligeraron
+  `coordinacion.md`, `TAREAS.md`, `ARRANQUE.md`, `DIRECTIVAS.md` y el índice de la memoria
+  (#1335–#1338) sin perder ninguna línea: lo largo pasó a ficheros de archivo enlazados.
+  - **En cada relevo de COORDINACIÓN** se miran estos tamaños; si alguno pasa su límite, se encarga a ARQUITECTURA
+    aligerarlo:
+
+    | Fichero | Límite |
+    |---|---|
+    | `FlyWeb/docs/coordinacion.md` | 20 KB |
+    | `docs/TAREAS.md` | 120 KB |
+    | `docs/DIRECTIVAS.md` (índice) | 35 KB |
+    | `MEMORY.md` de la memoria de agentes (índice) | 10 KB; una línea ≤ 150 caracteres por recuerdo |
+
+  - **El día 1 de cada mes**, el mes anterior de `coordinacion.md` pasa a `FlyWeb/docs/coordinacion/archivo-AAAA-MM.md`,
+    aunque no llegue al límite.
+  - **Cómo se aligera:** por PR, moviendo y no borrando: el texto pasa tal cual a su fichero de archivo o de texto
+    completo, enlazado desde el índice. Antes de fusionar se comprueba que no se pierde ninguna línea (`comm` entre el
+    antes y el conjunto del después: 0 líneas sin destino). La memoria de agentes guarda copia del índice anterior en
+    `archivo/`.
+  - **Aviso además de los tamaños:** si un agente arranca por encima del ~20 % del contexto antes de trabajar, toca
+    aligerar aunque ningún fichero pase su límite.
+
 <a id="d-primera-funcional"></a>
 - **Primera versión funcional; lo menor se afina después** (Titín, 28-10): un arreglo menor (fuera del objetivo
   garantizado o de poco alcance, como la Futura en Sequoia) entra en una versión con lo que funcione en la primera

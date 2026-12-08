@@ -71,6 +71,7 @@ y aquí se añade su línea.
 
 ## Organización
 
+- **Documentos de arranque ligeros, revisados en cada relevo** (08-12): COORDINACIÓN mira cuatro tamaños; si uno pasa su límite, aligera ARQUITECTURA por PR sin perder ninguna línea; el día 1, el mes anterior de `coordinacion.md` al archivo. [texto](DIRECTIVAS-texto.md#d-arranque-ligero)
 - **Primera versión funcional; lo menor se afina después** (28-10): solo bloquean una regresión o un fallo de seguridad. [texto](DIRECTIVAS-texto.md#d-primera-funcional)
 - **Versión intermedia solo si compensa** (28-10): solo por regresión o fallo explotado y con el nivel siguiente a más de ~3 días; COORDINACIÓN anota motivo y cuenta. [texto](DIRECTIVAS-texto.md#d-intermedia)
 - **Revisión de gastos** (28-10): COORDINACIÓN revisa `CONSUMO.md` y `get_session` en cada relevo y a diario; propone bajar modelo o esfuerzo; decide Titín. [texto](DIRECTIVAS-texto.md#d-gastos)
