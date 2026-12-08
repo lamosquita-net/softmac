@@ -16,7 +16,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 |---|---|---|---|
 | chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0037` | **`bd7b1e0b48`** (tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
-| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0003` | **`48d3efa942`** (tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
+| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0004` | **`3197429578`** (tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
 | leveldb | `a79c687227` (`siguiente-4/leveldb/0001`) | — | — |
 
@@ -666,10 +666,33 @@ en el mensaje del commit de V8). Verificado con `git apply --cached` sobre `cddc
 - **Para D8-LINUX:** `d8`, mjsunit `sandbox/regress/regress-590962346` (necesita `v8_enable_sandbox` y el modo de
   pruebas del *sandbox*).
 
+## `brave-core/0004`: V8, Maglev no fija los *phi* de receptor de excepción a la ranura del parámetro (crbug 592533078)
+
+**Merge oficial a la 15.6 `d4ad2b3770`** (15.6.75.106; main `5cb7df043a`; bugs 593678537 y 592533078; 08-12). Gravedad
+sin publicar. Es la pareja en la 15.6 del merge de la 15.9 `60cf6efeac`, que estaba en «Pendientes». El código y la
+prueba aplican tal cual sobre `siguiente-4/brave-core/0001`–`0015` y `siguiente-5/brave-core/0001`–`0003`. Verificado con
+`git apply --cached` sobre `48d3efa942`: árbol **`3197429578`**.
+
+- **El fallo (confusión de tipos):** en el asignador de registros de Maglev, los bloques de excepción no *inline* fijaban
+  el *phi* del receptor a la ranura de pila del parámetro receptor sin comprobar interferencias. Esa ranura ya es del
+  valor inicial del receptor y la comparten bloques `catch` seguidos, así que un trampolín de excepción que escribe un
+  receptor Smi podía pisar un puntero vivo a HeapNumber.
+- **El arreglo:** se quita ese caso especial; los *phi* de receptor de excepción usan la asignación normal de registros
+  y ranuras. Prueba mjsunit `maglev/regress-592533078.js`.
+- **Época de caché:** cambia código optimizado (Maglev). Misma nota que `brave-core/0001`: la subida 41→42 lo cubre solo
+  si va en la 3.3.0; en una versión posterior, hay que subirla otra vez con esa versión.
+- **Para D8-LINUX:** `d8`, mjsunit `maglev/regress-592533078` y `maglev/*`.
+
 ## Pendientes
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **V8 15.9 `a73be17f0d` [M159] [turboshaft] `CanCover` más estricto, sin evaluar dos veces una carga** (crbug
+  585625637; main `63f1e5dd94`; Change-Id `Ibe2fe15c5f…`, 08-12). `InstructionSelector::CanCover` dejaba cubrir un nodo
+  ya usado en registro (p. ej. al casar direcciones en x64) o usado dos veces por el mismo nodo, y una misma carga podía
+  materializarse en registro y plegarse además como operando de memoria: dos lecturas. Gravedad sin publicar; x64, Mac y
+  Linux. En nuestra 15.6 **no aplica** tal cual (`instruction-selector.cc`). Se espera su merge a la 15.6 (el de Maglev
+  del mismo autor ya llegó: `brave-core/0004`). Diff en el scratchpad `n1612/ts`.
 - **V8 15.9 `184e9d7c2a` [M159] [sandbox][wasm] Descomprimir parámetros *tagged*** (crbug 588202889, 336507783;
   main `de018b9af0`; Change-Id `I9879c46ae8…`; merge del 20-11, visto el 08-12 al llegar su puerto a loong64
   `631f9cc120`, que no aplica). Capa extra de defensa del *sandbox*: descomprime al entrar los parámetros *tagged* de
@@ -749,10 +772,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   sus mutaciones posteriores se saltaban versiones del árbol, actualizaciones de `Range`, invalidaciones de `NodeList` y
   `MutationObserver`. En la 156 no aplica (`fragment_parser.{cc,h}` son distintos). Se espera su merge M156. Diff en el
   scratchpad `n1125/fp`.
-- **V8 15.9 `60cf6efeac` [M159] maglev, los *phi* de receptor de excepción no se fijan a la ranura del parámetro**
-  (crbug 592533078; main `5cb7df043a`; Change-Id `If86ce0fd2f…`, 07-12). Confusión de tipos: un trampolín de excepción
-  podía escribir un Smi encima de un puntero a HeapNumber vivo. No aplica en nuestra 15.6 (`maglev-regalloc.cc`
-  distinto). Se espera su merge a la 15.6. Diff en el scratchpad `n1125/mg`.
 - **V8 15.9 `9651a1a12a` [M159] [snapshot][sandbox], sin `LocalIsolate::AsIsolate()` fuera del hilo principal**
   (crbugs 590863690 y 592453996; main `bea67dfc76`; Change-Id `I462485237…`, 07-12). No aplica tal cual en nuestra V8
   15.6 (`local-isolate.h` cambia; la prueba de *sandbox* no existe). Gravedad sin publicar. Se espera su merge a la 15.6.

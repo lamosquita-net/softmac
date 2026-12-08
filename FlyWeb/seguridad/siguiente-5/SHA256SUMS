@@ -40,3 +40,4 @@ b7fdb089ce2859bc29358a2c676e7abf8ed565ef1389a82aa79d25583f9e1706  chromium/0030-
 9b94e7cc28c386bd718de585a90bdbe77b883c7631e1040f18ab9b2c00d43715  chromium/0035-M156-serial-Fix-Flush-and-data-pipe-I-O-handling-in-.patch
 977e32b14efea7d26ac393eadc2de56f02377edbb89242545e250ae0bc98a5de  chromium/0036-M156-Snapshot-image-resource-sets-before-iterating-i.patch
 117d8816c20fadd9abdbc5109b93098ce2eebaba50adbaf28ae6c40a0dbf16ef  chromium/0037-M156-Use-strict-loader-deferral-when-freezing-Shared.patch
+881edff630ebb04970b039a95820d9fabf430704087a97b62ccb8d053f92e598  brave-core/0004-v8-don-t-pin-Maglev-exception-receiver-phis-to-the-p.patch
