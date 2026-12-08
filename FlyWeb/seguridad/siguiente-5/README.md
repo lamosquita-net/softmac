@@ -856,6 +856,13 @@ con `git apply --cached`: árbol **`1833cd57cf`**. Gravedad sin publicar.
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `1bccae4f3b` [M159] Red, los `ConnectJob` ya no se destruyen unos a otros de forma reentrante** (crbug 589666177;
+  bug de merge 593322287; main `37c70c8dcd`; Change-Id `I4b0c00b4f6…`, 08-12; *Pure-Cherry-Pick*). Con DoH,
+  `FlushWithError()` vaciaba `jobs_` de cada grupo y destruir un `ConnectJob` podía destruir otros y borrar el grupo que
+  se estaba recorriendo (UAF en `TransportClientSocketPool`); ahora las destrucciones se encolan y se hacen al salir de
+  cada método público. Gravedad sin publicar; Mac y Linux, servicio de red. **No aplica a la 156**: fallan
+  `transport_client_socket_pool.{cc,h}`. Brave no parchea `net/socket/`. Se espera su merge M156; diff en el scratchpad
+  `n2155/m159`.
 - **8154 `0df9c21e4f` [M159] Accesibilidad, `AXBlockFlowData` con fragmentos sin `LayoutObject`** (crbug 589705850,
   arreglo de 594717234; Change-Id `If4f574d9a8…`, 08-12). Parche corto: con `content-visibility: auto` bloqueado, un
   `AXInlineTextBox` en caché podía reconstruir `AXBlockFlowData` sobre fragmentos cuyo `LayoutObject` ya es nulo. Gravedad
