@@ -42,3 +42,5 @@ b7fdb089ce2859bc29358a2c676e7abf8ed565ef1389a82aa79d25583f9e1706  chromium/0030-
 117d8816c20fadd9abdbc5109b93098ce2eebaba50adbaf28ae6c40a0dbf16ef  chromium/0037-M156-Use-strict-loader-deferral-when-freezing-Shared.patch
 881edff630ebb04970b039a95820d9fabf430704087a97b62ccb8d053f92e598  brave-core/0004-v8-don-t-pin-Maglev-exception-receiver-phis-to-the-p.patch
 6ed43dff0bb8e7cddd0fd71ab45b77b7e7670cc25e8ca1c9689cfb3238e920ef  chromium/0038-M156-Mark-local-mask-image-references-as-tree-scoped.patch
+d5d695fa65198832533db9f7f1e7232a5e04b81ebfda7b03c4b2afb36a99c71c  chromium/0039-M156-Share-removal-logic-between-RemoveChild-and-Par.patch
+bf7f74d80cbdc47c91b65a30e0569f4e9ebf25e7c7bacd6fe43d950e7d7618d3  chromium/0040-M156-permissions-Guard-PermissionPromptBubble-ShowBu.patch

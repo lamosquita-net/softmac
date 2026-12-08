@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0038` | **`f9959cf8ba`** (tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0040` | **`080c58c2fd`** (tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0004` | **`3197429578`** (tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -631,6 +631,39 @@ limpio y cambia exactamente las mismas líneas. Va con autor y fechas originales
   y las WPT `css/css-masking/crashtests/mask-image-local-mask-shadow-dom-crash.html` y
   `css/css-masking/mask-image/mask-image-url-local-mask-shadow-dom.html`.
 
+## `chromium/0039`: [M156] DOM, `ParserRemoveChild()` comparte la lógica de `RemoveChild()` (crbug 593211514)
+
+8078 **`912ca7ff1f`** (08-12; main `3d6e67b274`; Change-Id `I6a152baa9a…`; bugs 593916714 y 593211514). Es el merge M156 que
+esperaba en «Pendientes» la 8154 `2c03dff4ff` (su versión M159 no aplicaba en la 156); sale de ahí. Aplica limpio, con su
+WPT. Va con autor y fechas originales. Verificado con `git apply --cached` sobre `f9959cf8ba`: árbol **`eee3dce1a5`**.
+Gravedad sin publicar. Brave no parchea `container_node.{cc,h}`.
+
+- **El fallo:** `ContainerNode::ParserRemoveChild()` duplicaba `RemoveChild()` pero se saltaba pasos previos
+  (`RemoveFocusedElementOfSubtree()`, `WillRemoveChild()` con `NodeWillBeRemoved()` y el aviso a `DisplayLockContext`, y el
+  `CHECK(IsInParentChildList())`). Las retiradas del analizador (p. ej. el algoritmo de la «agencia de adopción» de HTML)
+  dejaban estado viejo en la selección, los `Range`, los `NodeIterator`, la asignación de *slots*, el `StyleEngine`, el
+  `EventHandler` y el foco.
+- **El arreglo:** las dos funciones comparten la lógica de retirada.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** la WPT `html/syntax/parsing/adoption-agency-remove-steps.html`.
+
+## `chromium/0040`: [M156] Permisos, `PermissionPromptBubble::ShowBubble()` vigilado alrededor de `Show()` (crbug 589392169)
+
+8078 **`7c2149430e`** (08-12; main `5f43a4d97c`; Change-Id `Ib3e2d14ab7…`; bugs 592896428 y 589392169). No estaba en el
+corpus. Aplica limpio, con su prueba. Va con autor y fechas originales. Verificado con `git apply --cached` sobre
+`eee3dce1a5`: árbol **`080c58c2fd`**. Gravedad sin publicar. Brave sustituye `permission_prompt_bubble_base_view.{cc,h}`
+(`chromium_src` y un `.patch`), pero este merge toca `permission_prompt_bubble.{cc,h}` y solo añade una prueba al
+*browsertest* de la vista base.
+
+- **El fallo (uso tras liberar):** dentro de `ShowBubble()`, `prompt_bubble->Show()` podía activar, enfocar o cambiar de
+  pestaña de forma síncrona (p. ej. al restaurar el foco en una vista dividida) y destruir el `PermissionPromptBubble`
+  mientras `ShowBubble()` seguía en la pila.
+- **El arreglo:** un `WeakPtr` alrededor de `Show()`; la burbuja y el *widget* se vuelven a leer del *tracker* antes de
+  observar el *widget*; `parent_was_visible_when_activation_changed_` se inicializa y `CleanUpPromptBubble()` comprueba
+  el *widget* nulo.
+- **Alcance:** Mac y Linux, navegador.
+- **Para LOCAL y D8-LINUX:** `browser_tests --gtest_filter='PermissionPromptBubbleBaseViewBrowserTest.ShowBubbleDoesNotUafWhenTabSwitchesDuringShow'`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -705,6 +738,17 @@ prueba aplican tal cual sobre `siguiente-4/brave-core/0001`–`0015` y `siguient
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `1adfd4db1b` [M159] [Vulnerability] *Contextual tasks*, sin iterador de mapa tras avisar al modelo** (crbug
+  590071827, también 592897172; main `6d553ad547`; Change-Id `I9d4478fd24…`, 08-12). `GetOrCreateInputStateModel()`
+  guardaba un iterador de un `flat_map` mientras `SetIdentityState()` y `UpdateConfig()` avisaban a suscriptores que
+  podían volver a entrar e insertar en el mismo mapa (iterador inválido). Gravedad sin publicar; navegador. En la 156
+  **no aplica** tal cual (`contextual_tasks_web_contents_user_data.cc` y su prueba). Es una función de Google; no he
+  comprobado si está activa en FlyWeb. Se espera su merge M156; diff en el scratchpad `n1810/m159`.
+- **8154 `0df9c21e4f` [M159] Accesibilidad, `AXBlockFlowData` con fragmentos sin `LayoutObject`** (crbug 589705850,
+  arreglo de 594717234; Change-Id `If4f574d9a8…`, 08-12). Parche corto: con `content-visibility: auto` bloqueado, un
+  `AXInlineTextBox` en caché podía reconstruir `AXBlockFlowData` sobre fragmentos cuyo `LayoutObject` ya es nulo. Gravedad
+  sin publicar; Mac y Linux, *renderer* (solo con accesibilidad activa). En la 156 el código aplica; falla el bloque de
+  prueba (`ax_inline_text_box_test.cc`). Se espera su merge M156; diff en el scratchpad `n1810/m159`.
 - **V8 15.9 `a73be17f0d` [M159] [turboshaft] `CanCover` más estricto, sin evaluar dos veces una carga** (crbug
   585625637; main `63f1e5dd94`; Change-Id `Ibe2fe15c5f…`, 08-12). `InstructionSelector::CanCover` dejaba cubrir un nodo
   ya usado en registro (p. ej. al casar direcciones en x64) o usado dos veces por el mismo nodo, y una misma carga podía
@@ -725,11 +769,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   (estable). Gravedad sin publicar; Mac y Linux, *renderer*. En la 156 **no aplica** (`BlockNode::Layout()` recibe
   `break_token`/`early_break` sueltos en vez de `FragmentationLayoutInput`; `SameSizeAsLayoutObject` distinto). Se espera
   su merge M156; diff en el scratchpad `n1047`.
-- **8154 `2c03dff4ff` [M159] DOM, `ParserRemoveChild()` comparte la lógica de `RemoveChild()`** (crbug 593211514; main
-  `3d6e67b274`; Change-Id `I6a152baa9a…`, 08-12). Las retiradas del analizador (p. ej. el algoritmo de la «agencia de
-  adopción» de HTML) se saltaban pasos previos como `WillRemoveChild()` y dejaban estado viejo en la selección, los
-  `Range`, la asignación de *slots* y el `StyleEngine`. Gravedad sin publicar; Mac y Linux, *renderer*. En la 156 **no
-  aplica** (`container_node.h`). Se espera su merge M156; diff en el scratchpad `n0205/m159`.
 - **8154 `9309aa081c` [M159] `NavigationRequest` se vigila alrededor de `AddOrUpdateFrameEntry()`** (crbug 590077502;
   main `d92260059e`; Change-Id `I8fd4946428…`, 08-12). Al sustituir la entrada raíz de una `NavigationEntry` sin sitio,
   se podía soltar la última `SiteInstance`, cerrar el proceso y expulsar de la BFCache la página que se estaba
