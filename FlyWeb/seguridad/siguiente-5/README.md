@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0046` | **`c4c7021077`** (tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0047` | **`e6b96ea454`** (tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0004` | **`3197429578`** (tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001` | **`1833cd57cf`** |
@@ -767,6 +767,26 @@ el original y añade código, sin macros) y de `html_canvas_element.cc` (el merg
   `--gtest_filter='NodeTest.moveBefore_DetachInDisplayLockedSubtree:NodeTest.moveBefore_DirtyStyleRecalcRootMovedViaDirtySlotIntoLock:NodeTest.SingleStyleRecalcRootDetachedWhenMovedIntoDisplayLock:*HTMLCanvasElementTest.MoveBeforeIntoDisplayLockedElementDetachesLayout*'`
   y la WPT `html/canvas/element/manual/draw-element-image/privacy/box-reflect-images-ignored.tentative.https.sub.html`.
 
+## `chromium/0047`: [M156] Credenciales HTTP, `LoginHandler` vigila su propia vida al avisar a los demás y al desmontarse (crbug 591012090)
+
+8078 **`2d0b2847c5`** (08-12; main `b6d6d1af5b`; Change-Id `Ia675172adf…`; bugs 593678185 y 591012090). Es el merge
+M156 de la 8154 `b05530db5a`, que estaba en «Pendientes» (allí no aplicaba; este aplica limpio, con sus pruebas). Va con
+autor y fechas originales. Verificado con `git apply --cached` sobre `c4c7021077`: árbol **`e6b96ea454`**. Gravedad sin
+publicar. Brave no parchea ni sustituye ninguno de los ficheros. El cambio de `login_handler_android.cc` no se compila
+en Mac ni en Linux.
+
+- **El fallo:** `LoginHandler::SetAuth()` y `CancelAuth()` avisaban a los demás *handlers* y cerraban su diálogo antes
+  de llamar a `auth_required_callback_`; si eso provocaba una navegación o un cambio de `WebContents` síncrono (por
+  ejemplo, `PopunderPreventer` activando un *popup* descartado y `LoginTabHelper` reiniciando su *handler*), el propio
+  *handler* y su `WebContents` se destruían mientras seguían en la pila (UAF).
+- **El arreglo:** comprobación con `WeakPtr` tras `NotifyAuthSupplied()`, `NotifyAuthCancelled()` y `CloseContents()`,
+  con salida temprana; las credenciales se pasan desde la pila; `NotifyOtherHandlers()` recibe un `WeakPtr`; la
+  limpieza del destructor pasa a `PrepareForDestruction()`, que `LoginHandlerViews` llama antes de cerrar su diálogo.
+  Cambio de comportamiento: si el *handler* se destruye a mitad, el *callback* pendiente ya no se ejecuta.
+- **Alcance:** Mac y Linux, proceso del navegador (diálogo de autenticación HTTP).
+- **Para LOCAL y D8-LINUX:** `unit_tests` con `--gtest_filter='LoginHandlerWithWebContentsTest.*'` y `browser_tests`
+  con `--gtest_filter='LoginHandlerViewsDiscardBrowserTest.*'`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -898,12 +918,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   destruir o desactivar el *frame* o apagar el `PermissionManager`, y el bucle seguía con el puntero viejo. Gravedad sin
   publicar; Mac y Linux, proceso del navegador. En la 156 **no aplica**: falla `components/permissions/permission_manager.cc`.
   Se espera su merge M156; diff en el scratchpad `n2115/m159b`.
-- **8154 `b05530db5a` [M159] `LoginHandler`, su vida se vigila al avisar a los demás y al desmontarse** (crbug 591012090;
-  main `b6d6d1af5b`; Change-Id `Ia675172adf…`, 07-12). `SetAuth()` y `CancelAuth()` avisaban a los demás *handlers* y
-  cerraban su diálogo antes del *callback*; eso podía destruir el propio *handler* y su `WebContents` (p. ej. con
-  `PopunderPreventer`), que se seguían usando. Gravedad sin publicar; Mac y Linux. En la 156 **no aplica**: fallan
-  `login_handler.cc` y la prueba de navegador. Brave no parchea esos ficheros. Se espera su merge M156; diff en el
-  scratchpad `n2008/m159`.
 - **8154 `fc994536dd` [M159] Restaurar ventana, el grupo de pestañas enfocado solo se aplica al restaurar la ventana
   entera** (crbugs 585798277 y 579214222; main `6045ca7ac2`; Change-Id `Ie429814802…`, 07-12). En
   `TabRestoreServiceHelper::RestoreEntryById()`, al restaurar la última pestaña o grupo de una ventana cerrada,
