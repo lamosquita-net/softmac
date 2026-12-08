@@ -30,3 +30,4 @@ a38eaf079ace6d8cdbc7ecf795cabd83b9ad8ec9658edc83c0e5102a43849b5e  chromium/0024-
 9de614d9b520308dbeb88c26efe600f01a9f9371b4d9b2188dcc030c3886b264  chromium/0025-M156-Don-t-blur-form-controls-synchronously-on-field.patch
 2dd0b8ee53dfaf139415574b03d9a352207f5a3dc4cc9e5756a8c563404f8606  chromium/0026-M156-frame-Prevent-mutating-LocalFrameView-plugins_-.patch
 c6098d3c81dbe31321705cbb59e04bf609c70e17ba07e16a8a1a65f2fb1783c4  chromium/0027-M156-Track-BFCache-buffered-bytes-via-RAII-on-loader.patch
+89d08691c2f1ff39fb7b0242220a28cb573ef330d53fcebeda04ae304327906b  chromium/0028-M156-bluetooth-Avoid-reentry-during-WebBluetoothServ.patch

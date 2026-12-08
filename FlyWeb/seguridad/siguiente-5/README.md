@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0027` | **`052bf5669e`** (tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0028` | **`f1ebc49f04`** (tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0003` | **`48d3efa942`** (tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -464,6 +464,19 @@ aquí; ningún `chromium_src` ni parche de Brave en `third_party/blink` usa las 
   (el nombre `Fecher` es el de la prueba original) y las pruebas modificadas de `MojoURLLoaderClient*`,
   `ResourceRequestSender*` y `URLLoader*`.
 
+## `chromium/0028`: [M156] Web Bluetooth, sin reentrada al destruir `WebBluetoothServiceImpl` (crbug 590071820)
+
+8078 **`833700bae3`** (08-12; main `158a12beda`; Change-Id `I5f063049dc…`). No estaba en el corpus. Aplica limpio, con su
+prueba. Va con autor y fechas originales. Verificado con `git apply --cached` sobre `052bf5669e`: árbol
+**`f1ebc49f04`**. Gravedad sin publicar. Brave no parchea `web_bluetooth_service_impl.cc`; sus `chromium_src` de
+Bluetooth son los controladores del selector (`components/permissions/bluetooth_*_controller`), que no cambian aquí.
+
+- **El fallo:** al destruirse `WebBluetoothServiceImpl`, cerrar el selector o el aviso de escaneo podía disparar
+  observadores de `WebContents` o del `BluetoothDelegate` que volvían a entrar en el servicio a medio destruir.
+- **El arreglo:** el destructor da de baja esos observadores antes de destruir los miembros.
+- **Alcance:** Mac y Linux, proceso del navegador (Web Bluetooth).
+- **Para LOCAL y D8-LINUX:** `content_unittests --gtest_filter='WebBluetoothServiceImplTest.*DuringDestruction'`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -521,6 +534,12 @@ en el mensaje del commit de V8). Verificado con `git apply --cached` sobre `cddc
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `9309aa081c` [M159] `NavigationRequest` se vigila alrededor de `AddOrUpdateFrameEntry()`** (crbug 590077502;
+  main `d92260059e`; Change-Id `I8fd4946428…`, 08-12). Al sustituir la entrada raíz de una `NavigationEntry` sin sitio,
+  se podía soltar la última `SiteInstance`, cerrar el proceso y expulsar de la BFCache la página que se estaba
+  restaurando, destruyendo el `NavigationRequest` en curso. Gravedad sin publicar; Mac y Linux, proceso del navegador.
+  En la 156 **no aplica**: falla `navigation_request.cc` (que Brave además parchea y sustituye con `chromium_src`). Se
+  espera su merge M156; diff en el scratchpad `n0058/m159`.
 - **8154 `d526109377` [M159] `RenderProcessHostIsReadyObserver` se borra antes de ejecutar su tarea** (crbug 589891956;
   main `12f5e29455`; Change-Id `I2db36a49fc…`, 07-12). Si la tarea destruía el `RenderProcessHost` de forma síncrona, el
   observador se borraba dos veces. Gravedad sin publicar; Mac y Linux, proceso del navegador. **El código aplica limpio
