@@ -35,3 +35,6 @@ c6098d3c81dbe31321705cbb59e04bf609c70e17ba07e16a8a1a65f2fb1783c4  chromium/0027-
 b7fdb089ce2859bc29358a2c676e7abf8ed565ef1389a82aa79d25583f9e1706  chromium/0030-M156-Guard-RenderProcessGone-against-deleting-this.patch
 611afada703b8195a72df779615b15676fa750764287b504c699071e69f861dc  chromium/0031-M156-Validate-BFCache-commit-params-in-CommitPageAct.patch
 4867c0047fd9f36db5cfcc95abcaa2cf17441840e5de31864360b078da6b329d  chromium/0032-M156-Delete-RenderProcessHostIsReadyObserver-before-.patch
+627b73a586a78c7c3f463f7ecc5fa97dc4e98888ebdcf1cc95112b79f5b7ac29  chromium/0033-M156-gamepad-Require-a-minimum-size-for-Switch-contr.patch
+992628b13e97d4eb8bbe41c8fb719d6cef6e6530498912015517674e627bd66b  chromium/0034-M156-Pause-MojoURLLoaderClient-BodyBuffer-instead-of.patch
+9b94e7cc28c386bd718de585a90bdbe77b883c7631e1040f18ab9b2c00d43715  chromium/0035-M156-serial-Fix-Flush-and-data-pipe-I-O-handling-in-.patch

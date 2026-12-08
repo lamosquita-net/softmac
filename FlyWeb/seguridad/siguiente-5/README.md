@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0032` | **`5bf9f1a160`** (tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0035` | **`73c3918065`** (tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0003` | **`48d3efa942`** (tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | — | — |
@@ -543,6 +543,45 @@ mensaje). El código aplica limpio. Va con autor y fechas originales. Verificado
 - **Para LOCAL y D8-LINUX:** `content_unittests --gtest_filter='RenderProcessHostUnitTest.PostTaskWhenProcessIsReadyCleanupDuringTask'`
   y `content_browsertests --gtest_filter='RenderProcessHostTestBase.EarlySwapCrashedFrameInRenderViewReady'`.
 
+## `chromium/0033`: [M156] Gamepad, tamaño mínimo de los informes de salida de los mandos de Switch (crbug 589385544)
+
+8078 **`ab4f563400`** (08-12; main `5b89d44620`; Change-Id `I94fb09919a…`; *Pure-Cherry-Pick*). Sustituye a la espera
+del M159 8154 `4c4f4f87de` (sale de «Pendientes»). Aplica limpio sobre la serie, con su prueba. Va con autor y fechas
+originales. Verificado con `git apply --cached` sobre `5bf9f1a160`: árbol **`498f0a894c`**. Gravedad sin publicar.
+Brave solo parchea `game_controller_data_fetcher_mac.mm`, otro fichero.
+
+- **El fallo:** sin descripción pública; por las pruebas, `NintendoController` aceptaba dispositivos con un informe de
+  salida más corto que el mínimo.
+- **El arreglo:** `Create()` rechaza los tamaños de informe de salida por debajo del mínimo.
+- **Alcance:** Mac y Linux, servicio de dispositivos (mandos HID).
+- **Para LOCAL y D8-LINUX:** `device_unittests --gtest_filter='NintendoControllerTest.*OutputReportSizes'`.
+
+## `chromium/0034`: [M156] BFCache, `MojoURLLoaderClient::BodyBuffer` se pausa en vez de tirar trozos (crbug 590196192)
+
+8078 **`8ce1b24355`** (08-12; main `02a709af1e`; Change-Id `I48a7929a51…`). Continúa `0027` (mismo crbug). No estaba en el
+corpus. Aplica limpio encima de `0027`, con sus pruebas. Va con autor y fechas originales. Verificado con
+`git apply --cached` sobre `498f0a894c`: árbol **`3a61ca1af5`**. Gravedad sin publicar. Brave no toca
+`mojo_url_loader_client.cc`.
+
+- **El fallo:** al pasar el límite de búfer de la BFCache, `BodyBuffer` descartaba trozos del cuerpo y el *loader* podía
+  desmontarse antes de vaciar lo que tenía.
+- **El arreglo:** con la bandera `kPauseBodyBufferOnBackForwardCacheLimitExceeded` (activa), deja de leer del *pipe* sin
+  tirar datos y retrasa `OnComplete(net::OK)` hasta vaciar el búfer.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** `blink_platform_unittests --gtest_filter='*WebMojoURLLoaderClientTest.DeferredWithBackForwardCache*:BackgroundResourceFecherTest.BufferIncomingExceedLimitThenResumePreservesFullBody'`.
+
+## `chromium/0035`: [M156] Web Serial, `Flush()` y la E/S del *data pipe* en `BluetoothSerialPortImpl` (crbug 585117773)
+
+8078 **`6ed8547ad5`** (08-12; main `d6a8b2bc32`; Change-Id `I242389c8e8…`; *Pure-Cherry-Pick*, idéntico al M159). Sustituye a
+la espera del M159 8154 `8f7fd4840b` (sale de «Pendientes»). Aplica limpio, con su prueba. Va con autor y fechas
+originales. Verificado con `git apply --cached` sobre `3a61ca1af5`: árbol **`73c3918065`**. Gravedad sin publicar.
+Brave no toca `services/device/serial`.
+
+- **El fallo:** sin descripción pública; `Flush()` y la lectura y escritura del *data pipe* de los puertos serie por
+  Bluetooth no manejaban bien los *pipes* llenos, vacíos o cerrados a mitad de operación.
+- **Alcance:** Mac y Linux, servicio de dispositivos.
+- **Para LOCAL y D8-LINUX:** `services_unittests --gtest_filter='BluetoothSerialPortImplTest.*'`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -600,20 +639,11 @@ en el mensaje del commit de V8). Verificado con `git apply --cached` sobre `cddc
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
-- **8154 `8f7fd4840b` [M159] Web Serial, `Flush()` y la E/S del *data pipe* en `BluetoothSerialPortImpl`** (crbug
-  585117773; main `d6a8b2bc32`; Change-Id `I242389c8e8…`, 08-12; *Pure-Cherry-Pick*). Sin descripción pública del fallo.
-  Gravedad sin publicar; Mac y Linux, servicio de dispositivos (puertos serie por Bluetooth). **Aplica limpio en la 156**,
-  con su prueba. Brave no parchea ese fichero. Se espera su merge M156; diff en el scratchpad `n0205/m159`.
 - **8154 `2c03dff4ff` [M159] DOM, `ParserRemoveChild()` comparte la lógica de `RemoveChild()`** (crbug 593211514; main
   `3d6e67b274`; Change-Id `I6a152baa9a…`, 08-12). Las retiradas del analizador (p. ej. el algoritmo de la «agencia de
   adopción» de HTML) se saltaban pasos previos como `WillRemoveChild()` y dejaban estado viejo en la selección, los
   `Range`, la asignación de *slots* y el `StyleEngine`. Gravedad sin publicar; Mac y Linux, *renderer*. En la 156 **no
   aplica** (`container_node.h`). Se espera su merge M156; diff en el scratchpad `n0205/m159`.
-- **8154 `4c4f4f87de` [M159] Gamepad, tamaño mínimo de los informes de salida de los mandos de Switch** (crbug
-  589385544; main `5b89d44620`; Change-Id `I94fb09919a…`, 08-12; *Pure-Cherry-Pick*). Sin descripción pública. Gravedad
-  sin publicar; Mac y Linux, servicio de dispositivos. En la 156 **no aplica** (`nintendo_controller.cc`). Brave solo
-  parchea `game_controller_data_fetcher_mac.mm`, otro fichero. Se espera su merge M156; diff en el scratchpad
-  `n0205/m159b`.
 - **8154 `9309aa081c` [M159] `NavigationRequest` se vigila alrededor de `AddOrUpdateFrameEntry()`** (crbug 590077502;
   main `d92260059e`; Change-Id `I8fd4946428…`, 08-12). Al sustituir la entrada raíz de una `NavigationEntry` sin sitio,
   se podía soltar la última `SiteInstance`, cerrar el proceso y expulsar de la BFCache la página que se estaba
