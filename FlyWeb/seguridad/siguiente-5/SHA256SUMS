@@ -44,3 +44,5 @@ b7fdb089ce2859bc29358a2c676e7abf8ed565ef1389a82aa79d25583f9e1706  chromium/0030-
 6ed43dff0bb8e7cddd0fd71ab45b77b7e7670cc25e8ca1c9689cfb3238e920ef  chromium/0038-M156-Mark-local-mask-image-references-as-tree-scoped.patch
 d5d695fa65198832533db9f7f1e7232a5e04b81ebfda7b03c4b2afb36a99c71c  chromium/0039-M156-Share-removal-logic-between-RemoveChild-and-Par.patch
 bf7f74d80cbdc47c91b65a30e0569f4e9ebf25e7c7bacd6fe43d950e7d7618d3  chromium/0040-M156-permissions-Guard-PermissionPromptBubble-ShowBu.patch
+3b41456c9a99ae0f72e86d10cafdf35a656a226240aa8c5119baef42b83029e9  chromium/0041-M156-Guard-NavigationRequest-lifetime-across-AddOrUp.patch
+d9364cf772431f2204278e116e7fa756e93c6d81d9a4cc2d1c7e67c3985efd5a  chromium/0042-M156-css-Don-t-hold-a-StyleImageCache-entry-across-F.patch
