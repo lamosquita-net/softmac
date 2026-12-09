@@ -1448,6 +1448,16 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `42e9db1d33` [M159] `StyleEngine` y el registro de `TextTrack` al día con el documento dueño** (crbugs 591253717,
+  593678000; main `1a63e92f5c`; Change-Id `Ifcfa6eb4d8…`, 09-12). Al sacar o adoptar un `<video>`/`<audio>` en otro
+  documento, el `StyleEngine` antiguo conservaba la pista y podía ensuciar el estilo del elemento durante el recálculo del
+  documento nuevo. Gravedad sin publicar; Mac y Linux, *renderer*. **Aplica limpio a la 156** (con su prueba y su WPT); se
+  espera su merge M156. Diff en el scratchpad `n1805/42e9db1d33.diff`.
+- **8154 `6efb84dd1a` [M159] Filtros de `box-reflect` con máscara de otro origen marcados como contaminados** (crbugs
+  581885400, 595016816; main `5bda004141`; Change-Id `Icc3b0a28cc…`, 09-12; *Pure-Cherry-Pick*). Una reflexión con
+  máscara de otro origen podía llegar a un *canvas* dibujable (*html-in-canvas*, la función de `chromium/0067`, con
+  *origin trial*). Gravedad sin publicar; Mac y Linux, *renderer*. **Aplica limpio a la 156**; se espera su merge M156.
+  Diff en el scratchpad `n1805/6efb84dd.diff`.
 - **V8 15.9 `f6588ace60` [M159] [compiler], ranuras temporales del *gap resolver* direccionadas desde SP** (crbugs
   592265138, 593677044; main `154c344c90`; Change-Id `Ic8e4c469bb…`, 09-12). Tras ajustes dinámicos de SP, las ranuras
   temporales de los ciclos de movimientos se direccionaban desde FP y pisaban el área de argumentos o la pila anterior
