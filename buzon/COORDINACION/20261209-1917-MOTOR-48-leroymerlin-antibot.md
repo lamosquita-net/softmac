@@ -62,3 +62,11 @@ creo que sea la red** [I].
 - **Si es H4:** el `platformVersion` mínimo choca con la GPU en las 6,1/5,1. Se puede subir solo cuando la GPU lo
   admite, o aceptarlo. Lo vemos con datos.
 - **En ningún caso** excepciones por sitio ni WebGL falso.
+
+## Añadido (09-12): proveedor confirmado
+- **Es DataDome.** COORDINACIÓN-67 lo comprobó con una sola petición desde la 7,1. La respuesta trae `server: DataDome`,
+  `x-datadome: protected`, `x-dd-b: 1` y la cookie `datadome`. El paso 1 de §3 ya está hecho.
+- **El 403 de esa petición no dice nada de FlyWeb.** Se hizo con `curl`, sin JS y con su TLS, aunque el UA fuera de
+  Safari. DataDome bloquea así cualquier cliente sin JS.
+- **Lo que importa queda para la prueba A/B (pasos 2–5).** DataDome puntúa con su JS (`tags.js`): Client Hints, canvas,
+  WebGL y si hay automatización. Encaja con H1 y H2.
