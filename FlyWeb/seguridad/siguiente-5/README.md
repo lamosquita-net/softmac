@@ -1493,6 +1493,13 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `49f7afa7d4` [M159] PDF, `handleScriptingMessage()` valida el origen del remitente** (crbugs 589392173,
+  593676335; Change-Id `I5f6463c489…`, 09-12; Google adaptó las pruebas a la rama). Cualquier marco podía
+  registrarse como `parentWindow_` del visor de PDF y mandarle órdenes de *scripting* con `postMessage()`; ahora solo el
+  mismo origen, el origen del propio PDF y, para `print` e `initialize`, los marcos que lo incrustan. Gravedad sin
+  publicar; Mac y Linux, visor de PDF (extensión). **El código (`chrome/browser/resources/pdf/*.ts`) aplica limpio a la
+  156**; fallan pruebas (`post_message_proxy_test.ts`; `ink2_text_integration_test.ts` no existe). Brave solo parchea el
+  `manifest.json` del visor. Se espera su merge M156; diff en el scratchpad `n2105b/pdf.diff`.
 - **8154 `1345ae0dc5` [M159] DevTools, cabeceras COOP/COEP/CORP estrictas en las respuestas del servidor de depuración**
   (crbugs 584295143, 595017771; main `ac55f71103`; Change-Id `I9163724c32…`, 09-12; *Pure-Cherry-Pick*). Solo importa con
   `--remote-debugging-port`: la página que sirve ese servidor podía compartir *renderer* con una maliciosa y abrir el
