@@ -1493,6 +1493,12 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `1345ae0dc5` [M159] DevTools, cabeceras COOP/COEP/CORP estrictas en las respuestas del servidor de depuración**
+  (crbugs 584295143, 595017771; main `ac55f71103`; Change-Id `I9163724c32…`, 09-12; *Pure-Cherry-Pick*). Solo importa con
+  `--remote-debugging-port`: la página que sirve ese servidor podía compartir *renderer* con una maliciosa y abrir el
+  WebSocket de depuración desde su origen. Gravedad sin publicar; Mac y Linux. **No aplica limpio a la 156** (fallan
+  `devtools_http_handler.cc` y su prueba; `net/server/http_server.*` sí). Se espera su merge M156; diff en el scratchpad
+  `n2005/dt.diff`.
 - **8154 `6efb84dd1a` [M159] Filtros de `box-reflect` con máscara de otro origen marcados como contaminados** (crbugs
   581885400, 595016816; main `5bda004141`; Change-Id `Icc3b0a28cc…`, 09-12; *Pure-Cherry-Pick*). Una reflexión con
   máscara de otro origen podía llegar a un *canvas* dibujable (*html-in-canvas*, la función de `chromium/0067`, con
