@@ -70,3 +70,29 @@ creo que sea la red** [I].
   Safari. DataDome bloquea así cualquier cliente sin JS.
 - **Lo que importa queda para la prueba A/B (pasos 2–5).** DataDome puntúa con su JS (`tags.js`): Client Hints, canvas,
   WebGL y si hay automatización. Encaja con H1 y H2.
+
+## Añadido (09-12): prueba mínima (sustituye a la A/B de §3)
+**Datos de Titín:** FlyWeb 3.3.0 en la 7,1. En la misma máquina e IP entran Safari y Brave 1.99.56, así que **H4 queda
+descartada**. Lo que separa a FlyWeb de Brave es que no se identifica: H1 y H3, y H2 por no identificarse.
+
+**Hallazgo [V]:** FlyWeb sigue compilando `third_party/blink/renderer/modules/brave` (`navigator.brave`) y a la vez
+declara solo la marca «Chromium». Si eso se confirma en el paso 0, H3 entra en el mismo saco que H1: «Chromium» con API
+de Brave.
+
+**Prueba mínima** (como mucho 2 cargas de Leroy Merlin, en la 7,1):
+0. **Sin tocar Leroy Merlin.** En FlyWeb 3.3.0, sobre `about:blank`, anotar `'brave' in navigator` y
+   `JSON.stringify(navigator.userAgentData.brands)`. Aquí la consola sí vale.
+1. **Carga 1.** Perfil nuevo y protección contra huellas desactivada en la configuración global de Escudos de ese perfil.
+   Abrir `https://www.leroymerlin.es/` una sola vez, sin DevTools.
+   - **Si se bloquea:** no es el *farbling*. Queda la identidad (H1/H3) y se termina aquí.
+   - **Si entra:** hacer la carga 2.
+2. **Carga 2, solo si la 1 entra y como control.** Al menos 10 minutos después, perfil nuevo con los Escudos por
+   defecto.
+   - **Si se bloquea:** es **H2**.
+   - **Si también entra:** el bloqueo de Titín fue reputación pasajera de la IP o la cookie de un perfil ya marcado.
+     No hay que arreglar nada; seguir observando.
+
+**Arreglo previsto según el resultado:**
+- **Identidad:** marca honesta `"FlyWeb";v="158"` junto a «Chromium» y quitar `navigator.brave`, o dejarlo coherente
+  con lo que se declare. Lo decide Titín.
+- **H2:** *farbling* estable por sitio y perfil.
