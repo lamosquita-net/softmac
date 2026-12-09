@@ -1413,6 +1413,12 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `808655eec5` [M159] `Event::pseudoTarget()` ya no deja escapar nodos de *shadow DOM*** (crbugs 591885440,
+  595017546; main `a32ddd0bfb`; Change-Id `I5bb482a911…`, 09-12; *Pure-Cherry-Pick*). El *retargeting* usaba el
+  `TreeScope` del nodo, que cambia al sacarlo de la *shadow root*, y el objetivo no se borraba tras el reparto, así que se
+  podía recuperar volviendo a disparar el evento (fuga de nodos de *shadow roots* de agente de usuario a la página).
+  Función `EventPseudoTargetProperty`, estable en la 156. Gravedad sin publicar; Mac y Linux, *renderer*. **Aplica limpio
+  a la 156** (con su WPT); se espera su merge M156, como manda la regla. Diff en el scratchpad `n1705/pt.diff`.
 - **V8 15.9 `f6588ace60` [M159] [compiler], ranuras temporales del *gap resolver* direccionadas desde SP** (crbugs
   592265138, 593677044; main `154c344c90`; Change-Id `Ic8e4c469bb…`, 09-12). Tras ajustes dinámicos de SP, las ranuras
   temporales de los ciclos de movimientos se direccionaban desde FP y pisaban el área de argumentos o la pila anterior
