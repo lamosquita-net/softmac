@@ -128,6 +128,7 @@ Se han tomado las funciones que pasan a `stable` en Mac en cada hito [V: json5].
 | Espacios de color `srgb-linear`/`display-p3-linear` | no | `getContext('2d',{colorSpace:'srgb-linear'})` y `getContextAttributes()` | M (`novedades-motor.md`) |
 | WebTransport `headers` y `reliability` | no | `'reliability' in WebTransport.prototype` | S (red: QUIC, principio 13) |
 | Fledge y `AdInterestGroup` **retirados** | ausentes (Brave) | — | **coherente**: en 157 ya no están |
+| APIs de IA integrada (`LanguageModel`, `Summarizer`, `Translator`, `LanguageDetector`, `Writer`, `Rewriter`) | **no** (FlyWeb no las expone) | `typeof LanguageModel` | **no es de la 158**: en Mac ya son `stable` en la 156 y la 157 [V: json5], así que hoy, declarando 156, ya se nota. **Se quedan apagadas**: directiva «IA integrada de Chrome, apagada» (Titín, 03-12) en [`DIRECTIVAS.md`](../../docs/DIRECTIVAS.md). Lo vio LOCAL-25 con CfT 158 (03-12) |
 | Fuentes con eje `ital` variable, `::view-transition` como destino de eventos | no | difícil (pintura) | S |
 
 **Declarando 158**, además:
@@ -159,12 +160,32 @@ aclarar Titín.
   - BoringSSL 2ea3200c → ea9f3a34: de los 110 commits, en el ClientHello solo cambia la validación de los Trust Anchor
     IDs del borrador 06 (304dad3: longitud máxima; mismo código de extensión) [V].
   - **JA4 esperado: el mismo que el de 156** [I] [M].
+  - **Corrección (04-12, tras la medida de LOCAL-25).** Chrome 156 y 158 de verdad sí tienen el mismo JA4. FlyWeb no:
+    el estudio comparó Chromium con Chromium y se dejó fuera brave-core y los experimentos de variations. LOCAL-25 vio
+    dos extensiones de más en CfT 158 (TCP y QUIC):
+    - **0xca34 = Trust Anchor IDs** (`TLSEXT_TYPE_trust_anchors` en `include/openssl/tls1.h`, código provisional del
+      borrador). `kTLSTrustAnchorIDs` está **activa de serie** en la 156 y en la 158 [V: `net/base/features.cc`]. La
+      apaga brave-core (`chromium_src/net/base/features.cc`, «As 1.98»). **FlyWeb ya difiere de un Chrome 156**; no
+      lo causa declarar 158.
+    - **0x12e0 = `server_padding`** (`TLSEXT_TYPE_server_padding`, 4832; pide al servidor relleno en
+      EncryptedExtensions). Lo activa `kAddTLSServerHandshakePadding`, **apagada de serie** en la 156 y en la 158
+      [V]. Solo la enciende el experimento `PqcBandwidthExperiment` (`fieldtrial_testing_config.json`, igual en las
+      dos, con `AddTLSServerHandshakePaddingBytes: 0`). CfT la manda porque está en ese grupo de variations. **No
+      todos los Chrome 158 la mandan**, y no sabemos qué parte de la población [N].
+    - Detalle y propuesta: `buzon/COORDINACION/20261204-2300-MOTOR-48-inset-y-ja4.md`.
 - **HTTP/2 (huella «akamai»).** `http_network_session.cc` (los SETTINGS iniciales) es idéntico [V]. `spdy_session.cc`
   solo cambia cómo se drena una sesión [V]. **Esperado: igual** [M].
 - **QUIC.** `quic_context.*` es idéntico [V]. No he revisado los parámetros de transporte de QUICHE [N].
   **JA4Q: a medir** [M].
 - **Cabeceras.** El `Accept` de imágenes (con JPEG XL) es igual en 156–159 [V]. El de documentos no cambia por la
   retirada de XSLT [V: `network_utils.cc`].
+  - **¿Lo manda FlyWeb?** Sí, por código [V]. `ImageAcceptHeader()` pone `image/jxl` delante cuando están los dos
+    decodificadores (`enable_jxl_decoder` y dav1d) y `kJXLImageFormat` está activa. Las tres cosas son iguales en la 156
+    y en la 158: `enable_jxl_decoder = true` en `third_party/blink/renderer/config.gni` y la función de serie
+    (`ENABLED_BY_DEFAULT`). brave-core no toca ni la función ni el arg, y `build.sh` tampoco. LOCAL-16 ya vio el código Rust
+    de jxl dentro del binario de la 156 (FM.55).
+  - Resultado esperado en las dos: `image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8`. No hace
+    falta nada para que coincida. Lo confirma LOCAL en la fila «`Accept` de imágenes» de `motor-158.html` [M].
 - **Otros.** En la 158 se activan la caché `zstd` del disco (ya en 157) y la aleatorización del puerto TCP en Mac
   (`kTcpPortRandomizationMac`). Ninguna cambia JA4 ni las cabeceras [I].
 
