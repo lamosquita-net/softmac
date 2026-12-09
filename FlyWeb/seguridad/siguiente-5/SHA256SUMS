@@ -52,3 +52,4 @@ e2562a7fc0e9e29bf134ead3b7b2aa15a96640a4505ef72a17a93f0dcd1a36a8  chromium/0043-
 5d3e3a22892d162dc16b3b06154eb82778fddd9a750d9e8254662c56a5b07102  chromium/0045-M156-MimeHandlerView-Clear-frame-containers-on-navig.patch
 b04a8b53d6bc32531540e41e019501a1a3db58a32d19a40f37417ba4e7d3c2bd  chromium/0046-M156-Postpone-layout-detach-of-moved-elements-until-.patch
 7c8d0b4c00d081f6baf3ced4ec02dae9ae3fd1c7ce7151d431daac1d3beff784  chromium/0047-M156-Guard-LoginHandler-lifetime-during-auth-notific.patch
+5639690d1531f45f02f12178bb00a34a95097d0b16c7a09c5e540a543c66d645  chromium/0048-M156-Skip-ChildrenChanged-for-nodes-moved-out-during.patch
