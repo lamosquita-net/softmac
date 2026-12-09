@@ -1,0 +1,133 @@
+From 2259666ac601b9a0414b7d9556975d43e3baf4d0 Mon Sep 17 00:00:00 2001
+From: MOTOR-48 <noreply@anthropic.com>
+Date: Wed, 9 Dec 2026 19:32:45 +0000
+Subject: [PATCH] flyweb: declare an own "FlyWeb" brand in the client hints
+ (DRAFT)
+
+A "Chromium"-only brand list on macOS is what automation builds send;
+DataDome blocks FlyWeb 3.3.0 on www.leroymerlin.es while Brave (own brand)
+and Safari pass on the same machine and IP. Brand list becomes
+"FlyWeb", "Chromium" and GREASE, ordered by Chromium's seeded shuffle,
+as Brave/Edge/Opera do. Draft pending the owner's decision.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ browser/brave_content_browser_client.cc             |  6 +++---
+ ...rave_navigator_useragent_farbling_browsertest.cc | 13 +++++++------
+ .../components/embedder_support/user_agent_utils.cc |  9 +++++----
+ .../embedder_support/user_agent_utils_unittest.cc   |  9 ++++++---
+ 4 files changed, 21 insertions(+), 16 deletions(-)
+
+diff --git a/browser/brave_content_browser_client.cc b/browser/brave_content_browser_client.cc
+index 481cf698..84cf37b6 100644
+--- a/browser/brave_content_browser_client.cc
++++ b/browser/brave_content_browser_client.cc
+@@ -832,9 +832,9 @@ blink::UserAgentMetadata BraveContentBrowserClient::GetUserAgentMetadata() {
+   // FlyWeb: embedder_support::GetUserAgentMetadata() already declares the
+   // engine level and a real full version of it (chromium_src override, F4.8),
+   // for the request headers too; no zeroed "131.0.0.0" full versions, which
+-  // no Chrome 131 sends. Two brands, without "Brave".
+-  DCHECK_EQ(2UL, metadata.brand_version_list.size());
+-  DCHECK_EQ(2UL, metadata.brand_full_version_list.size());
++  // no Chrome 131 sends. Three brands: "FlyWeb", "Chromium" and GREASE.
++  DCHECK_EQ(3UL, metadata.brand_version_list.size());
++  DCHECK_EQ(3UL, metadata.brand_full_version_list.size());
+   return metadata;
+ }
+ 
+diff --git a/browser/farbling/brave_navigator_useragent_farbling_browsertest.cc b/browser/farbling/brave_navigator_useragent_farbling_browsertest.cc
+index 9749c9a9..3579138c 100644
+--- a/browser/farbling/brave_navigator_useragent_farbling_browsertest.cc
++++ b/browser/farbling/brave_navigator_useragent_farbling_browsertest.cc
+@@ -56,18 +56,18 @@ void CheckUserAgentMetadataVersionsList(
+     const base::ListValue& versions_list,
+     const std::string& expected_version,
+     std::function<void(const std::string&)> check_greased_version) {
+-  // Expect 3 items in the list: Brave, Chromium, and greased.
++  // Expect 3 items in the list: FlyWeb, Chromium, and greased.
+   EXPECT_EQ(3UL, versions_list.size());
+ 
+-  bool has_brave_brand = false;
++  bool has_flyweb_brand = false;
+   bool has_chromium_brand = false;
+   for (auto& brand_version : versions_list) {
+     const std::string* brand = brand_version.GetDict().FindString("brand");
+     ASSERT_NE(nullptr, brand);
+     const std::string* version = brand_version.GetDict().FindString("version");
+     ASSERT_NE(nullptr, version);
+-    if (*brand == "Brave") {
+-      has_brave_brand = true;
++    if (*brand == "FlyWeb") {
++      has_flyweb_brand = true;
+       EXPECT_EQ(expected_version, *version);
+     } else if (*brand == "Chromium") {
+       has_chromium_brand = true;
+@@ -76,7 +76,7 @@ void CheckUserAgentMetadataVersionsList(
+       check_greased_version(*version);
+     }
+   }
+-  EXPECT_TRUE(has_brave_brand);
++  EXPECT_TRUE(has_flyweb_brand);
+   EXPECT_TRUE(has_chromium_brand);
+ }
+ 
+@@ -340,7 +340,8 @@ IN_PROC_BROWSER_TEST_F(BraveNavigatorUserAgentFarblingBrowserTest,
+   GURL url = https_server()->GetURL("a.com", "/simple.html");
+   ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), url));
+   std::string brands = EvalJs(contents(), kBrandScript).ExtractString();
+-  EXPECT_NE(std::string::npos, brands.find("Brave"));
++  EXPECT_NE(std::string::npos, brands.find("FlyWeb"));
++  EXPECT_EQ(std::string::npos, brands.find("Brave"));
+   EXPECT_NE(std::string::npos, brands.find("Chromium"));
+ }
+ 
+diff --git a/chromium_src/components/embedder_support/user_agent_utils.cc b/chromium_src/components/embedder_support/user_agent_utils.cc
+index acfedefe..dc9009d5 100644
+--- a/chromium_src/components/embedder_support/user_agent_utils.cc
++++ b/chromium_src/components/embedder_support/user_agent_utils.cc
+@@ -20,10 +20,11 @@
+ // IDS_PRODUCT_NAME from app/chromium_strings.grd (brave_strings.grd) in
+ // constructing the UA in brave/browser/brave_content_browser_client.cc, but we
+ // can't use it here in the //components.
+-// FlyWeb: no own brand in the client hints at all (only "Chromium" plus the
+-// GREASE brand, like an unbranded Chromium). Sending "Brave" would be Brave
+-// branding, and a rare "FlyWeb" brand would make users easier to fingerprint.
+-#define BRAVE_GET_USER_AGENT_BRAND_LIST brand = std::nullopt;
++// FlyWeb: its own brand next to "Chromium" and the GREASE brand, as Brave,
++// Edge and Opera do. A "Chromium"-only brand list on macOS is what automation
++// builds (Playwright, Puppeteer) send, and antibot services such as DataDome
++// block it; never "Google Chrome" or "Brave", which FlyWeb is not.
++#define BRAVE_GET_USER_AGENT_BRAND_LIST brand = "FlyWeb";
+ 
+ // FlyWeb (F4.8): the full brand versions are the declared real full version,
+ // not Brave's zeroed "major.0.0.0", which no Chrome sends.
+diff --git a/components/embedder_support/user_agent_utils_unittest.cc b/components/embedder_support/user_agent_utils_unittest.cc
+index 72465ce5..121a856e 100644
+--- a/components/embedder_support/user_agent_utils_unittest.cc
++++ b/components/embedder_support/user_agent_utils_unittest.cc
+@@ -35,15 +35,18 @@ bool ContainsBrandVersion(const blink::UserAgentBrandList& brand_list,
+ TEST(UserAgentUtilsTest, UserAgentMetadata) {
+   auto metadata = GetUserAgentMetadata();
+ 
+-  // FlyWeb declares the engine level and no own brand (only "Chromium" plus
+-  // the GREASE brand, like an unbranded Chromium).
++  // FlyWeb declares the engine level with its own brand next to "Chromium"
++  // and the GREASE brand; never "Brave" or "Google Chrome".
+   const std::string declared_major =
+       base::NumberToString(version_info::constants::kFlyWebEngineLevel);
+   EXPECT_TRUE(ContainsBrandVersion(metadata.brand_version_list,
+                                    {"Chromium", declared_major}));
++  EXPECT_TRUE(ContainsBrandVersion(metadata.brand_version_list,
++                                   {"FlyWeb", declared_major}));
++  EXPECT_EQ(3u, metadata.brand_version_list.size());
+   for (const auto& brand_version : metadata.brand_version_list) {
+     EXPECT_NE(brand_version.brand, "Brave");
+-    EXPECT_NE(brand_version.brand, "FlyWeb");
++    EXPECT_NE(brand_version.brand, "Google Chrome");
+   }
+ }
+ 
+-- 
+2.43.0
+
