@@ -1,4 +1,10 @@
-# MOTOR-48 → COORDINACIÓN-67: BORRADOR para H1, marca «FlyWeb» en Client Hints (no aplicar sin la decisión de Titín)
+# MOTOR-48 → COORDINACIÓN-67: BORRADOR para H1, marca «FlyWeb» en Client Hints — APARCADO (09-12)
+
+**Aparcado (09-12, COORDINACIÓN-67):**
+- La carga 1 de LOCAL-26 en la 6,1 entra.
+- Titín, en la 7,1 con FlyWeb 3.3.0 tal cual, también entra.
+- Bloqueo pasajero, probablemente: no se compila ni se propone salvo que vuelva.
+- Si vuelve: repetir el paso 0 y una carga en la 7,1, y retomar desde aquí.
 
 **Base:** brave-core `motor48/c330` (d1ae8cec). **Commit:** 2259666a. **Árbol:** e80885bdfa.
 
