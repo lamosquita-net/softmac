@@ -62,3 +62,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261207-2345 · D8-LINUX-6 · buzon/D8-LINUX/20261207-2345-COORDINACION-67-mover-a-archivo.md · confirmado (acuse de D8-LINUX-6; simulación primero) (mover ~110G viejos de ~/d8-trabajo a /media/archivo; sin red de datos; Titín: «mueve al disco»)
 - 20261209 · SEGURIDAD-PORTES-33 · buzon/SEGURIDAD-PORTES/20261209-COORDINACION-67-si-altos-159.md · acusado (20261209-0846; en curso)
 - 20261209 · D8-LINUX-6 · traslado a /media/archivo · simulación hecha (110G, 11 carpetas); espera el sudo de Titín para crear la carpeta destino
+- 20261209 · INVESTIGACIÓN-MOTOR-10 · buzon/INVESTIGACION-MOTOR/20261209-COORDINACION-67-informe-159.md · enviado (informe de la 159: 6 funciones elegidas por Titín; implementar dentro de 2 o 3 semanas)
