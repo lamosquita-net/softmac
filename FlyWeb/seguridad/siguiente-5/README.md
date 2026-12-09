@@ -16,7 +16,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 |---|---|---|---|
 | chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0069` | **`8ba2ea9f93`** (tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
-| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0005` | **`748233467f`** (tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
+| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0006` | **`ab420f1295`** (tras `0005`: `748233467f`; tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0003` | **`f438b818dd`** (tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
 | ANGLE (`third_party/angle`) | `db885a866b` (gitlink `271bafce16` de LOCAL, el de la 3.1.4) | `angle/0001`–`0004` | **`a064278a48`** (tras `0003`: `31d3381961`; tras `0002`: `14ccf098b0`; tras `0001`: `5af5627554`) |
 | ICU (`third_party/icu`) | `c66ba5d8cd` (el de la 156, sin parches) | `icu/0001` | **`a606a9d8c8`** |
@@ -1194,6 +1194,24 @@ prueba aplican tal cual sobre `siguiente-4/brave-core/0001`–`0015` y `siguient
 - **Época de caché:** no hace falta; no cambia el código generado.
 - **Para D8-LINUX:** compila; `d8` con mjsunit de humo.
 
+## `brave-core/0006`: V8, `implicit_arg` y `call_target` fijos al *inline* de envoltorios JS→Wasm en TurboFan (crbug 591991751)
+
+**Merge oficial a la 15.6 `a994ede6e1`** (15.6.75.108; main `2141ae7375`; Change-Id `I96aa65673c…`; bugs 593677954 y
+591991751; 09-12). Gravedad sin publicar. Es la pareja en la 15.6 del merge de la 15.9 `91794db5d5`, que estaba en
+«Pendientes». El código aplica tal cual sobre `siguiente-4/brave-core/0001`–`0015` y `siguiente-5/brave-core/0001`–`0005`.
+**Adaptado** solo en `mjsunit.status`: nuestra 15.6 tiene una línea `SKIP` más antes (`regress-581560002`), así que la de
+`regress-591991751` se ha puesto a mano (nota FlyWeb en el commit de V8). Verificado con `git apply --cached` sobre
+`748233467f`: árbol **`ab420f1295`**.
+
+- **El fallo:** al hacer *inline* de un envoltorio JS→Wasm, TurboFan recargaba `implicit_arg` y `call_target` en tiempo
+  de ejecución desde la `SharedFunctionInfo` del *sandbox*; con esa memoria corrompida, el cuerpo Wasm leía fuera de
+  límites en el espacio de confianza (escape del *sandbox*).
+- **El arreglo:** la `WasmInternalFunction` conocida se pasa en `JSWasmCallParameters` y sus valores se fijan como
+  constantes al compilar. Prueba mjsunit `sandbox/regress/regress-591991751.js` (con `SKIP` fuera de las
+  compilaciones de pruebas del *sandbox*, como en V8).
+- **Época de caché:** cambia código optimizado (TurboFan). Misma nota que `brave-core/0001`.
+- **Para D8-LINUX:** `d8`, mjsunit `sandbox/regress/regress-591991751` (con las banderas de pruebas del *sandbox*) y `wasm/*`.
+
 ## `skia/0001`: [M156] Skia, `FilterResult::analyzeBounds()` y la incoherencia entero/flotante (crbugs 580868051, 587060387)
 
 Merge oficial de Skia `chrome/m156` **`964be3829`** (08-12; main `a04a71f69f`; Change-Id `I7d523ce478…`; bugs 592896493,
@@ -1302,11 +1320,13 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
-- **V8 15.9 `91794db5d5` [M159] [wasm][turbofan], `implicit_arg` y `call_target` fijos al *inline* de envoltorios JS→Wasm**
-  (crbugs 591991751, 593678105; main `2141ae7375`; Change-Id `I96aa65673c…`, 09-12). Con la memoria del *sandbox*
-  corrompida, el envoltorio *inline* podía leer fuera de límites en el espacio de confianza (escape del *sandbox*).
-  Gravedad sin publicar. **No aplica a nuestra 15.6** (fallan `js-inlining.cc`, `js-operator.{cc,h}`,
-  `wasm-compiler.{cc,h}` y `mjsunit.status`). Se espera su merge a la 15.6; diff en el scratchpad `n1105/v8`.
+- **V8 15.9 `f6588ace60` [M159] [compiler], ranuras temporales del *gap resolver* direccionadas desde SP** (crbugs
+  592265138, 593677044; main `154c344c90`; Change-Id `Ic8e4c469bb…`, 09-12). Tras ajustes dinámicos de SP, las ranuras
+  temporales de los ciclos de movimientos se direccionaban desde FP y pisaban el área de argumentos o la pila anterior
+  (corrupción de pila en código optimizado). Gravedad sin publicar. El código de `frame.cc` aplica a nuestra 15.6; la
+  prueba (`test/unittests/compiler/code-generator-unittest.cc`) no existe en la 15.6. Se espera su merge a la 15.6; diff
+  en el scratchpad `n1205/v8/gap.diff`. (El puerto loong64 `87cf1eea3c` de 590922486 no aplica; su original x64 ya lo
+  llevamos: roll de la 3.1.3 a 15.6.75.66 y `siguiente-2/brave-core/0004`.)
 - **8154 `dc1508a1a5` [M159] ServiceWorker, `ServiceWorkerVersion` protege su vida en `FinishRequest`** (crbugs
   591500833, 594604312; main `7c22a25554`; Change-Id `I07b0d3e5b8…`, 09-12; *Pure-Cherry-Pick*). `StartExternalRequest()`
   guardaba `this` en la *callback* de error de `inflight_requests_`; al terminar la petición (p. ej. desde `HidService`
