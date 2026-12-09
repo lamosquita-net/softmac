@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0052` | **`3ba0139b25`** (tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0062` | **`d8b4b07d5c`** (tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0004` | **`3197429578`** (tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001` | **`1833cd57cf`** |
@@ -885,6 +885,129 @@ limpio, con sus pruebas. Va con autor y fechas originales. Verificado con `git a
 - **Alcance:** Mac y Linux, proceso del navegador.
 - **Para LOCAL y D8-LINUX:** `unit_tests` con `--gtest_filter='ChromeFileSystemAccessPermissionContextTest.*'` (línea
   `Test:` del commit; cinco pruebas nuevas `NextGrant*`).
+
+## `chromium/0053`: [159 Alto] `moveBefore` a un *shadow root* o a un `<slot>`, invalidación de estilo (crbugs 576136338, 577332970; CVE-2026-148009, CVE-2026-148081)
+
+Altos del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12, `buzon/SEGURIDAD-PORTES/20261209-COORDINACION-67-si-altos-159.md`). Main **`b358be4d8c`** (03-11; Change-Id `I3fee8b5661…`; también arregla 575200203). Va con autor y fechas
+originales. **Adaptado:** el bloque de prueba de `node_test.cc` no aplicaba porque nuestro árbol lleva más pruebas de
+`moveBefore` tras `moveBefore_PreserveComputedStyleBetweenTrees`; la prueba nueva se ha puesto a mano justo detrás de
+esa (nota FlyWeb en el mensaje). El código aplica sin cambios, con desplazamientos (el de `container_node.cc` cae junto a
+`0048`, sin solaparse). Árbol **`cccd1868f8`**. Brave no parchea ni sustituye estos ficheros.
+
+- **El fallo:** al mover un elemento con `moveBefore()` dentro de un *shadow root* o de un `<slot>` no se invalidaba su
+  estilo en cuatro casos, y su `LayoutObject` sobrevivía al movimiento y seguía pintando en el sitio anterior.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** `blink_unittests` con `--gtest_filter='NodeTest.moveBefore_ShadowDomInvalidationAndDetach:*HTMLCanvasElementTest.MoveBeforeOutOfCanvasIntoShadowDom*'`;
+  WPT `external/wpt/dom/nodes/moveBefore/moveBefore-shadow-root.html`.
+
+## `chromium/0054`: [159 Alto] *Layout*, `ExclusionSpace` con copia en escritura (crbug 578672563; CVE-2026-148117)
+
+Altos del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12, `buzon/SEGURIDAD-PORTES/20261209-COORDINACION-67-si-altos-159.md`). Main **`c7c486fbdf`** (30-10; Change-Id `Ic0f4e49fc9…`). Aplica limpio, con sus pruebas, con autor y fechas
+originales. Árbol **`d4bbd1c7ab`**. Bandera nueva `ExclusionSpaceCopyOnWrite` (activa por defecto) en
+`runtime_enabled_features.json5`; el parche de Brave sobre ese fichero sigue aplicando encima (`git apply --check`).
+
+- **El fallo:** copiar un `ExclusionSpace` reservaba en el *heap* de Oilpan dentro de la copia de
+  `HeapVector<InlineItemResult>`, antes de la barrera de escritura diferida; el GC podía barrer objetos recién creados
+  (UAF en *ruby*).
+- **El arreglo:** `ExclusionSpaceInternal` se comparte entre copias y solo se clona al modificarlo.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** `blink_unittests` con `--gtest_filter='ExclusionSpaceTest.*'`.
+
+## `chromium/0055`: [159 Alto] DOM, sin inicializar el *window proxy* al añadir un elemento con nombre (crbugs 584675198, 584687193; CVE-2026-148107, CVE-2026-148051)
+
+Altos del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12, `buzon/SEGURIDAD-PORTES/20261209-COORDINACION-67-si-altos-159.md`). M159 **`bbe7b0a5e9`** (20-11; main `b08240eb78`; Change-Id `I22da5a9f35…`). Va con autor y fechas originales.
+**Adaptado:** el primer bloque de *includes* de `web_frame_test.cc` no aplicaba (la 156 no incluye ahí
+`base/strings/strcat.h`); `base/no_destructor.h` se ha añadido a mano (nota FlyWeb). El resto aplica sin cambios; las API
+de la prueba (`CreateChildFrame`, `CreateLocalChild`, `set_sandbox_flags`) existen en la 156. Árbol **`62271f61ca`**.
+Brave no parchea ni sustituye estos ficheros.
+
+- **El fallo:** `HTMLDocument::AddNamedItem()`/`RemoveNamedItem()` (durante una mutación del DOM, con
+  `ScriptForbiddenScope`) podían inicializar el contexto principal; eso avisa al *embedder*, que podía ejecutar *script*
+  de la página y mutar el árbol a mitad de la inserción (UAF).
+- **El arreglo:** los accesores se instalan sobre el *wrapper* del documento si ya existe, sin tocar el *window proxy*.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** `blink_unittests` con `--gtest_filter='WindowProxyTest.*:NamedItemInsertionTest.*'`; WPT
+  `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-sandboxed-iframe.html`.
+
+## `chromium/0056`: [159 Alto] viz, sin `DrawAndSwap()` síncrono desde `OnDisplayDamaged()` (crbug 574377140; CVE-2026-148012)
+
+Altos del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12, `buzon/SEGURIDAD-PORTES/20261209-COORDINACION-67-si-altos-159.md`). Main **`b8a2bf7be2`** (28-10; Change-Id `I8626fa2d97…`). Aplica limpio, con sus pruebas, con autor y fechas
+originales. Árbol **`e394b85ef8`**.
+
+- **El fallo:** `DisplayScheduler::OnDisplayDamaged()` (llamado al activar una *surface*) dibujaba y recogía *surfaces*
+  de forma síncrona, y podía destruir `Surface` y `SurfaceAllocationGroup` que la pila estaba usando (UAF en el proceso
+  de GPU).
+- **El arreglo:** el intercambio para el *frame* anterior se hace en una tarea aparte.
+- **Alcance:** Mac y Linux, proceso de GPU (viz).
+- **Para LOCAL y D8-LINUX:** `viz_unittests` con `--gtest_filter='*DisplayScheduler*'`.
+
+## `chromium/0057`: [159 Alto] viz, el ID del *render pass* raíz no se duplica (crbug 584656606; CVE-2026-148078)
+
+Altos del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12, `buzon/SEGURIDAD-PORTES/20261209-COORDINACION-67-si-altos-159.md`). M159 **`eaa15ae747`** (17-11; Change-Id `I9023d2e820…`; también 582442902). Aplica limpio, con sus pruebas, con
+autor y fechas originales. Árbol **`1354660b81`**.
+
+- **El fallo:** la *surface* nueva hereda el ID del *render pass* raíz de la anterior; si se dibujaban las dos, había dos
+  `AggregatedRenderPass` con el mismo ID (lectura fuera de límites).
+- **El arreglo:** la *surface* anterior pierde el ID cuando la nueva lo toma.
+- **Alcance:** Mac y Linux, proceso de GPU (viz).
+- **Para LOCAL y D8-LINUX:** `viz_unittests` con `--gtest_filter='ResolvedFrameData*:SurfaceAggregatorValidSurfaceTest.OldAndNewSurfaceSameFrameSinkAggregatedTogether'`.
+
+## `chromium/0058`: [159 Alto] Views, UAF al cerrar un menú mientras `MenuModelAdapter` lo reconstruye (crbug 577364358; CVE-2026-147905)
+
+Altos del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12, `buzon/SEGURIDAD-PORTES/20261209-COORDINACION-67-si-altos-159.md`). Main **`efc7f057c2`** (29-10). Aplica limpio, con sus pruebas, con autor y fechas originales. Árbol
+**`a7727f5088`**. Brave no parchea ni sustituye estos ficheros.
+
+- **El fallo:** si el menú se cerraba y se soltaba su `MenuRunner` durante `MenuModelAdapter::BuildMenu()` (p. ej. un
+  `EditableCombobox` con tecnología de asistencia), se usaban elementos ya liberados.
+- **El arreglo:** la destrucción se aplaza hasta que termina la reconstrucción.
+- **Alcance:** Mac y Linux, proceso del navegador.
+- **Para LOCAL y D8-LINUX:** `views_unittests` con `--gtest_filter='MenuRunnerTest.*DuringRebuildOfShowingMenuDefersDestruction'`.
+
+## `chromium/0059`: [159 Alto] GPU cliente, tamaño comprobado en `ScopedSharedMemoryPtr` y la *transfer cache* (crbug 575525279; CVE-2026-147910)
+
+Altos del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12, `buzon/SEGURIDAD-PORTES/20261209-COORDINACION-67-si-altos-159.md`). Main **`b385c7d8dd`** (07-11). Aplica limpio, con sus pruebas, con autor y fechas originales. Árbol
+**`e4308f0817`**.
+
+- **El fallo:** `TransferBuffer::AllocUpTo()` puede devolver menos bytes de los pedidos y solo se comprobaba que el
+  puntero no fuera nulo (escritura fuera de límites).
+- **El arreglo:** se rechazan peticiones de tamaño cero o desbordadas, se comprueba el tamaño obtenido y, si es menor, se
+  recurre a `MappedMemoryManager`.
+- **Alcance:** Mac y Linux, cliente del *command buffer* (*renderer* y navegador).
+- **Para LOCAL y D8-LINUX:** `gpu_unittests` con `--gtest_filter='MappedMemoryManagerTest.*:RasterImplementationTest.*:TransferBuffer*'`.
+
+## `chromium/0060`: [159 Alto] PAC, microtareas de V8 entre hilos (crbug 577324848; CVE-2026-148091)
+
+Altos del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12, `buzon/SEGURIDAD-PORTES/20261209-COORDINACION-67-si-altos-159.md`). Main **`be3c0af213`** (29-10). Aplica limpio, con sus pruebas, con autor y fechas originales. Árbol
+**`44b5d8db20`**.
+
+- **El fallo:** el *isolate* del resolvedor PAC se comparte entre hilos; al soltar el candado para resolver un nombre,
+  las microtareas encoladas por un contexto podían ejecutarse en otro hilo con el contexto equivocado (UAF).
+- **Alcance:** Mac y Linux, servicio `proxy_resolver` (solo con PAC).
+- **Para LOCAL y D8-LINUX:** `services_unittests` con `--gtest_filter='ProxyResolverV8*'`.
+
+## `chromium/0061`: [159 Alto] Contraseñas, sin relleno manual si el relleno está desactivado (crbug 562276485; CVE-2026-147866)
+
+Altos del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12, `buzon/SEGURIDAD-PORTES/20261209-COORDINACION-67-si-altos-159.md`). Main **`5d9c10cf15`** (27-10; Change-Id `If1e4526685…`). Aplica limpio, con sus pruebas, con autor y fechas
+originales. Árbol **`25f0ab13a4`**. Bandera nueva `kPasswordManualFallbackSkipOpaqueOrigins` (activa por defecto). Brave
+sustituye `password_features.cc` en `chromium_src`, pero solo incluye el original y cambia otra bandera: no le afecta.
+
+- **El fallo:** el relleno manual de contraseñas se ofrecía en orígenes opacos (*iframes* aislados), perfiles de
+  invitado o páginas con error de SSL.
+- **Alcance:** Mac y Linux, proceso del navegador.
+- **Para LOCAL y D8-LINUX:** `components_unittests` con `--gtest_filter='PasswordAutofillManagerTest.ManualFallback_FillingDisabled_*'`.
+
+## `chromium/0062`: [159 Alto] GPU, bordes de `BlitRGBAToYUVA()` en destinos impares submuestreados (crbug 574790796; CVE-2026-148007)
+
+Altos del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12, `buzon/SEGURIDAD-PORTES/20261209-COORDINACION-67-si-altos-159.md`). Main **`d37c03f266`** (05-11; Change-Id `Ib64cec52c4…`). Va con autor y fechas originales. **Adaptado:** el último
+bloque de `raster_decoder_unittest.cc` no aplicaba (la 156 no tiene la prueba `MakeCurrentAndDestroyWithGrContextTypeNone`);
+las pruebas nuevas se han puesto a mano al final del fichero (nota FlyWeb). El código de `skia/ext` aplica sin cambios.
+Árbol **`d8b4b07d5c`**.
+
+- **El fallo:** en imágenes de tamaño impar, la última fila o columna de los planos submuestreados no se escribía y aun
+  así la *SharedImage* se marcaba como inicializada (lectura de memoria sin inicializar).
+- **Alcance:** Mac y Linux, proceso de GPU.
+- **Para LOCAL y D8-LINUX:** `skia_unittests` con `--gtest_filter='RGBAToYUVATest.*'` y `gpu_unittests` con
+  `--gtest_filter='RasterDecoderOOPTest.CopySharedImageOddSize*'`.
 
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 

@@ -57,3 +57,13 @@ b04a8b53d6bc32531540e41e019501a1a3db58a32d19a40f37417ba4e7d3c2bd  chromium/0046-
 6fdf3cb88bddbac9800eb873377aecd30eecc576fdd8f1992875837671414bad  chromium/0050-Cherry-pick-Fix-NetworkContext-HttpAuthPreferences-d.patch
 66035c0a604865d35e359f344bd09f580656dce2b22f4e2a2947692b0b50f9ab  chromium/0051-M156-Abort-editing-commands-when-the-frame-navigates.patch
 a2705bf0d12152a4d8a1b36de6b97dbd5d73bb2e148654647bd742c1663e5ce1  chromium/0052-M156-FSA-Look-up-grants-by-path-while-revoking-them.patch
+4907ed45c988016f2a0676067821f0c006b52359c2e1f16f6847ab1ae7b0d516  chromium/0053-Fix-style-invalidation-for-moveBefore-into-shadow-ro.patch
+f1e300d52e7b150fe827d3407062cc19484b35a6fee9242702ce1c71df795779  chromium/0054-layout-Make-ExclusionSpace-copy-on-write.patch
+e5d5a268c69537592320864619c2f2f8bc9a2733094530a65f82dc9c3a5acaba  chromium/0055-M159-Don-t-initialize-the-window-proxy-when-adding-a.patch
+02ce0ca348c42f47d095117213d97ec057b62e1be25b5445ad4a34b60055ba8a  chromium/0056-Avoid-synchronous-DrawAndSwap-from-OnDisplayDamaged.patch
+7ce9c98ca952b56357c8fb29b920df9d4448c5f117a04d7b2167be921c40f9a6  chromium/0057-M159-Take-the-root-render-pass-ID-to-avoid-duplicate.patch
+95b2e835195bea6113e40f46b70520adcc7f97f96af908bc3704736ee75adad5  chromium/0058-Views-Fix-UAF-when-a-menu-is-closed-while-MenuModelA.patch
+258cb4cacae4c442c1966187fb50d92779fb1b601f438630706286ed512b8587  chromium/0059-Validate-allocated-size-in-ScopedSharedMemoryPtr-and.patch
+a041638d960d4d13ec4489394c404975c89957cd55cb356443c75ab470f6e270  chromium/0060-Fix-issue-with-PAC-execution-code-and-microtasks.patch
+c51647e208ee3ad773cfd8f0be399c6260423c3d9221c37198242dcaa532596a  chromium/0061-Password-Manager-Skip-manual-fallback-when-filling-i.patch
+b2a0c129e4bcd1cc7fec6af79c6a1dd4b97517b31534e205de5529c9789ca703  chromium/0062-Fix-BlitRGBAToYUVA-edge-coverage-on-odd-sized-subsam.patch
