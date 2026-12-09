@@ -18,6 +18,8 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0004` | **`3197429578`** (tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0003` | **`f438b818dd`** (tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
+| ANGLE (`third_party/angle`) | `db885a866b` (gitlink `271bafce16` de LOCAL, el de la 3.1.4) | `angle/0001`–`0004` | **`a064278a48`** (tras `0003`: `31d3381961`; tras `0002`: `14ccf098b0`; tras `0001`: `5af5627554`) |
+| ICU (`third_party/icu`) | `c66ba5d8cd` (el de la 156, sin parches) | `icu/0001` | **`a606a9d8c8`** |
 | leveldb | `a79c687227` (`siguiente-4/leveldb/0001`) | — | — |
 
 ## `chromium/0001`: [M156] Wayland, la ventana puede destruirse al aplicar peticiones de estado (crbug 578051265) — **solo Linux**
@@ -1117,6 +1119,71 @@ en `chrome/m159` y no en `chrome/m156`. Aplica limpio sobre `skia/0002`, con aut
 - **El arreglo:** `SurfaceFillContext` desactiva la mezcla en ese caso.
 - **Alcance:** Mac y Linux, proceso de GPU (Ganesh).
 - **Para LOCAL y D8-LINUX:** compila; no hay prueba unitaria.
+
+## ANGLE e ICU: cómo se aplican
+
+FlyWeb lleva ANGLE e ICU sin fork, como en la 3.1.4: **LOCAL aplica `angle/` con `git am` sobre su ANGLE (gitlink
+`271bafce16` de `local/314`, árbol `db885a866b` = `f10470c77e` + `3.0.1/angle` 0001–0012 + `parches/3.1-angle` 0001–0004 +
+`3.1.4/angle` 0001–0003; reproducido aquí con `git am` y comprobado) y `icu/` sobre la ICU de la 156 (`c66ba5d8cd`, la de
+todas las tags 156.0.8078), y fija el gitlink y `DEPS` (`angle_revision` y la línea de `icu.git`)** en el commit nuevo.
+Solo cambia código de ANGLE e ICU: no hay que tocar Dawn ni el resto.
+
+## `angle/0001`: [159 Alto] ANGLE traductor, `gl_ClipDistance`/`gl_CullDistance` como *array* entero sin declarar (crbug 569533072; CVE-2026-147941)
+
+Alto del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12). ANGLE **`e844f40846`** (Change-Id `I5a55163c7d…`). Aplica limpio, con sus pruebas, con autor y fechas originales.
+Árbol **`5af5627554`**.
+
+- **El fallo:** el traductor dejaba usar el *array* entero sin declaración explícita en dos sitios más (devuelto desde
+  una función y como argumento de un constructor), lo que llevaba a escribir fuera de límites.
+- **Alcance:** Mac y Linux, proceso de GPU (WebGL 2).
+- **Para LOCAL y D8-LINUX:** `angle_end2end_tests` con `--gtest_filter='*GLSLValidationClipDistanceTest_ES3.Redeclare*After*'`.
+
+## `angle/0002`: [159 Alto] ANGLE traductor, variables de un `switch` con inicializador (crbug 574300655; CVE-2026-147922)
+
+Alto del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12). ANGLE **`35c36ada53`**. Aplica limpio sobre `angle/0001` y sobre `3.1.4/angle/0001` (el arreglo anterior de las
+variables de `switch`), con sus pruebas y con autor y fechas originales. Árbol **`14ccf098b0`**.
+
+- **El fallo:** una variable declarada con inicializador en un `case` podía leerse sin inicializar desde otro `case`.
+- **El arreglo:** `InitializeVariables` saca esas variables del `switch`.
+- **Alcance:** Mac y Linux, proceso de GPU (WebGL).
+- **Para LOCAL y D8-LINUX:** `angle_end2end_tests` con `--gtest_filter='*GLSLTest_ES3_InitShaderVariables.*InCase*'`.
+
+## `angle/0003`: [159 Alto] ANGLE, cuenta de los *varyings* de *struct* en *transform feedback* (crbug 535344406; CVE-2026-148023)
+
+Alto del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12). ANGLE M159 **`f55978a48d`** (cherry-pick del de main). Va con autor y fechas originales. **Adaptado:** el bloque de
+`TransformFeedbackTest.cpp` no aplicaba (nuestro ANGLE tiene menos pruebas antes de `HardenedTransformFeedbackTest`); la
+prueba nueva se ha puesto a mano justo antes de esa clase (nota FlyWeb). El código de `VaryingPacking` aplica sin cambios.
+Árbol **`31d3381961`**.
+
+- **El fallo:** los campos de un *struct* capturados en *transform feedback* se empaquetaban mal y podían desbordar el
+  mapa de registros de *varyings* (desbordamiento de búfer en WebGL).
+- **Alcance:** Mac y Linux, proceso de GPU (WebGL 2).
+- **Para LOCAL y D8-LINUX:** `angle_unittests` con `--gtest_filter='*VaryingPackingTest.*'` y `angle_end2end_tests` con
+  `--gtest_filter='*StructVaryingExceedsMaxVaryingVectors*'` (líneas `Test:` del commit).
+
+## `angle/0004`: [159 Alto] ANGLE, `glCopyTextureCHROMIUM` entre niveles *mip* de la misma textura (crbug 576940289; CVE-2026-147882)
+
+Alto del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12). ANGLE **`4539a9e553`** (Change-Id `I552f168ff7…`). Aplica limpio, con sus pruebas, con autor y fechas originales.
+Árbol **`a064278a48`**.
+
+- **El fallo:** copiar entre dos niveles de la misma textura redefinía el destino e invalidaba el almacenamiento del
+  origen (recurso sin inicializar).
+- **El arreglo:** la validación rechaza la copia si origen y destino son la misma textura, sea cual sea el nivel.
+- **Alcance:** Mac y Linux, proceso de GPU.
+- **Para LOCAL y D8-LINUX:** `angle_end2end_tests` con `--gtest_filter='*CopyTextureTestES3.CopyBetweenMips*'` (línea
+  `Test:` del commit).
+
+## `icu/0001`: [159 Alto] ICU, desbordamiento de `int32_t` en `ReorderingBuffer::resize()` (crbug 496604554; CVE-2026-148039)
+
+Alto del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12). ICU de Chromium **`3cae385c20`** (28-10; Change-Id `I6d2b10ed10…`; cherry-pick de ICU upstream `45aa949774`), que
+la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** solo el bloque de `README.chromium`
+(nuestra rama tiene entradas hasta la 20; se añade como 21, nota FlyWeb). Árbol **`a606a9d8c8`**.
+
+- **El fallo:** el cálculo de capacidad en `ReorderingBuffer::resize()` y `normalizeSecondAndAppend()` podía desbordar y
+  dejar un búfer pequeño (desbordamiento de búfer al normalizar Unicode, alcanzable desde V8 con `String.prototype.normalize`).
+- **Alcance:** Mac y Linux, *renderer* y navegador.
+- **Para LOCAL y D8-LINUX:** compila; la prueba es `intltest` `TestReorderingBufferOverflow` (línea `Test:`), que
+  Chromium no compila.
 
 ## Pendientes
 

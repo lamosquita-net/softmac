@@ -69,3 +69,8 @@ c51647e208ee3ad773cfd8f0be399c6260423c3d9221c37198242dcaa532596a  chromium/0061-
 b2a0c129e4bcd1cc7fec6af79c6a1dd4b97517b31534e205de5529c9789ca703  chromium/0062-Fix-BlitRGBAToYUVA-edge-coverage-on-odd-sized-subsam.patch
 661f8494904b24062c5d9640991f523315105a290972d6228baa4b0aa5745e9c  skia/0002-ganesh-Use-highp-for-offset-and-gradient-LCD-calcula.patch
 36775c4596600cd124f915c93bbdc32bc237682a18aaf647fe4a04b894f57d5e  skia/0003-ganesh-Disable-HW-blending-for-clear-as-draws-on-flo.patch
+fb75c307f6ec46774442d056d4e1565ad44ef91659b3f077fd721d986633ba8c  angle/0001-Translator-Disallow-gl_Clip-CullDistance-whole-array.patch
+679b2686777417ebc55ca9d80c02a84258cc18c4f4825ae3a0f110488812d63d  angle/0002-Translator-Extract-switch-variables-if-initializing-.patch
+46b73f84b8252d8fb80a64f23a678b4990d0da2ac686b0f2720c34aadd9b0f7b  angle/0003-M159-Properly-count-transform-feedback-struct-varyin.patch
+d73f30fa505879b3fcbccb447153ddf7325b59d5c537d6bf8a7809a803e802f5  angle/0004-Validate-Disallow-cross-mip-self-copies-in-glCopyTex.patch
+fe358a7401635dfa2e1ee083a4627b1ef961962be50354ff8914fcfd6a87fdfc  icu/0001-icu-Prevent-int32_t-overflow-in-ReorderingBuffer-res.patch
