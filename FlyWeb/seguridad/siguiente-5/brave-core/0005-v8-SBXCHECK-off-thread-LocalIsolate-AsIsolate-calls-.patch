@@ -1,0 +1,102 @@
+From 0268e9dbbf8df0ea735cc4b258d453f06d889e59 Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Wed, 9 Dec 2026 09:11:49 +0000
+Subject: [PATCH] v8: SBXCHECK off-thread LocalIsolate::AsIsolate calls
+ (d61d84b591, crbugs 590863690, 592453996)
+
+Official V8 15.6 merge d61d84b591 (15.6.75.107). Applies as is.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2kdhDkMC93UBtLuPkF
+---
+ patches/v8/FLYWEB-SECURITY.md                 | 16 ++++++++++++
+ .../v8/src-execution-local-isolate.cc.patch   | 25 +++++++++++++++++++
+ .../v8/src-execution-local-isolate.h.patch    | 20 +++++++++++++++
+ 3 files changed, 61 insertions(+)
+ create mode 100644 patches/v8/src-execution-local-isolate.cc.patch
+ create mode 100644 patches/v8/src-execution-local-isolate.h.patch
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index e3e8c604..e4061e36 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,19 @@
++# FlyWeb (softmac `seguridad/siguiente-5`, version not decided yet), V8 15.6 merge d61d84b591 (crbugs 590863690, 592453996)
++
++SEGURIDAD-PORTES-33, 09-12-2026 (softmac `FlyWeb/seguridad/siguiente-5/brave-core/0005`). Official merge to 15.6
++d61d84b591 (15.6.75.107; Change-Id I462485237521204d05ae11d90d775bf3e4e1e377). Severity not published. Applies as is on
++15.6 with `siguiente-4/brave-core/0001`–`0015` and `siguiente-5/brave-core/0001`–`0004`. It is the 15.6 counterpart of the
++15.9 merge `9651a1a12a`, which was waiting in «Pendientes».
++
++- **The bug:** `LocalIsolate::AsIsolate` is only allowed on the main thread, but only a `DCHECK` enforced it. With
++  in-sandbox corruption, a background deserializer thread could reach it (through `RehashBasedOnMap`,
++  `String::MakeThin` or `Deserializer::main_thread_isolate`) and corrupt out-of-sandbox state.
++- **The fix:** the check becomes an `SBXCHECK`, and `AsIsolate()` moves out of line (`V8_NOINLINE`). No test.
++
++**Cache epoch:** not needed. It does not change generated code, only a runtime check.
++
++To check (D8-LINUX): it builds; `d8` mjsunit smoke run.
++
+ # FlyWeb (softmac `seguridad/siguiente-5`, version not decided yet), V8 15.6 merge d4ad2b3770 (crbug 592533078)
+ 
+ SEGURIDAD-PORTES-33, 08-12-2026 (softmac `FlyWeb/seguridad/siguiente-5/brave-core/0004`). Official merge to 15.6
+diff --git a/patches/v8/src-execution-local-isolate.cc.patch b/patches/v8/src-execution-local-isolate.cc.patch
+new file mode 100644
+index 00000000..6beac5f9
+--- /dev/null
++++ b/patches/v8/src-execution-local-isolate.cc.patch
+@@ -0,0 +1,25 @@
++diff --git a/src/execution/local-isolate.cc b/src/execution/local-isolate.cc
++index f3838e8ac4eecafc2ad55a169389f069d2ccb68d..8c3aad1f50d825bc7ecf6203320b6ebe01b565a8 100644
++--- a/src/execution/local-isolate.cc
+++++ b/src/execution/local-isolate.cc
++@@ -11,6 +11,7 @@
++ #include "src/handles/handles-inl.h"
++ #include "src/logging/local-logger.h"
++ #include "src/logging/runtime-call-stats-scope.h"
+++#include "src/sandbox/check.h"
++ 
++ namespace v8 {
++ namespace internal {
++@@ -58,6 +59,12 @@ bool LocalIsolate::has_active_deserializer() const {
++ 
++ int LocalIsolate::GetNextScriptId() { return isolate_->GetNextScriptId(); }
++ 
+++Isolate* LocalIsolate::AsIsolate() {
+++  SBXCHECK(is_main_thread());
+++  DCHECK_EQ(ThreadId::Current(), isolate_->thread_id());
+++  return isolate_;
+++}
+++
++ class LocalBigIntPlatform final : public bigint::Platform {
++  public:
++   using digit_t = bigint::digit_t;
+diff --git a/patches/v8/src-execution-local-isolate.h.patch b/patches/v8/src-execution-local-isolate.h.patch
+new file mode 100644
+index 00000000..f571bee0
+--- /dev/null
++++ b/patches/v8/src-execution-local-isolate.h.patch
+@@ -0,0 +1,20 @@
++diff --git a/src/execution/local-isolate.h b/src/execution/local-isolate.h
++index 515a57b38999f5f1e1d01b4467ae7990bd44c6e1..698859e5390a340813660253a9ebb2dede8ced48 100644
++--- a/src/execution/local-isolate.h
+++++ b/src/execution/local-isolate.h
++@@ -148,12 +148,9 @@ class V8_EXPORT_PRIVATE LocalIsolate final : private HiddenLocalFactory {
++     return isolate_->GetJSDispatchTableSpaceFor(owning_slot);
++   }
++ 
++-  // AsIsolate is only allowed on the main-thread.
++-  Isolate* AsIsolate() {
++-    DCHECK(is_main_thread());
++-    DCHECK_EQ(ThreadId::Current(), isolate_->thread_id());
++-    return isolate_;
++-  }
+++  // AsIsolate is only allowed on the main-thread. Kept out-of-line to avoid
+++  // inlining the SBXCHECK into cold deserializer paths.
+++  V8_NOINLINE Isolate* AsIsolate();
++   LocalIsolate* AsLocalIsolate() { return this; }
++ 
++   LocalIsolate* shared_space_isolate() const {
+-- 
+2.43.0
+

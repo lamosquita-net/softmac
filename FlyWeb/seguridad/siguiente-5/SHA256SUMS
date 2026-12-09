@@ -74,3 +74,6 @@ fb75c307f6ec46774442d056d4e1565ad44ef91659b3f077fd721d986633ba8c  angle/0001-Tra
 46b73f84b8252d8fb80a64f23a678b4990d0da2ac686b0f2720c34aadd9b0f7b  angle/0003-M159-Properly-count-transform-feedback-struct-varyin.patch
 d73f30fa505879b3fcbccb447153ddf7325b59d5c537d6bf8a7809a803e802f5  angle/0004-Validate-Disallow-cross-mip-self-copies-in-glCopyTex.patch
 fe358a7401635dfa2e1ee083a4627b1ef961962be50354ff8914fcfd6a87fdfc  icu/0001-icu-Prevent-int32_t-overflow-in-ReorderingBuffer-res.patch
+7569cf30285979673a90fd175d535d15e82f3fab879c63707d8312feca059bbd  chromium/0063-M156-SpeculationRules-Defer-forced-candidate-updates.patch
+345fa2b7cc1cc570e4f215e9192c88c4166fb15d91b5485050a55a8d076ce6af  chromium/0064-M156-SimpleCache-Keep-zeroed-EOF-slot-until-Close.patch
+6b1a478220816d15d26eb000e606e76d64070fc23596bd2c2e1bb05d0d98b0d8  brave-core/0005-v8-SBXCHECK-off-thread-LocalIsolate-AsIsolate-calls-.patch

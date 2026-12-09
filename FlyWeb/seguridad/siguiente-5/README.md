@@ -14,9 +14,9 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0062` | **`d8b4b07d5c`** (tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0064` | **`6095950a4c`** (tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
-| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0004` | **`3197429578`** (tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
+| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0005` | **`748233467f`** (tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0003` | **`f438b818dd`** (tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
 | ANGLE (`third_party/angle`) | `db885a866b` (gitlink `271bafce16` de LOCAL, el de la 3.1.4) | `angle/0001`–`0004` | **`a064278a48`** (tras `0003`: `31d3381961`; tras `0002`: `14ccf098b0`; tras `0001`: `5af5627554`) |
 | ICU (`third_party/icu`) | `c66ba5d8cd` (el de la 156, sin parches) | `icu/0001` | **`a606a9d8c8`** |
@@ -1011,6 +1011,36 @@ las pruebas nuevas se han puesto a mano al final del fichero (nota FlyWeb). El c
 - **Para LOCAL y D8-LINUX:** `skia_unittests` con `--gtest_filter='RGBAToYUVATest.*'` y `gpu_unittests` con
   `--gtest_filter='RasterDecoderOOPTest.CopySharedImageOddSize*'`.
 
+## `chromium/0063`: [M156] *Speculation rules*, la actualización forzada de candidatos espera si el estilo sigue sucio (crbugs 589816930, 567651964)
+
+Merge oficial 8078 **`e9e2a2fdf7`** (09-12; main `8045c08a7a`; Change-Id `Ic990ea571f…`; bugs 594608642, 567651964 y
+589816930). No sale en el boletín de la 159: gravedad sin publicar. Aplica limpio, con su prueba, con autor y fechas
+originales. Verificado con `git apply --cached` sobre `d8b4b07d5c`: árbol **`cfaf1e9f93`**. Brave no parchea ni sustituye
+estos ficheros.
+
+- **El fallo:** `UpdateSpeculationCandidatesMicrotask()` daba por limpio el árbol tras `UpdateStyleAndLayoutTree()`,
+  que vuelve antes de tiempo si el renderizado está limitado; luego `AddLinkBasedSpeculationCandidates()` podía lanzar
+  un recálculo de *slots* que modificaba `pending_links_` mientras se recorría (UAF en el *renderer*).
+- **El arreglo:** si el árbol sigue sucio, se espera a la siguiente actualización de estilo; `CHECK` y
+  `ScriptForbiddenScope` en la evaluación, y `pending_links_` se copia antes de recorrerlo.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** `blink_unittests` con `--gtest_filter='DocumentRulesTest.RemoveRuleSetWhileRenderThrottledWithDirtySlotAssignment'`.
+
+## `chromium/0064`: [M156] SimpleCache, ranura EOF a ceros hasta `Close()` (crbug 589852955)
+
+Merge oficial 8078 **`99830d2c6d`** (09-12; main `86b28a5a0d`; Change-Id `I6686833d31…`; bugs 593677255 y 589852955).
+No sale en el boletín de la 159: gravedad sin publicar. No es el `8a863451d8` de «Pendientes», que sigue esperando. Aplica
+limpio, con sus pruebas, con autor y fechas originales. Verificado con `git apply --cached` sobre `cfaf1e9f93`: árbol
+**`6095950a4c`**. Brave no parchea ni sustituye estos ficheros.
+
+- **El fallo:** mientras se creaba, crecía o truncaba un fichero de entrada de SimpleCache, podían quedar bytes del
+  contenido o de la clave al final físico del fichero antes de que `Close()` escribiera el registro `SimpleFileEOF`; una
+  entrada a medias podía leerse como válida.
+- **El arreglo:** se mantiene una ranura EOF a ceros al final de las entradas sin confirmar, y `Close()` confirma los
+  *streams* en orden (1, 0, 2) y escribe el número mágico el último.
+- **Alcance:** Mac y Linux, caché de disco (proceso de red).
+- **Para LOCAL y D8-LINUX:** `net_unittests` con `--gtest_filter='*SimpleCacheZeroEOF*'`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -1080,6 +1110,20 @@ prueba aplican tal cual sobre `siguiente-4/brave-core/0001`–`0015` y `siguient
 - **Época de caché:** cambia código optimizado (Maglev). Misma nota que `brave-core/0001`: la subida 41→42 lo cubre solo
   si va en la 3.3.0; en una versión posterior, hay que subirla otra vez con esa versión.
 - **Para D8-LINUX:** `d8`, mjsunit `maglev/regress-592533078` y `maglev/*`.
+
+## `brave-core/0005`: V8, `SBXCHECK` para `LocalIsolate::AsIsolate()` fuera del hilo principal (crbugs 590863690, 592453996)
+
+**Merge oficial a la 15.6 `d61d84b591`** (15.6.75.107; Change-Id `I462485237…`; 09-12; la 8078 lo trae con el roll
+`be1babde`). Gravedad sin publicar. Es la pareja en la 15.6 del merge de la 15.9 `9651a1a12a`, que estaba en
+«Pendientes». Aplica tal cual sobre `siguiente-4/brave-core/0001`–`0015` y `siguiente-5/brave-core/0001`–`0004`
+(`patches/v8/src-execution-local-isolate.{cc,h}.patch`, nuevos). Verificado con `git apply --cached` sobre
+`3197429578`: árbol **`748233467f`**.
+
+- **El fallo:** solo un `DCHECK` impedía llamar a `LocalIsolate::AsIsolate()` desde otro hilo; con la memoria del
+  *sandbox* corrompida, un hilo de deserialización podía llegar ahí y corromper estado fuera del *sandbox*.
+- **El arreglo:** la comprobación pasa a `SBXCHECK` y la función sale de línea (`V8_NOINLINE`). Sin prueba.
+- **Época de caché:** no hace falta; no cambia el código generado.
+- **Para D8-LINUX:** compila; `d8` con mjsunit de humo.
 
 ## `skia/0001`: [M156] Skia, `FilterResult::analyzeBounds()` y la incoherencia entero/flotante (crbugs 580868051, 587060387)
 
@@ -1262,10 +1306,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   sus mutaciones posteriores se saltaban versiones del árbol, actualizaciones de `Range`, invalidaciones de `NodeList` y
   `MutationObserver`. En la 156 no aplica (`fragment_parser.{cc,h}` son distintos). Se espera su merge M156. Diff en el
   scratchpad `n1125/fp`.
-- **V8 15.9 `9651a1a12a` [M159] [snapshot][sandbox], sin `LocalIsolate::AsIsolate()` fuera del hilo principal**
-  (crbugs 590863690 y 592453996; main `bea67dfc76`; Change-Id `I462485237…`, 07-12). No aplica tal cual en nuestra V8
-  15.6 (`local-isolate.h` cambia; la prueba de *sandbox* no existe). Gravedad sin publicar. Se espera su merge a la 15.6.
-  Diff en el scratchpad `n1020/b`. (Su compañero de turbofan `6e078c7e91` ya tiene merge a la 15.6: `brave-core/0002`.)
 - **8154 `a6632d9378` [M159] *Prerender*, se cancela con navegaciones del marco principal inesperadas o solapadas**
   (crbugs 537548152, 534328375; main del 1745293; Change-Id `I4292e3fe95…`, 07-12). Un `CHECK` del navegador podía
   saltar con dos navegaciones solapadas en una página pre-renderizada (cierre del navegador). En la 156 no aplica
