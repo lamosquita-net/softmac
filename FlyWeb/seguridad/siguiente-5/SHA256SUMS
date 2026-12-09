@@ -90,3 +90,4 @@ d721a34617ffb1bbe19e83d78878b14f695f1f13b721e1edf42e57576116fe90  chromium/0072-
 5c33c227c14c376dd3026cf4fd1a54b4e359f916d93b795d44f52204b7b5167e  chromium/0073-FSA-Block-hidden-dot-files-and-dot-directories-under.patch
 dc5b6af7f80d14cb37bd30a50f03066248a97ce525a72a6abedfac5aa946a061  chromium/0074-M159-WebGL-Dispose-DrawingBuffer-in-pre-finalizer.patch
 aa1c93934475a06d85ad585a3a9200977a4b6fa4961d21550eabcef6edc45f93  chromium/0075-M156-Fix-shadow-node-leak-in-Event-pseudoTarget.patch
+fe6b91ada8e9987a9a54b3bfbe43266c3333b7c0d0c96cbcf30713f9437aaef1  chromium/0076-M156-Fix-re-entrant-UAF-in-WebContentsModalDialogMan.patch
