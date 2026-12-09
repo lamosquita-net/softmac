@@ -78,3 +78,4 @@ fe358a7401635dfa2e1ee083a4627b1ef961962be50354ff8914fcfd6a87fdfc  icu/0001-icu-P
 345fa2b7cc1cc570e4f215e9192c88c4166fb15d91b5485050a55a8d076ce6af  chromium/0064-M156-SimpleCache-Keep-zeroed-EOF-slot-until-Close.patch
 6b1a478220816d15d26eb000e606e76d64070fc23596bd2c2e1bb05d0d98b0d8  brave-core/0005-v8-SBXCHECK-off-thread-LocalIsolate-AsIsolate-calls-.patch
 317fafb402afda34dec34d9eb4ebb0223b3ad4af65f4a25824c744292c0b3fab  chromium/0065-Views-Crash-if-MenuModelAdapter-is-destroyed-during-.patch
+857485a6952e6277852f661fe1f8738351a9c545d1831306d04dfae0557b5b60  chromium/0066-M156-SpeculationRules-Skip-post-force-update-walk-if.patch
