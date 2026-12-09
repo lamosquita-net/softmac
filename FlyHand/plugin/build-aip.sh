@@ -16,7 +16,7 @@ DEPS=${FLYHAND_DEPS:-$HOME/flyhand/prefix}
 BOOST=${BOOST_INCLUDE:-$HOME/flyhand/src/boost_1_83_0}
 ICU=${ICU_INCLUDE:-$HOME/flyhand/src/icu}
 B=${BUILD_DIR:-$ROOT/build}
-VERSION=${FLYHAND_VERSION:-0.2.1}
+VERSION=${FLYHAND_VERSION:-0.3.0}
 
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 export MACOSX_DEPLOYMENT_TARGET=10.14
@@ -67,8 +67,8 @@ echo "== fhdump"
 echo "== plugin"
 PL_OBJS=("$B/obj/FHPainter.o")
 compile "$ROOT/plugin/FlyHandPlugin.cpp" "$B/obj/FlyHandPlugin.o" "${PL_FLAGS[@]}" -Wall -DFLYHAND_VERSION="\"$VERSION\""; PL_OBJS+=("$B/obj/FlyHandPlugin.o")
-for s in IAIUnicodeString IAIFilePath IAIArtboards; do
-  compile "$SDK/illustratorapi/illustrator/$s.cpp" "$B/obj/sdk_$s.o" "${PL_FLAGS[@]}" -w; PL_OBJS+=("$B/obj/sdk_$s.o")
+for s in illustrator/IAIUnicodeString illustrator/IAIFilePath illustrator/IAIArtboards ate/IText ate/IThrowException; do
+  o="$B/obj/sdk_$(basename "$s").o"; compile "$SDK/illustratorapi/$s.cpp" "$o" "${PL_FLAGS[@]}" -w; PL_OBJS+=("$o")
 done
 
 A="$B/FlyHand.aip/Contents"

@@ -33,17 +33,44 @@ struct Style {
   bool evenOdd = false;
 };
 
+// Text: a FreeHand text block becomes an Illustrator area text frame.
+struct Span {
+  std::string text;          // UTF-8; '\r' ends a line inside the paragraph
+  std::string font;          // FreeHand font name (usually the PostScript name)
+  double size = 12;          // points
+  bool bold = false, italic = false;
+  bool hasColor = false;
+  RGB color;
+  double letterSpacing = 0;  // points
+  double hScale = 1;         // horizontal scale, 1 = 100 %
+};
+
+struct Paragraph {
+  int align = 0;             // 0 left, 1 right, 2 center, 3 justify
+  double leading = 0;        // 0 = automatic
+  bool leadingPercent = false;
+  std::vector<Span> spans;
+};
+
+struct TextFrame {
+  Pt center;                 // inches, page coordinates
+  double width = 0, height = 0;  // inches, unrotated box
+  double rotate = 0;         // degrees, clockwise on the page (y down)
+  std::vector<Paragraph> paragraphs;
+};
+
 struct Item {
-  enum Kind { GroupOpen, GroupClose, Path } kind = Path;
+  enum Kind { GroupOpen, GroupClose, Path, Text } kind = Path;
   bool clip = false;   // GroupOpen: clipping group ("paste inside"); Path: its clipping mask
   std::vector<SubPath> subPaths;
   Style style;
+  TextFrame text;
 };
 
 struct Stats {
   int pages = 0, groups = 0, clipGroups = 0, paths = 0, subPaths = 0, anchors = 0;
   int gradientFills = 0, bitmapFills = 0, arcs = 0;
-  int textObjects = 0, graphicObjects = 0, connectors = 0, masterPages = 0;
+  int textObjects = 0, textChars = 0, graphicObjects = 0, connectors = 0, masterPages = 0;
 };
 
 struct Model {

@@ -1571,6 +1571,10 @@ void libfreehand::FHCollector::_outputTextObject(const libfreehand::FHTextObject
         textObjectProps.insert("librevenge:next-frame-name",name);
       }
 #endif
+      #ifdef FLYHAND_NATIVE_CLIP_GROUPS
+      textObjectProps.insert("flyhand:cx", xmid); // FlyHand: exact centre of the text box
+      textObjectProps.insert("flyhand:cy", ymid);
+      #endif
       painter->startTextObject(textObjectProps);
 
       if (id==0)
@@ -1979,6 +1983,10 @@ void libfreehand::FHCollector::_outputDisplayText(const libfreehand::FHDisplayTe
   }
   if (displayText->m_justify==4)  // top-down: checkme do nothing
     textObjectProps.insert("style:writing-mode", "tb-lr");
+  #ifdef FLYHAND_NATIVE_CLIP_GROUPS
+  textObjectProps.insert("flyhand:cx", xmid); // FlyHand: exact centre of the text box
+  textObjectProps.insert("flyhand:cy", ymid);
+  #endif
   painter->startTextObject(textObjectProps);
 
   auto iterPara = displayText->m_paraProps.begin();

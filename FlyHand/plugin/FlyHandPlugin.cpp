@@ -10,14 +10,20 @@
 #include "SPInterf.h"
 #include "SPAccess.h"
 #include "AIArt.h"
+#include "AIATEPaint.h"
 #include "AIArtboard.h"
 #include "AIDocument.h"
 #include "AIFileFormat.h"
 #include "AIFilePath.h"
+#include "AIFont.h"
 #include "AIGroup.h"
 #include "AIPath.h"
 #include "AIPathStyle.h"
+#include "AITextFrame.h"
+#include "AITransformArt.h"
 #include "AIUnicodeString.h"
+#include "ATETextSuitesImportHelper.h"
+#include "IText.h"
 #include "IAIArtboards.hpp"
 #include "IAIFilePath.hpp"
 #include "IAIUnicodeString.h"
@@ -29,6 +35,8 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <set>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -53,6 +61,11 @@ AIGroupSuite *sAIGroup = nullptr;
 AIPathSuite *sAIPath = nullptr;
 AIPathStyleSuite *sAIPathStyle = nullptr;
 AIUnicodeStringSuite *sAIUnicodeString = nullptr;
+AITextFrameSuite *sAITextFrame = nullptr;
+AIFontSuite *sAIFont = nullptr;
+AIATEPaintSuite *sAIATEPaint = nullptr;
+AITransformArtSuite *sAITransformArt = nullptr;
+EXTERN_TEXT_SUITES
 }
 
 namespace {
@@ -96,6 +109,21 @@ SuiteRef gSuites[] = {
 };
 const size_t kSuiteCount = sizeof gSuites / sizeof gSuites[0];
 
+// Text suites: optional. Without them the document opens without its text, which is logged.
+struct TextSuiteRef {
+  const char *name;
+  ai::int32 version;
+  void *ptr;
+};
+TextSuiteRef gTextSuites[] = {
+    {kAITextFrameSuite, kAITextFrameSuiteVersion, &sAITextFrame},
+    {kAIFontSuite, kAIFontSuiteVersion, &sAIFont},
+    {kAIATEPaintSuite, kAIATEPaintSuiteVersion, &sAIATEPaint},
+    {kAITransformArtSuite, kAITransformArtSuiteVersion, &sAITransformArt},
+    IMPORT_TEXT_SUITES
+};
+const size_t kTextSuiteCount = sizeof gTextSuites / sizeof gTextSuites[0];
+
 // Acquires every suite on construction and releases them on destruction.
 class Suites {
 public:
@@ -111,7 +139,27 @@ public:
       m_acquired = i + 1;
     }
   }
+  // Acquires the text suites; returns false when one needed to create text is missing.
+  bool acquireText() {
+    for (size_t i = 0; i < kTextSuiteCount; ++i) {
+      const void **ptr = (const void **)gTextSuites[i].ptr;
+      if (sSPBasic->AcquireSuite(gTextSuites[i].name, gTextSuites[i].version, ptr) != kNoErr) {
+        *ptr = nullptr;
+        m_textMissing += std::string(m_textMissing.empty() ? "" : ", ") + gTextSuites[i].name;
+      } else {
+        m_textAcquired.push_back(i);
+      }
+    }
+    return sAITextFrame && sAIFont && sAIATEPaint && sAITransformArt && sTextRange && sCharFeatures &&
+           sParaFeatures && sApplicationPaint && sFont;
+  }
+  const std::string &textMissing() const { return m_textMissing; }
+
   ~Suites() {
+    for (size_t i : m_textAcquired) {
+      sSPBasic->ReleaseSuite(gTextSuites[i].name, gTextSuites[i].version);
+      *(const void **)gTextSuites[i].ptr = nullptr;
+    }
     for (size_t i = m_acquired; i > 0; --i) {
       sSPBasic->ReleaseSuite(gSuites[i - 1].name, gSuites[i - 1].version);
       *gSuites[i - 1].ptr = nullptr;
@@ -122,6 +170,8 @@ public:
 private:
   size_t m_acquired = 0;
   ASErr m_error = kNoErr;
+  std::vector<size_t> m_textAcquired;
+  std::string m_textMissing;
 };
 
 std::string pathOf(const AIFileFormatMessage *msg) {
@@ -160,6 +210,16 @@ public:
             parents.pop_back();
           }
           break;
+        case flyhand::Item::Text:
+          if (textEnabled) {
+            try {
+              err = writeText(it.text, parent);
+              if (err) { textFailed++; err = kNoErr; }
+            } catch (...) {
+              textFailed++;
+            }
+          }
+          break;
         case flyhand::Item::Path: {
           AIArtHandle art = nullptr;
           err = writePath(it, parent, &art);
@@ -177,6 +237,9 @@ public:
   }
 
   int clipMasks = 0;
+  bool textEnabled = false;
+  int textFrames = 0, textFailed = 0, textRotated = 0;
+  std::set<std::string> missingFonts;
 
   int truncated = 0;
 
@@ -256,6 +319,150 @@ private:
     return err;
   }
 
+  // ---- text ----
+
+  static std::u16string utf16(const std::string &utf8) {
+    ai::UnicodeString u = ai::UnicodeString::FromUTF8(utf8);
+    std::basic_string<ASUnicode> w = u.as_ASUnicode();
+    return std::u16string(w.begin(), w.end());
+  }
+
+  // FreeHand stores the font name (usually PostScript); bold and italic may come as flags.
+  bool findFont(const flyhand::Span &sp, ATE::IFont &out) {
+    std::vector<std::string> names;
+    std::string base = sp.font;
+    base.erase(std::remove(base.begin(), base.end(), ' '), base.end());
+    if (sp.bold && sp.italic) { names.push_back(base + "-BoldItalic"); names.push_back(base + "-BoldOblique"); }
+    else if (sp.bold) names.push_back(base + "-Bold");
+    else if (sp.italic) { names.push_back(base + "-Italic"); names.push_back(base + "-Oblique"); }
+    names.push_back(sp.font);
+    if (base != sp.font) names.push_back(base);
+    for (const std::string &n : names) {
+      if (n.empty()) continue;
+      AIFontKey key = nullptr;
+      if (sAIFont->FindFont(n.c_str(), kAIAnyFontTechnology, kNativeAIScript, false, &key) == kNoErr && key) {
+        FontRef ref = nullptr;
+        if (sAIFont->FontFromFontKey(key, &ref) == kNoErr && ref) {
+          out = ATE::IFont(ref);
+          return true;
+        }
+      }
+    }
+    if (!sp.font.empty()) missingFonts.insert(sp.font);
+    return false;
+  }
+
+  ASErr writeText(const flyhand::TextFrame &t, AIArtHandle parent) {
+    double maxSize = 0;
+    for (const flyhand::Paragraph &p : t.paragraphs)
+      for (const flyhand::Span &sp : p.spans) maxSize = std::max(maxSize, sp.size);
+    if (maxSize <= 0) maxSize = 12;
+
+    // Unrotated box centred on the FreeHand box. It grows downwards so that text set with a
+    // substitute font never ends up hidden as overflow.
+    const AIRealPoint c = map(t.center);
+    double w = t.width * 72.0, h = t.height * 72.0;
+    if (w < 1) w = 1000;  // FreeHand auto-width block without a stored width
+    const double top = c.v - m_ySign * h / 2.0;
+    const double bottom = top + m_ySign * (h + std::max(h * 0.5, maxSize * 3));
+    const double left = c.h - w / 2.0, right = c.h + w / 2.0;
+
+    AIArtHandle box = nullptr;
+    ASErr err = newArt(kPathArt, parent, &box);
+    if (err) return err;
+    AIPathSegment segs[4];
+    const double xs[4] = {left, right, right, left}, ys[4] = {top, top, bottom, bottom};
+    for (int i = 0; i < 4; ++i) {
+      segs[i].p.h = segs[i].in.h = segs[i].out.h = AIReal(xs[i]);
+      segs[i].p.v = segs[i].in.v = segs[i].out.v = AIReal(ys[i]);
+      segs[i].corner = true;
+    }
+    err = sAIPath->SetPathSegmentCount(box, 4);
+    if (!err) err = sAIPath->SetPathSegments(box, 0, 4, segs);
+    if (!err) err = sAIPath->SetPathClosed(box, true);
+    if (err) return err;
+
+    AIArtHandle frame = nullptr;
+    err = sAITextFrame->NewInPathText(kPlaceAbove, box, kHorizontalTextOrientation, box, nullptr, false, &frame);
+    if (err) return err;
+
+    // Whole story first, then the attributes of each paragraph and span.
+    std::u16string story;
+    struct Run { size_t start, end; const flyhand::Span *span; };
+    struct ParaRun { size_t start, end; const flyhand::Paragraph *para; };
+    std::vector<Run> runs;
+    std::vector<ParaRun> paras;
+    for (size_t pi = 0; pi < t.paragraphs.size(); ++pi) {
+      const flyhand::Paragraph &p = t.paragraphs[pi];
+      const size_t pstart = story.size();
+      for (const flyhand::Span &sp : p.spans) {
+        const size_t start = story.size();
+        story += utf16(sp.text);
+        if (story.size() > start) runs.push_back(Run{start, story.size(), &sp});
+      }
+      if (pi + 1 < t.paragraphs.size()) story += u'\r';
+      paras.push_back(ParaRun{pstart, story.size(), &p});
+    }
+    if (story.empty()) return kNoErr;
+
+    TextRangeRef rangeRef = nullptr;
+    err = sAITextFrame->GetATETextRange(frame, &rangeRef);
+    if (err) return err;
+    ATE::ITextRange range(rangeRef);
+    range.InsertAfter((const ASUnicode *)story.data(), ATETextDOM::Int32(story.size()));
+
+    for (const ParaRun &pr : paras) {
+      ATE::ITextRange r = range.Clone();
+      r.SetRange(ATETextDOM::Int32(pr.start), ATETextDOM::Int32(std::min(std::max(pr.end, pr.start + 1), story.size())));
+      ATE::IParaFeatures pf;
+      static const ATE::ParagraphJustification kAlign[4] = {ATE::kLeftJustify, ATE::kRightJustify,
+                                                            ATE::kCenterJustify, ATE::kFullJustifyLastLineLeft};
+      pf.SetJustification(kAlign[std::min(std::max(pr.para->align, 0), 3)]);
+      if (pr.para->leadingPercent && pr.para->leading > 0 && std::fabs(pr.para->leading - 1.0) > 0.001)
+        pf.SetAutoLeadingPercentage(ATETextDOM::Real(pr.para->leading));
+      r.ReplaceOrAddLocalParaFeatures(pf);
+    }
+
+    for (const Run &run : runs) {
+      const flyhand::Span &sp = *run.span;
+      const flyhand::Paragraph *para = nullptr;
+      for (const ParaRun &pr : paras)
+        if (run.start >= pr.start && run.start < std::max(pr.end, pr.start + 1)) para = pr.para;
+      ATE::ITextRange r = range.Clone();
+      r.SetRange(ATETextDOM::Int32(run.start), ATETextDOM::Int32(run.end));
+      ATE::ICharFeatures cf;
+      ATE::IFont font;
+      if (findFont(sp, font)) cf.SetFont(font);
+      cf.SetFontSize(ATETextDOM::Real(sp.size > 0 ? sp.size : 12));
+      if (para && !para->leadingPercent && para->leading > 0) {
+        cf.SetAutoLeading(false);
+        cf.SetLeading(ATETextDOM::Real(para->leading));
+      }
+      if (sp.letterSpacing != 0 && sp.size > 0)
+        cf.SetTracking(ATETextDOM::Int32(std::lround(sp.letterSpacing / sp.size * 1000.0)));
+      if (sp.hScale > 0 && std::fabs(sp.hScale - 1.0) > 0.001) cf.SetHorizontalScale(ATETextDOM::Real(sp.hScale));
+      AIColor color;
+      if (sp.hasColor) cmyk(sp.color, color);
+      else { color.kind = kFourColor; color.c.f.cyan = color.c.f.magenta = color.c.f.yellow = 0; color.c.f.black = 1; }
+      ATE::ApplicationPaintRef paintRef = nullptr;
+      if (sAIATEPaint->CreateATEApplicationPaint(&color, &paintRef) == kNoErr && paintRef)
+        cf.SetFillColor(ATE::IApplicationPaint(paintRef));
+      r.ReplaceOrAddLocalCharFeatures(cf);
+    }
+
+    if (std::fabs(t.rotate) > 0.01) {
+      // FreeHand angles are clockwise on a y-down page; rotate about the box centre.
+      const double a = m_ySign * t.rotate * M_PI / 180.0, cs = std::cos(a), sn = std::sin(a);
+      AIRealMatrix m;
+      m.a = AIReal(cs); m.b = AIReal(sn); m.c = AIReal(-sn); m.d = AIReal(cs);
+      m.tx = AIReal(c.h - (c.h * cs - c.v * sn));
+      m.ty = AIReal(c.v - (c.h * sn + c.v * cs));
+      if (sAITransformArt->TransformArt(frame, &m, 1, kTransformObjects) == kNoErr) textRotated++;
+    }
+    textFrames++;
+    return kNoErr;
+  }
+
   const flyhand::Model &m_model;
   double m_left = 0, m_top = 0, m_ySign = -1;
 };
@@ -309,7 +516,7 @@ int freehandVersion(const std::string &path) {
   std::fclose(f);
   if (n >= 3 && !std::memcmp(buf.data(), "FH3", 3)) return 3;
   for (size_t i = 0; i + 3 < n; ++i)
-    if (buf[i] == 'A' && buf[i + 1] == 'G' && buf[i + 2] == 'D') return (unsigned char)buf[i + 3] - 0x30 + 5;
+    if (buf[i] == 'A' && buf[i + 1] == 'G' && buf[i + 2] == 'D') return (unsigned char)buf[i + 3] == 0x31 ? 5 : (unsigned char)buf[i + 3] - 0x30 + 5;  // AGD1 is FreeHand 5.x (there was no 6)
   return 0;
 }
 
@@ -343,15 +550,23 @@ ASErr read(AIFileFormatMessage *msg) {
   ASErr err = resizeFirstArtboard(model, rect);
   if (err) logLine("read: artboard error %d", int(err));
   Writer writer(model, rect);
+  writer.textEnabled = suites.acquireText();
+  if (!writer.textEnabled) logLine("read: text suites missing: %s", suites.textMissing().c_str());
   err = writer.write();
   const flyhand::Stats &s = model.stats;
   logLine("read: FreeHand %d err=%d page=%.2fx%.2fin artboard=%.0f,%.0f,%.0f,%.0f groups=%d clipgroups=%d "
-          "clipmasks=%d paths=%d anchors=%d gradients=%d bitmaps=%d text_skipped=%d graphics_skipped=%d "
-          "truncated=%d %.2fs",
+          "clipmasks=%d paths=%d anchors=%d gradients=%d bitmaps=%d texts=%d graphics_skipped=%d "
+          "truncated=%d textframes=%d textfailed=%d textrotated=%d missingfonts=%d %.2fs",
           freehandVersion(path), int(err), model.pageWidth, model.pageHeight, double(rect.left), double(rect.top),
           double(rect.right), double(rect.bottom), s.groups, s.clipGroups, writer.clipMasks, s.paths, s.anchors,
-          s.gradientFills, s.bitmapFills, s.textObjects, s.graphicObjects, writer.truncated,
+          s.gradientFills, s.bitmapFills, s.textObjects, s.graphicObjects, writer.truncated, writer.textFrames,
+          writer.textFailed, writer.textRotated, int(writer.missingFonts.size()),
           double(std::clock() - t0) / CLOCKS_PER_SEC);
+  if (!writer.missingFonts.empty()) {
+    std::string names;
+    for (const std::string &f : writer.missingFonts) names += (names.empty() ? "" : ", ") + f;
+    logLine("read: fonts not found: %s", names.c_str());
+  }
   return err;
 }
 

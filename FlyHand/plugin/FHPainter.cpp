@@ -221,4 +221,102 @@ void Painter::drawPoints(const librevenge::RVNGPropertyList &propList, bool clos
   addPath(std::move(subs), propList);
 }
 
+// ---- text ----
+
+namespace {
+
+double points(const librevenge::RVNGProperty *p, double def) {
+  if (!p) return def;
+  switch (p->getUnit()) {
+    case librevenge::RVNG_INCH: return p->getDouble() * 72.0;
+    case librevenge::RVNG_TWIP: return p->getDouble() / 20.0;
+    default: return p->getDouble();  // RVNG_POINT, RVNG_GENERIC
+  }
+}
+
+}  // namespace
+
+void Painter::startTextObject(const librevenge::RVNGPropertyList &propList) {
+  m_model.stats.textObjects++;
+  m_text = Item();
+  m_text.kind = Item::Text;
+  TextFrame &t = m_text.text;
+  t.width = num(propList, "svg:width");
+  t.height = num(propList, "svg:height");
+  if (propList["flyhand:cx"] && propList["flyhand:cy"]) {
+    t.center.x = num(propList, "flyhand:cx");
+    t.center.y = num(propList, "flyhand:cy");
+  } else {  // librevenge convention: svg:x, svg:y is the top-left corner
+    t.center.x = num(propList, "svg:x") + t.width / 2;
+    t.center.y = num(propList, "svg:y") + t.height / 2;
+  }
+  t.rotate = num(propList, "librevenge:rotate");
+  m_inText = true;
+  m_spanOpen = false;
+  m_lastSpan = Span();
+}
+
+void Painter::endTextObject() {
+  if (!m_inText) return;
+  m_inText = false;
+  bool empty = true;
+  for (const Paragraph &p : m_text.text.paragraphs)
+    for (const Span &s : p.spans)
+      if (!s.text.empty()) empty = false;
+  if (!empty) m_model.items.push_back(std::move(m_text));
+  m_text = Item();
+}
+
+void Painter::openParagraph(const librevenge::RVNGPropertyList &propList) {
+  if (!m_inText) return;
+  Paragraph p;
+  const std::string align = str(propList, "fo:text-align");
+  p.align = align == "end" || align == "right" ? 1 : align == "center" ? 2 : align == "justify" ? 3 : 0;
+  const librevenge::RVNGProperty *lh = propList["fo:line-height"];
+  if (lh) {
+    if (lh->getUnit() == librevenge::RVNG_PERCENT) {
+      p.leadingPercent = true;
+      p.leading = lh->getDouble();
+    } else {
+      p.leading = points(lh, 0);
+    }
+  }
+  m_text.text.paragraphs.push_back(p);
+  m_spanOpen = false;
+}
+
+void Painter::openSpan(const librevenge::RVNGPropertyList &propList) {
+  if (!m_inText) return;
+  Span s;
+  s.font = str(propList, "style:font-name");
+  s.size = points(propList["fo:font-size"], 12);
+  s.bold = str(propList, "fo:font-weight") == "bold";
+  s.italic = str(propList, "fo:font-style") == "italic";
+  s.hasColor = parseHex(propList["fo:color"], s.color);
+  s.letterSpacing = points(propList["fo:letter-spacing"], 0);
+  const librevenge::RVNGProperty *sc = propList["style:text-scale"];
+  if (sc) s.hScale = sc->getDouble();
+  currentParagraph().spans.push_back(s);
+  m_lastSpan = s;
+  m_lastSpan.text.clear();
+  m_spanOpen = true;
+}
+
+Paragraph &Painter::currentParagraph() {
+  if (m_text.text.paragraphs.empty()) m_text.text.paragraphs.push_back(Paragraph());
+  return m_text.text.paragraphs.back();
+}
+
+void Painter::appendText(const char *utf8) {
+  if (!m_inText || !utf8) return;
+  Paragraph &p = currentParagraph();
+  if (!m_spanOpen || p.spans.empty()) {  // text outside a span keeps the last span's style
+    p.spans.push_back(m_lastSpan);
+    m_spanOpen = true;
+  }
+  p.spans.back().text += utf8;
+  for (const char *c = utf8; *c; ++c)
+    if ((*c & 0xc0) != 0x80) m_model.stats.textChars++;
+}
+
 }  // namespace flyhand
