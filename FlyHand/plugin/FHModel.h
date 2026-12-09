@@ -35,12 +35,13 @@ struct Style {
 
 struct Item {
   enum Kind { GroupOpen, GroupClose, Path } kind = Path;
+  bool clip = false;   // GroupOpen: clipping group ("paste inside"); Path: its clipping mask
   std::vector<SubPath> subPaths;
   Style style;
 };
 
 struct Stats {
-  int pages = 0, groups = 0, paths = 0, subPaths = 0, anchors = 0;
+  int pages = 0, groups = 0, clipGroups = 0, paths = 0, subPaths = 0, anchors = 0;
   int gradientFills = 0, bitmapFills = 0, arcs = 0;
   int textObjects = 0, graphicObjects = 0, connectors = 0, masterPages = 0;
 };

@@ -36,10 +36,10 @@ int main(int argc, char **argv) {
       }
   }
   const flyhand::Stats &s = model.stats;
-  std::printf("supported=1 parsed=%d page_in=%.2fx%.2f pages=%d groups=%d maxdepth=%d unbalanced=%d "
+  std::printf("supported=1 parsed=%d page_in=%.2fx%.2f pages=%d groups=%d clipgroups=%d maxdepth=%d unbalanced=%d "
               "paths=%d subpaths=%d anchors=%d gradients=%d bitmaps=%d arcs=%d text=%d graphics=%d "
               "connectors=%d masters=%d bbox_in=%.2f,%.2f,%.2f,%.2f\n",
-              ok ? 1 : 0, model.pageWidth, model.pageHeight, s.pages, s.groups, maxDepth, unbalanced + depth,
+              ok ? 1 : 0, model.pageWidth, model.pageHeight, s.pages, s.groups, s.clipGroups, maxDepth, unbalanced + depth,
               s.paths, s.subPaths, s.anchors, s.gradientFills, s.bitmapFills, s.arcs, s.textObjects,
               s.graphicObjects, s.connectors, s.masterPages, minx, miny, maxx, maxy);
   return ok ? 0 : 1;

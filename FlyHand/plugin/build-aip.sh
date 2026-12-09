@@ -16,7 +16,7 @@ DEPS=${FLYHAND_DEPS:-$HOME/flyhand/prefix}
 BOOST=${BOOST_INCLUDE:-$HOME/flyhand/src/boost_1_83_0}
 ICU=${ICU_INCLUDE:-$HOME/flyhand/src/icu}
 B=${BUILD_DIR:-$ROOT/build}
-VERSION=${FLYHAND_VERSION:-0.2.0}
+VERSION=${FLYHAND_VERSION:-0.2.1}
 
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 export MACOSX_DEPLOYMENT_TARGET=10.14
@@ -37,7 +37,7 @@ gperf --compare-strncmp -C -m 20 "$B/gen/tokens.gperf" \
   | sed -e 's/(char\*)0/(char\*)0, 0/g' -e 's/register //g' > "$B/gen/tokenhash.h"
 
 REVENGE_INC=(-I"$DEPS/include/librevenge-0.0" -I"$DEPS/include")
-LF_FLAGS=(-DLIBFREEHAND_BUILD=1 -DNDEBUG -I"$ROOT/libfreehand/inc" -I"$B/gen" "${REVENGE_INC[@]}"
+LF_FLAGS=(-DLIBFREEHAND_BUILD=1 -DFLYHAND_NATIVE_CLIP_GROUPS=1 -DNDEBUG -I"$ROOT/libfreehand/inc" -I"$B/gen" "${REVENGE_INC[@]}"
           -I"$ICU" -I"$BOOST" -w)
 SDK_INC=(-I"$SDK/illustratorapi/illustrator" -I"$SDK/illustratorapi/illustrator/actions"
          -I"$SDK/illustratorapi/pica_sp" -I"$SDK/illustratorapi/ate")
@@ -66,7 +66,7 @@ echo "== fhdump"
 
 echo "== plugin"
 PL_OBJS=("$B/obj/FHPainter.o")
-compile "$ROOT/plugin/FlyHandPlugin.cpp" "$B/obj/FlyHandPlugin.o" "${PL_FLAGS[@]}" -Wall; PL_OBJS+=("$B/obj/FlyHandPlugin.o")
+compile "$ROOT/plugin/FlyHandPlugin.cpp" "$B/obj/FlyHandPlugin.o" "${PL_FLAGS[@]}" -Wall -DFLYHAND_VERSION="\"$VERSION\""; PL_OBJS+=("$B/obj/FlyHandPlugin.o")
 for s in IAIUnicodeString IAIFilePath IAIArtboards; do
   compile "$SDK/illustratorapi/illustrator/$s.cpp" "$B/obj/sdk_$s.o" "${PL_FLAGS[@]}" -w; PL_OBJS+=("$B/obj/sdk_$s.o")
 done

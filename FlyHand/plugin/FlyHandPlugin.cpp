@@ -14,6 +14,7 @@
 #include "AIDocument.h"
 #include "AIFileFormat.h"
 #include "AIFilePath.h"
+#include "AIGroup.h"
 #include "AIPath.h"
 #include "AIPathStyle.h"
 #include "AIUnicodeString.h"
@@ -36,6 +37,10 @@
 
 #include "FHPainter.h"
 
+#ifndef FLYHAND_VERSION
+#define FLYHAND_VERSION "dev"
+#endif
+
 extern "C" {
 SPBasicSuite *sSPBasic = nullptr;
 SPBlocksSuite *sSPBlocks = nullptr;
@@ -44,6 +49,7 @@ AIArtboardSuite *sAIArtboard = nullptr;
 AIDocumentSuite *sAIDocument = nullptr;
 AIFileFormatSuite *sAIFileFormat = nullptr;
 AIFilePathSuite *sAIFilePath = nullptr;
+AIGroupSuite *sAIGroup = nullptr;
 AIPathSuite *sAIPath = nullptr;
 AIPathStyleSuite *sAIPathStyle = nullptr;
 AIUnicodeStringSuite *sAIUnicodeString = nullptr;
@@ -82,6 +88,7 @@ SuiteRef gSuites[] = {
     {kAIFilePathSuite, kAIFilePathSuiteVersion, (const void **)&sAIFilePath},
     {kAIFileFormatSuite, kAIFileFormatSuiteVersion, (const void **)&sAIFileFormat},
     {kAIArtSuite, kAIArtSuiteVersion, (const void **)&sAIArt},
+    {kAIGroupSuite, kAIGroupSuiteVersion, (const void **)&sAIGroup},
     {kAIPathSuite, kAIPathSuiteVersion, (const void **)&sAIPath},
     {kAIPathStyleSuite, kAIPathStyleSuiteVersion, (const void **)&sAIPathStyle},
     {kAIDocumentSuite, kAIDocumentSuiteVersion, (const void **)&sAIDocument},
@@ -132,28 +139,44 @@ public:
   }
 
   ASErr write() {
-    std::vector<AIArtHandle> parents;
+    struct Parent { AIArtHandle group; AIArtHandle mask; };
+    std::vector<Parent> parents;
     for (const flyhand::Item &it : m_model.items) {
-      AIArtHandle parent = parents.empty() ? nullptr : parents.back();
+      AIArtHandle parent = parents.empty() ? nullptr : parents.back().group;
       ASErr err = kNoErr;
       switch (it.kind) {
         case flyhand::Item::GroupOpen: {
           AIArtHandle group = nullptr;
           err = newArt(kGroupArt, parent, &group);
-          if (!err) parents.push_back(group);
+          if (!err && it.clip) err = sAIGroup->SetGroupClipped(group, true);
+          if (!err) parents.push_back(Parent{group, nullptr});
           break;
         }
         case flyhand::Item::GroupClose:
-          if (!parents.empty()) parents.pop_back();
+          if (!parents.empty()) {
+            // Illustrator expects the clipping mask to be the topmost object of the group.
+            if (parents.back().mask)
+              err = sAIArt->ReorderArt(parents.back().mask, kPlaceInsideOnTop, parents.back().group);
+            parents.pop_back();
+          }
           break;
-        case flyhand::Item::Path:
-          err = writePath(it, parent);
+        case flyhand::Item::Path: {
+          AIArtHandle art = nullptr;
+          err = writePath(it, parent, &art);
+          if (!err && it.clip && art) {
+            err = sAIArt->SetArtUserAttr(art, kArtIsClipMask, kArtIsClipMask);
+            if (!parents.empty()) parents.back().mask = art;
+            clipMasks++;
+          }
           break;
+        }
       }
       if (err) return err;
     }
     return kNoErr;
   }
+
+  int clipMasks = 0;
 
   int truncated = 0;
 
@@ -195,10 +218,11 @@ private:
     ps.evenodd = s.evenOdd;
   }
 
-  ASErr writeSubPath(const flyhand::SubPath &sp, const AIPathStyle &ps, AIArtHandle parent) {
+  ASErr writeSubPath(const flyhand::SubPath &sp, const AIPathStyle &ps, AIArtHandle parent, AIArtHandle *out) {
     AIArtHandle path = nullptr;
     ASErr err = newArt(kPathArt, parent, &path);
     if (err) return err;
+    if (out) *out = path;
     size_t n = sp.anchors.size();
     if (n > 32767) { n = 32767; truncated++; }
     std::vector<AIPathSegment> segs(n);
@@ -216,13 +240,19 @@ private:
     return err;
   }
 
-  ASErr writePath(const flyhand::Item &it, AIArtHandle parent) {
+  ASErr writePath(const flyhand::Item &it, AIArtHandle parent, AIArtHandle *out) {
     AIPathStyle ps;
     style(it.style, ps);
-    if (it.subPaths.size() == 1) return writeSubPath(it.subPaths[0], ps, parent);
+    if (it.clip) {  // a clipping mask has no paint of its own
+      ps.fillPaint = ps.strokePaint = false;
+      ps.clip = true;
+    }
+    if (it.subPaths.size() == 1) return writeSubPath(it.subPaths[0], ps, parent, out);
     AIArtHandle compound = nullptr;
     ASErr err = newArt(kCompoundPathArt, parent, &compound);
-    for (size_t i = 0; !err && i < it.subPaths.size(); ++i) err = writeSubPath(it.subPaths[i], ps, compound);
+    if (!err) *out = compound;
+    for (size_t i = 0; !err && i < it.subPaths.size(); ++i)
+      err = writeSubPath(it.subPaths[i], ps, compound, nullptr);
     return err;
   }
 
@@ -257,8 +287,30 @@ ASErr startup(SPInterfaceMessage *msg) {
   AIFileFormatHandle handle = nullptr;
   ASErr err = sAIFileFormat->AddFileFormat(msg->d.self, "FlyHand FreeHand", &data, kFileFormatRead, &handle,
                                            kNoExtendedOptions);
-  logLine("startup: AddFileFormat=%d", int(err));
+  // Files copied over the network often lost their extension and their Mac type (resource fork).
+  // Accept any file in the Open dialog; the Check selector decides by content.
+  ASErr filterErr = kNoErr;
+  if (!err) {
+    AICreatorTypePair any;
+    any.creator = '****';
+    any.type = '****';
+    filterErr = sAIFileFormat->SetFileFormatFilter(handle, 1, &any, data.extension);
+  }
+  logLine("startup: AddFileFormat=%d SetFileFormatFilter=%d version=%s", int(err), int(filterErr), FLYHAND_VERSION);
   return err;
+}
+
+// FreeHand version from the file header ("FH3" or "AGD" + version digit), as libfreehand reads it.
+int freehandVersion(const std::string &path) {
+  FILE *f = std::fopen(path.c_str(), "rb");
+  if (!f) return 0;
+  std::vector<char> buf(262144);
+  const size_t n = std::fread(buf.data(), 1, buf.size(), f);
+  std::fclose(f);
+  if (n >= 3 && !std::memcmp(buf.data(), "FH3", 3)) return 3;
+  for (size_t i = 0; i + 3 < n; ++i)
+    if (buf[i] == 'A' && buf[i + 1] == 'G' && buf[i + 2] == 'D') return (unsigned char)buf[i + 3] - 0x30 + 5;
+  return 0;
 }
 
 ASErr check(AIFileFormatMessage *msg) {
@@ -293,11 +345,13 @@ ASErr read(AIFileFormatMessage *msg) {
   Writer writer(model, rect);
   err = writer.write();
   const flyhand::Stats &s = model.stats;
-  logLine("read: err=%d page=%.2fx%.2fin artboard=%.0f,%.0f,%.0f,%.0f groups=%d paths=%d anchors=%d "
-          "gradients=%d bitmaps=%d text_skipped=%d graphics_skipped=%d truncated=%d %.2fs",
-          int(err), model.pageWidth, model.pageHeight, double(rect.left), double(rect.top), double(rect.right),
-          double(rect.bottom), s.groups, s.paths, s.anchors, s.gradientFills, s.bitmapFills, s.textObjects,
-          s.graphicObjects, writer.truncated, double(std::clock() - t0) / CLOCKS_PER_SEC);
+  logLine("read: FreeHand %d err=%d page=%.2fx%.2fin artboard=%.0f,%.0f,%.0f,%.0f groups=%d clipgroups=%d "
+          "clipmasks=%d paths=%d anchors=%d gradients=%d bitmaps=%d text_skipped=%d graphics_skipped=%d "
+          "truncated=%d %.2fs",
+          freehandVersion(path), int(err), model.pageWidth, model.pageHeight, double(rect.left), double(rect.top),
+          double(rect.right), double(rect.bottom), s.groups, s.clipGroups, writer.clipMasks, s.paths, s.anchors,
+          s.gradientFills, s.bitmapFills, s.textObjects, s.graphicObjects, writer.truncated,
+          double(std::clock() - t0) / CLOCKS_PER_SEC);
   return err;
 }
 

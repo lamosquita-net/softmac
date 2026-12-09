@@ -68,11 +68,13 @@ void Painter::startPage(const librevenge::RVNGPropertyList &propList) {
   }
 }
 
-void Painter::openGroup(const librevenge::RVNGPropertyList &) {
+void Painter::openGroup(const librevenge::RVNGPropertyList &propList) {
   Item it;
   it.kind = Item::GroupOpen;
+  it.clip = propList["flyhand:clip-group"] && propList["flyhand:clip-group"]->getInt();
   m_model.items.push_back(it);
   m_model.stats.groups++;
+  if (it.clip) m_model.stats.clipGroups++;
 }
 
 void Painter::closeGroup() {
@@ -116,7 +118,11 @@ Style Painter::currentStyle(const librevenge::RVNGPropertyList &shapeProps) {
 void Painter::addPath(std::vector<SubPath> &&subPaths, const librevenge::RVNGPropertyList &shapeProps) {
   Item it;
   it.kind = Item::Path;
-  it.style = currentStyle(shapeProps);
+  it.clip = shapeProps["flyhand:clip-path"] && shapeProps["flyhand:clip-path"]->getInt();
+  if (it.clip)
+    it.style.evenOdd = shapeProps["svg:fill-rule"] && std::string(shapeProps["svg:fill-rule"]->getStr().cstr()) == "evenodd";
+  else
+    it.style = currentStyle(shapeProps);
   for (SubPath &sp : subPaths) {
     if (sp.anchors.empty()) continue;
     markCorners(sp);

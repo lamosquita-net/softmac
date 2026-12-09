@@ -973,6 +973,37 @@ void libfreehand::FHCollector::_outputPath(const libfreehand::FHPath *path, libr
     _composePath(propVec, fhPath.isClosed());
   librevenge::RVNGPropertyList pList;
   pList.insert("svg:d", propVec);
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+  // FlyHand: "paste inside" stored as the contents of a path. Instead of an embedded SVG image:
+  // group { clipping group { mask, container fill, contents }, container stroke on top }.
+  if (contentId)
+  {
+    painter->openGroup(librevenge::RVNGPropertyList());
+    librevenge::RVNGPropertyList clipProps;
+    clipProps.insert("flyhand:clip-group", true);
+    painter->openGroup(clipProps);
+    librevenge::RVNGPropertyList maskList(pList);
+    maskList.insert("flyhand:clip-path", true);
+    if (fhPath.getEvenOdd())
+      maskList.insert("svg:fill-rule", "evenodd");
+    painter->drawPath(maskList);
+    librevenge::RVNGPropertyList fillOnly(propList);
+    fillOnly.insert("draw:stroke", "none");
+    painter->setStyle(fillOnly);
+    painter->drawPath(pList);
+    _outputSomething(contentId, painter);
+    painter->closeGroup();
+    if (propList["draw:stroke"] && propList["draw:stroke"]->getStr() != "none")
+    {
+      librevenge::RVNGPropertyList strokeOnly(propList);
+      strokeOnly.insert("draw:fill", "none");
+      painter->setStyle(strokeOnly);
+      painter->drawPath(pList);
+    }
+    painter->closeGroup();
+    return;
+  }
+#endif
   if (contentId)
     painter->openGroup(librevenge::RVNGPropertyList());
   painter->setStyle(propList);
@@ -1167,6 +1198,23 @@ void libfreehand::FHCollector::_outputClipGroup(const libfreehand::FHGroup *grou
       librevenge::RVNGPropertyList pList;
       pList.insert("svg:d", propVec);
 
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+      // FlyHand: keep "paste inside" as a real clipping group instead of an embedded SVG image.
+      // The container path is sent once as the clipping mask, then _outputGroup() draws the
+      // whole group (the container with its own fill and stroke, then the contents).
+      {
+        librevenge::RVNGPropertyList groupProps;
+        groupProps.insert("flyhand:clip-group", true);
+        painter->openGroup(groupProps);
+        if (fhPath.getEvenOdd())
+          pList.insert("svg:fill-rule", "evenodd");
+        pList.insert("flyhand:clip-path", true);
+        painter->drawPath(pList);
+        _outputGroup(group, painter);
+        painter->closeGroup();
+        return;
+      }
+#endif
 
       FHBoundingBox bBox;
       fhPath.getBoundingBox(bBox.m_xmin, bBox.m_ymin, bBox.m_xmax, bBox.m_ymax);
