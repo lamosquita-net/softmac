@@ -93,3 +93,5 @@ aa1c93934475a06d85ad585a3a9200977a4b6fa4961d21550eabcef6edc45f93  chromium/0075-
 fe6b91ada8e9987a9a54b3bfbe43266c3333b7c0d0c96cbcf30713f9437aaef1  chromium/0076-M156-Fix-re-entrant-UAF-in-WebContentsModalDialogMan.patch
 a82c3f81464d903c77e3e1a2d02decb1cc23d4d1ef2b4c086c2f61be1684255c  chromium/0077-M156-Keep-StyleEngine-TextTrack-registration-in-sync.patch
 7670a3a5d8058a55bed41231893000bfb7d9077420cf0f5d2e120553ad0fec13  brave-core/0008-v8-don-t-skip-regular-properties-when-processing-non.patch
+faf7741441409c218bbed191198f3244d2c41aacd9c06cf309e1c7b790be2dca  chromium/0078-M156-Mark-cross-origin-box-reflect-filter-operations.patch
+95a2ff0f91e62ec46741ed841d3c886171df37b419fbecd85ab798ef92c1620c  chromium/0079-M156-PDF-Defer-Blink-selection-and-text-input-update.patch
