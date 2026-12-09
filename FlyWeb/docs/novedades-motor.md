@@ -507,3 +507,236 @@ Ya decididos y fuera de la tabla (decisión 9 del plan de la 3.x): **apagar XSLT
 Límites: no medí uso en webs reales ni compilé nada; los ejemplos de HTML en canvas, `<install>` y OfflineAudioContext siguen los explicadores y pueden cambiar; los costes son por estado de la bandera y tipo de componente.
 
 *Siguiente informe: cuando salga la 159 estable (08-12).*
+
+---
+
+# Informe 3: Chrome 159 estable, JavaScript y los otros motores
+
+INVESTIGACIÓN-MOTOR-10, 09-12-2026. Encargos de COORDINACIÓN (03-12 «informe 3», 04-12 «fechas de Chrome para Firefox/Safari» y 09-12
+«informe de la 159», COORDINACIÓN-67). Solo papel; nada compilado. **Chrome 159 estable:** 159.0.8154.59 en Mac (08-12), rama 8154, V8 15.9.
+Nuestra base: 156.0.8078.x, V8 15.6. Las partes 157 y 158 están en el informe 2 B; aquí, lo que añade la 159, JavaScript (V8 15.7–16.1,
+SpiderMonkey y JavaScriptCore), Gecko y WebKit desde el 17-11 y la tabla de decisión. Etiquetas **[P]** leído · **[S]** secundario ·
+**[I]** inferencia · **[N]** no verificado; costes **S/M/L** como en la parte B. Fechas de commits en día-mes.
+**Criterio «dos motores en estable»:** marcado en cada fila, **no aplicado** (sigue sin decidirse como norma).
+
+## 1. Lo esencial
+
+1. **La 159 trae poco y casi todo estaba ya en nuestra 156 tras bandera:** 14 entradas en chromestatus (13 de serie y una *origin trial*) y
+   **61 banderas de Blink pasan a `stable` respecto a la 158** (10 estaban en `experimental` en la 158 y 9 de ellas ya en la 156; 47 son nuevas, 2 venían de `test` y 2 sin estado) **[P]**.
+2. **V8 15.7–15.9: ninguna función de JavaScript nueva pasa a «enviada».** Solo `\A \z \Z` sale de serie, en V8 16.0 (Chrome 160, **05-01-2027**) **[P]**.
+3. **Gecko y WebKit mueven más que Chrome en JavaScript.** Firefox 162 (08-12) activa `\A` y `\z`; Safari 27.3 beta (16-11, revisada el 07-12)
+   trae `import defer`, iterator chunking, `Iterator.zip`, `join`, `includes` y `Temporal` **[P]**. `Promise.allKeyed` solo está en Firefox (155).
+4. **Firefox 162 también adelanta a Chrome en HTML y CSS:** `headingoffset`/`headingreset`, `:heading()` y los roles `sectionheader`/`sectionfooter`
+   (Chrome sigue con `HeadingOffset` en `experimental` hasta `main`) **[P]**. Es otra función de la lista de Titín con **Firefox enviada y sin fecha en Chrome**.
+5. **Conflicto sin resolver con la versión declarada (MOTOR-48, directiva #1304):** declarar 158 y traer funciones propias de la 159 crea justo las
+   «funciones del futuro» detectables. Las funciones 1, 3 y 4 de la tabla de §3 lo sufren. Hay que decidirlo antes de implementar (§7, fila 12).
+6. **De las seis funciones elegidas por Titín: portar dos (S: Sanitizer y `background-*`), WebTransport a trozos y tras la 159.x, esperar el scroll snap y no portar dos (prerender y WebAuthn pasivo)** (estudio en §3.2).
+7. **Dos correcciones a mis notas del 04-12:** `import defer` no está «enviada» en Safari estable sino en la 27.3 **beta**; `:heading` ya no es «sin comprobar» (§9).
+
+## 2. Calendario [P]
+
+Chrome (chromiumdash): rama 159 el 09-11, **estable 08-12**; rama 160 el 30-11, beta 160.0.8195.x, **estable 05-01-2027**; 161 el 19-01; 162 el 02-02.
+Firefox: 160 (10-11), 161 (24-11), **162 (08-12)**, 163 en beta (sin notas aún). Safari: 27.0 (14-09), 27.1 (23-10), 27.2 (26-10), **27.3 beta** (16-11 y 07-12);
+Safari Technology Preview 257 (18-11) es la última. V8 en `main`: 15.7 el 28-09, 15.8 el 13-10, 15.9 el 26-10, 16.0 el 09-11, 16.1 el 30-11 [I].
+
+## 3. Chrome 159 frente a nuestra 156
+
+### 3.1 Las 14 entradas de chromestatus
+
+«Dos motores» = ¿Firefox y Safari **estables** ya la tienen? (Chrome aparte). **Sin aplicar.**
+
+| # | Función y ejemplo | Especificación | Gecko / WebKit | Bandera 156 → 159 | Riesgo | Coste | Propuesta | Dos motores |
+|---|---|---|---|---|---|---|---|---|
+| 1 | **Sanitizer `javascriptURLs`**: `new Sanitizer({javascriptURLs: "remove"})` | WHATWG HTML #12898 (abierto) | FF enviada · Safari «cerrada sin posición» | no existe → `stable` | bajo: opción nueva, sin cambio sin ella | **S** | **Portar** | FF sí, Safari no |
+| 2 | **Prerender de iframes de otro origen** (`Supports-Loading-Mode`) | borrador WICG | sin señal · sin señal | `Prerender2CrossOriginIframes`: apagada → `stable` | **alto: rastreo antes de navegar**; revisiones de privacidad y seguridad «Pending» | S técnico, **inerte** (Prerender2 apagado) | **No** | no |
+| 3 | **WebTransport**, 5 piezas: `datagramsReadableType`, `createWritable()` con prioridad, `congestionControl`, `ReceiveStream`, `exportKeyingMaterial()` | IETF/W3C WebTransport | FF: enviada ×1, positiva ×2, neutral ×1, «considerando» ×1 · Safari: enviada ×2, en desarrollo ×2, neutral ×1 | 4 en la 156 (`experimental`); `exportKeyingMaterial` **no existe** → `stable` | medio: superficie UDP/QUIC; 3 arreglos de `main` aún fuera de la 159.0.8154.59 | **S + M** | **Portar a trozos, esperar a la 159.x** | solo `createWritable()` (FF y Safari: sí) |
+| 4 | **`background-*` conserva el número de valores**: `background-size: 10px, 20px` sobre 1 capa no se recorta | CSS Backgrounds 3 | FF y Safari enviada | `CSSBackgroundLayerCountIndependence`: `experimental` → `stable` | bajo: cambia `getComputedStyle` | **S** | **Portar** | **sí** |
+| 5 | **Scroll snap en contenedores de un eje** | CSS Scroll Snap 1 (rev. TAG pendiente) | sin señal | `SingleAxisScrollContainersForScrollSnap`: `experimental` en 156, 159, 160 beta y `main` | medio: objetivos con alineación en ambos ejes | S cuando Chrome la encienda | **Esperar** (Chrome no la enciende aunque la ficha diga 159) | no |
+| 6 | **WebAuthn Conditional UI, modo pasivo** (origin trial 159–170) | pull abierto de WebAuthn | sin señal | `experimental` con token | **alto: interfaz de Chrome y Gestor de contraseñas de Google** | S (apagar) | **No; apagar la prueba** | no |
+| 7 | `AccentColor`/`AccentColorText` siguen `accent-color` | CSS Color 4 | FF positiva · Safari enviada | cambio sin bandera propia [N] | bajo | **S** [I] | Con la tanda de arreglos de §3.3 | Safari sí; FF no (positiva) |
+| 8 | `CSSImportRule.styleSheet` devuelve `null` si el `@import` no cargó | CSSOM | FF y Safari enviada | no existe → `stable` | bajo | **S** | Con la tanda | **sí** |
+| 9 | `MediaSession.setMicrophoneActive()`/`setCameraActive()` devuelven `Promise` | Media Session | FF positiva · Safari enviada | cambio sin bandera [N] | bajo | S [I] | Con la tanda; sin uso visible | Safari sí; FF no (positiva) |
+| 10 | Service Worker *static routing*: mensaje de error distinto en `race-network-and-fetch-handler` | ServiceWorker | sin señal | cambio sin bandera [N] | bajo | S [I] | Con la tanda | no |
+| 11 | **Marcas de tiempo en `SpeechRecognitionResult`** | WICG speech | FF «cerrada sin posición» · Safari sin señal | `WebSpeechTimestamps`: `experimental` → `stable` (Win/Mac/Linux) | medio [N]: depende de si el reconocimiento de voz de Chrome (servidores de Google) está encendido en FlyWeb | S | **No hasta comprobarlo** (regla 20) | no |
+| 12 | `WebTransportError` alineado con la especificación (sigue como *developer trial* en la ficha, pero la bandera pasa a `stable`) | WebTransport | FF y Safari enviada | no existe → `stable` | bajo | S | Con el trozo de WebTransport | **sí** |
+
+Las filas 1 a 6 son las «seis de Titín» (09-12), con el detalle de commits, tamaño y arreglos posteriores en §3.2; las filas 7 a 12, el resto de la ficha de la 159.
+
+### 3.2 Las seis funciones elegidas por Titín: estudio
+
+**1. Sanitizer `javascriptURLs`.** Endurecimiento contra XSS: `setHTML()`/`Sanitizer` limpian o conservan las URL `javascript:` por opción.
+- Commit `29b5298a02` (05-11): 6 ficheros de producción (`blink/core` 5, `blink/platform` 1), +60/−1141; 11 de sus 17 ficheros son pruebas. Ya está en la 159.0.8154.59 **[P]**.
+  Depende de `2b762c31f6` (2025), ya en la 156. Sin reverts ni arreglos posteriores.
+- Riesgo: el nombre de la opción podría cambiar mientras la especificación (HTML #12898) sea un pull abierto **[I]**. Pruebas: `sanitizer-api/`.
+
+**2. Prerender de iframes de otro origen.** **No encaja:** en FlyWeb **Prerender2 está apagado** (decisión de la 3.x; también lo apaga Brave), así que sería inerte.
+- Con la cabecera, el navegador precarga **todos los iframes de otros orígenes antes de que la persona navegue**: terceros reciben la petición (IP, momento, y cookies si no se
+  bloquean) por una visita que quizá no ocurra. Es opt-in de la página, no del usuario **[I]**. Revisiones de seguridad y privacidad «Pending» en la ficha **[P]**.
+- Prerender sigue con cambios y críticos recientes (CVE-2026-6299 en la 147; CVE-2026-110922 en la 155) y en la 159 hubo revert y reland de «audio durante prerender»
+  el 24–25-11 (+949 líneas) **[P]**. La bandera existe en la 156 apagada; la 159 solo añade una línea para encenderla (`42c33a0b61`, 05-11). Se queda apagada.
+
+**3. WebTransport.** Transporte de baja latencia sobre QUIC (juegos, vídeo, tiempo real). No concede red nueva ni expone dirección del par; riesgo propio: superficie UDP/QUIC (CVE-2024-7255 en la 127) **[P]**.
+| Parte | Bandera | Commits (en la 156) | Coste | Dos motores |
+|---|---|---|---|---|
+| `datagramsReadableType` | `WebTransportDatagramsReadableType` | `af63126994` (10-09, +584/−360, 4 ficheros de producción); flip `2f09e1584e` | S | no |
+| `createWritable()` + prioridad | `WebTransportDatagramsWritable` | `ff66885fb0` (28-08, +734/−223), `8806b98606` (08-09, +1827/−80, con `services/network`); tras la 156: `be1831251c` (12-10, +75); flip `c389dc6981` | S–M | **sí** |
+| `congestionControl` | `WebTransportCongestionControl` | `7faefb2f94` (25-04, +286/−40, con `services/network` y `net/`) | S | no |
+| `WebTransportReceiveStream` | `WebTransportReceiveStream` | `981916b005`, `862b3ca607` (reland del revert `9379e31054`), `21502ffa75`; tras la 156: `5256404b19` (08-10); flip `74ac1565e4` | S | no |
+| `exportKeyingMaterial()` | `WebTransportExportKeyingMaterial` | **no está en la 156**: `0fd1000f18` (09-10, 37 ficheros, +956/−348; producción 17: `services/network` 7, `net/` 4, `blink/modules` 3); flip `c8d2a52b66` | **M** | no |
+Además pasan a estable `WebTransportSendGroup` y `WebTransportErrorSerialization` (nueva); `getStats` solo en la 160 beta.
+- **Arreglos de `main` posteriores a la rama 159** **[P]**: `adf17666a8` (10-11, datagramas BYOB, +1545/−55, 6 ficheros de producción de Blink): **no está** en la 159.0.8154.59;
+  `6437a2a2b0` (20-11, `STOP_SENDING` al cerrar, +112 en `net/`): **no está**; `c0314b9989` (24-11, guarda de flujo nulo en `services/network`): **no está**;
+  `fafa2796e5` (12-11, caída al cerrar durante el handshake, `net/`): **sí está**. Por eso **esperar a la 159.x** y repetir la comparación hacia el **23–30-12**.
+- Privacidad: baja. `exportKeyingMaterial` deriva secretos de la sesión TLS, no cruza orígenes **[I]**. La regla 13 (red: QUIC) pide medida de LOCAL.
+
+**4. `background-*` conserva el número de valores.** Commits en la 156: `f669f0f167` (11-09, 34 ficheros, +261/−218; producción 20, `blink/core` 19), `ed34fa77cb` (24-09).
+Flip `87a5996d7e` (02-11, +2/−1). Sin arreglos ni reverts. Pruebas: `css/css-backgrounds`. Privacidad: sin efecto.
+
+**5. Scroll snap de un eje.** Código en la 156 (`c5322e4b9e`, 17-08, 20 ficheros, +1008/−48; `blink/core` 9). La bandera sigue `experimental` en la 159, la 160 beta y `main`: Chrome no
+la enciende (su etapa de envío no tiene *intent to ship* y la revisión TAG está pendiente) **[P]**. **Espera.**
+
+**6. WebAuthn modo pasivo.** Es interfaz de Chrome: más de 20 commits desde 2024 en `chrome/browser` y `components/` (burbuja, icono del Gestor de contraseñas de Google) y comparte interfaz con
+FedCM (`d8eb89a20c`, 24-11), apagado en Brave y FlyWeb **[P]**. En FlyWeb las *origin trials* siguen activas (con token de una web, se encienden). **Apagar la prueba** (como con HTML en canvas): S.
+
+### 3.3 El resto de la 159, una línea cada una
+
+61 banderas pasan a `stable`; la mayoría son arreglos internos. Con interés visible **[I, por el nombre]**: `CSSTextTransformGeorgianUppercase`, `CSSNumberMathFunctionPercentHint`,
+`PositionTryFreezeScrollbars`, `UsedPositionRelativeInsets` (posicionado), `RubyAnnotationPropagationByAncestry` y cuatro más de ruby, `FontFallback*` y `ICUCapitalization` (tipografía),
+`AudioWorkletProcessorErrorEventType`, `SvgUseInstanceAnimations`, `GamepadUserActivationFocus`, `SplitQualifiedNameOnFirstColon`. **No portar:** `AIPageContentSkipContentVisibilityAuto` (IA de página).
+**Se retiran** del código las banderas de Fledge/Protected Audience, `AdInterestGroupAPI`, `Parakeet`, `ReduceAcceptLanguage`, `DocumentPatching`, `TextStreamMethod` y
+`HTMLProcessingInstruction` (coherente con lo que Brave ya tenía apagado). Propuesta: **una tanda M** («arreglos 159») con lo útil, **después** de decidir lo de la versión declarada.
+
+## 4. JavaScript
+
+### 4.1 V8 15.6 → 15.9 → 16.1
+
+Método: clon anónimo de `v8/v8` (HEAD 02-12 = 16.1.0); etapas leídas de `src/flags/feature-flags.h` en las puntas 15.6.77, 15.7.112.54, 15.8.67, 15.9.135 y HEAD; commits con `git log` **[P]**.
+**La lista de funciones enviadas es idéntica en la 15.6 y la 15.9 (12 entradas): solo hay cambios de etapa.**
+
+| Función | Bandera | 15.6 → 15.9 → 16.1 | Commits | Tamaño | Toca | Portar a la 15.6 |
+|---|---|---|---|---|---|---|
+| RegExp `\A \z \Z` | `js_regexp_buffer_boundaries` | EXP → STG → **ENVIADA** (16.0) | `ac4f21893` (29-05, implementa; **ya en la 15.6**), `4328c7bd0` (13-10, stage + fuzz), `eb7e3b5ad` (16-11, quita la bandera) | 9 ficheros +297/−7; 10 +221/−21 (casi todo `tools/`); 3 +10/−5 | solo `src/regexp`; **sin parser, Maglev/Turbofan ni GC** | **S**: subir la etapa. Revisar los 29 commits de `src/regexp` entre 28-09 y 16-11 (muchos son arreglos) |
+| Iterator chunking | `js_iterator_chunking` | no existe → no existe → STAGED | `63b4ffe71` (12-11, V8 16.0) | 28 ficheros +1151/−328 | Torque/builtins; **2 tipos de instancia nuevos** (`instance-types.h`, `object-list-macros.h`) y 2 líneas en `turbofan-types.cc`; sin parser ni GC | **M**: los tipos de instancia cambian mapas y el rango de tipos de Turbofan. Riesgo medio |
+| `import defer` | `js_defer_import_eval` | STG → STG → STG | `3cd124056` (26-05, stage); arreglos `6fd61648f` (05-10, +85), `8ea2be4a8` (26-06, +286, con 1 fichero de `src/compiler`), `53048e211` (06-11), `6cf84f699` (02-12) | arreglos pequeños; la función ya está en la 15.6 | `src/objects`, 1 fichero de `src/compiler` | S (quitar bandera) pero **V8 no la envía ni en 16.1** y aún recibe arreglos en diciembre: no recomendable **[I]** |
+| Non-extensible applies to private | `js_nonextensible_applies_to_private` | no existe → no existe → STAGED | `13de5ee7c` (30-10, +776/−47), `e273e25fb` (17-11, stage) | 9 ficheros +776 | proxies y objetos | M; interés bajo para webs |
+| ArrayBuffer inmutable | `js_immutable_arraybuffer` | STG → STG → STG | `e66e4b297`, `ef6846d78` (31-07, +279), `e1686cd20` (18-11) | pequeños | `src/objects`, `api` | ya está en la 15.6; vigilar |
+| import bytes | `js_import_bytes` | STG → STG → STG | sin cambios de etapa | — | — | sin movimiento |
+| `Promise.allKeyed` | — | **no hay bandera ni commits con ese nombre** hasta 16.1 | — | — | — | no existe en V8 **[N]** (podría llamarse de otro modo) |
+
+Otros cambios de etapa sin interés por funciones: `code_cache_source_hash_sha256` (interna, ENVIADA en 16.0); `always_specialize_for_script_context` (rendimiento de Turbofan/Maglev; no se porta); `harmony_struct` desaparece entre 15.7 y 15.8.
+
+### 4.2 Las cuatro de la lista, en los tres motores
+
+| Función | TC39 | V8 / Chrome | SpiderMonkey / Firefox | JavaScriptCore / Safari | Dos motores (sin aplicar) |
+|---|---|---|---|---|---|
+| `Iterator.prototype.chunks()`/`windows()` | **Etapa 4** (reunión 09-2026; ES2027) **[P]** | STAGED en 16.0; sin hito | **154 (18-08), estable** **[P]** | opción `useIteratorChunking` en `false` en las ramas de Safari hasta `safari-7625`; **en `main` pasa a `true`**; **Safari 27.3 beta (16-11): soportada** **[P]** | FF sí, Safari **en beta**: **se cumple cuando salga la 27.3** [I] |
+| `Promise.allKeyed()`/`allSettledKeyed()` | Etapa 3 (*Await Dictionary*) | **no existe** | **155 (01-09), estable** **[P]** | `await-dictionary` está en la lista de pruebas **omitidas** de test262: **no implementada** **[P]** | no (solo Firefox) |
+| `import defer` | Etapa 3 | STAGED desde la 15.6 hasta la 16.1 | solo Nightly tras preferencia desde la 158; **sin cambios hasta la 162** **[P]** | `useImportDefer` en `false` hasta `safari-7625`; **Safari 27.3 beta: soportada** **[P]** | no (FF no; Safari beta) |
+| RegExp `\A \z \Z` | Etapa 3 | **ENVIADA en 16.0 = Chrome 160 (05-01-2027)** | `\A` y `\z`: experimental desde la 155 (01-09); **estable en la 162 (08-12)** **[P]**; `\Z`: la nota no lo cita [N] | `RegExpBufferBoundariesEnabled`: estado `testable`, **`false` por defecto en `main`** **[P]**: no | FF sí, Safari no; con Chrome 160 serán dos motores estables **[I]** |
+
+Otros TC39 de la lista: *Source Phase Imports* y *Non-extensible Applies to Private* (Etapa 3); *Immutable ArrayBuffers*, *Import Bytes*, *Decorators* y *ShadowRealm* (Etapa 2.7) **[P: `tc39/proposals`]**.
+Safari 27.3 beta añade también `Temporal`, `Iterator.zip`/`zipKeyed`, `join` e `includes` **[P]**. La nota de Safari 27.3 beta de 07-12 apenas cambia respecto a la del 16-11 **[P]**.
+
+### 4.3 Lectura crítica
+
+- **Lo único que V8 15.7–16.1 «regala» es `\A \z \Z`, y ya lo tenemos tras bandera.** Esperar a Chrome 160 (05-01) cuesta poco y evita adelantarse: S, tras revisar los arreglos de `src/regexp`.
+- **Iterator chunking es la candidata real** (Etapa 4, Firefox estable, Safari 27.3 en beta), pero **Chrome no la envía** y portarla toca tipos de instancia (M). Sin parser ni GC propios, pero cambia el rango de tipos de Turbofan: el riesgo de seguridad es medio.
+  Propongo esperar a que Safari 27.3 sea estable y decidir entonces.
+- **`import defer` y `Promise.allKeyed`: no.** La primera no está enviada ni en V8 ni en Firefox; la segunda no existe en V8 y habría que escribirla (M o más) sin respaldo de Chrome.
+- **Cuidado con «portar de V8 15.7–15.9»:** no hay nada que portar por funciones. El trabajo de V8 en esas versiones es rendimiento y seguridad interna, que se trae por la vía de los parches de seguridad, no por la de las funciones.
+
+## 5. Gecko y WebKit desde el 17-11
+
+**Firefox 161 (24-11) y 162 (08-12)** **[P: MDN]**. Con la columna «¿Chrome?» comprobada en `runtime_enabled_features.json5` y `css_properties.json5` de la rama 8154:
+| Función | Firefox | ¿Chrome? | Nota |
+|---|---|---|---|
+| `headingoffset`/`headingreset`, `:heading()`, roles `sectionheader`/`sectionfooter` | 162 | `HeadingOffset` en `experimental` hasta `main`; `:heading` sin bandera **[P]** | **Firefox por delante**; Safari sin señal |
+| `random()` de CSS | 161 | `CSSRandomFunction` estable en la 156 **[P]** | Firefox alcanza a Chrome |
+| `background-clip: border-area` | 162 | `CSSBackgroundClipBorderArea` estable en la 156 **[P]** | idem |
+| CSS Typed OM | 161–162 | ya estaba [I] | idem |
+| Compression Dictionary Transport (`dcb`/`dcz`) | 161 | ya está en Chrome [I] | Firefox alcanza |
+| *Cross-document view transitions* (`@view-transition`) | 162 | ya está en Chrome [I] | Firefox alcanza |
+| `blocking="render"`, varios `importmap`, cuerpos de petición en *stream* | 162 | ya estaban en Chrome [I] | Firefox alcanza |
+| `\A`, `\z` en RegExp | 162 | 160 (05-01-2027) | ver §4.2 |
+| Declarative Web Push (`<link rel="push">`) | 162 | no [N] | privacidad: requeriría decisión (Web Push de Chrome usa FCM de Google; en FlyWeb está fuera) [I] |
+| Botones 4 y 5 del ratón con `mousedown`/`mouseup`/`auxclick` | 162 | ya estaba [I] | — |
+| Portapapeles: formatos propios («web …»), `NavigationTransition.to`, `referrerpolicy` en SVG, `var()`/`attr()`/`env()` anidados | 161 | sin comprobar [N] | — |
+
+**WebKit:** desde el 17-11 solo salió **Safari Technology Preview 257 (18-11)**, casi todo arreglos de CSS (flex, `text-box-trim`, `line-clamp`, `corner-shape`), canvas y formularios. Nuevo:
+`AudioWorklet.port`, la extensión WebAuthn de URL de respaldo entre dispositivos, `<select multiple size="1">` como desplegable en macOS, vista previa (apagada) del `<select>` mejorado con `multiple`,
+doble mezcla de fuente en WebGPU **[P]**. Entrada del blog: **GPC como API de WebKit** (`WKWebpagePreferences.globalPrivacyControlEnabled`, 18-11): solo para quien incruste WebKit; no nos afecta (Brave ya envía GPC) **[I]**.
+No hay STP 258 ni Safari 27.4 publicados hoy.
+
+## 6. Fechas de Chrome para lo que solo tienen Firefox o Safari (actualizada 09-12)
+
+Método: banderas de Blink en las ramas 8078 (nuestra 156), 8127 (158), 8154 (159), 8195 (160 beta) y `main` (datos del 04-12; no repetidos hoy), ficha de chromestatus y calendario de hitos **[P]**.
+Los hitos de chromestatus no valen sin mirar la bandera: tres fichas llevan un hito ya pasado (`revert-rule` 148 y `corner-shape` 139 se cumplieron; `font-width` descriptor 154 **no**) y casi todas dicen «Proposed» aunque la función esté enviada.
+
+| Función | Firefox / Safari | Chrome hoy | Fecha prevista | Dos motores |
+|---|---|---|---|---|
+| Abreviaturas `corner`, `corner-top`… | FF positiva · Safari en desarrollo | `CSSCornersShorthand`: experimental en 156–159; **estable en 160 beta y `main`**; hito 160 | **Chrome 160 → 05-01-2027** (la más firme) | no |
+| `color-mix()` con varios colores | FF y Safari enviada | `CSSColorMixVariadic`: **experimental** en 160 beta y `main`; hito 161 | hito 161 → 19-01-2027, sin confirmar [I] | **sí** |
+| **`:heading` y `headingoffset`/`headingreset`** | **FF enviada en la 162 (08-12)**; Safari sin señal | `HeadingOffset` **experimental** desde la 156; `:heading` sin bandera | sin fecha | no (solo FF) |
+| `chunks`/`windows` | FF estable (154) · **Safari 27.3 beta** | V8 STAGED en 16.0 | sin fecha | casi (ver §4.2) |
+| `import defer` | **FF solo Nightly · Safari 27.3 beta** (corrijo mi nota del 04-12) | V8 STAGED | sin fecha | no |
+| `font-variant-position` | FF y Safari enviada | propiedad declarada **sin bandera** en la 156 [P]: probablemente **ya está**; probar | — | sí |
+| `hanging-punctuation` | Safari enviada; FF sin señal | `CSSHangingPunctuation` en estado **`test`** (ni experimental) | sin fecha | no |
+| `font-width` (descriptor) | FF enviada; Safari sin señal | no existe en ninguna rama | sin fecha; el hito 154 no vale | no |
+| Grid lanes (masonry) | Safari enviada desde 26.4; FF «considerando» | `CSSGridLanesLayout` **experimental** en 156–`main`; «sin desarrollo activo» | sin fecha | no |
+
+Ya están en Chrome, no hay que esperar **[P]**: `revert-rule`, `@function`, `corner-shape` y `corner-*-shape`, select personalizable (`appearance: base-select`) y `if()`.
+
+## 7. Tabla de decisión para Titín: marcar sí o no
+
+La columna «Dos motores» solo informa; no condiciona la recomendación.
+
+| # | Qué | Coste | Riesgo | Recomendación | Dos motores | Sí / No |
+|---|---|---|---|---|---|---|
+| 1 | **Sanitizer `javascriptURLs`** | S | bajo | **Sí** (seguridad) | FF sí, Safari no | ☐ / ☐ |
+| 2 | **CSS `background-*` conserva el número de valores** | S | bajo | **Sí** (paridad) | **sí** | ☐ / ☐ |
+| 3 | **WebTransport** en trozos: `createWritable()` ya; `datagramsReadableType`, `congestionControl`, `ReceiveStream` después de la 159.x; `exportKeyingMaterial` el último (M) | S–M | medio (QUIC; regla 13) | **Sí, a trozos y tras la 159.x** (repetir la comparación hacia el 23–30-12) | solo `createWritable()` | ☐ / ☐ |
+| 4 | **Prerender de iframes de otro origen** | S técnico, inerte | alto (privacidad) | **No** | no | ☐ / ☐ |
+| 5 | **Scroll snap de un eje** | S | medio | **Esperar** a que Chrome la encienda | no | ☐ / ☐ |
+| 6 | **WebAuthn modo pasivo**: bloquear la prueba | S | alto (interfaz de Google) | **Sí, apagar** | no | ☐ / ☐ |
+| 7 | **Tanda «arreglos 159»**: `CSSImportRule.styleSheet`, `AccentColor`, `MediaSession` con `Promise`, mensajes de Service Worker, posicionado, ruby, tipografía | M | bajo | Sí, **después** de la fila 12 | parcial (varias: Safari sí, FF no) | ☐ / ☐ |
+| 8 | **`\A \z \Z`** (V8: subir la etapa; ya está tras bandera en la 15.6) | S | bajo | **Esperar a Chrome 160** (05-01-2027) y portar entonces | FF sí, Safari no | ☐ / ☐ |
+| 9 | **Iterator `chunks()`/`windows()`** (M: tipos de instancia nuevos) | M | medio | **Esperar a Safari 27.3 estable** y decidir | casi | ☐ / ☐ |
+| 10 | `import defer` | S–M | medio | **No** (V8 no la envía; FF no) | no | ☐ / ☐ |
+| 11 | `Promise.allKeyed` | M o más | medio | **No** (no existe en V8) | no | ☐ / ☐ |
+| 12 | **Versión declarada (158 o 159) frente a «funciones del futuro»**: (a) tolerar unas pocas; (b) declarar 159 cuando el conjunto sea mayor; (c) no traer 1, 3 y 4 hasta entonces | — | alto (huella) | **Decidir antes de implementar.** Mi opinión: tres funciones del futuro son una señal débil frente a un detector de frecuencias, pero de la misma clase que MOTOR-48 llamó «peor que no tenerlas» | — | ☐ / ☐ |
+| 13 | **Modo diseñador** (instancia aparte con banderas; §8): grid lanes, `@mixin`, `hanging-punctuation` | S–M | medio | **Solo si** interesan esas tres; `color-mix()` y `corner-*` los resuelve el calendario (05-01 y 19-01) | no | ☐ / ☐ |
+| 14 | **Seguir sin portar** `:heading`/`headingoffset` hasta que Chrome o Safari decidan | — | — | Sí (solo Firefox lo tiene) | no | ☐ / ☐ |
+
+MOTOR-48 cuenta **51** funciones estables de la 159 que no tenemos; con 1, 3 y 4 siguen faltando unas 48, así que **tampoco se llega a declarar 159** **[I]**. Detectables con una línea:
+`'congestionControl' in WebTransport.prototype`, `typeof WebTransportReceiveStream`, `WebTransport.prototype.exportKeyingMaterial`, `getComputedStyle(...).backgroundSize` con listas de distinta longitud.
+
+## 8. Modo diseñador (estudio, sin compilar)
+
+- **Qué encendería.** Banderas de Blink por nombre: `CSSGridLanesLayout`, `CSSMixins`, `CSSBorderRadiusSideShorthands`, `CSSColorMixVariadic` (y `CSSCornersShorthand` hasta la 160).
+  `CSSHangingPunctuation` está en `test`: **no se puede encender como experimental** **[I]**. De V8, con `--js-staging`: iterator chunking, `import defer`, ArrayBuffer inmutable. La bandera paraguas
+  `enable-experimental-web-platform-features` enciende cientos de cosas a medio hacer: demasiado.
+- **¿Basta `flyweb://flags`?** Para lo paraguas, sí; para una función concreta, **no**: esa página lista solo las entradas registradas y no hay una por cada bandera de Blink. Hace falta un parche pequeño que registre una
+  entrada propia («modo diseñador») con la lista, o arrancar con `--enable-blink-features=...`. Si el *override* de Brave pisa esa línea de órdenes queda abierto desde el estudio de HTML en canvas **[N]**: se prueba en una compilación.
+- **Aviso de huella.** Las webs ven la superficie nueva (`CSS.supports`, `'grid-lanes' in style`, interfaces nuevas en `window`): es una señal de versión y de «usuario con banderas». Propuesta: diálogo al activar,
+  insignia permanente en la barra y botón de apagado en un clic. Parche de interfaz: S–M **[I]**.
+- **¿Limitable a un perfil?** **No, de serie**: las banderas de Blink son del proceso, no del perfil. Lo limpio es una **segunda instancia** con perfil y canal propios (como proponía el estudio de HTML en canvas), lanzada con las banderas **[I]**.
+- **Recomendación crítica.** Con la decisión de Titín de esperar a Chrome, el modo diseñador solo aporta para grid lanes, `@mixin` y `hanging-punctuation`, que Chrome no tiene fecha de enviar.
+
+## 9. Correcciones a mis notas anteriores
+
+1. **`import defer`:** escribí en la nota del 04-12 «Safari enviada». Lo que hay es **Safari 27.3 beta** (16-11); en las ramas de Safari hasta `safari-7625` la opción de JavaScriptCore está en `false` **[P]**.
+2. **`chunks`/`windows`:** «Safari en desarrollo» → **27.3 beta** (idem); sube de «no» a «casi» en dos motores.
+3. **`:heading`:** «sin comprobar [N]» → Firefox 162 la envía (08-12) con `headingoffset`/`headingreset` **[P]**; Chrome sigue en experimental.
+4. **`Promise.allKeyed`:** «Safari: no» → confirmado **no implementada** (lista de omitidas de test262 de WebKit) **[P]**.
+
+## 10. Fuentes y límites
+
+- **[P]** Blink: `runtime_enabled_features.json5` y `css_properties.json5` en las ramas 8078, 8127, 8154, 8195 y `main`. chromestatus: `https://chromestatus.com/api/v0/features?milestone=159`. Calendario: chromiumdash.
+  Commits de Chromium: búsqueda de GitHub (`repo:chromium/chromium`) y vista de commit de Gitiles; los arreglos de la 159.x se comparan por líneas distintivas contra la etiqueta 159.0.8154.59.
+- **[P]** V8: clon de `v8/v8` y `feature-flags.h`. TC39: `tc39/proposals` (README y `finished-proposals.md`).
+- **[P]** Firefox 161–163: `https://developer.mozilla.org/en-US/docs/Mozilla/Firefox/Releases/<N>`. Safari: notas de la 27.2 y la 27.3 beta (Apple) y entradas de `webkit.org/blog`.
+  JavaScriptCore: `Source/JavaScriptCore/runtime/OptionsList.h` en las ramas `safari-7622…7625-branch` y `Source/WTF/Scripts/Preferences/UnifiedWebPreferences.yaml` y `JSTests/test262/config.yaml` en `main` de WebKit.
+- **No pude** leer el historial de Gitiles ni Gerrit; el estado de `\Z` en Firefox, de las fichas de Chrome sin bandera propia (filas 7, 9 y 10 de §3.1) y de la voz en FlyWeb (fila 11) queda **[N]**.
+  No medí uso en webs reales ni compilé nada; los costes son por tamaño de commit y componente.
+
+*Siguiente informe: cuando salga la 160 estable (05-01-2027), con la repetición de la comparación de WebTransport hacia el 23–30-12.*
