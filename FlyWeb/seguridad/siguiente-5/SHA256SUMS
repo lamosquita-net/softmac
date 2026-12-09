@@ -67,3 +67,5 @@ e5d5a268c69537592320864619c2f2f8bc9a2733094530a65f82dc9c3a5acaba  chromium/0055-
 a041638d960d4d13ec4489394c404975c89957cd55cb356443c75ab470f6e270  chromium/0060-Fix-issue-with-PAC-execution-code-and-microtasks.patch
 c51647e208ee3ad773cfd8f0be399c6260423c3d9221c37198242dcaa532596a  chromium/0061-Password-Manager-Skip-manual-fallback-when-filling-i.patch
 b2a0c129e4bcd1cc7fec6af79c6a1dd4b97517b31534e205de5529c9789ca703  chromium/0062-Fix-BlitRGBAToYUVA-edge-coverage-on-odd-sized-subsam.patch
+661f8494904b24062c5d9640991f523315105a290972d6228baa4b0aa5745e9c  skia/0002-ganesh-Use-highp-for-offset-and-gradient-LCD-calcula.patch
+36775c4596600cd124f915c93bbdc32bc237682a18aaf647fe4a04b894f57d5e  skia/0003-ganesh-Disable-HW-blending-for-clear-as-draws-on-flo.patch

@@ -17,7 +17,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 | chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0062` | **`d8b4b07d5c`** (tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0004` | **`3197429578`** (tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
-| skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001` | **`1833cd57cf`** |
+| skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0003` | **`f438b818dd`** (tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
 | leveldb | `a79c687227` (`siguiente-4/leveldb/0001`) | — | — |
 
 ## `chromium/0001`: [M156] Wayland, la ventana puede destruirse al aplicar peticiones de estado (crbug 578051265) — **solo Linux**
@@ -1093,6 +1093,30 @@ con `git apply --cached`: árbol **`1833cd57cf`**. Gravedad sin publicar.
 - **Alcance:** Mac y Linux (Skia, *renderer* y GPU).
 - **Para LOCAL y D8-LINUX:** pruebas de Skia `Rect_QuadContainsRect_LargeCoords` y
   `ImageFilterSaturatedBounds_Ganesh` (la variante `_Graphite` no aplica: FlyWeb no usa Graphite).
+
+## `skia/0002`: [159 Alto] Skia ganesh, `highp` en los cálculos de desplazamiento y degradado LCD (crbug 577324417; CVE-2026-148038)
+
+Alto del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12). Skia main **`898c1e7aee`** (27-10; Change-Id `I22983e96c5…`), que Skia tiene en `chrome/m159` y no en
+`chrome/m156`. Aplica limpio sobre `skia/0001` (árbol `1833cd57cf`), con autor y fechas originales. Árbol
+**`b1abafa6bf`**. Sin pruebas nuevas.
+
+- **El fallo:** con precisión `half` (fp16) las coordenadas para muestrear el atlas LCD y los campos de distancia no
+  bastaban (lectura fuera de límites en el *shader*).
+- **El arreglo:** `GrAtlasedShaderHelpers.h` y `GrDistanceFieldGeoProc.cpp` pasan a `float`/`highp`, como Graphite.
+- **Alcance:** Mac y Linux, proceso de GPU (Ganesh).
+- **Para LOCAL y D8-LINUX:** compila y texto LCD / campos de distancia en páginas normales; no hay prueba unitaria.
+
+## `skia/0003`: [159 Alto] Skia ganesh, sin mezcla por *hardware* en los *clear-as-draw* sobre texturas *float* (crbug 580877531; CVE-2026-148016)
+
+Alto del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí de Titín del 09-12). Skia main **`a06725168a`** (03-11; Change-Id `I543fcf0fe8…`; Chromium lo trae en el roll de main `dd77db8ccc`),
+en `chrome/m159` y no en `chrome/m156`. Aplica limpio sobre `skia/0002`, con autor y fechas originales. Árbol
+**`f438b818dd`**. Sin pruebas nuevas.
+
+- **El fallo:** un *clear* hecho como dibujo sobre una textura *float* usaba mezcla por *hardware* y podía dejar
+  contenido sin inicializar.
+- **El arreglo:** `SurfaceFillContext` desactiva la mezcla en ese caso.
+- **Alcance:** Mac y Linux, proceso de GPU (Ganesh).
+- **Para LOCAL y D8-LINUX:** compila; no hay prueba unitaria.
 
 ## Pendientes
 
