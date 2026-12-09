@@ -56,3 +56,4 @@ b04a8b53d6bc32531540e41e019501a1a3db58a32d19a40f37417ba4e7d3c2bd  chromium/0046-
 78209c4d9a7fa28758b8b96a2124197339a1149ca713dcc88548d793d8a9ae5a  chromium/0049-M156-Guard-lifecycle-and-proxy-cleanup-against-re-en.patch
 6fdf3cb88bddbac9800eb873377aecd30eecc576fdd8f1992875837671414bad  chromium/0050-Cherry-pick-Fix-NetworkContext-HttpAuthPreferences-d.patch
 66035c0a604865d35e359f344bd09f580656dce2b22f4e2a2947692b0b50f9ab  chromium/0051-M156-Abort-editing-commands-when-the-frame-navigates.patch
+a2705bf0d12152a4d8a1b36de6b97dbd5d73bb2e148654647bd742c1663e5ce1  chromium/0052-M156-FSA-Look-up-grants-by-path-while-revoking-them.patch
