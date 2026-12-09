@@ -63,4 +63,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261209 · SEGURIDAD-PORTES-33 · buzon/SEGURIDAD-PORTES/20261209-COORDINACION-67-si-altos-159.md · acusado (20261209-0846); 20 «APLICA» hechos (20261209-0906: 19 montados, 511729510 no aplica); 17 «revisar» en curso
 - 20261209 · D8-LINUX-6 · traslado a /media/archivo · simulación hecha (110G, 11 carpetas); espera el sudo de Titín para crear la carpeta destino
 - 20261209 · INVESTIGACIÓN-MOTOR-10 · buzon/INVESTIGACION-MOTOR/20261209-COORDINACION-67-informe-159.md · enviado (informe de la 159: 6 funciones elegidas por Titín; implementar dentro de 2 o 3 semanas)
-- 20261209 · MOTOR-48 · buzon/MOTOR/20261209-COORDINACION-67-leroymerlin-antibot.md · enviado (Leroy Merlin marca FlyWeb como bot; Safari entra: huella, no IP)
+- 20261209 · MOTOR-48 · buzon/MOTOR/20261209-COORDINACION-67-leroymerlin-antibot.md · confirmado (acuse de MOTOR-48) (Leroy Merlin marca FlyWeb como bot; Safari entra: huella, no IP)
