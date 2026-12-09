@@ -1578,6 +1578,11 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `04d67e4bd8` [M159] [base] `SequenceToken` y `TaskToken` pasan a 64 bits** (crbugs 584004150, 592051646;
+  Change-Id `I6cd7af5b9d…`, 09-12). Los generadores de 32 bits podían dar la vuelta tras 2^32 creaciones y repetir *tokens*
+  ya ligados a hilos o secuencias vivas (comprobaciones de secuencia engañadas). Gravedad sin publicar; Mac y Linux, todos
+  los procesos. **No aplica limpio a la 156** (falla `base/sequence_token.h`). Se espera su merge M156; diff en el
+  scratchpad `n2305/st.diff`.
 - **8154 `bfe879e162` [M159] Navegaciones de historial en el mismo documento solo con el RFH correcto** (crbugs 584893933,
   586072209, 593678125; Change-Id `Ia4adaf26be…`, 09-12). `NavigationControllerImpl` podía dejar un marco sin confirmar o
   mandar URL, `PageState`, datos POST y permisos de ficheros de una entrada a un proceso de otro sitio. Gravedad sin
