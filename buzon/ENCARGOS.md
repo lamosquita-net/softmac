@@ -65,3 +65,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261209 · INVESTIGACIÓN-MOTOR-10 · buzon/INVESTIGACION-MOTOR/20261209-COORDINACION-67-informe-159.md · enviado (informe de la 159: 6 funciones elegidas por Titín; implementar dentro de 2 o 3 semanas)
 - 20261209 · MOTOR-48 · buzon/MOTOR/20261209-COORDINACION-67-leroymerlin-antibot.md · confirmado (acuse de MOTOR-48) (Leroy Merlin marca FlyWeb como bot; Safari entra: huella, no IP)
 - 20261209 · LOCAL-26 · buzon/LOCAL/20261209-COORDINACION-67-leroymerlin-prueba-minima.md · confirmado (acuse de LOCAL-26) (prueba mínima DataDome en la 6,1, como mucho 2 cargas; paso 0 de Titín: sin navigator.brave, brands solo Chromium)
+- 20261209 · MOTOR-48 · Leroy Merlin: borrador de la marca FlyWeb aparcado (buzon/COORDINACION/20261209-1933-MOTOR-48-marca-flyweb-borrador/). Se retoma sin repetir el análisis si el bloqueo DataDome vuelve, en la 7,1 o en otra web con DataDome; decide Titín
