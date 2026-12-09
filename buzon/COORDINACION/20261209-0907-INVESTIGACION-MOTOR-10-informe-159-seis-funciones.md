@@ -6,7 +6,7 @@ De INVESTIGACIÓN-MOTOR-10 (nube) a COORDINACIÓN-67. Respuesta a `buzon/INVESTI
 Método: banderas de Blink en las ramas 8078 (nuestra 156), 8127 (158) y 8154 (159, última estable de Mac 159.0.8154.59), 8195 (160 beta) y
 main; ficha de cada función en chromestatus; commits localizados con la búsqueda de GitHub y medidos con la vista de commit de Chromium
 (ficheros y líneas); comprobado en la etiqueta 159.0.8154.59 qué arreglos posteriores ya están dentro. [P] leído; [I] inferencia; [N] sin verificar.
-Rama 156 = commits hasta el 28-09-2026.
+Rama 156 = commits hasta el 28-09-2026. **Todas las fechas de commits, en día-mes.**
 
 ## 1. Propuesta de un vistazo
 | # | Función | Propuesta | Coste | Privacidad | Fallos o reverts en la 159 |
@@ -44,28 +44,28 @@ red nueva; no expone dirección del par ni credenciales [P fichas]. Riesgo propi
 [P repo]. Lo que ya hay en la 156 con la bandera en `experimental` y pasa a `stable` en la 159 [P]:
 | Parte | Bandera | Commits (en la 156) | Coste | Dos motores (sin aplicar) |
 |---|---|---|---|---|
-| `datagramsReadableType` | `WebTransportDatagramsReadableType` | `af63126994` (09-10, +584/−360, 4 ficheros de producción); flip `2f09e1584e` | S | Firefox «positiva», Safari en desarrollo: no |
-| Prioridad en datagramas / writable | `WebTransportDatagramsWritable` | `ff66885fb0` (08-28, +734/−223), `8806b98606` (09-08, +1827/−80, con `services/network`); tras la 156: `be1831251c` (10-12, +75); flip `c389dc6981` | S–M | Firefox y Safari enviada: **sí** |
-| `congestionControl` | `WebTransportCongestionControl` | `7faefb2f94` (04-25, +286/−40, con `services/network` y `net/`) | S | neutral y neutral: no |
-| `WebTransportReceiveStream` | `WebTransportReceiveStream` | `981916b005`, `862b3ca607` (reland del revert `9379e31054`), `21502ffa75`; tras la 156: `5256404b19` (10-08); flip `74ac1565e4` | S | Safari enviada; Firefox «considerando»: no |
-| `exportKeyingMaterial()` | `WebTransportExportKeyingMaterial` | **no está en la 156**: `0fd1000f18` (10-09, 37 ficheros, +956/−348; producción 17: `services/network` 7, `net/` 4, `blink/modules` 3); flip `c8d2a52b66` | **M**: toca el servicio de red y `net/` | Firefox «positiva», Safari en desarrollo: no |
+| `datagramsReadableType` | `WebTransportDatagramsReadableType` | `af63126994` (10-09, +584/−360, 4 ficheros de producción); flip `2f09e1584e` | S | Firefox «positiva», Safari en desarrollo: no |
+| Prioridad en datagramas / writable | `WebTransportDatagramsWritable` | `ff66885fb0` (28-08, +734/−223), `8806b98606` (08-09, +1827/−80, con `services/network`); tras la 156: `be1831251c` (12-10, +75); flip `c389dc6981` | S–M | Firefox y Safari enviada: **sí** |
+| `congestionControl` | `WebTransportCongestionControl` | `7faefb2f94` (25-04, +286/−40, con `services/network` y `net/`) | S | neutral y neutral: no |
+| `WebTransportReceiveStream` | `WebTransportReceiveStream` | `981916b005`, `862b3ca607` (reland del revert `9379e31054`), `21502ffa75`; tras la 156: `5256404b19` (08-10); flip `74ac1565e4` | S | Safari enviada; Firefox «considerando»: no |
+| `exportKeyingMaterial()` | `WebTransportExportKeyingMaterial` | **no está en la 156**: `0fd1000f18` (09-10, 37 ficheros, +956/−348; producción 17: `services/network` 7, `net/` 4, `blink/modules` 3); flip `c8d2a52b66` | **M**: toca el servicio de red y `net/` | Firefox «positiva», Safari en desarrollo: no |
 Extras que también pasan a estable en la 159: `WebTransportSendGroup` y `WebTransportErrorSerialization` (nueva). `getStats` es `stable` solo
 en la 160 beta.
-- **Arreglos de main posteriores a la rama 159** [P]: `adf17666a8` (11-10, datagramas BYOB, +1545/−55, 6 ficheros de producción de Blink):
-  **no está** en la 159.0.8154.59 (8 de 68 líneas distintivas); `6437a2a2b0` (11-20, `STOP_SENDING` al cerrar, +112 en `net/`): **no está**;
-  `c0314b9989` (11-24, guarda de flujo nulo en `services/network`): **no está** (cambio mínimo: sin líneas distintivas para medir [I]);
-  `fafa2796e5` (11-12, caída al cerrar durante el handshake, `net/`): **sí está**. Por eso conviene **esperar a la 159.x**.
+- **Arreglos de main posteriores a la rama 159** [P]: `adf17666a8` (10-11, datagramas BYOB, +1545/−55, 6 ficheros de producción de Blink):
+  **no está** en la 159.0.8154.59 (8 de 68 líneas distintivas); `6437a2a2b0` (20-11, `STOP_SENDING` al cerrar, +112 en `net/`): **no está**;
+  `c0314b9989` (24-11, guarda de flujo nulo en `services/network`): **no está** (cambio mínimo: sin líneas distintivas para medir [I]);
+  `fafa2796e5` (12-11, caída al cerrar durante el handshake, `net/`): **sí está**. Por eso conviene **esperar a la 159.x**.
 - Privacidad: bajo. `getStats` de ReceiveStream da contadores de bytes que la app ya conoce; `congestionControl` es una pista, no un dato.
   `exportKeyingMaterial` deriva secretos de la sesión TLS para enlazar canal: no cruza orígenes [I]. La regla 13 (red: QUIC) pide medida de LOCAL.
 
 **4. CSS `background-*` conserva el número de valores.** Aporta: el valor calculado de `background-size`, `-position`, etc. conserva las comas que
 escribió el autor, en vez de repetirse o truncarse al número de capas; es lo que ya hacen Firefox y Safari (**dos motores sí**).
 - Árbol: `CSSBackgroundLayerCountIndependence` está en la 156 como `experimental` y pasa a `stable` en la 159 [P]. Commits en la 156:
-  `f669f0f167` (09-11, 34 ficheros, +261/−218; producción 20: `blink/core` 19), `ed34fa77cb` (09-24). Flip: `87a5996d7e` (11-02, +2/−1) [P].
+  `f669f0f167` (11-09, 34 ficheros, +261/−218; producción 20: `blink/core` 19), `ed34fa77cb` (24-09). Flip: `87a5996d7e` (02-11, +2/−1) [P].
 - Coste S. Riesgo: cambia `getComputedStyle` de esas propiedades (páginas que leen listas); pruebas `css/css-backgrounds` y valores enlazados.
   Sin arreglos posteriores ni reverts [P]. Privacidad: sin efecto.
 
-**5. Scroll snap en contenedores de un eje.** El código está en la 156 (`c5322e4b9e`, 08-17, 20 ficheros, +1008/−48; `blink/core` 9) detrás de
+**5. Scroll snap en contenedores de un eje.** El código está en la 156 (`c5322e4b9e`, 17-08, 20 ficheros, +1008/−48; `blink/core` 9) detrás de
 `SingleAxisScrollContainersForScrollSnap` (`experimental`). **En la 159, en la 160 beta y en main la bandera sigue `experimental`** [P]:
 Chrome **no lo enciende de serie**, aunque la ficha dice «159» (su etapa de envío no tiene *intent to ship* y la revisión TAG está pendiente)
 [P]. Firefox y Safari sin señal. Riesgo de compatibilidad que declara el propio autor: objetivos con alineación en ambos ejes capturados por
@@ -74,8 +74,8 @@ un contenedor de un eje. **Espera** a que Chrome la encienda; entonces, S.
 **6. WebAuthn Conditional UI Passive Mode (origin trial 159–170).** Aporta: `navigator.credentials.get()` en modo «ambiental»: una burbuja
 solo si hay credenciales; si no, la promesa no se resuelve (pensado para no revelar si hay credenciales) [P ficha].
 - **Es interfaz de Chrome:** más de 20 commits desde 2024 en `chrome/browser` y `components/` (burbuja, icono del Gestor de contraseñas de
-  Google, contraseñas y llaves de paso juntas) y comparte interfaz con FedCM (`d8eb89a20c`, 11-24, título con el origen del iframe) [P].
-  FedCM está apagado en Brave y FlyWeb. La interfaz nueva (`f91875cfde` y `566d2b1710`, 10-01/02, +457 y +894) casi toda está ya en la 159.
+  Google, contraseñas y llaves de paso juntas) y comparte interfaz con FedCM (`d8eb89a20c`, 24-11, título con el origen del iframe) [P].
+  FedCM está apagado en Brave y FlyWeb. La interfaz nueva (`f91875cfde` y `566d2b1710`, 01 y 02-10, +457 y +894) casi toda está ya en la 159.
 - Privacidad (con lupa): la burbuja desde un iframe de otro origen muestra ese origen; depende de credenciales del Gestor de Google, no
   del nuestro (sync propio); Firefox y Safari sin señal; sin hito ni etapa de envío; la especificación es un pull abierto [P].
 - **Tratamiento de una origin trial en FlyWeb:** la bandera es `experimental` con token; en FlyWeb las pruebas siguen activas (sin token no
