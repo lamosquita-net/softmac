@@ -87,3 +87,4 @@ b5ed10b9779ca5bacef706fe661cb849759e240ae384b0c8f02ba2801b39e068  chromium/0068-
 585160b5b280cbd54cb03f84249aa3df79820780bd39485be979207a54f3ba45  chromium/0071-Post-missed-BeginFrames-in-StartObservingBeginFrames.patch
 d721a34617ffb1bbe19e83d78878b14f695f1f13b721e1edf42e57576116fe90  chromium/0072-M156-Prune-stale-IntersectionObserver-entries-uncond.patch
 653e063feb0106ba48707aed102048dc496e4bc7bbeb516074b591b27f84594d  brave-core/0007-v8-track-emitted-control-in-Turboshaft-GraphBuilder-.patch
+5c33c227c14c376dd3026cf4fd1a54b4e359f916d93b795d44f52204b7b5167e  chromium/0073-FSA-Block-hidden-dot-files-and-dot-directories-under.patch
