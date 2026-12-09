@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0067` | **`caa443121a`** (tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0069` | **`8ba2ea9f93`** (tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0005` | **`748233467f`** (tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0003` | **`f438b818dd`** (tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
@@ -1083,6 +1083,33 @@ Uno de los 17 «revisar» del boletín de la 159 (orden de COORDINACIÓN-67 con 
 - **Alcance:** Mac y Linux, *renderer*, solo con la función activa.
 - **Para LOCAL y D8-LINUX:** WPT `external/wpt/html/canvas/element/manual/draw-element-image/privacy/svg/svg-pattern-with-feImage-transformed-text.tentative.https.sub.html`.
 
+## `chromium/0068`: [M156] Estilo, no se salta el recálculo de un contenedor de tamaño si cambian los contadores (crbug 591937781)
+
+Merge oficial 8078 **`a685b06337`** (09-12; main `2d5f025df3`; Change-Id `I0c46347f68…`; bugs 594608526 y 591937781).
+Gravedad sin publicar. Aplica limpio, con su *crashtest* WPT, con autor y fechas originales. Verificado con
+`git apply --cached` sobre `caa443121a`: árbol **`9fd577990b`**. Brave no parchea ni sustituye el fichero.
+
+- **El fallo:** si cambiaban contadores CSS fuera de un contenedor de tamaño (*container queries*) y se saltaba el
+  recálculo de su subárbol, `UpdateCounters()` podía marcar como raíz de *layout* algo de dentro del subárbol saltado,
+  que se maquetaba antes que el contenedor.
+- **El arreglo:** `LocalFrameView` no deja saltar el recálculo si los contadores ya están sucios.
+- **Alcance:** Mac y Linux, *renderer*.
+- **Para LOCAL y D8-LINUX:** WPT `external/wpt/css/css-conditional/container-queries/crashtests/chrome-bug-591937781-crash.html`.
+
+## `chromium/0069`: [M156] Autorrelleno, pausa del seguimiento de oclusión al ocultar el *popup* (crbug 591913148) — **solo Linux**
+
+Merge oficial 8078 **`7fdf6ada28`** (09-12; main `22f4829569`; Change-Id `I8d13257568…`; bugs 594608545 y 591913148). Sustituye la
+espera del M159 `09b7bf9ed8`, que sale de «Pendientes». Gravedad sin publicar. Aplica limpio, con su prueba, con autor y
+fechas originales. Verificado con `git apply --cached` sobre `9fd577990b`: árbol **`8ba2ea9f93`**. Brave sustituye
+`autofill_features.cc` en `chromium_src`, pero solo incluye el original y cambia otras banderas; la nueva
+`AutofillPopupPauseOcclusionOnHide` queda activa por defecto.
+
+- **El fallo:** `Close()` del *popup* podía recalcular la oclusión de ventanas de forma síncrona y destruir objetos de
+  más arriba en la pila.
+- **El arreglo:** `WindowOcclusionTracker` se pausa hasta la siguiente tarea. Todo va bajo `USE_AURA`: en Mac no cambia
+  nada.
+- **Para D8-LINUX:** `browser_tests` con `--gtest_filter='PopupBaseViewBrowsertest.HidePausesOcclusionTracking'`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -1275,12 +1302,11 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
-- **8154 `09b7bf9ed8` [M159] Autorrelleno, pausa del seguimiento de oclusión durante `PopupBaseView::DoHide()`** (crbugs
-  591913148, 594607730; main `22f4829569`; Change-Id `I8d13257568…`, 09-12). Al cerrar el *popup*, `Close()` podía
-  recalcular la oclusión de ventanas de forma síncrona y destruir objetos de más arriba en la pila; ahora se pausa
-  `WindowOcclusionTracker` hasta la siguiente tarea (interruptor `AutofillPopupPauseOcclusionOnHide`). **Solo Aura
-  (`USE_AURA`): Linux, no Mac.** Gravedad sin publicar. El código de `popup_base_view.cc` aplica; fallan `BUILD.gn` y
-  `autofill_features.h` (contexto). Se espera su merge M156; diff en el scratchpad `n1005/oc.diff`.
+- **V8 15.9 `91794db5d5` [M159] [wasm][turbofan], `implicit_arg` y `call_target` fijos al *inline* de envoltorios JS→Wasm**
+  (crbugs 591991751, 593678105; main `2141ae7375`; Change-Id `I96aa65673c…`, 09-12). Con la memoria del *sandbox*
+  corrompida, el envoltorio *inline* podía leer fuera de límites en el espacio de confianza (escape del *sandbox*).
+  Gravedad sin publicar. **No aplica a nuestra 15.6** (fallan `js-inlining.cc`, `js-operator.{cc,h}`,
+  `wasm-compiler.{cc,h}` y `mjsunit.status`). Se espera su merge a la 15.6; diff en el scratchpad `n1105/v8`.
 - **8154 `dc1508a1a5` [M159] ServiceWorker, `ServiceWorkerVersion` protege su vida en `FinishRequest`** (crbugs
   591500833, 594604312; main `7c22a25554`; Change-Id `I07b0d3e5b8…`, 09-12; *Pure-Cherry-Pick*). `StartExternalRequest()`
   guardaba `this` en la *callback* de error de `inflight_requests_`; al terminar la petición (p. ej. desde `HidService`

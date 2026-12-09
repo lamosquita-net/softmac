@@ -80,3 +80,5 @@ fe358a7401635dfa2e1ee083a4627b1ef961962be50354ff8914fcfd6a87fdfc  icu/0001-icu-P
 317fafb402afda34dec34d9eb4ebb0223b3ad4af65f4a25824c744292c0b3fab  chromium/0065-Views-Crash-if-MenuModelAdapter-is-destroyed-during-.patch
 857485a6952e6277852f661fe1f8738351a9c545d1831306d04dfae0557b5b60  chromium/0066-M156-SpeculationRules-Skip-post-force-update-walk-if.patch
 aec03244705bdb2ca1136a7f4056803c9c1e2c35d384ca43eeb6e3bc326d6749  chromium/0067-html-in-canvas-Keep-drawable-subtree-flag-in-SVG-hid.patch
+b5ed10b9779ca5bacef706fe661cb849759e240ae384b0c8f02ba2801b39e068  chromium/0068-M156-Disallow-skipping-style-recalc-when-counters-ch.patch
+2fe419b5ac311084cd0bf81ebcd5e79e3472876f105d6869dc128f18d5d1b331  chromium/0069-M156-Pause-occlusion-tracking-during-PopupBaseView-D.patch
