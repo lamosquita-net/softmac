@@ -1335,7 +1335,7 @@ sobre `5c8fdcc52a`: árbol **`212c368ef6`**. Brave no parchea ni sustituye estos
 
 - **El fallo:** si el PiP de vídeo terminaba con la ventana oculta, `Close()` no desmontaba la sesión y
   `HasPictureInPictureVideo()` seguía a cierto; si luego moría el *renderer* de esa pestaña, se cerraba el PiP activo de
-  otra (UAF en el navegador).
+  otra (error de lógica en el navegador; la prueba de Google se llama `VideoPictureInPictureCrossTabUafBrowserTest`).
 - **El arreglo:** `Close()` desmonta la sesión aunque la ventana esté oculta, salvo que no haya PiP o que el `WebContents`
   se esté destruyendo, y `OnServiceDeleted()` limpia el estado.
 - **Alcance:** Mac y Linux, navegador.
