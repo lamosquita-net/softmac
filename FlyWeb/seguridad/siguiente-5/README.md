@@ -1261,6 +1261,12 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `09b7bf9ed8` [M159] Autorrelleno, pausa del seguimiento de oclusión durante `PopupBaseView::DoHide()`** (crbugs
+  591913148, 594607730; main `22f4829569`; Change-Id `I8d13257568…`, 09-12). Al cerrar el *popup*, `Close()` podía
+  recalcular la oclusión de ventanas de forma síncrona y destruir objetos de más arriba en la pila; ahora se pausa
+  `WindowOcclusionTracker` hasta la siguiente tarea (interruptor `AutofillPopupPauseOcclusionOnHide`). **Solo Aura
+  (`USE_AURA`): Linux, no Mac.** Gravedad sin publicar. El código de `popup_base_view.cc` aplica; fallan `BUILD.gn` y
+  `autofill_features.h` (contexto). Se espera su merge M156; diff en el scratchpad `n1005/oc.diff`.
 - **8154 `dc1508a1a5` [M159] ServiceWorker, `ServiceWorkerVersion` protege su vida en `FinishRequest`** (crbugs
   591500833, 594604312; main `7c22a25554`; Change-Id `I07b0d3e5b8…`, 09-12; *Pure-Cherry-Pick*). `StartExternalRequest()`
   guardaba `this` en la *callback* de error de `inflight_requests_`; al terminar la petición (p. ej. desde `HidService`
