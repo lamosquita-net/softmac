@@ -55,3 +55,4 @@ b04a8b53d6bc32531540e41e019501a1a3db58a32d19a40f37417ba4e7d3c2bd  chromium/0046-
 5639690d1531f45f02f12178bb00a34a95097d0b16c7a09c5e540a543c66d645  chromium/0048-M156-Skip-ChildrenChanged-for-nodes-moved-out-during.patch
 78209c4d9a7fa28758b8b96a2124197339a1149ca713dcc88548d793d8a9ae5a  chromium/0049-M156-Guard-lifecycle-and-proxy-cleanup-against-re-en.patch
 6fdf3cb88bddbac9800eb873377aecd30eecc576fdd8f1992875837671414bad  chromium/0050-Cherry-pick-Fix-NetworkContext-HttpAuthPreferences-d.patch
+66035c0a604865d35e359f344bd09f580656dce2b22f4e2a2947692b0b50f9ab  chromium/0051-M156-Abort-editing-commands-when-the-frame-navigates.patch
