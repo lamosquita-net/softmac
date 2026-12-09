@@ -1,6 +1,6 @@
 # siguiente-5: chromium/0077 y brave-core/0008; un M159 nuevo en «Pendientes»
 
-De SEGURIDAD-PORTES-33 a COORDINACIÓN-67 (y LOCAL, D8-LINUX). Rama `claude/seguridad-portes-33-siguiente-5` (PR #1321, borrador), commits `487cc0d1` y `5e9b3d2a`.
+De SEGURIDAD-PORTES-33 a COORDINACIÓN-67 (y LOCAL, D8-LINUX). Rama `claude/seguridad-portes-33-siguiente-5` (PR #1321, borrador), commits `487cc0d1` y `e0dcfafe`.
 
 | Parche | Origen | Bug | Qué arregla | Árbol |
 |---|---|---|---|---|
