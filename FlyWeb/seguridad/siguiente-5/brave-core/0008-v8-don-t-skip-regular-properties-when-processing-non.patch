@@ -1,0 +1,72 @@
+From f32388fc7ffa7f4e08a923b854335a9326d0393e Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Wed, 9 Dec 2026 20:09:01 +0000
+Subject: [PATCH] v8: don't skip regular properties when processing non-masking
+ interceptors (f9ebb026c1, crbug 589215591)
+
+Official V8 15.6 merge f9ebb026c1 (15.6.75.110). Applies as is.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2kdhDkMC93UBtLuPkF
+---
+ patches/v8/FLYWEB-SECURITY.md          | 16 ++++++++++++++++
+ patches/v8/src-objects-lookup.cc.patch | 14 ++++++++++++--
+ 2 files changed, 28 insertions(+), 2 deletions(-)
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index 8e84e350..c1771a0a 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,19 @@
++# FlyWeb (softmac `seguridad/siguiente-5`, version not decided yet), V8 15.6 merge f9ebb026c1 (crbug 589215591)
++
++SEGURIDAD-PORTES-33, 09-12-2026 (softmac `FlyWeb/seguridad/siguiente-5/brave-core/0008`). Official merge to 15.6
++f9ebb026c1 (15.6.75.110; main 084ccfb290; Change-Id I1257adc0d5c39d57b8ea98c372186ef66fb2645e; bugs 593677306 and
++589215591). Severity not published. Applies as is on 15.6 with `siguiente-4/brave-core/0001`–`0015` and
++`siguiente-5/brave-core/0001`–`0007`. It is the 15.6 counterpart of the 15.9 merge `5772ca4fde`, which was waiting in
++«Pendientes» (same changed lines).
++
++- **The bug:** when a lookup restarted to process non-masking interceptors, it skipped the regular properties of each
++  holder, so `LookupIterator` became inconsistent if a declining non-masking interceptor defined a property.
++- **The fix:** regular properties are no longer skipped in that pass (`src/objects/lookup.cc`). No test.
++
++**Cache epoch:** not needed; it does not change generated code.
++
++To check (D8-LINUX): `d8`, mjsunit smoke run.
++
+ # FlyWeb (softmac `seguridad/siguiente-5`, version not decided yet), V8 15.6 merge cfb6af5964 (crbug 592581501)
+ 
+ SEGURIDAD-PORTES-33, 09-12-2026 (softmac `FlyWeb/seguridad/siguiente-5/brave-core/0007`). Official merge to 15.6
+diff --git a/patches/v8/src-objects-lookup.cc.patch b/patches/v8/src-objects-lookup.cc.patch
+index 950de444..7100c396 100644
+--- a/patches/v8/src-objects-lookup.cc.patch
++++ b/patches/v8/src-objects-lookup.cc.patch
+@@ -1,5 +1,5 @@
+ diff --git a/src/objects/lookup.cc b/src/objects/lookup.cc
+-index 27af06bca45bea516ce3aa8a9789df011227c17a..301b4cca914d1098e25a65818a16acb1d7a8a091 100644
++index 27af06bca45bea516ce3aa8a9789df011227c17a..84788e0bd1b85f46452f4f4ae00d00b518ea31d1 100644
+ --- a/src/objects/lookup.cc
+ +++ b/src/objects/lookup.cc
+ @@ -80,6 +80,7 @@ void LookupIterator::Next() {
+@@ -37,7 +37,17 @@ index 27af06bca45bea516ce3aa8a9789df011227c17a..301b4cca914d1098e25a65818a16acb1
+      // If the component and attributes are identical, nothing has to be done.
+      if (pair->Equals(*getter, *setter)) {
+        if (property_details().attributes() == attributes) {
+-@@ -1562,7 +1565,7 @@ bool LookupIterator::LookupCachedProperty(
++@@ -1439,9 +1442,6 @@ template <bool is_element>
++ LookupIterator::State LookupIterator::LookupInRegularHolder(
++     Tagged<Map> const map, Tagged<JSReceiver> const holder) {
++   DisallowGarbageCollection no_gc;
++-  if (interceptor_state_ == InterceptorState::kProcessNonMasking) {
++-    return NOT_FOUND;
++-  }
++   DCHECK(!IsWasmObject(holder));
++   if (is_element && IsElement(holder)) {
++     Tagged<JSObject> js_object = Cast<JSObject>(holder);
++@@ -1562,7 +1562,7 @@ bool LookupIterator::LookupCachedProperty(
+    }
+  
+    DCHECK_EQ(state(), LookupIterator::ACCESSOR);
+-- 
+2.43.0
+
