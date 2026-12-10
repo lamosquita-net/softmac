@@ -117,3 +117,4 @@ efcad38e9d37689507ec294c70e0538ad420c0352cdea8b6fe662354b122d3b8  brave-core/000
 633185c9222fabbcbb40458fdf6c9417a1447e1f7df7367be9c4ba57e670fb67  brave-core/0010-v8-check-dictionary-property-constness-f804692773-cr.patch
 20ec3de4693ab0624e451b420472b36a03a85de0306688a617cd1b2c4b4eb96d  brave-core/0011-v8-disallow-side-effects-in-restricted-interrupt-han.patch
 a77fe6bc5b8955e5d8687f389cd94fe6588172c799ef133fe7c8627c6777db35  chromium/0096-M156-Downloads-Harden-DownloadRequestLimiter-lifecyc.patch
+74a161eef2e20ae54fd0b60d975280190deab78a6660e1c389df2ba63095ad7b  chromium/0097-M156-html-in-canvas-Keep-MailboxTextureBacking-singl.patch
