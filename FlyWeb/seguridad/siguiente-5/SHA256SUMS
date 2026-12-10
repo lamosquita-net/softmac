@@ -120,3 +120,4 @@ a77fe6bc5b8955e5d8687f389cd94fe6588172c799ef133fe7c8627c6777db35  chromium/0096-
 74a161eef2e20ae54fd0b60d975280190deab78a6660e1c389df2ba63095ad7b  chromium/0097-M156-html-in-canvas-Keep-MailboxTextureBacking-singl.patch
 392c11418963f6950ea5bacfe06107471abba049a09c64219969a66ba4f3fcaf  chromium/0098-M156-Download-2-7-Preserve-request-identity-in-Paral.patch
 96863cd2d821c2d9db0d51aa3dd33e4236731b7864b5f6548b355aeaf81a2de3  chromium/0099-M156-Download-3-9-Background-Fetch-Hardening-Restric.patch
+2d5caaa73d122e6805397eb8979b6ff48836028d33305325fc93288e480e20fc  chromium/0100-M156-Retain-SVGImage-in-SVGImage-ServiceAnimations.patch
