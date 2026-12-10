@@ -3,8 +3,9 @@
 //
 // The FreeHand document is read with libfreehand into a flyhand::Model, written as an
 // Illustrator 8 file (FHAIWriter) and opened by Illustrator itself, which then handles missing
-// fonts. The only state kept between calls is the timer that opens that file. FLYHAND_DIRECT=1
-// builds the art through the SDK instead (the method up to 0.3.4).
+// fonts. The only state kept between calls is the timer that opens that file. That route is
+// experimental (FLYHAND_AI=1); by default the art is built in the new document through the SDK
+// and fonts that are not installed fall back to Illustrator's default font.
 
 #include "SPConfig.h"
 #include "SPBasic.h"
@@ -719,10 +720,11 @@ ASErr read(AIFileFormatMessage *msg) {
     logLine("read: exception while parsing");
     return kFlyHandReadErr;
   }
-  // Default: write the intermediate .ai and let Illustrator open it (FLYHAND_DIRECT=1 keeps the
-  // previous method, which builds the art in the new document through the SDK).
-  const char *direct = std::getenv("FLYHAND_DIRECT");
-  if (gOpenTimer && !(direct && *direct == '1')) {
+  // Experimental, off by default: FLYHAND_AI=1 writes the intermediate .ai and lets Illustrator
+  // open it. Tried in 0.4.0: legacy text needs updating by hand, comes out as one line per block
+  // and clipping groups broke, so the art is built through the SDK.
+  const char *viaAI = std::getenv("FLYHAND_AI");
+  if (gOpenTimer && viaAI && *viaAI == '1') {
     AIRealRect none = {0, 0, 0, 0};
     Writer fonts(model, none);
     const bool haveFonts = suites.acquireText() && sAIFont;
