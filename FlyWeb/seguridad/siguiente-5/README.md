@@ -1815,6 +1815,12 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **578048203 (159 Alto «revisar», CVE-2026-147873, recurso sin inicializar en WebXR): sin arreglo identificable.** El
+  único commit con ese bug, main `404f110c18` («WebXR: Always force layer shared images to clear», 28-10), se revirtió
+  el mismo día (main `07ededd98a`, por fallos en Android) y no hay *reland* en main hasta el 10-11 ni commit con ese bug
+  en la 8154. El boletín lo da por arreglado en la 159, quizá por otro cambio (puede que la cadena del estado «limpio»
+  de SharedImage, `0089`–`0093`; no confirmado). No se monta un commit revertido. Alcance: las capas WebXR
+  (`WebXRLayers`, estable) solo con un *runtime* OpenXR externo en Linux; en Mac no hay *runtime*. Se vigila.
 - **8154 `5fcebfa8f7` [M159] GPU, el decodificador *passthrough* rechaza `ReadPixels` con un paso de fila de 256 MiB o
   más** (main `7718390d20`; crbugs 595018388, 591908983; Change-Id `I21e89ca363…`, 10-12). `ReadPixels` a memoria del
   cliente y asíncrono no tenían el límite `kMaxReadbackRowBytes` que ya tiene `ReadbackARGBImagePixelsINTERNAL`. Gravedad
