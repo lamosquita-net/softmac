@@ -1901,6 +1901,14 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `e23ce88c0c` [M159] Blink, `ObservableEventListener::Invoke()` bloqueado bajo `ScriptForbiddenScope`** (main
+  `2a61311230`; crbugs 579285865, 594465372; Change-Id `I238781d9c5…`, 10-12). Los *pipelines* de `EventTarget.when()`
+  podían ejecutarse dentro de un `ScriptForbiddenScope` y llegar a *getters* de JS. Gravedad sin publicar; Mac y Linux,
+  renderizador. **Aplica limpio en la 156**; se espera el merge M156. Diff en el scratchpad `n1705b/e23ce88c0c.diff`.
+- **8154 `bf9db4c282` [M159] UAF en `ReadingListPageHandler::OpenURL`** (main `b9ed3547e9`; crbug 589815792; Change-Id
+  `Ib4ef085425…`, 10-12). Abrir una URL de la lista de lectura podía cambiar de pestaña, cerrar el panel lateral y
+  destruir el *handler* antes de que `OpenURL` volviera. Gravedad sin publicar; Mac y Linux, navegador. **Aplica limpio
+  en la 156**; se espera el merge M156. Diff en el scratchpad `n1705b/bf9db4c282.diff`.
 - **8154 `feca6e9104` [M159] Blink, se suelta el *backing* al redimensionar al mismo tamaño un *canvas* contaminado**
   (main `ed1329bff7`; crbugs 595017874, 592798710, 593151090; Change-Id `I7bccb17695…`, 10-12). Con `canvas.width =
   canvas.width` sobre un *canvas* con contenido de otro origen, se reutilizaba la SharedImage y una lectura posterior
