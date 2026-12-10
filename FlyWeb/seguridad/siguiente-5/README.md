@@ -1748,6 +1748,12 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `5fcebfa8f7` [M159] GPU, el decodificador *passthrough* rechaza `ReadPixels` con un paso de fila de 256 MiB o
+  más** (main `7718390d20`; crbugs 595018388, 591908983; Change-Id `I21e89ca363…`, 10-12). `ReadPixels` a memoria del
+  cliente y asíncrono no tenían el límite `kMaxReadbackRowBytes` que ya tiene `ReadbackARGBImagePixelsINTERNAL`. Gravedad
+  sin publicar; Mac y Linux, proceso de GPU. **No aplica limpio a la 156** (falla
+  `gles2_cmd_decoder_passthrough_doers.cc`). Se espera su merge M156; diff de main en el scratchpad
+  `n0505/7718390d20.diff`.
 - **8154 `b1809d197e` [M159] `NavigationControllerImpl::SetActive()` aplaza la recarga** (crbugs 592511776, 594971902;
   Change-Id `Ifcb08f26c8…`, 10-12). Al hacer visible una pestaña descartada o caída, la recarga síncrona podía borrar el
   `RenderFrameHost` y sus datos mientras el código que mostraba la pestaña aún los usaba (UAF en el navegador). Interruptor
