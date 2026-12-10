@@ -100,3 +100,4 @@ d0ad9c8cc68cce912bbf9e547cc34d058bcf8f2d056ff5b6f4af052730f377f2  chromium/0081-
 22f9c938d2533cd9337fa63bd84a967147b2cab36c68d414adec9798952b7e62  chromium/0082-M156-Restore-TouchEventContext-after-event-dispatch.patch
 76e5688e304d6c680261c5853e341704f721b376f0ac8b4bf425c3b9fdfb3f24  chromium/0083-M156-Prevent-stale-Video-PiP-state-from-closing-PiP-.patch
 302ae15d4a547e95920f471ba3c85a23f8fe0120f484d4d3ee9d2b623696af47  chromium/0084-M156-mac-ui-Fix-FocusManager-listener-UAF-in-Immersi.patch
+ec8e8d5ade04a92441da669f47a554b6ed1013278c9ca2922a857400ebaad548  chromium/0085-M156-DomStorage-Reset-all-state-in-CachedStorageArea.patch
