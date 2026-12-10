@@ -1979,6 +1979,11 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `e93d46b9b5` [M159] Blink, sin selección pintada en elementos reemplazados dentro de subárboles de recursos**
+  (main `8a44651c0b`; crbugs 589981206, 579287132; 10-12). `ReplacedPainter::Paint()` grababa los límites de la selección al
+  pintar un subárbol de recurso SVG (máscara, patrón, `feImage`) durante el *PrePaint*, y eso podía forzar estilo y
+  *layout* síncronos en un momento inseguro. Gravedad sin publicar; Mac y Linux, renderizador. **No aplica limpio a la 156**
+  (fallan `replaced_painter.cc` y su prueba); se espera el merge M156. Diff en el scratchpad `n2105c/sel.diff`.
 - **8154 `0f0fe61558` [M159] Blink, sin eventos `blur`/`change` al quitar un elemento mientras el *script* está prohibido**
   (main `21a936d8ed`; crbugs 594197711, 593057701; Change-Id `I010a6d552c…`, 10-12). Al reconstruir el árbol *shadow* de un
   `<use>` de SVG dentro de un `ScriptForbiddenScope` se despachaban eventos síncronos, y escuchadores nativos como
