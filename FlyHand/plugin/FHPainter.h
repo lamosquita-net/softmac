@@ -66,6 +66,7 @@ public:
 private:
   Style currentStyle(const librevenge::RVNGPropertyList &shapeProps);
   void addPath(std::vector<SubPath> &&subPaths, const librevenge::RVNGPropertyList &shapeProps);
+  std::vector<SubPath> parsePath(const librevenge::RVNGPropertyListVector *d);
   void drawPoints(const librevenge::RVNGPropertyList &propList, bool closed);
 
   void appendText(const char *utf8);

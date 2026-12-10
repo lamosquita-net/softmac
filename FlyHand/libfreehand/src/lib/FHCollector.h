@@ -104,6 +104,10 @@ private:
   void _outputTextRun(const std::vector<unsigned short> *characters, unsigned offset, unsigned length,
                       unsigned charStyleId, librevenge::RVNGDrawingInterface *painter);
   void _outputDisplayText(const FHDisplayText *displayText, librevenge::RVNGDrawingInterface *painter);
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+  bool _flyhandTextPath(unsigned pathId, librevenge::RVNGPropertyList &textProps);
+  unsigned m_flyhandTextPathId = 0; // FH3 PathText: shape of the display text being output
+#endif
   void _outputImageImport(const FHImageImport *image, librevenge::RVNGDrawingInterface *painter);
   void _outputNewBlend(const FHNewBlend *newBlend, librevenge::RVNGDrawingInterface *painter);
   void _outputSymbolInstance(const FHSymbolInstance *symbolInstance, librevenge::RVNGDrawingInterface *painter);

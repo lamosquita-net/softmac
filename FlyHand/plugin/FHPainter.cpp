@@ -135,10 +135,9 @@ void Painter::addPath(std::vector<SubPath> &&subPaths, const librevenge::RVNGPro
   m_model.items.push_back(std::move(it));
 }
 
-void Painter::drawPath(const librevenge::RVNGPropertyList &propList) {
-  const librevenge::RVNGPropertyListVector *d = propList.child("svg:d");
-  if (!d) return;
+std::vector<SubPath> Painter::parsePath(const librevenge::RVNGPropertyListVector *d) {
   std::vector<SubPath> subs;
+  if (!d) return subs;
   for (unsigned long i = 0; i < d->count(); ++i) {
     const librevenge::RVNGPropertyList &e = (*d)[i];
     const std::string act = str(e, "librevenge:path-action");
@@ -174,7 +173,13 @@ void Painter::drawPath(const librevenge::RVNGPropertyList &propList) {
       sp.anchors.push_back(corner(x, y));
     }
   }
-  addPath(std::move(subs), propList);
+  return subs;
+}
+
+void Painter::drawPath(const librevenge::RVNGPropertyList &propList) {
+  const librevenge::RVNGPropertyListVector *d = propList.child("svg:d");
+  if (!d) return;
+  addPath(parsePath(d), propList);
 }
 
 void Painter::drawRectangle(const librevenge::RVNGPropertyList &propList) {
@@ -251,6 +256,12 @@ void Painter::startTextObject(const librevenge::RVNGPropertyList &propList) {
     t.center.y = num(propList, "svg:y") + t.height / 2;
   }
   t.rotate = num(propList, "librevenge:rotate");
+  if (const librevenge::RVNGPropertyListVector *tp = propList.child("flyhand:text-path")) {
+    std::vector<SubPath> subs = parsePath(tp);
+    for (SubPath &sp : subs)
+      if (sp.anchors.size() > 1) { markCorners(sp); t.path.push_back(std::move(sp)); break; }
+    if (!t.path.empty()) m_model.stats.textOnPath++;
+  }
   // Text blocks scaled in FreeHand: the box comes scaled, the type sizes do not.
   m_scaleX = num(propList, "flyhand:scale-x", 1);
   m_scaleY = num(propList, "flyhand:scale-y", 1);

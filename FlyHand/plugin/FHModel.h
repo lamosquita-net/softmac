@@ -56,6 +56,7 @@ struct TextFrame {
   Pt center;                 // inches, page coordinates
   double width = 0, height = 0;  // inches, unrotated box
   double rotate = 0;         // degrees, clockwise on the page (y down)
+  std::vector<SubPath> path; // text on a path: the path (first subpath); empty for a text box
   std::vector<Paragraph> paragraphs;
 };
 
@@ -70,7 +71,7 @@ struct Item {
 struct Stats {
   int pages = 0, groups = 0, clipGroups = 0, paths = 0, subPaths = 0, anchors = 0;
   int gradientFills = 0, bitmapFills = 0, arcs = 0;
-  int textObjects = 0, textChars = 0, graphicObjects = 0, connectors = 0, masterPages = 0;
+  int textObjects = 0, textOnPath = 0, textChars = 0, graphicObjects = 0, connectors = 0, masterPages = 0;
 };
 
 struct Model {

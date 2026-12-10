@@ -105,6 +105,25 @@ void writeSvg(const flyhand::Model &m, const char *file) {
       }
       case flyhand::Item::Text: {
         const flyhand::TextFrame &t = it.text;
+        if (!t.path.empty()) {
+          // Text on a path: SVG textPath along the same path (red guide).
+          static int tpId = 0;
+          flyhand::Item guide;
+          guide.subPaths = t.path;
+          std::fprintf(f, "<path id=\"tp%d\" d=\"%s\" fill=\"none\" stroke=\"#c00\" stroke-width=\"0.3\"/>"
+                          "<text><textPath href=\"#tp%d\" startOffset=\"%s\" text-anchor=\"%s\">",
+                       ++tpId, pathData(guide).c_str(), tpId,
+                       !t.paragraphs.empty() && t.paragraphs[0].align == 2 ? "50%" : "0",
+                       !t.paragraphs.empty() && t.paragraphs[0].align == 2 ? "middle" : "start");
+          for (const flyhand::Paragraph &p : t.paragraphs)
+            for (const flyhand::Span &sp : p.spans)
+              std::fprintf(f, "<tspan style=\"font-family:'%s';font-size:%.2fpx;%s%sletter-spacing:%.2fpx\" fill=\"%s\">%s</tspan>",
+                           esc(family(sp.font)).c_str(), sp.size, sp.bold ? "font-weight:bold;" : "",
+                           sp.italic ? "font-style:italic;" : "", sp.letterSpacing,
+                           sp.hasColor ? hex(sp.color).c_str() : "#000", esc(sp.text).c_str());
+          std::fprintf(f, "</textPath></text>\n");
+          break;
+        }
         const double w = t.width * 72, h = t.height * 72;
         const double x = t.center.x * 72 - w / 2, y = t.center.y * 72 - h / 2;
         std::fprintf(f, "<g transform=\"rotate(%.2f %.2f %.2f)\"><rect x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\" "
@@ -182,11 +201,11 @@ int main(int argc, char **argv) {
   std::printf("supported=1 parsed=%d page_in=%.2fx%.2f pages=%d groups=%d clipgroups=%d maxdepth=%d unbalanced=%d "
               "paths=%d subpaths=%d anchors=%d gradients=%d bitmaps=%d arcs=%d text=%d graphics=%d "
               "connectors=%d masters=%d bbox_in=%.2f,%.2f,%.2f,%.2f textframes=%d paragraphs=%d textchars=%d fonts=%d "
-              "rotated=%d narrow=%d offpage=%d\n",
+              "rotated=%d narrow=%d offpage=%d textonpath=%d\n",
               ok ? 1 : 0, model.pageWidth, model.pageHeight, s.pages, s.groups, s.clipGroups, maxDepth, unbalanced + depth,
               s.paths, s.subPaths, s.anchors, s.gradientFills, s.bitmapFills, s.arcs, s.textObjects,
               s.graphicObjects, s.connectors, s.masterPages, minx, miny, maxx, maxy, frames, paragraphs, s.textChars,
-              int(fonts.size()), rotated, narrow, outside);
+              int(fonts.size()), rotated, narrow, outside, s.textOnPath);
   if (argc > 2) {
     const std::string out = argv[2];
     if (out.size() > 3 && out.compare(out.size() - 3, 3, ".ai") == 0)

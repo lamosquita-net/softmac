@@ -252,7 +252,7 @@ public:
 
   int clipMasks = 0;
   bool textEnabled = false;
-  int textFrames = 0, textFailed = 0, textRotated = 0;
+  int textFrames = 0, textOnPath = 0, textFailed = 0, textRotated = 0;
   std::map<std::string, std::string> missingFonts;  // FreeHand name -> requested (got)
 
 private:
@@ -462,9 +462,26 @@ private:
       for (const flyhand::Span &sp : p.spans) maxSize = std::max(maxSize, sp.size);
     if (maxSize <= 0) maxSize = 12;
 
+    AIArtHandle frame = nullptr;
+    const AIRealPoint c = map(t.center);
+    ASErr err = kNoErr;
+    if (!t.path.empty()) {
+      // Text on a path: the path, unpainted, carries the text from its start to its end.
+      AIPathStyle ps;
+      ps.Init();
+      ps.fillPaint = ps.strokePaint = false;
+      AIArtHandle path = nullptr;
+      err = writeSubPath(t.path[0], ps, parent, &path);
+      if (err) return err;
+      const size_t n = t.path[0].anchors.size();
+      const AIReal endT = AIReal(t.path[0].closed ? n : n - 1);
+      err = sAITextFrame->NewOnPathText(kPlaceAbove, path, kHorizontalTextOrientation, path, 0, endT, nullptr, false,
+                                       &frame);
+      if (err) return err;
+      textOnPath++;
+    } else {
     // Unrotated box centred on the FreeHand box. It grows downwards so that text set with a
     // substitute font never ends up hidden as overflow.
-    const AIRealPoint c = map(t.center);
     double w = t.width * 72.0, h = t.height * 72.0;
     if (w < 1) w = 1000;  // FreeHand auto-width block without a stored width
     const double top = c.v - m_ySign * h / 2.0;
@@ -472,7 +489,7 @@ private:
     const double left = c.h - w / 2.0, right = c.h + w / 2.0;
 
     AIArtHandle box = nullptr;
-    ASErr err = newArt(kPathArt, parent, &box);
+    err = newArt(kPathArt, parent, &box);
     if (err) return err;
     AIPathSegment segs[4];
     const double xs[4] = {left, right, right, left}, ys[4] = {top, top, bottom, bottom};
@@ -486,9 +503,9 @@ private:
     if (!err) err = sAIPath->SetPathClosed(box, true);
     if (err) return err;
 
-    AIArtHandle frame = nullptr;
     err = sAITextFrame->NewInPathText(kPlaceAbove, box, kHorizontalTextOrientation, box, nullptr, false, &frame);
     if (err) return err;
+    }
 
     // Whole story first, then the attributes of each paragraph and span.
     std::u16string story;
@@ -566,7 +583,7 @@ private:
     if (!frameMissing.empty())
       sAIArt->SetArtName(frame, ai::UnicodeString::FromUTF8("Falta: " + frameMissing));
 
-    if (std::fabs(t.rotate) > 0.01) {
+    if (t.path.empty() && std::fabs(t.rotate) > 0.01) {
       // FreeHand angles are clockwise on a y-down page; rotate about the box centre.
       const double a = m_ySign * t.rotate * M_PI / 180.0, cs = std::cos(a), sn = std::sin(a);
       AIRealMatrix m;
@@ -765,11 +782,11 @@ ASErr read(AIFileFormatMessage *msg) {
   const flyhand::Stats &s = model.stats;
   logLine("read: FreeHand %d err=%d page=%.2fx%.2fin artboard=%.0f,%.0f,%.0f,%.0f groups=%d clipgroups=%d "
           "clipmasks=%d paths=%d anchors=%d gradients=%d bitmaps=%d texts=%d graphics_skipped=%d "
-          "truncated=%d textframes=%d textfailed=%d textrotated=%d missingfonts=%d %.2fs",
+          "truncated=%d textframes=%d textonpath=%d textfailed=%d textrotated=%d missingfonts=%d %.2fs",
           freehandVersion(path), int(err), model.pageWidth, model.pageHeight, double(rect.left), double(rect.top),
           double(rect.right), double(rect.bottom), s.groups, s.clipGroups, writer.clipMasks, s.paths, s.anchors,
           s.gradientFills, s.bitmapFills, s.textObjects, s.graphicObjects, writer.truncated, writer.textFrames,
-          writer.textFailed, writer.textRotated, int(writer.missingFonts.size()),
+          writer.textOnPath, writer.textFailed, writer.textRotated, int(writer.missingFonts.size()),
           double(std::clock() - t0) / CLOCKS_PER_SEC);
   if (!writer.missingFonts.empty()) {
     std::string names;

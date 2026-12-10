@@ -1290,12 +1290,50 @@ void libfreehand::FHCollector::_outputClipGroup(const libfreehand::FHGroup *grou
   }
 }
 
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+// FlyHand: geometry of the path a text runs along, in page coordinates like any drawn path,
+// as "flyhand:text-path" (same layout as svg:d).
+bool libfreehand::FHCollector::_flyhandTextPath(unsigned pathId, librevenge::RVNGPropertyList &textProps)
+{
+  const FHPath *path = _findPath(pathId);
+  if (!path || path->empty())
+    return false;
+  FHPath fhPath(*path);
+  if (unsigned short xform = fhPath.getXFormId())
+  {
+    const FHTransform *trafo = _findTransform(xform);
+    if (trafo)
+      fhPath.transform(*trafo);
+  }
+  std::stack<FHTransform> groupTransforms(m_currentTransforms);
+  while (!groupTransforms.empty())
+  {
+    fhPath.transform(groupTransforms.top());
+    groupTransforms.pop();
+  }
+  _normalizePath(fhPath);
+  for (const auto &fake : m_fakeTransforms)
+    fhPath.transform(fake);
+  librevenge::RVNGPropertyListVector propVec;
+  fhPath.writeOut(propVec);
+  _composePath(propVec, fhPath.isClosed());
+  textProps.insert("flyhand:text-path", propVec);
+  return true;
+}
+#endif
+
 void libfreehand::FHCollector::_outputPathText(const libfreehand::FHPathText *pathText, librevenge::RVNGDrawingInterface *painter)
 {
   if (!painter || !pathText)
     return;
 
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+  m_flyhandTextPathId = pathText->m_shapeId;
   _outputDisplayText(_findDisplayText(pathText->m_displayTextId), painter);
+  m_flyhandTextPathId = 0;
+#else
+  _outputDisplayText(_findDisplayText(pathText->m_displayTextId), painter);
+#endif
 }
 
 void libfreehand::FHCollector::_outputNewBlend(const libfreehand::FHNewBlend *newBlend, librevenge::RVNGDrawingInterface *painter)
@@ -1657,6 +1695,8 @@ void libfreehand::FHCollector::_outputTextObject(const libfreehand::FHTextObject
                 dt ? dt->m_m13 : 0., dt ? dt->m_m23 : 0., m_currentTransforms.size(), xmid, ymid, finalWidth, finalHeight,
                 m_pageInfo.m_maxX - m_pageInfo.m_minX, m_pageInfo.m_maxY - m_pageInfo.m_minY);
       }
+      if (textObject->m_pathId)
+        _flyhandTextPath(textObject->m_pathId, textObjectProps);
       if (!useShapeBox && width > 0 && height > 0)
       {
         textObjectProps.insert("flyhand:scale-x", finalWidth / width, librevenge::RVNG_GENERIC);
@@ -2089,6 +2129,8 @@ void libfreehand::FHCollector::_outputDisplayText(const libfreehand::FHDisplayTe
     textObjectProps.insert("flyhand:scale-x", width / displayText->m_width, librevenge::RVNG_GENERIC);
     textObjectProps.insert("flyhand:scale-y", height / displayText->m_height, librevenge::RVNG_GENERIC);
   }
+  if (m_flyhandTextPathId)
+    _flyhandTextPath(m_flyhandTextPathId, textObjectProps);
   #endif
   painter->startTextObject(textObjectProps);
 
