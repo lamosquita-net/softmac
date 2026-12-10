@@ -4,6 +4,7 @@
 
 #include <cstdio>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <limits>
 #include <set>
@@ -14,9 +15,134 @@
 
 #include "FHPainter.h"
 
+// ---- SVG preview of the model (what the plug-in hands to Illustrator) ----
+
+namespace {
+
+std::string hex(const flyhand::RGB &c) {
+  char b[8];
+  std::snprintf(b, sizeof b, "#%02x%02x%02x", int(c.r * 255 + 0.5), int(c.g * 255 + 0.5), int(c.b * 255 + 0.5));
+  return b;
+}
+
+std::string esc(const std::string &t) {
+  std::string o;
+  for (char c : t) {
+    if (c == '<') o += "&lt;";
+    else if (c == '>') o += "&gt;";
+    else if (c == '&') o += "&amp;";
+    else if (c == '"') o += "&quot;";
+    else if (c == '\r') o += "<br/>";
+    else o += c;
+  }
+  return o;
+}
+
+std::string pathData(const flyhand::Item &it) {
+  std::string d;
+  char b[160];
+  for (const flyhand::SubPath &sp : it.subPaths) {
+    const auto &a = sp.anchors;
+    if (a.empty()) continue;
+    std::snprintf(b, sizeof b, "M%.2f %.2f", a[0].p.x * 72, a[0].p.y * 72);
+    d += b;
+    const size_t n = a.size();
+    for (size_t i = 1; i <= n; ++i) {
+      if (i == n && !sp.closed) break;
+      const flyhand::Anchor &p = a[i - 1], &q = a[i % n];
+      std::snprintf(b, sizeof b, " C%.2f %.2f %.2f %.2f %.2f %.2f", p.out.x * 72, p.out.y * 72, q.in.x * 72,
+                    q.in.y * 72, q.p.x * 72, q.p.y * 72);
+      d += b;
+    }
+    if (sp.closed) d += " Z";
+  }
+  return d;
+}
+
+// FreeHand menu name without the Type 1 style prefix ("B Futura Bold" -> "Futura Bold").
+std::string family(const std::string &name) {
+  size_t sp = name.find(' ');
+  if (sp >= 1 && sp <= 3 && sp + 1 < name.size()) {
+    bool caps = true;
+    for (size_t i = 0; i < sp; ++i) caps = caps && std::isupper((unsigned char)name[i]);
+    if (caps) return name.substr(sp + 1);
+  }
+  return name;
+}
+
+void writeSvg(const flyhand::Model &m, const char *file) {
+  FILE *f = std::fopen(file, "w");
+  if (!f) return;
+  std::fprintf(f, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%.0f\" height=\"%.0f\" viewBox=\"0 0 %.2f %.2f\">\n"
+                  "<rect width=\"100%%\" height=\"100%%\" fill=\"#fff\"/>\n",
+               m.pageWidth * 72, m.pageHeight * 72, m.pageWidth * 72, m.pageHeight * 72);
+  int clipId = 0;
+  for (size_t i = 0; i < m.items.size(); ++i) {
+    const flyhand::Item &it = m.items[i];
+    switch (it.kind) {
+      case flyhand::Item::GroupOpen:
+        if (it.clip && i + 1 < m.items.size() && m.items[i + 1].kind == flyhand::Item::Path && m.items[i + 1].clip) {
+          ++clipId;
+          std::fprintf(f, "<clipPath id=\"c%d\"><path d=\"%s\" clip-rule=\"%s\"/></clipPath><g clip-path=\"url(#c%d)\">\n",
+                       clipId, pathData(m.items[i + 1]).c_str(), m.items[i + 1].style.evenOdd ? "evenodd" : "nonzero", clipId);
+          ++i;
+        } else {
+          std::fprintf(f, "<g>\n");
+        }
+        break;
+      case flyhand::Item::GroupClose:
+        std::fprintf(f, "</g>\n");
+        break;
+      case flyhand::Item::Path: {
+        const flyhand::Style &s = it.style;
+        std::fprintf(f, "<path d=\"%s\" fill=\"%s\" fill-rule=\"%s\"", pathData(it).c_str(),
+                     s.fill ? hex(s.fillColor).c_str() : "none", s.evenOdd ? "evenodd" : "nonzero");
+        if (s.stroke)
+          std::fprintf(f, " stroke=\"%s\" stroke-width=\"%.3f\"", hex(s.strokeColor).c_str(), s.strokeWidth * 72);
+        std::fprintf(f, "/>\n");
+        break;
+      }
+      case flyhand::Item::Text: {
+        const flyhand::TextFrame &t = it.text;
+        const double w = t.width * 72, h = t.height * 72;
+        const double x = t.center.x * 72 - w / 2, y = t.center.y * 72 - h / 2;
+        std::fprintf(f, "<g transform=\"rotate(%.2f %.2f %.2f)\"><rect x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\" "
+                        "fill=\"none\" stroke=\"#0a0\" stroke-width=\"0.3\"/>"
+                        "<foreignObject x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\">"
+                        "<div xmlns=\"http://www.w3.org/1999/xhtml\">",
+                     t.rotate, t.center.x * 72, t.center.y * 72, x, y, w, h, x, y, w, h * 1.5 + 36);
+        for (const flyhand::Paragraph &p : t.paragraphs) {
+          static const char *kAlign[] = {"left", "right", "center", "justify"};
+          std::fprintf(f, "<p style=\"margin:0;font-size:0;line-height:0;text-align:%s\">", kAlign[std::min(std::max(p.align, 0), 3)]);
+          for (const flyhand::Span &sp : p.spans) {
+            double lead = 0;
+            if (p.leadingMode == flyhand::Paragraph::Fixed) lead = p.leading;
+            else if (p.leadingMode == flyhand::Paragraph::Extra) lead = sp.size + p.leading;
+            else if (p.leadingMode == flyhand::Paragraph::Proportional) lead = sp.size * p.leading;
+            std::fprintf(f, "<span style=\"font-family:'%s';font-size:%.2fpx;%s%s%scolor:%s;letter-spacing:%.2fpx;"
+                            "line-height:%s\">%s</span>",
+                         esc(family(sp.font)).c_str(), sp.size, sp.bold ? "font-weight:bold;" : "",
+                         sp.italic ? "font-style:italic;" : "",
+                         std::fabs(sp.hScale - 1) > 0.01 ? "" : "",
+                         sp.hasColor ? hex(sp.color).c_str() : "#000", sp.letterSpacing,
+                         lead > 0 ? (std::to_string(lead) + "px").c_str() : "1.2", esc(sp.text).c_str());
+          }
+          std::fprintf(f, "</p>");
+        }
+        std::fprintf(f, "</div></foreignObject></g>\n");
+        break;
+      }
+    }
+  }
+  std::fprintf(f, "</svg>\n");
+  std::fclose(f);
+}
+
+}  // namespace
+
 int main(int argc, char **argv) {
   if (argc < 2) {
-    std::fprintf(stderr, "usage: fhdump FILE\n");
+    std::fprintf(stderr, "usage: fhdump FILE [PREVIEW.svg]\n");
     return 2;
   }
   librevenge::RVNGFileStream input(argv[1]);
@@ -60,5 +186,6 @@ int main(int argc, char **argv) {
               s.paths, s.subPaths, s.anchors, s.gradientFills, s.bitmapFills, s.arcs, s.textObjects,
               s.graphicObjects, s.connectors, s.masterPages, minx, miny, maxx, maxy, frames, paragraphs, s.textChars,
               int(fonts.size()), rotated, narrow, outside);
+  if (argc > 2) writeSvg(model, argv[2]);
   return ok ? 0 : 1;
 }

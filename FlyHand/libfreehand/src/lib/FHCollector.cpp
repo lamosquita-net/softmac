@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cassert>
 #include <string.h>
+#include <cstdlib>
 #include <librevenge/librevenge.h>
 #include "FHCollector.h"
 #include "FHConstants.h"
@@ -750,7 +751,11 @@ void libfreehand::FHCollector::_getBBofDisplayText(const FHDisplayText *displayT
   double xa = displayText->m_startX;
   double ya = displayText->m_startY;
   double xb = displayText->m_startX + displayText->m_width;
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+  double yb = displayText->m_startY - displayText->m_height; // FlyHand: the box hangs from its top, y up
+#else
   double yb = displayText->m_startY + displayText->m_height;
+#endif
   double xc = xa;
   double yc = yb;
   double xd = xb;
@@ -937,6 +942,29 @@ void libfreehand::FHCollector::_outputPath(const libfreehand::FHPath *path, libr
     return;
 
   FHPath fhPath(*path);
+  if (getenv("FLYHAND_DEBUG_TEXT"))
+  {
+    fprintf(stderr, "path style=%u evenodd=%d\n", fhPath.getGraphicStyleId(), int(fhPath.getEvenOdd()));
+      for (unsigned id = fhPath.getGraphicStyleId(), depth = 0; id && depth < 8; ++depth)
+      {
+        const FHPropList *pl = _findPropList(id);
+        const FHGraphicStyle *gs = pl ? nullptr : _findGraphicStyle(id);
+        fprintf(stderr, "  style %u: %s parent=%u", id, pl ? "proplist" : gs ? "graphicstyle" : "?",
+                pl ? pl->m_parentId : gs ? gs->m_parentId : 0);
+        if (pl)
+          for (const auto &e : pl->m_elements)
+          {
+            const char *nm = "?";
+            for (const auto &n : m_names) if (n.second == e.first) nm = n.first.cstr();
+            fprintf(stderr, " name(%u)=%s", e.first, nm);
+            fprintf(stderr, " [%s%u->%u%s%s%s]", e.first == m_strokeId ? "STROKE " : e.first == m_fillId ? "FILL " : "",
+                    e.first, e.second, _findBasicLine(e.second) ? " basicline" : "",
+                    _findBasicFill(e.second) ? " basicfill" : "", _findPatternLine(e.second) ? " patternline" : "");
+          }
+        fprintf(stderr, " (strokeKey=%u fillKey=%u)\n", m_strokeId, m_fillId);
+        id = pl ? pl->m_parentId : gs ? gs->m_parentId : 0;
+      }
+  }
   librevenge::RVNGPropertyList propList;
   _appendStrokeProperties(propList, fhPath.getGraphicStyleId());
   _appendFillProperties(propList, fhPath.getGraphicStyleId());
@@ -1440,8 +1468,42 @@ void libfreehand::FHCollector::_outputCompositePath(const libfreehand::FHComposi
 #ifdef FLYHAND_NATIVE_CLIP_GROUPS
     // FlyHand: a composite path is painted with its own style, not with the style of its first
     // member (letters converted to paths, logos).
+    if (getenv("FLYHAND_DEBUG_TEXT"))
+    {
+      librevenge::RVNGPropertyList dbg;
+      _appendStrokeProperties(dbg, compositePath->m_graphicStyleId);
+      _appendFillProperties(dbg, compositePath->m_graphicStyleId);
+      librevenge::RVNGPropertyList dbg1;
+      _appendStrokeProperties(dbg1, fhPath.getGraphicStyleId());
+      fprintf(stderr, "composite style=%u first=%u evenodd=%d members=%zu own: %s | first: %s\n",
+              compositePath->m_graphicStyleId, fhPath.getGraphicStyleId(), int(fhPath.getEvenOdd()),
+              elements->size(), dbg.getPropString().cstr(), dbg1.getPropString().cstr());
+    }
+    if (getenv("FLYHAND_DEBUG_TEXT"))
+    {
+      for (unsigned id = compositePath->m_graphicStyleId, depth = 0; id && depth < 8; ++depth)
+      {
+        const FHPropList *pl = _findPropList(id);
+        const FHGraphicStyle *gs = pl ? nullptr : _findGraphicStyle(id);
+        fprintf(stderr, "  style %u: %s parent=%u", id, pl ? "proplist" : gs ? "graphicstyle" : "?",
+                pl ? pl->m_parentId : gs ? gs->m_parentId : 0);
+        if (pl)
+          for (const auto &e : pl->m_elements)
+          {
+            const char *nm = "?";
+            for (const auto &n : m_names) if (n.second == e.first) nm = n.first.cstr();
+            fprintf(stderr, " name(%u)=%s", e.first, nm);
+            fprintf(stderr, " [%s%u->%u%s%s%s]", e.first == m_strokeId ? "STROKE " : e.first == m_fillId ? "FILL " : "",
+                    e.first, e.second, _findBasicLine(e.second) ? " basicline" : "",
+                    _findBasicFill(e.second) ? " basicfill" : "", _findPatternLine(e.second) ? " patternline" : "");
+          }
+        fprintf(stderr, " (strokeKey=%u fillKey=%u)\n", m_strokeId, m_fillId);
+        id = pl ? pl->m_parentId : gs ? gs->m_parentId : 0;
+      }
+    }
     if (compositePath->m_graphicStyleId)
       fhPath.setGraphicStyleId(compositePath->m_graphicStyleId);
+    fhPath.setEvenOdd(true); // FreeHand fills composite paths even-odd (Illustrator CS4 imports them so)
 #endif
     _outputPath(&fhPath, painter);
   }
@@ -1512,7 +1574,11 @@ void libfreehand::FHCollector::_outputTextObject(const libfreehand::FHTextObject
         double xa = startX;
         double ya = startY;
         double xb = startX + width;
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+        double yb = startY - height; // FlyHand: the box hangs from its top (startY), y up
+#else
         double yb = startY + height;
+#endif
         double xc = xa;
         double yc = yb;
         unsigned xFormId = textObject->m_xFormId;
@@ -1580,6 +1646,17 @@ void libfreehand::FHCollector::_outputTextObject(const libfreehand::FHTextObject
       #ifdef FLYHAND_NATIVE_CLIP_GROUPS
       textObjectProps.insert("flyhand:cx", xmid); // FlyHand: exact centre of the text box
       textObjectProps.insert("flyhand:cy", ymid);
+      if (getenv("FLYHAND_DEBUG_TEXT"))
+      {
+        const FHTransform *dt = textObject->m_xFormId ? _findTransform(textObject->m_xFormId) : nullptr;
+        fprintf(stderr, "textobject start=%.3f,%.3f size=%.3f x %.3f cols=%u rows=%u sep=%.3f,%.3f pathbox=%d "
+                "xform=%s %.4f %.4f %.4f %.4f %.4f %.4f groups=%zu mid=%.3f,%.3f final=%.3f x %.3f page=%.3f,%.3f\n",
+                textObject->m_startX, textObject->m_startY, textObject->m_width, textObject->m_height,
+                textObject->m_colNum, textObject->m_rowNum, textObject->m_colSep, textObject->m_rowSep, int(useShapeBox),
+                dt ? "yes" : "no", dt ? dt->m_m11 : 1., dt ? dt->m_m21 : 0., dt ? dt->m_m12 : 0., dt ? dt->m_m22 : 1.,
+                dt ? dt->m_m13 : 0., dt ? dt->m_m23 : 0., m_currentTransforms.size(), xmid, ymid, finalWidth, finalHeight,
+                m_pageInfo.m_maxX - m_pageInfo.m_minX, m_pageInfo.m_maxY - m_pageInfo.m_minY);
+      }
       if (!useShapeBox && width > 0 && height > 0)
       {
         textObjectProps.insert("flyhand:scale-x", finalWidth / width, librevenge::RVNG_GENERIC);
@@ -1943,7 +2020,11 @@ void libfreehand::FHCollector::_outputDisplayText(const libfreehand::FHDisplayTe
   double xa = displayText->m_startX;
   double ya = displayText->m_startY;
   double xb = displayText->m_startX + displayText->m_width;
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+  double yb = displayText->m_startY - displayText->m_height; // FlyHand: the box hangs from its top, y up
+#else
   double yb = displayText->m_startY + displayText->m_height;
+#endif
   double xc = xa;
   double yc = yb;
   unsigned xFormId = displayText->m_xFormId;
@@ -2318,8 +2399,12 @@ void libfreehand::FHCollector::_appendFillProperties(librevenge::RVNGPropertyLis
     const FHPropList *propertyList = _findPropList(graphicStyleId);
     if (propertyList)
     {
+#ifndef FLYHAND_NATIVE_CLIP_GROUPS
       if (propertyList->m_parentId)
         _appendFillProperties(propList, propertyList->m_parentId);
+#endif
+      // FlyHand: an object's own attribute list is complete; a stroke or fill missing from it is
+      // "None", not the one of the style it is based on (checked against Illustrator CS4's import).
       auto iter = propertyList->m_elements.find(m_fillId);
       if (iter != propertyList->m_elements.end())
       {
@@ -2330,6 +2415,13 @@ void libfreehand::FHCollector::_appendFillProperties(librevenge::RVNGPropertyLis
         _appendTileFill(propList, _findTileFill(iter->second));
         _appendPatternFill(propList, _findPatternFill(iter->second));
         _appendCustomProcFill(propList, _findCustomProc(iter->second));
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+        // FlyHand: same for a fill set to "None".
+        if (!_findBasicFill(iter->second) && !_findLinearFill(iter->second) && !_findLensFill(iter->second) &&
+            !_findRadialFill(iter->second) && !_findTileFill(iter->second) && !_findPatternFill(iter->second) &&
+            !_findCustomProc(iter->second))
+          propList.insert("draw:fill", "none");
+#endif
       }
     }
     else
@@ -2337,8 +2429,10 @@ void libfreehand::FHCollector::_appendFillProperties(librevenge::RVNGPropertyLis
       const FHGraphicStyle *graphicStyle = _findGraphicStyle(graphicStyleId);
       if (graphicStyle)
       {
+#ifndef FLYHAND_NATIVE_CLIP_GROUPS
         if (graphicStyle->m_parentId)
           _appendFillProperties(propList, graphicStyle->m_parentId);
+#endif
         unsigned fillId = _findFillId(*graphicStyle);;
         if (fillId)
         {
@@ -2377,14 +2471,24 @@ void libfreehand::FHCollector::_appendStrokeProperties(librevenge::RVNGPropertyL
     const FHPropList *propertyList = _findPropList(graphicStyleId);
     if (propertyList)
     {
+#ifndef FLYHAND_NATIVE_CLIP_GROUPS
       if (propertyList->m_parentId)
         _appendStrokeProperties(propList, propertyList->m_parentId);
+#endif
+      // FlyHand: an object's own attribute list is complete; a stroke or fill missing from it is
+      // "None", not the one of the style it is based on (checked against Illustrator CS4's import).
       auto iter = propertyList->m_elements.find(m_strokeId);
       if (iter != propertyList->m_elements.end())
       {
         _appendBasicLine(propList, _findBasicLine(iter->second));
         _appendPatternLine(propList, _findPatternLine(iter->second));
         _appendCustomProcLine(propList, _findCustomProc(iter->second));
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+        // FlyHand: a stroke attribute that is none of the known lines is FreeHand's "None"; it
+        // overrides the parent style instead of inheriting its 1 pt black line.
+        if (!_findBasicLine(iter->second) && !_findPatternLine(iter->second) && !_findCustomProc(iter->second))
+          propList.insert("draw:stroke", "none");
+#endif
       }
     }
     else
@@ -2392,8 +2496,10 @@ void libfreehand::FHCollector::_appendStrokeProperties(librevenge::RVNGPropertyL
       const FHGraphicStyle *graphicStyle = _findGraphicStyle(graphicStyleId);
       if (graphicStyle)
       {
+#ifndef FLYHAND_NATIVE_CLIP_GROUPS
         if (graphicStyle->m_parentId)
           _appendStrokeProperties(propList, graphicStyle->m_parentId);
+#endif
         unsigned strokeId = _findStrokeId(*graphicStyle);
         if (strokeId)
         {
