@@ -430,7 +430,24 @@ private:
     m.d = AIReal((q2.v - q0.v) / h);
     m.tx = AIReal(q0.h - m.a * b.left - m.c * vb);
     m.ty = AIReal(q0.v - m.b * b.left - m.d * vb);
-    return sAITransformArt->TransformArt(art, &m, 1, kTransformObjects);
+    err = sAITransformArt->TransformArt(art, &m, 1, kTransformObjects);
+    AIRealRect a = b;
+    sAIArt->GetArtBounds(art, &a);
+    const double wantH = (q0.h + q1.h + q2.h + (q1.h + q2.h - q0.h)) / 4.0;
+    const double wantV = (q0.v + q1.v + q2.v + (q1.v + q2.v - q0.v)) / 4.0;
+    bool moved = std::fabs((a.left + a.right) / 2.0 - wantH) < 1.0 && std::fabs((a.top + a.bottom) / 2.0 - wantV) < 1.0;
+    const char *how = "transform";
+    if (!err && !moved && sAIPlaced) {
+      // The placed object kept its place: apply the same matrix to its own matrix.
+      err = sAIPlaced->ConcatPlacedMatrix(art, &m);
+      sAIArt->GetArtBounds(art, &a);
+      moved = std::fabs((a.left + a.right) / 2.0 - wantH) < 1.0 && std::fabs((a.top + a.bottom) / 2.0 - wantV) < 1.0;
+      how = "concat";
+    }
+    logLine("image: %s from %.1f,%.1f,%.1f,%.1f to %.1f,%.1f,%.1f,%.1f want centre %.1f,%.1f %s err=%d", how,
+            double(b.left), double(b.top), double(b.right), double(b.bottom), double(a.left), double(a.top),
+            double(a.right), double(a.bottom), wantH, wantV, moved ? "ok" : "NOT MOVED", int(err));
+    return err;
   }
 
   ASErr place(const std::string &file, bool embed, AIArtHandle parent, const flyhand::Image &im,
@@ -447,6 +464,11 @@ private:
     if (err || !req.m_hNewArt) return err ? err : kCantHappenErr;
     AIArtHandle art = req.m_hNewArt;
     if (parent) sAIArt->ReorderArt(art, kPlaceInsideOnTop, parent);
+    short type = kUnknownArt;
+    sAIArt->GetArtType(art, &type);
+    // Relinking fits the new file into the same box, as the image had in FreeHand. Set before
+    // moving, so that it does not re-fit the image to where it was placed.
+    if (type == kPlacedArt) sAIPlaced->SetPlaceOptions(art, ai::kConform, ai::kMidMid, false);
     err = fitArt(art, im);
     if (err) {
       placeErrors++;
@@ -454,10 +476,6 @@ private:
       sAIArt->DisposeArt(art);
       return err;
     }
-    short type = kUnknownArt;
-    sAIArt->GetArtType(art, &type);
-    // Relinking fits the new file into the same box, as the image had in FreeHand.
-    if (type == kPlacedArt) sAIPlaced->SetPlaceOptions(art, ai::kConform, ai::kMidMid, false);
     if (!label.empty()) sAIArt->SetArtName(art, ai::UnicodeString::FromUTF8(label));
     return kNoErr;
   }
