@@ -272,12 +272,25 @@ void Painter::openParagraph(const librevenge::RVNGPropertyList &propList) {
   Paragraph p;
   const std::string align = str(propList, "fo:text-align");
   p.align = align == "end" || align == "right" ? 1 : align == "center" ? 2 : align == "justify" ? 3 : 0;
+  const librevenge::RVNGProperty *lt = propList["flyhand:leading-type"];
   const librevenge::RVNGProperty *lh = propList["fo:line-height"];
-  if (lh) {
+  if (lt && propList["flyhand:leading"]) {
+    const double v = num(propList, "flyhand:leading");
+    switch (lt->getInt()) {
+      case 0: p.leadingMode = Paragraph::Extra; p.leading = v; break;
+      case 1: p.leadingMode = Paragraph::Fixed; p.leading = v; break;
+      case 2: p.leadingMode = Paragraph::Proportional; p.leading = v > 5 ? v / 100.0 : v; break;
+      default: break;
+    }
+  } else if (lh) {
     if (lh->getUnit() == librevenge::RVNG_PERCENT) {
-      p.leadingPercent = true;
-      p.leading = lh->getDouble();
-    } else {
+      // FreeHand 3: 100 % means automatic leading.
+      if (std::fabs(lh->getDouble() - 1.0) > 0.001) {
+        p.leadingMode = Paragraph::Proportional;
+        p.leading = lh->getDouble();
+      }
+    } else if (points(lh, 0) > 0) {
+      p.leadingMode = Paragraph::Fixed;
       p.leading = points(lh, 0);
     }
   }

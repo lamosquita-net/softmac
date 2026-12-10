@@ -35,6 +35,8 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <cctype>
+#include <map>
 #include <set>
 #include <cmath>
 #include <string>
@@ -241,6 +243,13 @@ public:
   int textFrames = 0, textFailed = 0, textRotated = 0;
   std::set<std::string> missingFonts;
 
+private:
+  bool m_fontsIndexed = false;
+  std::map<std::string, AIFontKey> m_fonts;
+  std::map<std::string, AIFontKey> m_fontCache;
+
+public:
+
   int truncated = 0;
 
 private:
@@ -328,27 +337,79 @@ private:
   }
 
   // FreeHand stores the font name (usually PostScript); bold and italic may come as flags.
-  bool findFont(const flyhand::Span &sp, ATE::IFont &out) {
-    std::vector<std::string> names;
-    std::string base = sp.font;
-    base.erase(std::remove(base.begin(), base.end(), ' '), base.end());
-    if (sp.bold && sp.italic) { names.push_back(base + "-BoldItalic"); names.push_back(base + "-BoldOblique"); }
-    else if (sp.bold) names.push_back(base + "-Bold");
-    else if (sp.italic) { names.push_back(base + "-Italic"); names.push_back(base + "-Oblique"); }
-    names.push_back(sp.font);
-    if (base != sp.font) names.push_back(base);
-    for (const std::string &n : names) {
-      if (n.empty()) continue;
+  // Font matching. FreeHand on classic Mac OS stores the font menu name, often with the
+  // style prefix of Adobe Type 1 screen fonts ("B Futura Bold", "BI Times BoldItalic",
+  // "LB Helvetica Black") or the bare family ("Times"). Every installed font is indexed by
+  // its PostScript and full names without spaces, hyphens or case, and the FreeHand name is
+  // compared in the same form, with the usual regular-style suffixes as a fallback.
+  static std::string norm(const std::string &s) {
+    std::string out;
+    for (char ch : s)
+      if (ch != ' ' && ch != '-' && ch != '_' && ch != '.') out += char(std::tolower((unsigned char)ch));
+    return out;
+  }
+
+  void indexFonts() {
+    if (m_fontsIndexed) return;
+    m_fontsIndexed = true;
+    ai::int32 count = 0;
+    if (sAIFont->CountFonts(&count)) return;
+    char buf[256];
+    for (ai::int32 i = 0; i < count; ++i) {
       AIFontKey key = nullptr;
-      if (sAIFont->FindFont(n.c_str(), kAIAnyFontTechnology, kNativeAIScript, false, &key) == kNoErr && key) {
-        FontRef ref = nullptr;
-        if (sAIFont->FontFromFontKey(key, &ref) == kNoErr && ref) {
-          out = ATE::IFont(ref);
-          return true;
-        }
+      if (sAIFont->IndexFontList(i, &key) || !key) continue;
+      if (!sAIFont->GetPostScriptFontName(key, buf, sizeof buf)) m_fonts.emplace(norm(buf), key);
+      if (!sAIFont->GetFullFontName(key, buf, sizeof buf)) m_fonts.emplace(norm(buf), key);
+    }
+  }
+
+  AIFontKey lookupFont(const std::string &name, bool bold, bool italic) {
+    std::vector<std::string> bases(1, name);
+    // Type 1 screen-font style prefix: one to three capitals and a space.
+    size_t sp = name.find(' ');
+    if (sp >= 1 && sp <= 3 && sp + 1 < name.size()) {
+      bool caps = true;
+      for (size_t i = 0; i < sp; ++i) caps = caps && std::isupper((unsigned char)name[i]);
+      if (caps) bases.push_back(name.substr(sp + 1));
+    }
+    std::vector<std::string> cands;
+    for (const std::string &b : bases) {
+      const std::string n = norm(b);
+      const bool hasStyle = n.find("bold") != std::string::npos || n.find("italic") != std::string::npos ||
+                            n.find("oblique") != std::string::npos;
+      if (!hasStyle && bold && italic) { cands.push_back(n + "bolditalic"); cands.push_back(n + "boldoblique"); }
+      else if (!hasStyle && bold) cands.push_back(n + "bold");
+      else if (!hasStyle && italic) { cands.push_back(n + "italic"); cands.push_back(n + "oblique"); }
+      cands.push_back(n);
+      for (const char *suffix : {"roman", "regular", "book", "medium", "plain"}) cands.push_back(n + suffix);
+    }
+    for (const std::string &c : cands) {
+      auto it = m_fonts.find(c);
+      if (it != m_fonts.end()) return it->second;
+    }
+    return nullptr;
+  }
+
+  bool findFont(const flyhand::Span &sp, ATE::IFont &out) {
+    if (sp.font.empty()) return false;
+    const std::string cacheKey = sp.font + (sp.bold ? "|b" : "|") + (sp.italic ? "i" : "");
+    auto cached = m_fontCache.find(cacheKey);
+    AIFontKey key = nullptr;
+    if (cached != m_fontCache.end()) {
+      key = cached->second;
+    } else {
+      indexFonts();
+      key = lookupFont(sp.font, sp.bold, sp.italic);
+      m_fontCache[cacheKey] = key;
+    }
+    if (key) {
+      FontRef ref = nullptr;
+      if (sAIFont->FontFromFontKey(key, &ref) == kNoErr && ref) {
+        out = ATE::IFont(ref);
+        return true;
       }
     }
-    if (!sp.font.empty()) missingFonts.insert(sp.font);
+    missingFonts.insert(sp.font);
     return false;
   }
 
@@ -418,8 +479,6 @@ private:
       static const ATE::ParagraphJustification kAlign[4] = {ATE::kLeftJustify, ATE::kRightJustify,
                                                             ATE::kCenterJustify, ATE::kFullJustifyLastLineLeft};
       pf.SetJustification(kAlign[std::min(std::max(pr.para->align, 0), 3)]);
-      if (pr.para->leadingPercent && pr.para->leading > 0 && std::fabs(pr.para->leading - 1.0) > 0.001)
-        pf.SetAutoLeadingPercentage(ATETextDOM::Real(pr.para->leading));
       r.ReplaceOrAddLocalParaFeatures(pf);
     }
 
@@ -434,9 +493,15 @@ private:
       ATE::IFont font;
       if (findFont(sp, font)) cf.SetFont(font);
       cf.SetFontSize(ATETextDOM::Real(sp.size > 0 ? sp.size : 12));
-      if (para && !para->leadingPercent && para->leading > 0) {
-        cf.SetAutoLeading(false);
-        cf.SetLeading(ATETextDOM::Real(para->leading));
+      if (para && para->leadingMode != flyhand::Paragraph::Auto) {
+        const double size = sp.size > 0 ? sp.size : 12;
+        double lead = para->leading;
+        if (para->leadingMode == flyhand::Paragraph::Extra) lead = size + para->leading;
+        else if (para->leadingMode == flyhand::Paragraph::Proportional) lead = size * para->leading;
+        if (lead > 0) {
+          cf.SetAutoLeading(false);
+          cf.SetLeading(ATETextDOM::Real(lead));
+        }
       }
       if (sp.letterSpacing != 0 && sp.size > 0)
         cf.SetTracking(ATETextDOM::Int32(std::lround(sp.letterSpacing / sp.size * 1000.0)));

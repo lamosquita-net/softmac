@@ -47,8 +47,8 @@ struct Span {
 
 struct Paragraph {
   int align = 0;             // 0 left, 1 right, 2 center, 3 justify
-  double leading = 0;        // 0 = automatic
-  bool leadingPercent = false;
+  enum Leading { Auto, Fixed, Proportional, Extra } leadingMode = Auto;
+  double leading = 0;        // Fixed, Extra: points; Proportional: 1 = 100 % of the size
   std::vector<Span> spans;
 };
 

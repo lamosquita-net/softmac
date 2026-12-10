@@ -1865,6 +1865,12 @@ void libfreehand::FHCollector::_appendParagraphProperties(librevenge::RVNGProper
         FH_DEBUG_MSG(("libfreehand::FHCollector::_appendParagraphProperties: can not find the leading type\n"));
         break;
       }
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+      // FlyHand: keep FreeHand's own leading (0 = extra points over the size, 1 = fixed points,
+      // 2 = proportion of the size); the approximation below assumes 12 pt text.
+      propList.insert("flyhand:leading-type", int(para.m_idToIntMap.find(FH_PARA_LEADING_TYPE)->second));
+      propList.insert("flyhand:leading", it->second, librevenge::RVNG_GENERIC);
+#endif
       switch (para.m_idToIntMap.find(FH_PARA_LEADING_TYPE)->second)
       {
       case 0: // delta in point
