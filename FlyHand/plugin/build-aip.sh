@@ -16,7 +16,7 @@ DEPS=${FLYHAND_DEPS:-$HOME/flyhand/prefix}
 BOOST=${BOOST_INCLUDE:-$HOME/flyhand/src/boost_1_83_0}
 ICU=${ICU_INCLUDE:-$HOME/flyhand/src/icu}
 B=${BUILD_DIR:-$ROOT/build}
-VERSION=${FLYHAND_VERSION:-0.4.3}
+VERSION=${FLYHAND_VERSION:-0.4.4}
 
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 export MACOSX_DEPLOYMENT_TARGET=10.14
