@@ -1934,6 +1934,11 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `0f0fe61558` [M159] Blink, sin eventos `blur`/`change` al quitar un elemento mientras el *script* está prohibido**
+  (main `21a936d8ed`; crbugs 594197711, 593057701; Change-Id `I010a6d552c…`, 10-12). Al reconstruir el árbol *shadow* de un
+  `<use>` de SVG dentro de un `ScriptForbiddenScope` se despachaban eventos síncronos, y escuchadores nativos como
+  Observable podían reentrar. Familia del `e23ce88c0c` de arriba. Gravedad sin publicar; Mac y Linux, renderizador.
+  **No aplica limpio a la 156** (falla `document.cc`); se espera el merge M156. Diff en el scratchpad `n1905b/bl.diff`.
 - **8154 `e23ce88c0c` [M159] Blink, `ObservableEventListener::Invoke()` bloqueado bajo `ScriptForbiddenScope`** (main
   `2a61311230`; crbugs 579285865, 594465372; Change-Id `I238781d9c5…`, 10-12). Los *pipelines* de `EventTarget.when()`
   podían ejecutarse dentro de un `ScriptForbiddenScope` y llegar a *getters* de JS. Gravedad sin publicar; Mac y Linux,
