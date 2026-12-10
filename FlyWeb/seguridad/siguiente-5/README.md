@@ -2017,6 +2017,16 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `ee536829b1` [M159] base, los hilos POSIX arrancan con el entorno de coma flotante por defecto** (main
+  `177d52a31f`; crbugs 595017002, 578297817; 10-12). Un hilo creado mientras su creador tenía activado
+  *flush-to-zero*/*denormals-are-zero* (p. ej., dentro de un `DenormalDisabler` de audio) heredaba ese estado para siempre,
+  y los trabajos de compilación de V8 en el *thread pool* corrían sin semántica IEEE-754. Gravedad sin publicar; Mac y
+  Linux. **No aplica limpio a la 156** (falla `platform_thread_posix.cc`); se espera el merge M156. Diff en el scratchpad
+  `n2305b/ee536829b1.diff`.
+- **8154 `51d31786d5` [M159] Blink, invalidación de pintado dentro de un ancestro `visibility:hidden`** (main
+  `f207b6aff0`; crbug 578678239; 10-12). El atajo para objetos ocultos se saltaba una invalidación de subárbol ya pedida.
+  Gravedad sin publicar; Mac y Linux, renderizador. **No aplica limpio a la 156** (falla `layout_object.cc`); se espera el
+  merge M156. Diff en el scratchpad `n2305b/51d31786d5.diff`.
 - **8154 `e93d46b9b5` [M159] Blink, sin selección pintada en elementos reemplazados dentro de subárboles de recursos**
   (main `8a44651c0b`; crbugs 589981206, 579287132; 10-12). `ReplacedPainter::Paint()` grababa los límites de la selección al
   pintar un subárbol de recurso SVG (máscara, patrón, `feImage`) durante el *PrePaint*, y eso podía forzar estilo y
