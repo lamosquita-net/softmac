@@ -26,7 +26,7 @@ version() {
   ' "$1"
 }
 
-ok=0; skipped=0
+ok=0; skipped=0; notype=0
 while IFS= read -r -d '' f; do
   rel=${f#"$src"/}
   v=$(version "$f")
@@ -42,9 +42,16 @@ while IFS= read -r -d '' f; do
   cp -p "$f" "$out" || continue
   # Finder info: type (4 bytes) and creator (4 bytes, left empty), then 24 zero bytes.
   hex=$(printf '%s' "$type" | xxd -p)
-  xattr -wx com.apple.FinderInfo "${hex}00000000000000000000000000000000000000000000000000000000" "$out"
-  echo "FreeHand $v ($type): $rel"
+  xattr -wx com.apple.FinderInfo "${hex}00000000000000000000000000000000000000000000000000000000" "$out" 2>/dev/null
+  # Network volumes (SMB on a NAS) may drop the Finder info: read it back.
+  if [ "$(xattr -px com.apple.FinderInfo "$out" 2>/dev/null | tr -d ' \n' | cut -c1-8)" = "$hex" ]; then
+    echo "FreeHand $v ($type): $rel"
+  else
+    echo "FreeHand $v, solo extensión (el disco no guardó el tipo): $rel"
+    notype=$((notype + 1))
+  fi
   ok=$((ok + 1))
 done < <(find "$src" -type f ! -name '.*' -print0)
 
-echo "copiados con tipo: $ok; dejados fuera: $skipped; en: $dst"
+echo "copiados: $ok (sin tipo de Mac: $notype); dejados fuera: $skipped; en: $dst"
+[ "$notype" -gt 0 ] && echo "Aviso: este disco no guarda el tipo de Mac. Las copias llevan la extensión .fhN; si FreeHand pide el tipo, cópialas a un disco local y vuelve a pasar el guion allí."
