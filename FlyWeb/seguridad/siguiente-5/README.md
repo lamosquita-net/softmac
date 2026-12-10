@@ -18,7 +18,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0008` | **`f68458fba0`** (tras `0007`: `31bd07df1f`; tras `0006`: `ab420f1295`; tras `0005`: `748233467f`; tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0003` | **`f438b818dd`** (tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
-| ANGLE (`third_party/angle`) | `db885a866b` (gitlink `271bafce16` de LOCAL, el de la 3.1.4) | `angle/0001`–`0005` | **`dbb54178fb`** (tras `0004`: `a064278a48`; tras `0003`: `31d3381961`; tras `0002`: `14ccf098b0`; tras `0001`: `5af5627554`) |
+| ANGLE (`third_party/angle`) | `db885a866b` (gitlink `271bafce16` de LOCAL, el de la 3.1.4) | `angle/0001`–`0006` | **`5e49f0f00b`** (tras `0005`: `dbb54178fb`; tras `0004`: `a064278a48`; tras `0003`: `31d3381961`; tras `0002`: `14ccf098b0`; tras `0001`: `5af5627554`) |
 | ICU (`third_party/icu`) | `c66ba5d8cd` (el de la 156, sin parches) | `icu/0001` | **`a606a9d8c8`** |
 | leveldb | `a79c687227` (`siguiente-4/leveldb/0001`) | — | — |
 
@@ -1812,6 +1812,26 @@ Uno de los 17 «revisar» del boletín de la 159, sin merge M156. ANGLE **`dd11a
   no puede coincidir con uno resumido; igual en la salida del IR.
 - **Alcance:** Mac y Linux, proceso de GPU (WebGL).
 - **Para LOCAL y D8-LINUX:** `angle_end2end_tests` con `--gtest_filter='*GLSLTest_ES3.LongStructNameCollisionWithHashedName*'`.
+
+## `angle/0006`: [159 Alto, «revisar»] ANGLE traductor, sin nombres de variables privadas en modo *release* (crbug 574208695; CVE-2026-147945)
+
+Uno de los 17 «revisar» del boletín de la 159, sin merge M156. ANGLE **`aa349bb7fb`** (03-11; Change-Id
+`I61125049153…`; bugs chromium:574208695 y angleproject:579047131). Va con autor y fechas originales. Árbol
+**`5e49f0f00b`**.
+
+- **El fallo:** al reordenar código, el traductor por AST podía generar dos variables con el mismo nombre en el *shader* de
+  salida; una referencia acababa resolviéndose a la variable equivocada (resolución incorrecta de referencias en el proceso
+  de GPU).
+- **El arreglo:** en modo *release* (sin `outputDebugInfo`) las variables privadas de usuario se emiten con un nombre
+  temporal único en las salidas GLSL, HLSL y Metal (MSL, la que usa Mac); la nueva función `retainShaderDebugInfo` las
+  conserva para depurar.
+- **Adaptado (nota FlyWeb en el commit):** los bloques de `UtilsHLSL.{h,cpp}` (HLSL, solo Windows) y las entradas de
+  `RetainShaderDebugInfo` en `util/autogen/angle_features_autogen.{h,cpp}` se han puesto a mano (solo cambiaba el contexto);
+  el bloque de `GLSLTest.cpp` que reactiva `WebGL2GLSLTest._UniformMatrixDynamicIndex` se quita porque esa prueba no
+  existe en nuestro árbol.
+- **Alcance:** Mac y Linux, proceso de GPU (WebGL).
+- **Para LOCAL y D8-LINUX:** `angle_unittests` (las pruebas del compilador cambian de expectativas) y `angle_end2end_tests`
+  con `--gtest_filter='*GLSLTest*'`.
 
 ## `icu/0001`: [159 Alto] ICU, desbordamiento de `int32_t` en `ReorderingBuffer::resize()` (crbug 496604554; CVE-2026-148039)
 
