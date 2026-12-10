@@ -241,7 +241,7 @@ public:
   int clipMasks = 0;
   bool textEnabled = false;
   int textFrames = 0, textFailed = 0, textRotated = 0;
-  std::set<std::string> missingFonts;
+  std::map<std::string, std::string> missingFonts;  // FreeHand name -> requested (got)
 
 private:
   bool m_fontsIndexed = false;
@@ -390,6 +390,37 @@ private:
     return nullptr;
   }
 
+  // PostScript-style name for a FreeHand font that is not installed ("B Futura Bold" ->
+  // "Futura-Bold", "BI New Century Schlbk BoldIt" -> "NewCenturySchlbk-BoldIt").
+  static std::string postScriptGuess(const std::string &name, bool bold, bool italic) {
+    std::string rest = name;
+    size_t sp = name.find(' ');
+    if (sp >= 1 && sp <= 3 && sp + 1 < name.size()) {
+      bool caps = true;
+      for (size_t i = 0; i < sp; ++i) caps = caps && std::isupper((unsigned char)name[i]);
+      if (caps) rest = name.substr(sp + 1);
+    }
+    std::vector<std::string> words;
+    for (size_t i = 0; i < rest.size();) {
+      size_t j = rest.find(' ', i);
+      if (j == std::string::npos) j = rest.size();
+      if (j > i) words.push_back(rest.substr(i, j - i));
+      i = j + 1;
+    }
+    if (words.empty()) return name;
+    std::string style;
+    if (words.size() > 1) {
+      const std::string last = norm(words.back());
+      for (const char *w : {"bold", "italic", "oblique", "heavy", "black", "demi", "book", "light", "medium",
+                            "roman", "regular", "boldit"})
+        if (last.find(w) != std::string::npos) { style = words.back(); words.pop_back(); break; }
+    }
+    if (style.empty()) style = bold && italic ? "BoldItalic" : bold ? "Bold" : italic ? "Italic" : "";
+    std::string family;
+    for (const std::string &w : words) family += w;
+    return style.empty() ? family : family + "-" + style;
+  }
+
   bool findFont(const flyhand::Span &sp, ATE::IFont &out) {
     if (sp.font.empty()) return false;
     const std::string cacheKey = sp.font + (sp.bold ? "|b" : "|") + (sp.italic ? "i" : "");
@@ -400,6 +431,21 @@ private:
     } else {
       indexFonts();
       key = lookupFont(sp.font, sp.bold, sp.italic);
+      if (!key) {
+        // Not installed: ask Illustrator for the font by name with substitution allowed, so the
+        // text keeps the original font as a missing font and Illustrator offers to replace it
+        // (Type > Resolve Missing Fonts), instead of silently using the default font.
+        const std::string ps = postScriptGuess(sp.font, sp.bold, sp.italic);
+        AIFontKey sub = nullptr;
+        if (sAIFont->FindFont(ps.c_str(), kAIAnyFontTechnology, kNativeAIScript, true, &sub) == kNoErr && sub) {
+          key = sub;
+          char got[256] = "";
+          sAIFont->GetPostScriptFontName(sub, got, sizeof got);
+          missingFonts[sp.font] = ps + " (" + got + ")";
+        } else {
+          missingFonts[sp.font] = ps + " (no substitute)";
+        }
+      }
       m_fontCache[cacheKey] = key;
     }
     if (key) {
@@ -409,7 +455,6 @@ private:
         return true;
       }
     }
-    missingFonts.insert(sp.font);
     return false;
   }
 
@@ -629,8 +674,8 @@ ASErr read(AIFileFormatMessage *msg) {
           double(std::clock() - t0) / CLOCKS_PER_SEC);
   if (!writer.missingFonts.empty()) {
     std::string names;
-    for (const std::string &f : writer.missingFonts) names += (names.empty() ? "" : ", ") + f;
-    logLine("read: fonts not found: %s", names.c_str());
+    for (const auto &f : writer.missingFonts) names += (names.empty() ? "" : ", ") + f.first + " -> " + f.second;
+    logLine("read: fonts not installed: %s", names.c_str());
   }
   return err;
 }
