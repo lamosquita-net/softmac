@@ -1963,6 +1963,12 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `85a76d21ae` [M159] Blink, `SVGImage::ServiceAnimations()` retiene la `SVGImage`** (main `b99edf468d`; crbugs
+  594604317, 593151081; Change-Id `I2c67699712…`, 10-12). Los avisos a observadores durante
+  `UpdateAllLifecyclePhasesExceptPaint()` podían soltar la última referencia a la `SVGImage` y la ejecución volvía a un
+  objeto liberado (UAF en el renderizador). Nos afecta: nuestro árbol ya lleva el apagado diferido de `~SVGImage()`
+  (`SvgImageDeferShutdown`). Gravedad sin publicar; Mac y Linux. **Aplica limpio en la 156** (un solo fichero, sin
+  `chromium_src` de Brave); se espera el merge M156. Diff de main en el scratchpad `n2005b/svg.diff`.
 - **8154 `0f0fe61558` [M159] Blink, sin eventos `blur`/`change` al quitar un elemento mientras el *script* está prohibido**
   (main `21a936d8ed`; crbugs 594197711, 593057701; Change-Id `I010a6d552c…`, 10-12). Al reconstruir el árbol *shadow* de un
   `<use>` de SVG dentro de un `ScriptForbiddenScope` se despachaban eventos síncronos, y escuchadores nativos como
