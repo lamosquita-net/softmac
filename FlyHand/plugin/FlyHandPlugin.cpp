@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 // FlyHand: Illustrator file format plug-in that opens FreeHand 3–11/MX documents.
 //
-// Phase 2: paths, fills and strokes. The plug-in keeps no state between calls: every call
-// acquires the suites it needs from the message and releases them before returning.
+// The FreeHand document is read with libfreehand into a flyhand::Model, written as an
+// Illustrator 8 file (FHAIWriter) and opened by Illustrator itself, which then handles missing
+// fonts. The only state kept between calls is the timer that opens that file. FLYHAND_DIRECT=1
+// builds the art through the SDK instead (the method up to 0.3.4).
 
 #include "SPConfig.h"
 #include "SPBasic.h"
@@ -13,6 +15,7 @@
 #include "AIATEPaint.h"
 #include "AIArtboard.h"
 #include "AIDocument.h"
+#include "AIDocumentList.h"
 #include "AIFileFormat.h"
 #include "AIFilePath.h"
 #include "AIFont.h"
@@ -20,6 +23,7 @@
 #include "AIPath.h"
 #include "AIPathStyle.h"
 #include "AITextFrame.h"
+#include "AITimer.h"
 #include "AITransformArt.h"
 #include "AIUnicodeString.h"
 #include "ATETextSuitesImportHelper.h"
@@ -33,6 +37,7 @@
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <cctype>
@@ -42,9 +47,13 @@
 #include <string>
 #include <vector>
 
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <libfreehand/libfreehand.h>
 #include <librevenge-stream/librevenge-stream.h>
 
+#include "FHAIWriter.h"
 #include "FHPainter.h"
 
 #ifndef FLYHAND_VERSION
@@ -67,6 +76,8 @@ AITextFrameSuite *sAITextFrame = nullptr;
 AIFontSuite *sAIFont = nullptr;
 AIATEPaintSuite *sAIATEPaint = nullptr;
 AITransformArtSuite *sAITransformArt = nullptr;
+AITimerSuite *sAITimer = nullptr;
+AIDocumentListSuite *sAIDocumentList = nullptr;
 EXTERN_TEXT_SUITES
 }
 
@@ -390,37 +401,23 @@ private:
     return nullptr;
   }
 
-  // PostScript-style name for a FreeHand font that is not installed ("B Futura Bold" ->
-  // "Futura-Bold", "BI New Century Schlbk BoldIt" -> "NewCenturySchlbk-BoldIt").
-  static std::string postScriptGuess(const std::string &name, bool bold, bool italic) {
-    std::string rest = name;
-    size_t sp = name.find(' ');
-    if (sp >= 1 && sp <= 3 && sp + 1 < name.size()) {
-      bool caps = true;
-      for (size_t i = 0; i < sp; ++i) caps = caps && std::isupper((unsigned char)name[i]);
-      if (caps) rest = name.substr(sp + 1);
+public:
+  // PostScript name to write in the .ai: the installed font's own name when it is installed (so
+  // Illustrator uses it), otherwise the name guessed from FreeHand's, which Illustrator then
+  // reports as missing and lets the user replace.
+  std::string psName(const flyhand::Span &sp) {
+    if (sp.font.empty()) return "";
+    indexFonts();
+    if (AIFontKey key = lookupFont(sp.font, sp.bold, sp.italic)) {
+      char buf[256] = "";
+      if (!sAIFont->GetPostScriptFontName(key, buf, sizeof buf) && buf[0]) return buf;
     }
-    std::vector<std::string> words;
-    for (size_t i = 0; i < rest.size();) {
-      size_t j = rest.find(' ', i);
-      if (j == std::string::npos) j = rest.size();
-      if (j > i) words.push_back(rest.substr(i, j - i));
-      i = j + 1;
-    }
-    if (words.empty()) return name;
-    std::string style;
-    if (words.size() > 1) {
-      const std::string last = norm(words.back());
-      for (const char *w : {"bold", "italic", "oblique", "heavy", "black", "demi", "book", "light", "medium",
-                            "roman", "regular", "boldit"})
-        if (last.find(w) != std::string::npos) { style = words.back(); words.pop_back(); break; }
-    }
-    if (style.empty()) style = bold && italic ? "BoldItalic" : bold ? "Bold" : italic ? "Italic" : "";
-    std::string family;
-    for (const std::string &w : words) family += w;
-    return style.empty() ? family : family + "-" + style;
+    const std::string ps = flyhand::postScriptGuess(sp.font, sp.bold, sp.italic);
+    missingFonts[sp.font] = ps;
+    return ps;
   }
 
+private:
   bool findFont(const flyhand::Span &sp, ATE::IFont &out) {
     if (sp.font.empty()) return false;
     const std::string cacheKey = sp.font + (sp.bold ? "|b" : "|") + (sp.italic ? "i" : "");
@@ -435,7 +432,7 @@ private:
         // Not installed: ask Illustrator for the font by name with substitution allowed, so the
         // text keeps the original font as a missing font and Illustrator offers to replace it
         // (Type > Resolve Missing Fonts), instead of silently using the default font.
-        const std::string ps = postScriptGuess(sp.font, sp.bold, sp.italic);
+        const std::string ps = flyhand::postScriptGuess(sp.font, sp.bold, sp.italic);
         AIFontKey sub = nullptr;
         if (sAIFont->FindFont(ps.c_str(), kAIAnyFontTechnology, kNativeAIScript, true, &sub) == kNoErr && sub) {
           key = sub;
@@ -599,6 +596,57 @@ ASErr resizeFirstArtboard(const flyhand::Model &model, AIRealRect &rect) {
   return err;
 }
 
+// ---- opening the intermediate .ai ----
+//
+// The FreeHand document is written as an Illustrator 8 file and Illustrator itself opens it, so
+// fonts that are not installed show in its "Missing fonts" dialog and can be replaced. The file
+// cannot be opened from inside the read selector, so read() leaves its path here, starts a timer
+// and cancels; the timer opens the file as an untitled copy as soon as Illustrator is idle.
+
+AITimerHandle gOpenTimer = nullptr;
+std::string gPendingOpen;
+
+std::string cacheFolder() {
+  const char *home = std::getenv("HOME");
+  std::string dir = std::string(home && *home ? home : "/tmp") + "/Library/Caches/FlyHand";
+  mkdir(dir.c_str(), 0755);
+  return dir;
+}
+
+// Same name as the FreeHand file with .ai: an older copy of the same document is overwritten.
+std::string intermediatePath(const std::string &source) {
+  std::string base = source.substr(source.find_last_of('/') + 1);
+  const size_t dot = base.find_last_of('.');
+  if (dot != std::string::npos && dot > 0) base.erase(dot);
+  return cacheFolder() + "/" + base + ".ai";
+}
+
+ASErr openPending(AITimerMessage *msg) {
+  if (sSPBasic == nullptr) sSPBasic = msg->d.basic;
+  if (msg->d.basic->AcquireSuite(kAITimerSuite, kAITimerSuiteVersion, (const void **)&sAITimer) == kNoErr) {
+    sAITimer->SetTimerActive(msg->timer, false);
+    msg->d.basic->ReleaseSuite(kAITimerSuite, kAITimerSuiteVersion);
+    sAITimer = nullptr;
+  }
+  if (gPendingOpen.empty()) return kNoErr;
+  const std::string path = gPendingOpen;
+  gPendingOpen.clear();
+  Suites suites(msg->d.basic);
+  if (suites.error()) return suites.error();
+  if (msg->d.basic->AcquireSuite(kAIDocumentListSuite, kAIDocumentListSuiteVersion,
+                                 (const void **)&sAIDocumentList) != kNoErr) {
+    logLine("open: document list suite missing");
+    return kNoErr;
+  }
+  AIDocumentHandle doc = nullptr;
+  const ASErr err = sAIDocumentList->Open(ai::FilePath(ai::UnicodeString::FromUTF8(path)), kAICMYKColorModel,
+                                          kDialogOff, true, &doc);
+  msg->d.basic->ReleaseSuite(kAIDocumentListSuite, kAIDocumentListSuiteVersion);
+  sAIDocumentList = nullptr;
+  logLine("open: %s err=%d", path.c_str(), int(err));
+  return kNoErr;
+}
+
 // ---- selectors ----
 
 ASErr startup(SPInterfaceMessage *msg) {
@@ -621,7 +669,15 @@ ASErr startup(SPInterfaceMessage *msg) {
     any.type = '****';
     filterErr = sAIFileFormat->SetFileFormatFilter(handle, 1, &any, data.extension);
   }
-  logLine("startup: AddFileFormat=%d SetFileFormatFilter=%d version=%s", int(err), int(filterErr), FLYHAND_VERSION);
+  ASErr timerErr = kCantHappenErr;
+  if (!err && msg->d.basic->AcquireSuite(kAITimerSuite, kAITimerSuiteVersion, (const void **)&sAITimer) == kNoErr) {
+    timerErr = sAITimer->AddTimer(msg->d.self, "FlyHand open", 1, &gOpenTimer);
+    if (!timerErr) sAITimer->SetTimerActive(gOpenTimer, false);
+    msg->d.basic->ReleaseSuite(kAITimerSuite, kAITimerSuiteVersion);
+    sAITimer = nullptr;
+  }
+  logLine("startup: AddFileFormat=%d SetFileFormatFilter=%d AddTimer=%d version=%s", int(err), int(filterErr),
+          int(timerErr), FLYHAND_VERSION);
   return err;
 }
 
@@ -663,6 +719,39 @@ ASErr read(AIFileFormatMessage *msg) {
     logLine("read: exception while parsing");
     return kFlyHandReadErr;
   }
+  // Default: write the intermediate .ai and let Illustrator open it (FLYHAND_DIRECT=1 keeps the
+  // previous method, which builds the art in the new document through the SDK).
+  const char *direct = std::getenv("FLYHAND_DIRECT");
+  if (gOpenTimer && !(direct && *direct == '1')) {
+    AIRealRect none = {0, 0, 0, 0};
+    Writer fonts(model, none);
+    const bool haveFonts = suites.acquireText() && sAIFont;
+    flyhand::FontResolver resolver;
+    if (haveFonts) resolver = [&fonts](const flyhand::Span &sp) { return fonts.psName(sp); };
+    const std::string ai = intermediatePath(path);
+    if (flyhand::writeAI8(model, ai, resolver)) {
+      ASErr timerErr = kCantHappenErr;
+      if (msg->d.basic->AcquireSuite(kAITimerSuite, kAITimerSuiteVersion, (const void **)&sAITimer) == kNoErr) {
+        gPendingOpen = ai;
+        timerErr = sAITimer->SetTimerActive(gOpenTimer, true);
+        msg->d.basic->ReleaseSuite(kAITimerSuite, kAITimerSuiteVersion);
+        sAITimer = nullptr;
+      }
+      const flyhand::Stats &s = model.stats;
+      logLine("read: FreeHand %d -> %s timer=%d paths=%d clipgroups=%d texts=%d missingfonts=%d %.2fs",
+              freehandVersion(path), ai.c_str(), int(timerErr), s.paths, s.clipGroups, s.textObjects,
+              int(fonts.missingFonts.size()), double(std::clock() - t0) / CLOCKS_PER_SEC);
+      if (!fonts.missingFonts.empty()) {
+        std::string names;
+        for (const auto &f : fonts.missingFonts) names += (names.empty() ? "" : ", ") + f.first + " -> " + f.second;
+        logLine("read: fonts not installed: %s", names.c_str());
+      }
+      if (!timerErr) return kCanceledErr;  // the empty document closes; the timer opens the .ai
+      gPendingOpen.clear();
+    } else {
+      logLine("read: cannot write %s; building the document directly", ai.c_str());
+    }
+  }
   sAIDocument->SetDocumentColorModel(kDocCMYKColor);
   AIRealRect rect = {0, 0, 0, 0};
   ASErr err = resizeFirstArtboard(model, rect);
@@ -697,6 +786,8 @@ extern "C" ASAPI ASErr PluginMain(char *caller, char *selector, void *message) {
       return kNoErr;
     }
     if (!std::strcmp(caller, kSPAccessCaller)) return kNoErr;
+    if (!std::strcmp(caller, kCallerAITimer) && !std::strcmp(selector, kSelectorAIGoTimer))
+      return openPending((AITimerMessage *)message);
     if (!std::strcmp(caller, kCallerAIFileFormat)) {
       AIFileFormatMessage *msg = (AIFileFormatMessage *)message;
       if (!std::strcmp(selector, kSelectorAICheckFileFormat)) return check(msg);

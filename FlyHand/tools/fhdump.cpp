@@ -13,6 +13,7 @@
 #include <libfreehand/libfreehand.h>
 #include <librevenge-stream/librevenge-stream.h>
 
+#include "FHAIWriter.h"
 #include "FHPainter.h"
 
 // ---- SVG preview of the model (what the plug-in hands to Illustrator) ----
@@ -142,7 +143,7 @@ void writeSvg(const flyhand::Model &m, const char *file) {
 
 int main(int argc, char **argv) {
   if (argc < 2) {
-    std::fprintf(stderr, "usage: fhdump FILE [PREVIEW.svg]\n");
+    std::fprintf(stderr, "usage: fhdump FILE [PREVIEW.svg | DOCUMENT.ai]\n");
     return 2;
   }
   librevenge::RVNGFileStream input(argv[1]);
@@ -186,6 +187,12 @@ int main(int argc, char **argv) {
               s.paths, s.subPaths, s.anchors, s.gradientFills, s.bitmapFills, s.arcs, s.textObjects,
               s.graphicObjects, s.connectors, s.masterPages, minx, miny, maxx, maxy, frames, paragraphs, s.textChars,
               int(fonts.size()), rotated, narrow, outside);
-  if (argc > 2) writeSvg(model, argv[2]);
+  if (argc > 2) {
+    const std::string out = argv[2];
+    if (out.size() > 3 && out.compare(out.size() - 3, 3, ".ai") == 0)
+      flyhand::writeAI8(model, out, nullptr);
+    else
+      writeSvg(model, argv[2]);
+  }
   return ok ? 0 : 1;
 }

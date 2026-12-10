@@ -16,7 +16,7 @@ DEPS=${FLYHAND_DEPS:-$HOME/flyhand/prefix}
 BOOST=${BOOST_INCLUDE:-$HOME/flyhand/src/boost_1_83_0}
 ICU=${ICU_INCLUDE:-$HOME/flyhand/src/icu}
 B=${BUILD_DIR:-$ROOT/build}
-VERSION=${FLYHAND_VERSION:-0.3.4}
+VERSION=${FLYHAND_VERSION:-0.4.0}
 
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 export MACOSX_DEPLOYMENT_TARGET=10.14
@@ -57,15 +57,17 @@ done
 
 echo "== painter"
 compile "$ROOT/plugin/FHPainter.cpp" "$B/obj/FHPainter.o" -I"$ROOT/plugin" "${REVENGE_INC[@]}" -Wall
+compile "$ROOT/plugin/FHAIWriter.cpp" "$B/obj/FHAIWriter.o" -I"$ROOT/plugin" -Wall
 compile "$ROOT/tools/fhdump.cpp" "$B/obj/fhdump.o" -I"$ROOT/plugin" -I"$ROOT/libfreehand/inc" "${REVENGE_INC[@]}" -Wall
 
 LIBS=("$DEPS/lib/librevenge-stream-0.0.a" "$DEPS/lib/librevenge-0.0.a" "$DEPS/lib/liblcms2.a" -lz)
 
 echo "== fhdump"
-"$CXX" "${COMMON[@]}" -o "$B/fhdump" "$B/obj/fhdump.o" "$B/obj/FHPainter.o" "${LF_OBJS[@]}" "${LIBS[@]}"
+"$CXX" "${COMMON[@]}" -o "$B/fhdump" "$B/obj/fhdump.o" "$B/obj/FHPainter.o" "$B/obj/FHAIWriter.o" "${LF_OBJS[@]}" "${LIBS[@]}" \
+  -framework CoreFoundation
 
 echo "== plugin"
-PL_OBJS=("$B/obj/FHPainter.o")
+PL_OBJS=("$B/obj/FHPainter.o" "$B/obj/FHAIWriter.o")
 compile "$ROOT/plugin/FlyHandPlugin.cpp" "$B/obj/FlyHandPlugin.o" "${PL_FLAGS[@]}" -Wall -DFLYHAND_VERSION="\"$VERSION\""; PL_OBJS+=("$B/obj/FlyHandPlugin.o")
 for s in illustrator/IAIUnicodeString illustrator/IAIFilePath illustrator/IAIArtboards ate/IText ate/IThrowException; do
   o="$B/obj/sdk_$(basename "$s").o"; compile "$SDK/illustratorapi/$s.cpp" "$o" "${PL_FLAGS[@]}" -w; PL_OBJS+=("$o")
