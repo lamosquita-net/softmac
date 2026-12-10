@@ -316,6 +316,8 @@ public:
   int imagesLinked = 0, imagesEmbedded = 0, imagesMissing = 0, imagesFailed = 0;
   int missingLinkErrors = 0;  // missing images drawn as a box because the link could not be made
   ASErr missingLinkError = kNoErr;
+  int placeErrors = 0;        // placed but could not be fitted to the FreeHand box
+  ASErr placeError = kNoErr;
   std::vector<std::string> missingImages;
   int textFrames = 0, textOnPath = 0, textFailed = 0, textRotated = 0;
   std::map<std::string, std::string> missingFonts;  // FreeHand name -> requested (got)
@@ -408,11 +410,17 @@ private:
   // ---- images ----
 
   // Maps the placed content's bounds onto the image's corners on the page.
-  ASErr fitPlaced(AIArtHandle art, const flyhand::Image &im) {
+  // Moves and scales the placed art, as it lands after placing (unrotated, at the centre of the
+  // view), so that its corners fall on the image's corners on the page.
+  ASErr fitArt(AIArtHandle art, const flyhand::Image &im) {
+    if (!sAITransformArt) return kCantHappenErr;
     AIRealRect b;
-    ASErr err = sAIPlaced->GetPlacedBoundingBox(art, &b);
+    ASErr err = sAIArt->GetArtBounds(art, &b);
     if (err) return err;
-    const double w = b.right - b.left, h = b.top - b.bottom;
+    // The image's (0,0) is its bottom-left corner as seen on the page.
+    const double vb = m_ySign < 0 ? std::min(b.top, b.bottom) : std::max(b.top, b.bottom);
+    const double vt = m_ySign < 0 ? std::max(b.top, b.bottom) : std::min(b.top, b.bottom);
+    const double w = b.right - b.left, h = vt - vb;
     if (std::fabs(w) < 1e-6 || std::fabs(h) < 1e-6) return kCantHappenErr;
     const AIRealPoint q0 = map(im.origin), q1 = map(im.xEnd), q2 = map(im.yEnd);
     AIRealMatrix m;
@@ -420,12 +428,13 @@ private:
     m.b = AIReal((q1.v - q0.v) / w);
     m.c = AIReal((q2.h - q0.h) / h);
     m.d = AIReal((q2.v - q0.v) / h);
-    m.tx = AIReal(q0.h - m.a * b.left - m.c * b.bottom);
-    m.ty = AIReal(q0.v - m.b * b.left - m.d * b.bottom);
-    return sAIPlaced->SetPlacedMatrix(art, &m);
+    m.tx = AIReal(q0.h - m.a * b.left - m.c * vb);
+    m.ty = AIReal(q0.v - m.b * b.left - m.d * vb);
+    return sAITransformArt->TransformArt(art, &m, 1, kTransformObjects);
   }
 
-  ASErr place(const std::string &file, bool embed, AIArtHandle parent, const flyhand::Image &im) {
+  ASErr place(const std::string &file, bool embed, AIArtHandle parent, const flyhand::Image &im,
+              const std::string &label = "") {
     if (!sAIPlaced) return kCantHappenErr;
     ai::FilePath fp(ai::UnicodeString::FromUTF8(file));
     AIPlaceRequestData req;
@@ -438,42 +447,88 @@ private:
     if (err || !req.m_hNewArt) return err ? err : kCantHappenErr;
     AIArtHandle art = req.m_hNewArt;
     if (parent) sAIArt->ReorderArt(art, kPlaceInsideOnTop, parent);
+    err = fitArt(art, im);
+    if (err) {
+      placeErrors++;
+      if (!placeError) placeError = err;
+      sAIArt->DisposeArt(art);
+      return err;
+    }
     short type = kUnknownArt;
     sAIArt->GetArtType(art, &type);
-    if (type == kPlacedArt) {
-      err = fitPlaced(art, im);
-      // Relinking keeps the FreeHand box, as the image had in FreeHand.
-      if (!err) sAIPlaced->SetPlaceOptions(art, ai::kConform, ai::kMidMid, false);
-    }
-    return err;
+    // Relinking fits the new file into the same box, as the image had in FreeHand.
+    if (type == kPlacedArt) sAIPlaced->SetPlaceOptions(art, ai::kConform, ai::kMidMid, false);
+    if (!label.empty()) sAIArt->SetArtName(art, ai::UnicodeString::FromUTF8(label));
+    return kNoErr;
   }
 
-  // Linked image whose file is not at hand: a placed object linked to the missing file, with the
-  // image's box and position. Illustrator lists it as a missing link (Links panel) and, once
-  // relinked, fits the file into that box (kConform), as FreeHand had it.
+  // Linked image whose file is not at hand. Illustrator does not link to a file that does not
+  // exist, so the link goes to a stand-in with the original name: a grey TIFF with an X, of the
+  // image's size, in ~/Library/Caches/FlyHand/enlaces/DOCUMENT/. In the Links panel it is relinked
+  // to the real file, which then fills the same box.
+  static bool writeStandIn(const std::string &file, double wInch, double hInch) {
+    const int W = 240;
+    int H = int(std::lround(W * hInch / std::max(wInch, 0.01)));
+    H = std::min(std::max(H, 8), 4000);
+    std::vector<unsigned char> px(size_t(W) * H, 0xD8);
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x) {
+        const double fx = double(x) / (W - 1), fy = double(y) / (H - 1);
+        if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2 || std::fabs(fx - fy) * std::min(W, H) < 1.2 ||
+            std::fabs(fx + fy - 1) * std::min(W, H) < 1.2)
+          px[size_t(y) * W + x] = 0x60;
+      }
+    const double dpiX = W / std::max(wInch, 0.01), dpiY = H / std::max(hInch, 0.01);
+    std::vector<unsigned char> t;
+    auto u16 = [&](unsigned v) { t.push_back(v & 255); t.push_back(v >> 8); };
+    auto u32 = [&](unsigned v) { u16(v & 0xffff); u16(v >> 16); };
+    const unsigned nTags = 12, ifd = 8, extra = ifd + 2 + nTags * 12 + 4, pixels = extra + 16;
+    t.insert(t.end(), {'I', 'I', 42, 0});
+    u32(ifd);
+    u16(nTags);
+    auto tag = [&](unsigned id, unsigned type, unsigned count, unsigned value) { u16(id); u16(type); u32(count); u32(value); };
+    tag(256, 4, 1, W);
+    tag(257, 4, 1, H);
+    tag(258, 3, 1, 8);
+    tag(259, 3, 1, 1);
+    tag(262, 3, 1, 1);
+    tag(273, 4, 1, pixels);
+    tag(277, 3, 1, 1);
+    tag(278, 4, 1, H);
+    tag(279, 4, 1, unsigned(px.size()));
+    tag(282, 5, 1, extra);
+    tag(283, 5, 1, extra + 8);
+    tag(296, 3, 1, 2);
+    u32(0);
+    u32(unsigned(std::lround(dpiX * 1000))); u32(1000);
+    u32(unsigned(std::lround(dpiY * 1000))); u32(1000);
+    t.insert(t.end(), px.begin(), px.end());
+    FILE *f = std::fopen(file.c_str(), "wb");
+    if (!f) return false;
+    const bool ok = std::fwrite(t.data(), 1, t.size(), f) == t.size();
+    return std::fclose(f) == 0 && ok;
+  }
+
   ASErr missingLink(const flyhand::Image &im, AIArtHandle parent) {
     if (!sAIPlaced || im.name.empty()) return kCantHappenErr;
-    const std::string folder = documentPath.substr(0, documentPath.find_last_of('/'));
-    const std::string file = folder + "/" + im.name;
-    AIArtHandle art = nullptr;
-    ASErr err = newArt(kPlacedArt, parent, &art);
-    if (err) return err;
-    const double w = std::hypot(im.xEnd.x - im.origin.x, im.xEnd.y - im.origin.y) * 72.0;
-    const double h = std::hypot(im.yEnd.x - im.origin.x, im.yEnd.y - im.origin.y) * 72.0;
-    AIRealRect box;
-    box.left = 0; box.bottom = 0; box.right = AIReal(w); box.top = AIReal(h);
-    err = sAIPlaced->SetPlacedFileSpecification(art, ai::FilePath(ai::UnicodeString::FromUTF8(file)));
-    if (!err) err = sAIPlaced->SetPlacedBoundingBox(art, &box);
-    if (!err) err = fitPlaced(art, im);
-    if (!err) err = sAIPlaced->SetPlaceOptions(art, ai::kConform, ai::kMidMid, false);
-    if (!err) {
-      std::string label = "Falta: " + im.name;
-      if (!im.volume.empty()) label += " (" + im.volume + ")";
-      sAIArt->SetArtName(art, ai::UnicodeString::FromUTF8(label));
-    } else {
-      sAIArt->DisposeArt(art);
-    }
-    return err;
+    const char *home = std::getenv("HOME");
+    std::string dir = std::string(home && *home ? home : "/tmp") + "/Library/Caches/FlyHand";
+    mkdir(dir.c_str(), 0755);
+    dir += "/enlaces";
+    mkdir(dir.c_str(), 0755);
+    std::string doc = documentPath.substr(documentPath.find_last_of('/') + 1);
+    dir += "/" + doc;
+    mkdir(dir.c_str(), 0755);
+    std::string name = im.name;
+    for (char &c : name)
+      if (c == '/' || c == ':') c = '-';
+    const std::string file = dir + "/" + name + ".tif";
+    const double w = std::hypot(im.xEnd.x - im.origin.x, im.xEnd.y - im.origin.y);
+    const double h = std::hypot(im.yEnd.x - im.origin.x, im.yEnd.y - im.origin.y);
+    if (!writeStandIn(file, w, h)) return kCantHappenErr;
+    std::string label = "Falta: " + im.name;
+    if (!im.volume.empty()) label += " (" + im.volume + ")";
+    return place(file, false, parent, im, label);
   }
 
   // Where the image cannot be placed: a box with an X, as FreeHand shows a missing link, named
@@ -985,9 +1040,10 @@ ASErr read(AIFileFormatMessage *msg) {
   if (model.stats.images) {
     std::string names;
     for (const std::string &n : writer.missingImages) names += (names.empty() ? "" : ", ") + n;
-    logLine("read: images=%d linked=%d embedded=%d missing=%d boxes=%d (err %d) failed=%d%s%s", model.stats.images,
-            writer.imagesLinked, writer.imagesEmbedded, writer.imagesMissing, writer.missingLinkErrors,
-            int(writer.missingLinkError), writer.imagesFailed, names.empty() ? "" : " not found: ", names.c_str());
+    logLine("read: images=%d linked=%d embedded=%d missing=%d boxes=%d (err %d) fiterrors=%d (err %d) failed=%d%s%s",
+            model.stats.images, writer.imagesLinked, writer.imagesEmbedded, writer.imagesMissing,
+            writer.missingLinkErrors, int(writer.missingLinkError), writer.placeErrors, int(writer.placeError),
+            writer.imagesFailed, names.empty() ? "" : " not found: ", names.c_str());
   }
   const flyhand::Stats &s = model.stats;
   logLine("read: FreeHand %d err=%d page=%.2fx%.2fin artboard=%.0f,%.0f,%.0f,%.0f groups=%d clipgroups=%d "
