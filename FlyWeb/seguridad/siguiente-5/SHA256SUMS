@@ -111,3 +111,4 @@ b7b9e46e2740e42211b0349a46a22748632cb96d68df7312710cae3998a9d194  chromium/0089-
 670c7d9d71d55c9b994e2912afcf624d9704a876b53c73addedf653cda3549b1  chromium/0093-Require-shared-image-access-for-GL-reads-in-passthro.patch
 59b2c5a501c5ae715b6839b91d7934519177db8c707d608d37894844f5c01dd8  chromium/0094-M159-FSA-Check-moved-directory-contents-against-bloc.patch
 beb183303f93cfef6597170b18b1353b26acd56e692896da5a35ce6ea0c46b90  chromium/0095-Validate-ComputedStyle-state-during-animation-keyfra.patch
+4665fb1e47ebcad71a5c10a54802cf57e2330290cbbb4bf961500c1a97b824bb  angle/0005-Translator-Fix-struct-name-collision-with-hashed-nam.patch

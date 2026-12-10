@@ -18,7 +18,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0008` | **`f68458fba0`** (tras `0007`: `31bd07df1f`; tras `0006`: `ab420f1295`; tras `0005`: `748233467f`; tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0003` | **`f438b818dd`** (tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
-| ANGLE (`third_party/angle`) | `db885a866b` (gitlink `271bafce16` de LOCAL, el de la 3.1.4) | `angle/0001`–`0004` | **`a064278a48`** (tras `0003`: `31d3381961`; tras `0002`: `14ccf098b0`; tras `0001`: `5af5627554`) |
+| ANGLE (`third_party/angle`) | `db885a866b` (gitlink `271bafce16` de LOCAL, el de la 3.1.4) | `angle/0001`–`0005` | **`dbb54178fb`** (tras `0004`: `a064278a48`; tras `0003`: `31d3381961`; tras `0002`: `14ccf098b0`; tras `0001`: `5af5627554`) |
 | ICU (`third_party/icu`) | `c66ba5d8cd` (el de la 156, sin parches) | `icu/0001` | **`a606a9d8c8`** |
 | leveldb | `a79c687227` (`siguiente-4/leveldb/0001`) | — | — |
 
@@ -1798,6 +1798,20 @@ Alto del boletín de la 159 sin merge M156 (orden de COORDINACIÓN-67 con el sí
 - **Alcance:** Mac y Linux, proceso de GPU.
 - **Para LOCAL y D8-LINUX:** `angle_end2end_tests` con `--gtest_filter='*CopyTextureTestES3.CopyBetweenMips*'` (línea
   `Test:` del commit).
+
+## `angle/0005`: [159 Alto, «revisar»] ANGLE traductor, colisión del nombre de un *struct* largo con un nombre ya resumido (*hash*) (crbug 574209744; CVE-2026-148077)
+
+Uno de los 17 «revisar» del boletín de la 159, sin merge M156. ANGLE **`dd11a4a4f0`** (02-11; Change-Id
+`I61389201244…`). Sobre `angle/0004` aplica limpio, con su prueba, con autor y fechas originales. Árbol
+**`dbb54178fb`**.
+
+- **El fallo:** el traductor sustituye los nombres de *struct* demasiado largos por su resumen SHA-1 en hexadecimal; un
+  nombre algo más corto que el límite no se resumía y podía coincidir con el resumen de otro, de modo que dos *structs*
+  distintos acababan con el mismo nombre en el *shader* generado (escritura fuera de límites en el proceso de GPU).
+- **El arreglo:** se resume todo nombre más largo que el propio resumen (40 caracteres), así que un nombre sin resumir ya
+  no puede coincidir con uno resumido; igual en la salida del IR.
+- **Alcance:** Mac y Linux, proceso de GPU (WebGL).
+- **Para LOCAL y D8-LINUX:** `angle_end2end_tests` con `--gtest_filter='*GLSLTest_ES3.LongStructNameCollisionWithHashedName*'`.
 
 ## `icu/0001`: [159 Alto] ICU, desbordamiento de `int32_t` en `ReorderingBuffer::resize()` (crbug 496604554; CVE-2026-148039)
 
