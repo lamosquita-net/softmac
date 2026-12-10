@@ -12,6 +12,8 @@
 #include <sstream>
 #include <string>
 #include <string.h>
+#include <cstdlib>
+#include <cstdio>
 
 #include <unicode/utf8.h>
 #include <unicode/utf16.h>
@@ -546,6 +548,8 @@ void libfreehand::FHParser::parseRecords(librevenge::RVNGInputStream *input, lib
         FH_DEBUG_MSG(("FHParser::parseRecords UNKNOWN TOKEN\n"));
         return;
       }
+      if (getenv("FLYHAND_DEBUG_RECORDS"))
+        fprintf(stderr, "record %u token %d\n", m_currentRecord + 1, iterDict->second);
       parseRecord(input, collector, iterDict->second);
     }
     else
@@ -1115,13 +1119,47 @@ void libfreehand::FHParser::readFigure(librevenge::RVNGInputStream *input, libfr
   input->seek(4, librevenge::RVNG_SEEK_CUR);
 }
 
-void libfreehand::FHParser::readFileDescriptor(librevenge::RVNGInputStream *input, libfreehand::FHCollector * /* collector */)
+void libfreehand::FHParser::readFileDescriptor(librevenge::RVNGInputStream *input, libfreehand::FHCollector *collector)
 {
   _readRecordId(input);
   _readRecordId(input);
   input->seek(5, librevenge::RVNG_SEEK_CUR);
   unsigned short size = readU16(input);
-  input->seek(size, librevenge::RVNG_SEEK_CUR);
+  // Linked file. Classic Mac: "MAC2", 4 bytes, "Volume:" NUL, file name NUL (Mac Roman).
+  // Other platforms: a path. The name is the last part, the volume the part before it.
+  const long start = input->tell();
+  std::vector<unsigned char> bytes;
+  for (unsigned short i = 0; i < size && !input->isEnd(); ++i)
+    bytes.push_back(readU8(input));
+  input->seek(start + size, librevenge::RVNG_SEEK_SET);
+  size_t pos = 0;
+  if (bytes.size() >= 8 && !memcmp(bytes.data(), "MAC2", 4))
+    pos = 8;
+  std::vector<std::string> parts;
+  std::string cur;
+  for (; pos <= bytes.size(); ++pos)
+  {
+    const unsigned char c = pos < bytes.size() ? bytes[pos] : 0;
+    if (c == 0 || c == '\\' || c == '/' || (c == ':' && pos + 1 < bytes.size() && bytes[pos + 1] != 0))
+    {
+      if (!cur.empty())
+        parts.push_back(cur);
+      cur.clear();
+    }
+    else if (c != ':')
+      cur += char(c);
+  }
+  if (getenv("FLYHAND_DEBUG_RECORDS"))
+    fprintf(stderr, "filedescriptor %u parts=%zu\n", m_currentRecord + 1, parts.size());
+  if (parts.empty() || !collector)
+    return;
+  librevenge::RVNGString volume, name;
+  for (char c : parts.back())
+    _appendMacRoman(name, (unsigned char)c);
+  if (parts.size() > 1)
+    for (char c : parts[parts.size() - 2])
+      _appendMacRoman(volume, (unsigned char)c);
+  collector->collectFileDescriptor(m_currentRecord + 1, volume, name);
 }
 
 void libfreehand::FHParser::readFilterAttributeHolder(librevenge::RVNGInputStream *input, libfreehand::FHCollector *collector)
@@ -1252,12 +1290,16 @@ void libfreehand::FHParser::readImageImport(librevenge::RVNGInputStream *input, 
   if (m_version > 8)
     _readRecordId(input); // format name
   image.m_dataListId = _readRecordId(input);
-  _readRecordId(input); // file descriptor
+  image.m_fileDescriptorId = _readRecordId(input); // file descriptor
   image.m_xFormId = _readRecordId(input);
   image.m_startX = _readCoordinate(input) / 72.0;
   image.m_startY = _readCoordinate(input) / 72.0;
   image.m_width = _readCoordinate(input) / 72.0;
   image.m_height = _readCoordinate(input) / 72.0;
+  if (getenv("FLYHAND_DEBUG_RECORDS"))
+    fprintf(stderr, "imageimport %u style=%u datalist=%u filedesc=%u xform=%u start=%.3f,%.3f size=%.3f x %.3f\n",
+            m_currentRecord + 1, image.m_graphicStyleId, image.m_dataListId, image.m_fileDescriptorId, image.m_xFormId,
+            image.m_startX, image.m_startY, image.m_width, image.m_height);
   input->seek(18, librevenge::RVNG_SEEK_CUR);
   if (m_version > 8)
   {

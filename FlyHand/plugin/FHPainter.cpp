@@ -182,6 +182,29 @@ void Painter::drawPath(const librevenge::RVNGPropertyList &propList) {
   addPath(parsePath(d), propList);
 }
 
+void Painter::drawGraphicObject(const librevenge::RVNGPropertyList &propList) {
+  m_model.stats.graphicObjects++;
+  if (!propList["flyhand:x0"]) return;  // not an image placed by FlyHand's libfreehand
+  Item it;
+  it.kind = Item::Picture;
+  Image &im = it.image;
+  im.origin = Pt{num(propList, "flyhand:x0"), num(propList, "flyhand:y0")};
+  im.xEnd = Pt{num(propList, "flyhand:x1"), num(propList, "flyhand:y1")};
+  im.yEnd = Pt{num(propList, "flyhand:x2"), num(propList, "flyhand:y2")};
+  im.name = str(propList, "flyhand:link-name");
+  im.volume = str(propList, "flyhand:link-volume");
+  if (const librevenge::RVNGProperty *d = propList["office:binary-data"]) {
+    const librevenge::RVNGBinaryData data(d->getStr());
+    if (!data.empty()) {
+      im.data.assign((const char *)data.getDataBuffer(), data.size());
+      im.mime = str(propList, "librevenge:mime-type");
+      m_model.stats.imagesEmbedded++;
+    }
+  }
+  m_model.stats.images++;
+  m_model.items.push_back(std::move(it));
+}
+
 void Painter::drawRectangle(const librevenge::RVNGPropertyList &propList) {
   const double x = num(propList, "svg:x"), y = num(propList, "svg:y");
   const double w = num(propList, "svg:width"), h = num(propList, "svg:height");

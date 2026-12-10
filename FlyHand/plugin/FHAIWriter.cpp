@@ -114,6 +114,8 @@ public:
         case Item::Path:
           if (!it.clip) body += path(it, false);
           break;
+        case Item::Picture:  // not written by this experimental route
+          break;
         case Item::Text:
           body += text(it.text);
           break;

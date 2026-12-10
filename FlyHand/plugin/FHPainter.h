@@ -32,7 +32,7 @@ public:
   void drawPolygon(const librevenge::RVNGPropertyList &propList) override { drawPoints(propList, true); }
   void drawPolyline(const librevenge::RVNGPropertyList &propList) override { drawPoints(propList, false); }
   void drawPath(const librevenge::RVNGPropertyList &propList) override;
-  void drawGraphicObject(const librevenge::RVNGPropertyList &) override { m_model.stats.graphicObjects++; }
+  void drawGraphicObject(const librevenge::RVNGPropertyList &propList) override;
   void drawConnector(const librevenge::RVNGPropertyList &) override { m_model.stats.connectors++; }
   void startTextObject(const librevenge::RVNGPropertyList &propList) override;
   void endTextObject() override;

@@ -23,6 +23,7 @@
 #include "AIGroup.h"
 #include "AIPath.h"
 #include "AIPathStyle.h"
+#include "AIPlaced.h"
 #include "AITextFrame.h"
 #include "AITimer.h"
 #include "AITransformArt.h"
@@ -48,6 +49,8 @@
 #include <string>
 #include <vector>
 
+#include <CoreFoundation/CoreFoundation.h>
+#include <fts.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -78,6 +81,7 @@ AIFontSuite *sAIFont = nullptr;
 AIATEPaintSuite *sAIATEPaint = nullptr;
 AITransformArtSuite *sAITransformArt = nullptr;
 AITimerSuite *sAITimer = nullptr;
+AIPlacedSuite *sAIPlaced = nullptr;
 AIDocumentListSuite *sAIDocumentList = nullptr;
 EXTERN_TEXT_SUITES
 }
@@ -192,6 +196,58 @@ std::string pathOf(const AIFileFormatMessage *msg) {
   return msg->GetFilePath().GetFullPath().as_UTF8();
 }
 
+// ---- linked images ----
+//
+// FreeHand keeps only the file name of a linked image (and the classic Mac volume it was on), often
+// without extension. It is looked for near the FreeHand document: its folder and the folder above,
+// a few levels deep, by name with or without extension, ignoring case and Unicode normalization.
+
+bool sameName(const std::string &a, const std::string &b) {
+  CFStringRef sa = CFStringCreateWithCString(nullptr, a.c_str(), kCFStringEncodingUTF8);
+  CFStringRef sb = CFStringCreateWithCString(nullptr, b.c_str(), kCFStringEncodingUTF8);
+  bool same = false;
+  if (sa && sb)
+    same = CFStringCompare(sa, sb, kCFCompareCaseInsensitive | kCFCompareNonliteral) == kCFCompareEqualTo;
+  if (sa) CFRelease(sa);
+  if (sb) CFRelease(sb);
+  return same;
+}
+
+std::string findLinked(const std::string &name, const std::string &document) {
+  if (name.empty()) return "";
+  std::string folder = document.substr(0, document.find_last_of('/'));
+  // poner-tipo-freehand.sh copies the documents into "FOLDER (con tipo)"; images stay in FOLDER.
+  std::vector<std::string> roots;
+  const std::string suffix = " (con tipo)";
+  for (std::string f = folder; !f.empty() && roots.size() < 2; f = f.substr(0, f.find_last_of('/'))) {
+    roots.push_back(f);
+    if (f.size() > suffix.size() && f.compare(f.size() - suffix.size(), suffix.size(), suffix) == 0)
+      roots.push_back(f.substr(0, f.size() - suffix.size()));
+    if (f.find('/') == std::string::npos || f.find_last_of('/') == 0) break;
+  }
+  for (const std::string &root : roots) {
+    char *paths[] = {const_cast<char *>(root.c_str()), nullptr};
+    FTS *fts = fts_open(paths, FTS_PHYSICAL | FTS_NOCHDIR, nullptr);
+    if (!fts) continue;
+    std::string found;
+    int seen = 0;
+    while (FTSENT *e = fts_read(fts)) {
+      if (++seen > 20000) break;
+      if (e->fts_info == FTS_D && e->fts_level >= 4) { fts_set(fts, e, FTS_SKIP); continue; }
+      if (e->fts_info != FTS_F) continue;
+      std::string file = e->fts_name;
+      const size_t dot = file.find_last_of('.');
+      if (sameName(file, name) || (dot != std::string::npos && dot > 0 && sameName(file.substr(0, dot), name))) {
+        found = e->fts_path;
+        break;
+      }
+    }
+    fts_close(fts);
+    if (!found.empty()) return found;
+  }
+  return "";
+}
+
 // ---- writing the model into the current Illustrator document ----
 
 class Writer {
@@ -234,6 +290,10 @@ public:
             }
           }
           break;
+        case flyhand::Item::Picture:
+          err = writeImage(it.image, parent);
+          if (err) { imagesFailed++; err = kNoErr; }
+          break;
         case flyhand::Item::Path: {
           AIArtHandle art = nullptr;
           err = writePath(it, parent, &art);
@@ -252,6 +312,9 @@ public:
 
   int clipMasks = 0;
   bool textEnabled = false;
+  std::string documentPath;
+  int imagesLinked = 0, imagesEmbedded = 0, imagesMissing = 0, imagesFailed = 0;
+  std::vector<std::string> missingImages;
   int textFrames = 0, textOnPath = 0, textFailed = 0, textRotated = 0;
   std::map<std::string, std::string> missingFonts;  // FreeHand name -> requested (got)
 
@@ -339,6 +402,103 @@ private:
       err = writeSubPath(it.subPaths[i], ps, compound, nullptr);
     return err;
   }
+
+  // ---- images ----
+
+  // Maps the placed content's bounds onto the image's corners on the page.
+  ASErr fitPlaced(AIArtHandle art, const flyhand::Image &im) {
+    AIRealRect b;
+    ASErr err = sAIPlaced->GetPlacedBoundingBox(art, &b);
+    if (err) return err;
+    const double w = b.right - b.left, h = b.top - b.bottom;
+    if (std::fabs(w) < 1e-6 || std::fabs(h) < 1e-6) return kCantHappenErr;
+    const AIRealPoint q0 = map(im.origin), q1 = map(im.xEnd), q2 = map(im.yEnd);
+    AIRealMatrix m;
+    m.a = AIReal((q1.h - q0.h) / w);
+    m.b = AIReal((q1.v - q0.v) / w);
+    m.c = AIReal((q2.h - q0.h) / h);
+    m.d = AIReal((q2.v - q0.v) / h);
+    m.tx = AIReal(q0.h - m.a * b.left - m.c * b.bottom);
+    m.ty = AIReal(q0.v - m.b * b.left - m.d * b.bottom);
+    return sAIPlaced->SetPlacedMatrix(art, &m);
+  }
+
+  ASErr place(const std::string &file, bool embed, AIArtHandle parent, const flyhand::Image &im) {
+    if (!sAIPlaced) return kCantHappenErr;
+    ai::FilePath fp(ai::UnicodeString::FromUTF8(file));
+    AIPlaceRequestData req;
+    req.m_lPlaceMode = kVanillaPlace;
+    req.m_pFilePath = &fp;
+    req.m_filemethod = embed ? 1 : 0;
+    req.m_disableTemplate = true;
+    req.m_doShowParamDialog = false;
+    ASErr err = sAIPlaced->ExecPlaceRequest(req);
+    if (err || !req.m_hNewArt) return err ? err : kCantHappenErr;
+    AIArtHandle art = req.m_hNewArt;
+    if (parent) sAIArt->ReorderArt(art, kPlaceInsideOnTop, parent);
+    short type = kUnknownArt;
+    sAIArt->GetArtType(art, &type);
+    if (type == kPlacedArt) err = fitPlaced(art, im);
+    return err;
+  }
+
+  // Where the image cannot be placed: a box with an X, as FreeHand shows a missing link, named
+  // after the file so it can be found in the Layers panel and relinked by hand.
+  ASErr placeholder(const flyhand::Image &im, AIArtHandle parent) {
+    AIArtHandle group = nullptr;
+    ASErr err = newArt(kGroupArt, parent, &group);
+    if (err) return err;
+    std::string label = "Imagen no encontrada: " + (im.name.empty() ? std::string("sin nombre") : im.name);
+    if (!im.volume.empty()) label += " (" + im.volume + ")";
+    sAIArt->SetArtName(group, ai::UnicodeString::FromUTF8(label));
+    flyhand::Style st;
+    st.stroke = true;
+    st.strokeWidth = 0.5 / 72.0;
+    AIPathStyle ps;
+    style(st, ps);
+    const flyhand::Pt o = im.origin, x = im.xEnd, y = im.yEnd;
+    const flyhand::Pt xy{x.x + y.x - o.x, x.y + y.y - o.y};
+    auto anchor = [](const flyhand::Pt &p) { flyhand::Anchor a; a.p = a.in = a.out = p; return a; };
+    flyhand::SubPath box, d1, d2;
+    box.closed = true;
+    box.anchors = {anchor(o), anchor(x), anchor(xy), anchor(y)};
+    d1.anchors = {anchor(o), anchor(xy)};
+    d2.anchors = {anchor(x), anchor(y)};
+    for (const flyhand::SubPath *sp : {&box, &d1, &d2}) {
+      err = writeSubPath(*sp, ps, group, nullptr);
+      if (err) return err;
+    }
+    return kNoErr;
+  }
+
+  ASErr writeImage(const flyhand::Image &im, AIArtHandle parent) {
+    if (!im.data.empty()) {
+      // Embedded in the FreeHand document: written out next to the cache and embedded.
+      const char *ext = im.mime == "image/tiff" ? "tif" : im.mime == "image/jpeg" ? "jpg" :
+                        im.mime == "image/png" ? "png" : im.mime == "image/bmp" ? "bmp" : nullptr;
+      if (ext) {
+        const char *home = std::getenv("HOME");
+        std::string dir = std::string(home && *home ? home : "/tmp") + "/Library/Caches/FlyHand";
+        mkdir(dir.c_str(), 0755);
+        const std::string file = dir + "/imagen-" + std::to_string(++m_embeddedCount) + "." + ext;
+        if (FILE *f = std::fopen(file.c_str(), "wb")) {
+          const bool ok = std::fwrite(im.data.data(), 1, im.data.size(), f) == im.data.size();
+          std::fclose(f);
+          if (ok && place(file, true, parent, im) == kNoErr) { imagesEmbedded++; return kNoErr; }
+        }
+      }
+    }
+    const std::string found = findLinked(im.name, documentPath);
+    if (!found.empty() && place(found, false, parent, im) == kNoErr) {
+      imagesLinked++;
+      return kNoErr;
+    }
+    imagesMissing++;
+    missingImages.push_back(im.name + (im.volume.empty() ? "" : " (" + im.volume + ")"));
+    return placeholder(im, parent);
+  }
+
+  int m_embeddedCount = 0;
 
   // ---- text ----
 
@@ -776,9 +936,21 @@ ASErr read(AIFileFormatMessage *msg) {
   ASErr err = resizeFirstArtboard(model, rect);
   if (err) logLine("read: artboard error %d", int(err));
   Writer writer(model, rect);
+  writer.documentPath = path;
   writer.textEnabled = suites.acquireText();
   if (!writer.textEnabled) logLine("read: text suites missing: %s", suites.textMissing().c_str());
+  const bool placed = msg->d.basic->AcquireSuite(kAIPlacedSuite, kAIPlacedSuiteVersion, (const void **)&sAIPlaced) == kNoErr;
+  if (!placed) sAIPlaced = nullptr;
   err = writer.write();
+  if (placed) msg->d.basic->ReleaseSuite(kAIPlacedSuite, kAIPlacedSuiteVersion);
+  sAIPlaced = nullptr;
+  if (model.stats.images) {
+    std::string names;
+    for (const std::string &n : writer.missingImages) names += (names.empty() ? "" : ", ") + n;
+    logLine("read: images=%d linked=%d embedded=%d missing=%d failed=%d%s%s", model.stats.images, writer.imagesLinked,
+            writer.imagesEmbedded, writer.imagesMissing, writer.imagesFailed, names.empty() ? "" : " not found: ",
+            names.c_str());
+  }
   const flyhand::Stats &s = model.stats;
   logLine("read: FreeHand %d err=%d page=%.2fx%.2fin artboard=%.0f,%.0f,%.0f,%.0f groups=%d clipgroups=%d "
           "clipmasks=%d paths=%d anchors=%d gradients=%d bitmaps=%d texts=%d graphics_skipped=%d "

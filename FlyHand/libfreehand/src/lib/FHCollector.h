@@ -59,6 +59,10 @@ public:
   void collectData(unsigned recordId, const librevenge::RVNGBinaryData &data);
   void collectDataList(unsigned recordId, const FHDataList &list);
   void collectImage(unsigned recordId, const FHImageImport &image);
+  void collectFileDescriptor(unsigned recordId, const librevenge::RVNGString &volume, const librevenge::RVNGString &name)
+  {
+    m_fileDescriptors[recordId] = std::make_pair(volume, name);
+  }
   void collectMultiColorList(unsigned recordId, const std::vector<FHColorStop> &colorStops);
   void collectNewBlend(unsigned recordId, const FHNewBlend &newBlend);
   void collectOpacityFilter(unsigned recordId, double opacity);
@@ -236,6 +240,7 @@ private:
   std::map<unsigned, librevenge::RVNGBinaryData> m_data;
   std::map<unsigned, FHDataList> m_dataLists;
   std::map<unsigned, FHImageImport> m_images;
+  std::map<unsigned, std::pair<librevenge::RVNGString, librevenge::RVNGString> > m_fileDescriptors;
   std::map<unsigned, std::vector<FHColorStop> > m_multiColorLists;
   std::map<unsigned, FHLinearFill> m_linearFills;
   std::map<unsigned, FHTintColor> m_tints;

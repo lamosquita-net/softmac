@@ -103,6 +103,20 @@ void writeSvg(const flyhand::Model &m, const char *file) {
         std::fprintf(f, "/>\n");
         break;
       }
+      case flyhand::Item::Picture: {
+        // Placeholder: the image's parallelogram with an X and the file name.
+        const flyhand::Image &im = it.image;
+        const flyhand::Pt o = im.origin, x = im.xEnd, y = im.yEnd;
+        const flyhand::Pt xy{x.x + y.x - o.x, x.y + y.y - o.y};
+        std::fprintf(f, "<path d=\"M%.2f %.2f L%.2f %.2f L%.2f %.2f L%.2f %.2f Z M%.2f %.2f L%.2f %.2f M%.2f %.2f L%.2f %.2f\" "
+                        "fill=\"none\" stroke=\"#00c\" stroke-width=\"0.5\"/><text x=\"%.2f\" y=\"%.2f\" "
+                        "font-size=\"8\" fill=\"#00c\">%s%s</text>\n",
+                     o.x * 72, o.y * 72, x.x * 72, x.y * 72, xy.x * 72, xy.y * 72, y.x * 72, y.y * 72, o.x * 72, o.y * 72,
+                     xy.x * 72, xy.y * 72, x.x * 72, x.y * 72, y.x * 72, y.y * 72, std::min(o.x, y.x) * 72 + 3,
+                     std::min(std::min(o.y, y.y), std::min(x.y, xy.y)) * 72 + 10, esc(im.name).c_str(),
+                     im.data.empty() ? "" : " (incrustada)");
+        break;
+      }
       case flyhand::Item::Text: {
         const flyhand::TextFrame &t = it.text;
         if (!t.path.empty()) {
@@ -201,11 +215,11 @@ int main(int argc, char **argv) {
   std::printf("supported=1 parsed=%d page_in=%.2fx%.2f pages=%d groups=%d clipgroups=%d maxdepth=%d unbalanced=%d "
               "paths=%d subpaths=%d anchors=%d gradients=%d bitmaps=%d arcs=%d text=%d graphics=%d "
               "connectors=%d masters=%d bbox_in=%.2f,%.2f,%.2f,%.2f textframes=%d paragraphs=%d textchars=%d fonts=%d "
-              "rotated=%d narrow=%d offpage=%d textonpath=%d\n",
+              "rotated=%d narrow=%d offpage=%d textonpath=%d images=%d embedded=%d\n",
               ok ? 1 : 0, model.pageWidth, model.pageHeight, s.pages, s.groups, s.clipGroups, maxDepth, unbalanced + depth,
               s.paths, s.subPaths, s.anchors, s.gradientFills, s.bitmapFills, s.arcs, s.textObjects,
               s.graphicObjects, s.connectors, s.masterPages, minx, miny, maxx, maxy, frames, paragraphs, s.textChars,
-              int(fonts.size()), rotated, narrow, outside, s.textOnPath);
+              int(fonts.size()), rotated, narrow, outside, s.textOnPath, s.images, s.imagesEmbedded);
   if (argc > 2) {
     const std::string out = argv[2];
     if (out.size() > 3 && out.compare(out.size() - 3, 3, ".ai") == 0)

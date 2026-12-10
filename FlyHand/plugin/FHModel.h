@@ -60,17 +60,27 @@ struct TextFrame {
   std::vector<Paragraph> paragraphs;
 };
 
+// Image: placed through its corners, so rotation and skew are kept. FreeHand documents usually
+// link their images; then only the file name (and the volume it was on) is known.
+struct Image {
+  Pt origin, xEnd, yEnd;     // page positions of the image's (0,0), (w,0) and (0,h) corners
+  std::string name, volume;  // linked file (UTF-8), as FreeHand stored it
+  std::string mime, data;    // embedded data, when the document has it
+};
+
 struct Item {
-  enum Kind { GroupOpen, GroupClose, Path, Text } kind = Path;
+  enum Kind { GroupOpen, GroupClose, Path, Text, Picture } kind = Path;
   bool clip = false;   // GroupOpen: clipping group ("paste inside"); Path: its clipping mask
   std::vector<SubPath> subPaths;
   Style style;
   TextFrame text;
+  Image image;
 };
 
 struct Stats {
   int pages = 0, groups = 0, clipGroups = 0, paths = 0, subPaths = 0, anchors = 0;
   int gradientFills = 0, bitmapFills = 0, arcs = 0;
+  int images = 0, imagesEmbedded = 0;
   int textObjects = 0, textOnPath = 0, textChars = 0, graphicObjects = 0, connectors = 0, masterPages = 0;
 };
 

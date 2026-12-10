@@ -2326,8 +2326,32 @@ void libfreehand::FHCollector::_outputImageImport(const FHImageImport *image, li
   imageProps.insert("librevenge:mime-type", "whatever");
   librevenge::RVNGBinaryData data = getImageData(image->m_dataListId);
 
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+  // FlyHand: image corners (image origin, x axis end, y axis end) and the linked file, so that a
+  // linked image whose data is not in the document can be found or drawn as a placeholder.
+  imageProps.insert("flyhand:x0", xa);
+  imageProps.insert("flyhand:y0", ya);
+  imageProps.insert("flyhand:x1", xa + xb - xc);
+  imageProps.insert("flyhand:y1", ya + yb - yc);
+  imageProps.insert("flyhand:x2", xc);
+  imageProps.insert("flyhand:y2", yc);
+  {
+    auto fd = m_fileDescriptors.find(image->m_fileDescriptorId);
+    if (fd != m_fileDescriptors.end())
+    {
+      imageProps.insert("flyhand:link-volume", fd->second.first);
+      imageProps.insert("flyhand:link-name", fd->second.second);
+    }
+  }
+  if (data.empty())
+  {
+    painter->drawGraphicObject(imageProps);
+    return;
+  }
+#else
   if (data.empty())
     return;
+#endif
 
   const unsigned char *buffer = data.getDataBuffer();
   unsigned long size = data.size();

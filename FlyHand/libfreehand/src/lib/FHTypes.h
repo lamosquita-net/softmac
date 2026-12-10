@@ -347,6 +347,7 @@ struct FHImageImport
   unsigned m_graphicStyleId;
   unsigned m_dataListId;
   unsigned m_xFormId;
+  unsigned m_fileDescriptorId = 0; // FlyHand: linked file
   double m_startX;
   double m_startY;
   double m_width;
