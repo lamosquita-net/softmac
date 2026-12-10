@@ -115,3 +115,4 @@ beb183303f93cfef6597170b18b1353b26acd56e692896da5a35ce6ea0c46b90  chromium/0095-
 840a68f72dc7e304844125cabd751b67b035b47fa79344459e651147e72436f0  angle/0006-Translator-Remove-private-variable-names-in-release-.patch
 efcad38e9d37689507ec294c70e0538ad420c0352cdea8b6fe662354b122d3b8  brave-core/0009-v8-use-ConstantNoHole-for-constant-data-fields-001a1.patch
 633185c9222fabbcbb40458fdf6c9417a1447e1f7df7367be9c4ba57e670fb67  brave-core/0010-v8-check-dictionary-property-constness-f804692773-cr.patch
+20ec3de4693ab0624e451b420472b36a03a85de0306688a617cd1b2c4b4eb96d  brave-core/0011-v8-disallow-side-effects-in-restricted-interrupt-han.patch
