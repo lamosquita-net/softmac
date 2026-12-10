@@ -109,3 +109,4 @@ b7b9e46e2740e42211b0349a46a22748632cb96d68df7312710cae3998a9d194  chromium/0089-
 86a290a1c50c3b95db3c1b5ed71fb5105213d2b788f5e23994eeb1a18928a3a9  chromium/0091-gpu-Reject-uncleared-SharedImage-import-when-EnsureC.patch
 9cd779c7f02ffe1a73454c48737bfa5e55a3436102469f39b7e18ad1728db84e  chromium/0092-gpu-Fix-cleared-state-tracking-in-CompoundImageBacki.patch
 670c7d9d71d55c9b994e2912afcf624d9704a876b53c73addedf653cda3549b1  chromium/0093-Require-shared-image-access-for-GL-reads-in-passthro.patch
+59b2c5a501c5ae715b6839b91d7934519177db8c707d608d37894844f5c01dd8  chromium/0094-M159-FSA-Check-moved-directory-contents-against-bloc.patch
