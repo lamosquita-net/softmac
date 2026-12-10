@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0092` | **`0be477477b`** (tras `0091`: `7d1a036052`; tras `0090`: `4f485a70ee`; tras `0089`: `ab916e2da4`; tras `0088`: `38495d4e89`; tras `0087`: `8d3982e157`; tras `0086`: `507e1cdca8`; tras `0085`: `5837d4984e`; tras `0084`: `d474b256b6`; tras `0083`: `212c368ef6`; tras `0082`: `5c8fdcc52a`; tras `0081`: `8d28cf9174`; tras `0080`: `38fc8c118d`; tras `0079`: `87a984f012`; tras `0078`: `0eafd85c6b`; tras `0077`: `c303e1c7d9`; tras `0076`: `e4c2084223`; tras `0075`: `a5dc72a5e3`; tras `0074`: `411fcd014d`; tras `0073`: `237f26f9fa`; tras `0072`: `62bb4041bf`; tras `0071`: `241b98d7a8`; tras `0070`: `182dd482f1`; tras `0069`: `8ba2ea9f93`; tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0093` | **`561a13f036`** (tras `0092`: `0be477477b`; tras `0091`: `7d1a036052`; tras `0090`: `4f485a70ee`; tras `0089`: `ab916e2da4`; tras `0088`: `38495d4e89`; tras `0087`: `8d3982e157`; tras `0086`: `507e1cdca8`; tras `0085`: `5837d4984e`; tras `0084`: `d474b256b6`; tras `0083`: `212c368ef6`; tras `0082`: `5c8fdcc52a`; tras `0081`: `8d28cf9174`; tras `0080`: `38fc8c118d`; tras `0079`: `87a984f012`; tras `0078`: `0eafd85c6b`; tras `0077`: `c303e1c7d9`; tras `0076`: `e4c2084223`; tras `0075`: `a5dc72a5e3`; tras `0074`: `411fcd014d`; tras `0073`: `237f26f9fa`; tras `0072`: `62bb4041bf`; tras `0071`: `241b98d7a8`; tras `0070`: `182dd482f1`; tras `0069`: `8ba2ea9f93`; tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0008` | **`f68458fba0`** (tras `0007`: `31bd07df1f`; tras `0006`: `ab420f1295`; tras `0005`: `748233467f`; tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0003` | **`f438b818dd`** (tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
@@ -1483,6 +1483,8 @@ Change-Id `Iee522c5adc…`; bug 577339422). Sin merge M156. Va con autor y fecha
   sola (con `base/feature_list.h` en la cabecera), la importación sigue usando `texture_shared_image_map` como en la 156 y
   se quitan las tres comprobaciones de las pruebas sobre ese mapa. Los *includes* de `gl_unallocated_texture_unittest.cc`
   se han puesto a mano. Los cambios de `EnsureClear()` aplican como en main.
+- **Actualización:** `0093` (main `a7bd770318`, 577345414) trae `AddSharedImage()` y
+  `shared_image_client_ids_by_service_id`, y con él la importación y esas tres comprobaciones vuelven a ser las de main.
 - **Alcance:** Mac y Linux, proceso de GPU (WebGL con ANGLE).
 - **Para LOCAL y D8-LINUX:** `gpu_unittests` con
   `--gtest_filter='GLES2DecoderPassthroughTest.*:GLES3WebGLDecoderPassthroughTest.*'` y `gl_tests` con
@@ -1511,6 +1513,29 @@ ficheros.
 - **Alcance:** Mac y Linux, proceso de GPU.
 - **Para LOCAL y D8-LINUX:** `gpu_unittests` con
   `--gtest_filter='CompoundImageBacking*:RasterDecoderOOPReadbackOrderTest*:GLES2DecoderPassthroughTest.*:GLES2DecoderPassthroughCompoundImageTest.*'`.
+
+## `chromium/0093`: [159 Alto, «revisar»] GPU, el decodificador *passthrough* exige acceso activo para leer una SharedImage por GL (crbug 577345414; CVE-2026-148108)
+
+Uno de los 17 «revisar» del boletín de la 159. Main **`a7bd770318`** (05-11; Change-Id `I0deaaa928c…`; bug 577345414).
+Sin merge M156. Va con autor y fechas originales. Verificado con `git apply --cached` sobre `0be477477b`: árbol
+**`561a13f036`**. Brave no parchea ni sustituye estos ficheros.
+
+- **El fallo:** una SharedImage solo debe leerse por GL entre `BeginSharedImageAccessDirectCHROMIUM` y
+  `EndSharedImageAccessDirectCHROMIUM`, pero el decodificador *passthrough* no lo exigía: `glReadPixels`,
+  `glCopyTexImage2D`, `glCopyTexSubImage2D/3D`, `glBlitFramebufferCHROMIUM`, `glCopyTextureCHROMIUM` y
+  `glCopySubTextureCHROMIUM` podían leerla fuera de un acceso, sin sincronizar con los demás usuarios (memoria sin
+  inicializar en el proceso de GPU).
+- **El arreglo:** esas llamadas dan `GL_INVALID_OPERATION` si leen una SharedImage sin acceso activo, tras la bandera
+  `EnforceSharedImageAccessForGLReads` (activa por defecto). `PassthroughResources` guarda un índice de identificador de
+  servicio a identificadores de cliente (`AddSharedImage()`, `RemoveSharedImage()`, `shared_image_client_ids_by_service_id`).
+- **Adaptado (nota FlyWeb en el commit):** en main va antes que `0091`; aquí va detrás de la cadena `0089`–`0092`, así que la
+  bandera, el *include* de `strcat`, las dos funciones nuevas y las comprobaciones de `ReadPixels`/`ReadPixelsAsync` se han
+  puesto a mano (solo cambiaba el contexto) y la prueba nueva va al final del fichero. Además devuelve `0091` a la forma de
+  main: la importación pasa por `AddSharedImage()` y vuelven las tres comprobaciones de las pruebas que `0091` tuvo que
+  quitar.
+- **Alcance:** Mac y Linux, proceso de GPU.
+- **Para LOCAL y D8-LINUX:** `gpu_unittests` con
+  `--gtest_filter='*GLES2DecoderPassthroughSharedImageReadAccessTest*:GLES2DecoderPassthroughTest.*:GLES3WebGLDecoderPassthroughTest.*'`.
 
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
