@@ -122,3 +122,4 @@ a77fe6bc5b8955e5d8687f389cd94fe6588172c799ef133fe7c8627c6777db35  chromium/0096-
 96863cd2d821c2d9db0d51aa3dd33e4236731b7864b5f6548b355aeaf81a2de3  chromium/0099-M156-Download-3-9-Background-Fetch-Hardening-Restric.patch
 2d5caaa73d122e6805397eb8979b6ff48836028d33305325fc93288e480e20fc  chromium/0100-M156-Retain-SVGImage-in-SVGImage-ServiceAnimations.patch
 0b839fbc52f8d0750ac8d70ff916d574a07fa06c0a5ce06efdd3629675adb45f  chromium/0101-M156-Only-give-MHTML-documents-a-data-scheme-specifi.patch
+695ee285e3da67179c2a0e88b57fd1579bf3e511b5f13266afa8b5d93517ad58  chromium/0102-M156-PDF-Validate-sender-origin-in-handleScriptingMe.patch
