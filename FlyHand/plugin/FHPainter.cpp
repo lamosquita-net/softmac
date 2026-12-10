@@ -251,6 +251,11 @@ void Painter::startTextObject(const librevenge::RVNGPropertyList &propList) {
     t.center.y = num(propList, "svg:y") + t.height / 2;
   }
   t.rotate = num(propList, "librevenge:rotate");
+  // Text blocks scaled in FreeHand: the box comes scaled, the type sizes do not.
+  m_scaleX = num(propList, "flyhand:scale-x", 1);
+  m_scaleY = num(propList, "flyhand:scale-y", 1);
+  if (!(m_scaleX > 0.01 && m_scaleX < 100)) m_scaleX = 1;
+  if (!(m_scaleY > 0.01 && m_scaleY < 100)) m_scaleY = 1;
   m_inText = true;
   m_spanOpen = false;
   m_lastSpan = Span();
@@ -294,6 +299,7 @@ void Painter::openParagraph(const librevenge::RVNGPropertyList &propList) {
       p.leading = points(lh, 0);
     }
   }
+  if (p.leadingMode == Paragraph::Fixed || p.leadingMode == Paragraph::Extra) p.leading *= m_scaleY;
   m_text.text.paragraphs.push_back(p);
   m_spanOpen = false;
 }
@@ -309,6 +315,9 @@ void Painter::openSpan(const librevenge::RVNGPropertyList &propList) {
   s.letterSpacing = points(propList["fo:letter-spacing"], 0);
   const librevenge::RVNGProperty *sc = propList["style:text-scale"];
   if (sc) s.hScale = sc->getDouble();
+  s.size *= m_scaleY;
+  s.letterSpacing *= m_scaleY;
+  s.hScale *= m_scaleX / m_scaleY;
   currentParagraph().spans.push_back(s);
   m_lastSpan = s;
   m_lastSpan.text.clear();

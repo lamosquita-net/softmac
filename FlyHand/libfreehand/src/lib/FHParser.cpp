@@ -2729,7 +2729,7 @@ void libfreehand::FHParser::_readFH3CharProperties(librevenge::RVNGInputStream *
     if (leading==0xFFFF0000)
       charProps.m_leading=-1;
     else if (leading==0xFFFE0000)
-      charProps.m_leading=-1;
+      charProps.m_leading=-2; // auto (FlyHand: was -1, the value of "solid")
     else if (leading&0x80000000)
     {
       FH_DEBUG_MSG(("FHParser::_readFH3CharProperties: unexpected! %lx\n", leading));

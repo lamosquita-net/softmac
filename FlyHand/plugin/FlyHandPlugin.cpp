@@ -527,6 +527,7 @@ private:
       r.ReplaceOrAddLocalParaFeatures(pf);
     }
 
+    std::string frameMissing;
     for (const Run &run : runs) {
       const flyhand::Span &sp = *run.span;
       const flyhand::Paragraph *para = nullptr;
@@ -537,6 +538,9 @@ private:
       ATE::ICharFeatures cf;
       ATE::IFont font;
       if (findFont(sp, font)) cf.SetFont(font);
+      if (!sp.font.empty() && missingFonts.count(sp.font) &&
+          frameMissing.find(sp.font) == std::string::npos)
+        frameMissing += (frameMissing.empty() ? "" : ", ") + sp.font;
       cf.SetFontSize(ATETextDOM::Real(sp.size > 0 ? sp.size : 12));
       if (para && para->leadingMode != flyhand::Paragraph::Auto) {
         const double size = sp.size > 0 ? sp.size : 12;
@@ -559,6 +563,10 @@ private:
         cf.SetFillColor(ATE::IApplicationPaint(paintRef));
       r.ReplaceOrAddLocalCharFeatures(cf);
     }
+
+    // The Layers panel shows which fonts were not installed, so they can be found and replaced.
+    if (!frameMissing.empty())
+      sAIArt->SetArtName(frame, ai::UnicodeString::FromUTF8("Falta: " + frameMissing));
 
     if (std::fabs(t.rotate) > 0.01) {
       // FreeHand angles are clockwise on a y-down page; rotate about the box centre.

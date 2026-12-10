@@ -74,6 +74,7 @@ private:
   Model &m_model;
   librevenge::RVNGPropertyList m_style;
   bool m_inText = false, m_spanOpen = false;
+  double m_scaleX = 1, m_scaleY = 1;
   Item m_text;
   Span m_lastSpan;
 };

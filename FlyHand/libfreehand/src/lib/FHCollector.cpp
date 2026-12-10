@@ -1437,6 +1437,12 @@ void libfreehand::FHCollector::_outputCompositePath(const libfreehand::FHComposi
           fhPath.setGraphicStyleId(compositePath->m_graphicStyleId);
       }
     }
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+    // FlyHand: a composite path is painted with its own style, not with the style of its first
+    // member (letters converted to paths, logos).
+    if (compositePath->m_graphicStyleId)
+      fhPath.setGraphicStyleId(compositePath->m_graphicStyleId);
+#endif
     _outputPath(&fhPath, painter);
   }
 }
@@ -1574,6 +1580,11 @@ void libfreehand::FHCollector::_outputTextObject(const libfreehand::FHTextObject
       #ifdef FLYHAND_NATIVE_CLIP_GROUPS
       textObjectProps.insert("flyhand:cx", xmid); // FlyHand: exact centre of the text box
       textObjectProps.insert("flyhand:cy", ymid);
+      if (!useShapeBox && width > 0 && height > 0)
+      {
+        textObjectProps.insert("flyhand:scale-x", finalWidth / width, librevenge::RVNG_GENERIC);
+        textObjectProps.insert("flyhand:scale-y", finalHeight / height, librevenge::RVNG_GENERIC);
+      }
       #endif
       painter->startTextObject(textObjectProps);
 
@@ -1992,6 +2003,11 @@ void libfreehand::FHCollector::_outputDisplayText(const libfreehand::FHDisplayTe
   #ifdef FLYHAND_NATIVE_CLIP_GROUPS
   textObjectProps.insert("flyhand:cx", xmid); // FlyHand: exact centre of the text box
   textObjectProps.insert("flyhand:cy", ymid);
+  if (displayText->m_width > 0 && displayText->m_height > 0)
+  {
+    textObjectProps.insert("flyhand:scale-x", width / displayText->m_width, librevenge::RVNG_GENERIC);
+    textObjectProps.insert("flyhand:scale-y", height / displayText->m_height, librevenge::RVNG_GENERIC);
+  }
   #endif
   painter->startTextObject(textObjectProps);
 
@@ -2022,6 +2038,13 @@ void libfreehand::FHCollector::_outputDisplayText(const libfreehand::FHDisplayTe
   default:
     break;
   }
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+  if (charProps.m_leading<-0.5 && charProps.m_leading>-1.5) // FlyHand: FreeHand 3 "solid" leading
+  {
+    paraPropList.insert("flyhand:leading-type", 2);
+    paraPropList.insert("flyhand:leading", 1.0, librevenge::RVNG_GENERIC);
+  }
+#endif
   if (charProps.m_leading>0)
     paraPropList.insert("fo:line-height",charProps.m_leading,librevenge::RVNG_POINT);
   else
@@ -2079,6 +2102,13 @@ void libfreehand::FHCollector::_outputDisplayText(const libfreehand::FHDisplayTe
 #if 0
       paraPropList.clear();
       _appendParagraphProperties(paraPropList, paraProps);
+#endif
+#ifdef FLYHAND_NATIVE_CLIP_GROUPS
+      if (charProps.m_leading<-0.5 && charProps.m_leading>-1.5) // FlyHand: FreeHand 3 "solid" leading
+      {
+        paraPropList.insert("flyhand:leading-type", 2);
+        paraPropList.insert("flyhand:leading", 1.0, librevenge::RVNG_GENERIC);
+      }
 #endif
       if (charProps.m_leading>0)
         paraPropList.insert("fo:line-height",charProps.m_leading,librevenge::RVNG_POINT);
