@@ -1901,6 +1901,12 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `feca6e9104` [M159] Blink, se suelta el *backing* al redimensionar al mismo tamaño un *canvas* contaminado**
+  (main `ed1329bff7`; crbugs 595017874, 592798710, 593151090; Change-Id `I7bccb17695…`, 10-12). Con `canvas.width =
+  canvas.width` sobre un *canvas* con contenido de otro origen, se reutilizaba la SharedImage y una lectura posterior
+  podía ver aún los píxeles de otro origen si fallaba el orden de los *SyncToken*. Gravedad sin publicar; Mac y Linux,
+  renderizador. **No aplica limpio a la 156** (fallan los tres ficheros) y se apoya en crrev 8722196. Se espera su merge
+  M156; diff en el scratchpad `n1405b/canvas/canvas.diff`.
 - **578048203 (159 Alto «revisar», CVE-2026-147873, recurso sin inicializar en WebXR): sin arreglo identificable.** El
   único commit con ese bug, main `404f110c18` («WebXR: Always force layer shared images to clear», 28-10), se revirtió
   el mismo día (main `07ededd98a`, por fallos en Android) y no hay *reland* en main hasta el 10-11 ni commit con ese bug
