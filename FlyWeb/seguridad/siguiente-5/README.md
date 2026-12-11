@@ -2081,6 +2081,12 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `2452f0ec77` [M159] SVG/SMIL, sin uso tras liberar en `ElementSMILAnimations::RemoveAnimation()`** (main
+  `d9339ed0d5`; crbugs 590698692, 589666181; 11-12). Se guardaba un iterador de `sandwiches_` mientras
+  `SMILAnimationSandwich::Remove()` llamaba a `ClearAnimationValue()`, que puede cambiar ese mapa (por ejemplo, con
+  `<feImage href>` animado). Gravedad sin publicar; Mac y Linux, renderizador. **No aplica limpio a la 156** (falla
+  `svg_animation_element.cc`; Brave no toca estos ficheros); se espera el merge M156. Diff en el scratchpad
+  `n1105b/sm.diff`.
 - **8154 `0add0a0a31` [M159] Blink, `Document::CheckCompletedInternal()` se aplaza con el *script* prohibido** (main
   `fae17f7a71`; crbugs 594603239, 591409498; 11-12). Llamarla de forma síncrona durante el estilo o el *layout* podía
   entrar en `DispatchLoadEventAndFinalize()`, lanzar eventos `load` o un `UpdateStyleAndLayout()` anidado en un documento
