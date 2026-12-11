@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0102` | **`6363a3f142`** (tras `0101`: `38d4e95f15`; tras `0100`: `cab0d2c114`; tras `0099`: `3a3222ab8c`; tras `0098`: `7d3255215b`; tras `0097`: `3bf78a9a42`; tras `0096`: `f0a35839f8`; tras `0095`: `3c48067876`; tras `0094`: `034245bd29`; tras `0093`: `561a13f036`; tras `0092`: `0be477477b`; tras `0091`: `7d1a036052`; tras `0090`: `4f485a70ee`; tras `0089`: `ab916e2da4`; tras `0088`: `38495d4e89`; tras `0087`: `8d3982e157`; tras `0086`: `507e1cdca8`; tras `0085`: `5837d4984e`; tras `0084`: `d474b256b6`; tras `0083`: `212c368ef6`; tras `0082`: `5c8fdcc52a`; tras `0081`: `8d28cf9174`; tras `0080`: `38fc8c118d`; tras `0079`: `87a984f012`; tras `0078`: `0eafd85c6b`; tras `0077`: `c303e1c7d9`; tras `0076`: `e4c2084223`; tras `0075`: `a5dc72a5e3`; tras `0074`: `411fcd014d`; tras `0073`: `237f26f9fa`; tras `0072`: `62bb4041bf`; tras `0071`: `241b98d7a8`; tras `0070`: `182dd482f1`; tras `0069`: `8ba2ea9f93`; tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0105` | **`d398d7af34`** (tras `0104`: `41aa2df2a7`; tras `0103`: `2cadb9a41f`; tras `0102`: `6363a3f142`; tras `0101`: `38d4e95f15`; tras `0100`: `cab0d2c114`; tras `0099`: `3a3222ab8c`; tras `0098`: `7d3255215b`; tras `0097`: `3bf78a9a42`; tras `0096`: `f0a35839f8`; tras `0095`: `3c48067876`; tras `0094`: `034245bd29`; tras `0093`: `561a13f036`; tras `0092`: `0be477477b`; tras `0091`: `7d1a036052`; tras `0090`: `4f485a70ee`; tras `0089`: `ab916e2da4`; tras `0088`: `38495d4e89`; tras `0087`: `8d3982e157`; tras `0086`: `507e1cdca8`; tras `0085`: `5837d4984e`; tras `0084`: `d474b256b6`; tras `0083`: `212c368ef6`; tras `0082`: `5c8fdcc52a`; tras `0081`: `8d28cf9174`; tras `0080`: `38fc8c118d`; tras `0079`: `87a984f012`; tras `0078`: `0eafd85c6b`; tras `0077`: `c303e1c7d9`; tras `0076`: `e4c2084223`; tras `0075`: `a5dc72a5e3`; tras `0074`: `411fcd014d`; tras `0073`: `237f26f9fa`; tras `0072`: `62bb4041bf`; tras `0071`: `241b98d7a8`; tras `0070`: `182dd482f1`; tras `0069`: `8ba2ea9f93`; tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0011` | **`8cc51bb304`** (tras `0010`: `00322108a3`; tras `0009`: `2bedf2fa18`; tras `0008`: `f68458fba0`; tras `0007`: `31bd07df1f`; tras `0006`: `ab420f1295`; tras `0005`: `748233467f`; tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0003` | **`f438b818dd`** (tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
@@ -1695,6 +1695,56 @@ merge no toca.
 - **Para LOCAL y D8-LINUX:** `browser_tests` con `--gtest_filter='*PDFExtension*'` y las pruebas WebUI del visor
   (`chrome/test/data/pdf/post_message_proxy_test.ts`, `ink2_test.ts`).
 
+## `chromium/0103`: [M156] Blink, invalidación de estilo en `moveBefore` de nodos *slotted* (crbugs 576125502, 577329463)
+
+Merge oficial 8078 **`4d5e5d1c1b`** (10-12; main `3bea7d665d`; Change-Id `I4d90ae0bf0…`; bugs 594897515, 576125502 y
+577329463). Gravedad sin publicar. Aplica limpio, con sus pruebas, con autor y fechas originales. Verificado con
+`git apply --cached` sobre `6363a3f142`: árbol **`2cadb9a41f`**. Brave no parchea ni sustituye estos ficheros.
+
+- **El fallo:** al mover con `moveBefore` un elemento *slotted* entre el *slot* y el *host* sin cambiar su padre en el
+  árbol plano, se evitaban invalidaciones de estilo con asignaciones de *slot* ya caducadas y quedaba estilo obsoleto.
+- **El arreglo:** se relajan las condiciones para llamar a `ParentSlotChanged()` en
+  `HTMLSlotElement::UpdateFlatTreeNodeDataForAssignedNodes` y se invalida lo que hace falta.
+- **Alcance:** Mac y Linux, renderizador.
+- **Para LOCAL y D8-LINUX:** `blink_unittests` con
+  `--gtest_filter='*MoveElementBetweenShadowHostAndSlot*'`.
+
+## `chromium/0104`: [M156] Blink, sin eventos `blur`/`change` al quitar un elemento mientras el *script* está prohibido (crbug 593057701)
+
+Merge oficial 8078 **`c6143468da`** (10-12; main `21a936d8ed`; Change-Id `I010a6d552c…`; bugs 594197813 y 593057701).
+Sustituye la espera del M159 `0f0fe61558`, que sale de «Pendientes». Gravedad sin publicar. **Adaptado (nota FlyWeb en el
+commit):** solo el bloque de *includes* de `document_test.cc` se ha puesto a mano (la lista de la 156 es otra). Va con autor
+y fechas originales. Verificado con `git apply --cached` sobre `2cadb9a41f`: árbol **`41aa2df2a7`**. Brave tiene
+`chromium_src` y parche sobre `document.cc` y parche sobre `runtime_enabled_features.json5`: su `chromium_src` no define
+macros y sus dos parches siguen aplicando sobre el árbol resultante (comprobado).
+
+- **El fallo:** al quitar un elemento con foco dentro de un `ScriptForbiddenScope` (por ejemplo, al reconstruir el árbol
+  *shadow* de un `<use>` de SVG) se despachaban eventos `blur` y `change` síncronos, y escuchadores nativos como
+  Observable podían reentrar.
+- **El arreglo:** se omiten esos eventos siempre que el *script* esté prohibido, tras una bandera de emergencia estable,
+  y se prohíbe despachar eventos al actualizar árboles *shadow* de `<use>`.
+- **Alcance:** Mac y Linux, renderizador.
+- **Para LOCAL y D8-LINUX:** `blink_unittests` con
+  `--gtest_filter='DocumentTest.RemoveFocusedElementOfSubtreeOmitsBlurWhenScriptForbidden:SVGUseElementTest.RebuildShadowTreeWithFocusedInstanceOmitsBlurEvents'`.
+
+## `chromium/0105`: [M156] Blink, el cursor no se ancla en pseudoelementos (crbug 589701327)
+
+Merge oficial 8078 **`96841650d6`** (10-12; main `a2f044cad5`; Change-Id `I9dbde92798…`; bugs 593676889 y 589701327). Su
+gemelo M159 es 8154 `c056d646ba`. Gravedad sin publicar. Aplica limpio, con sus pruebas, con autor y fechas originales.
+Verificado con `git apply --cached` sobre `41aa2df2a7`: árbol **`d398d7af34`**. El parche de Brave sobre
+`runtime_enabled_features.json5` sigue aplicando.
+
+- **El fallo:** `PositionForPoint()` e `InlineCaretPosition::ToPositionInDOMTreeWithAffinity()` podían crear posiciones
+  ancladas en un `PseudoElement` (por ejemplo, en `::view-transition-group()`), que no es un nodo del DOM normal.
+- **El arreglo:** esas posiciones se llevan al elemento de origen del pseudoelemento.
+- **Alcance:** Mac y Linux, renderizador.
+- **Para LOCAL y D8-LINUX:** `blink_unittests` con
+  `--gtest_filter='CaretPositionTest.DisplayLockedPseudoElementWithPointerEventsNone:CaretPositionTest.BidiAdjustmentNextToInlineBlockPseudoElement'`.
+
+Revisado y **ya cubierto**: 8078 **`6fd717855d`** «[M156] Guard against re-hashing in SVGResource::ResourceContainer»
+(crbug 566377255), que ya llevamos desde `3.0.1/chromium/0043` (CVE-2026-121118): el diff entero se revierte limpio sobre
+nuestro árbol.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -2032,11 +2082,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   pintar un subárbol de recurso SVG (máscara, patrón, `feImage`) durante el *PrePaint*, y eso podía forzar estilo y
   *layout* síncronos en un momento inseguro. Gravedad sin publicar; Mac y Linux, renderizador. **No aplica limpio a la 156**
   (fallan `replaced_painter.cc` y su prueba); se espera el merge M156. Diff en el scratchpad `n2105c/sel.diff`.
-- **8154 `0f0fe61558` [M159] Blink, sin eventos `blur`/`change` al quitar un elemento mientras el *script* está prohibido**
-  (main `21a936d8ed`; crbugs 594197711, 593057701; Change-Id `I010a6d552c…`, 10-12). Al reconstruir el árbol *shadow* de un
-  `<use>` de SVG dentro de un `ScriptForbiddenScope` se despachaban eventos síncronos, y escuchadores nativos como
-  Observable podían reentrar. Familia del `e23ce88c0c` de arriba. Gravedad sin publicar; Mac y Linux, renderizador.
-  **No aplica limpio a la 156** (falla `document.cc`); se espera el merge M156. Diff en el scratchpad `n1905b/bl.diff`.
 - **8154 `e23ce88c0c` [M159] Blink, `ObservableEventListener::Invoke()` bloqueado bajo `ScriptForbiddenScope`** (main
   `2a61311230`; crbugs 579285865, 594465372; Change-Id `I238781d9c5…`, 10-12). Los *pipelines* de `EventTarget.when()`
   podían ejecutarse dentro de un `ScriptForbiddenScope` y llegar a *getters* de JS. Gravedad sin publicar; Mac y Linux,
