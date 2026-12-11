@@ -2159,6 +2159,14 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `d579f95ab9` [M159] Red, TLS 1.2 *False Start* desactivado por defecto** (main `d5febccf3e`; crbugs 595949497,
+  594371204; Change-Id `Ic6266e4880…`, 11-12). *False Start* manda datos de la aplicación antes de comprobar el `Finished`
+  del servidor, y eso permite a un atacante en medio rebajar el cifrado a una curva débil. El arreglo deja de poner
+  `SSL_MODE_ENABLE_FALSE_START` en `SSLClientSocketImpl`, con el interruptor `kSuppressTLS12FalseStart` (activado por
+  defecto). Gravedad sin publicar; Mac y Linux, red. **No aplica limpio a la 156** (fallan `net/base/features.cc` y
+  `.h`). Brave tiene `chromium_src` para `net/base/features.cc`, `net/base/features.h` y
+  `net/socket/ssl_client_socket_impl.cc`: al montarlo, comprobar que siguen compilando con el cambio. Se espera su merge
+  M156; diff en el scratchpad `n1905c/tls.diff`.
 - **8154 `0add0a0a31` [M159] Blink, `Document::CheckCompletedInternal()` se aplaza con el *script* prohibido** (main
   `fae17f7a71`; crbugs 594603239, 591409498; 11-12). Llamarla de forma síncrona durante el estilo o el *layout* podía
   entrar en `DispatchLoadEventAndFinalize()`, lanzar eventos `load` o un `UpdateStyleAndLayout()` anidado en un documento
