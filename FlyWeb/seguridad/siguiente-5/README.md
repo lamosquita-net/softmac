@@ -2183,6 +2183,12 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   `.h`). Brave tiene `chromium_src` para `net/base/features.cc`, `net/base/features.h` y
   `net/socket/ssl_client_socket_impl.cc`: al montarlo, comprobar que siguen compilando con el cambio. Se espera su merge
   M156; diff en el scratchpad `n1905c/tls.diff`.
+- **8154 `71949f9b81` [M159] Blink, las *callbacks* de Streams conservan el contexto *incumbent*** (main `3032b762cd`;
+  crbugs 596058771, 589392161; Change-Id `Ifc5be119d4…`, 11-12). Las funciones de fuente, sumidero, transformador y
+  estrategia de cola se invocaban sin el *incumbent* de respaldo, de modo que una llamada síncrona (por ejemplo, la
+  cancelación de un `pipeTo` al abortar una navegación entre orígenes) podía atribuirse al llamante equivocado. Gravedad
+  sin publicar; Mac y Linux, renderizador. **El diff de main aplica limpio a la 156** (con su prueba unitaria y dos WPT);
+  se espera el merge M156. Diff en el scratchpad `n2105d/st.diff`.
 - **8154 `0add0a0a31` [M159] Blink, `Document::CheckCompletedInternal()` se aplaza con el *script* prohibido** (main
   `fae17f7a71`; crbugs 594603239, 591409498; 11-12). Llamarla de forma síncrona durante el estilo o el *layout* podía
   entrar en `DispatchLoadEventAndFinalize()`, lanzar eventos `load` o un `UpdateStyleAndLayout()` anidado en un documento
