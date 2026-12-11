@@ -1,0 +1,101 @@
+From 00aa06afb90b1b74b7438b183eebd08aa7b5d140 Mon Sep 17 00:00:00 2001
+From: Matt Jones <mdjones@chromium.org>
+Date: Fri, 11 Dec 2026 17:35:16 +0000
+Subject: [PATCH] [M156] [Commerce] Guard CommerceUiTabHelper against
+ re-entrant destruction
+
+Original change's description:
+> [Commerce] Guard CommerceUiTabHelper against re-entrant destruction
+>
+> Avoid holding a raw SidePanelEntry pointer across SidePanelUI::Close()
+> in MakeShoppingInsightsSidePanelUnavailable(). In instances where
+> `Close` would be called, the weak pointer is checked after to ensure the
+> object is still alive before accessing its state. Triggering this bug
+> involves using UI automator to close the tab while the side panel
+> close event is being handled.
+>
+> Bug: 584266380
+> Change-Id: I0b2d7a5ff21750f3d2fdf2d2b49e5792c34f4b60
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8830950
+> Reviewed-by: Ayman Almadhoun <ayman@chromium.org>
+> Commit-Queue: Matthew Jones <mdjones@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1764973}
+
+(cherry picked from commit f14df771397b13fc16ebdf8501ee1fc69e52a2eb)
+
+Bug: 595016914,584266380
+Change-Id: I0b2d7a5ff21750f3d2fdf2d2b49e5792c34f4b60
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8955238
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Reviewed-by: Ayman Almadhoun <ayman@chromium.org>
+Commit-Queue: Matthew Jones <mdjones@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2727}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../ui/commerce/commerce_ui_tab_helper.cc      | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/chrome/browser/ui/commerce/commerce_ui_tab_helper.cc b/chrome/browser/ui/commerce/commerce_ui_tab_helper.cc
+index 466e146ca8..f57b3737e4 100644
+--- a/chrome/browser/ui/commerce/commerce_ui_tab_helper.cc
++++ b/chrome/browser/ui/commerce/commerce_ui_tab_helper.cc
+@@ -161,7 +161,11 @@ void CommerceUiTabHelper::DidFinishNavigation(
+   icon_use_recorded_for_page_.clear();
+   price_insights_label_type_ = PriceInsightsIconLabelType::kNone;
+ 
++  base::WeakPtr<CommerceUiTabHelper> weak_this = weak_ptr_factory_.GetWeakPtr();
+   MakeShoppingInsightsSidePanelUnavailable();
++  if (!weak_this) {
++    return;
++  }
+ 
+   if (!shopping_service_) {
+     return;
+@@ -178,6 +182,9 @@ void CommerceUiTabHelper::DidFinishNavigation(
+       commerce::IsPriceInsightsEligible(shopping_service_->GetAccountChecker());
+   if (is_price_insights_eligible) {
+     UpdatePriceInsightsIconView();
++    if (!weak_this) {
++      return;
++    }
+   }
+ 
+   if (is_price_insights_eligible) {
+@@ -374,11 +381,18 @@ void CommerceUiTabHelper::OnPriceInsightsIconClicked() {
+       SidePanelEntryKey(SidePanelEntry::Id::kShoppingInsights));
+   DCHECK(entry);
+ 
++  base::WeakPtr<CommerceUiTabHelper> weak_this = weak_ptr_factory_.GetWeakPtr();
+   if (side_panel_ui->IsSidePanelEntryShowing(
+           SidePanelEntryKey(SidePanelEntryId::kShoppingInsights))) {
+     side_panel_ui->Close();
++    if (!weak_this) {
++      return;
++    }
+   } else {
+     side_panel_ui->Show(SidePanelEntryId::kShoppingInsights);
++    if (!weak_this) {
++      return;
++    }
+     if (price_insights_info_.has_value()) {
+       base::UmaHistogramEnumeration("Commerce.PriceInsights.OmniboxIconClicked",
+                                     price_insights_label_type_);
+@@ -414,11 +428,15 @@ void CommerceUiTabHelper::MakeShoppingInsightsSidePanelUnavailable() {
+     return;
+   }
+ 
++  base::WeakPtr<CommerceUiTabHelper> weak_this = weak_ptr_factory_.GetWeakPtr();
+   auto* side_panel_ui = GetSidePanelUI();
+   if (side_panel_ui && side_panel_ui->IsSidePanelEntryShowing(entry->key())) {
+     side_panel_ui->Close();
+     base::RecordAction(base::UserMetricsAction(
+         "Commerce.PriceInsights.NavigationClosedSidePanel"));
++    if (!weak_this) {
++      return;
++    }
+   }
+ 
+   side_panel_registry_->Deregister(entry->key());
+-- 
+2.43.0
+
