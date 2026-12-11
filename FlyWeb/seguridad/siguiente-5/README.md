@@ -2067,6 +2067,12 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `0add0a0a31` [M159] Blink, `Document::CheckCompletedInternal()` se aplaza con el *script* prohibido** (main
+  `fae17f7a71`; crbugs 594603239, 591409498; 11-12). Llamarla de forma síncrona durante el estilo o el *layout* podía
+  entrar en `DispatchLoadEventAndFinalize()`, lanzar eventos `load` o un `UpdateStyleAndLayout()` anidado en un documento
+  padre y dejar que el JS de la página cambiara el DOM mientras otro marco estaba en `PerformLayout()`. Gravedad sin
+  publicar; Mac y Linux, renderizador. **No aplica limpio a la 156** (falla `document.cc`; Brave también parchea ese
+  fichero); se espera el merge M156. Diff en el scratchpad `n0105b/cc.diff`.
 - **8154 `ee536829b1` [M159] base, los hilos POSIX arrancan con el entorno de coma flotante por defecto** (main
   `177d52a31f`; crbugs 595017002, 578297817; 10-12). Un hilo creado mientras su creador tenía activado
   *flush-to-zero*/*denormals-are-zero* (p. ej., dentro de un `DenormalDisabler` de audio) heredaba ese estado para siempre,
