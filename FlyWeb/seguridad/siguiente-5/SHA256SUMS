@@ -132,3 +132,4 @@ e66b22ca78492c1e9d4e19443255cf8679ccc369081f3d9a4ddbcb2336a0923d  chromium/0105-
 f159cdb81a13fd00bd37fd2d7705deffe58c227b8e25c3b9355f5b33551d304d  chromium/0108-M156-Live-Caption-Guard-WebContents-in-CaptionBubble.patch
 48b9c4fb4bdc07f893dce92710aec5e6677873c7c555625a5b2b360e14ba73e8  chromium/0109-M156-Erase-empty-sandwich-before-ClearAnimationValue.patch
 d2b3380c484bc497b88163913f9621bc4953e78054bbd1b65309b6eceb0f3842  chromium/0110-M156-Commerce-Guard-CommerceUiTabHelper-against-re-e.patch
+d54fc4f637872564dff4611cce9ba3ab50f74ece33c6f0177cb3546d9e15effb  chromium/0111-M156-Do-not-advance-pseudo_ancestor_index-on-failed-.patch
