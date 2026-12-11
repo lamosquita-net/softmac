@@ -130,3 +130,4 @@ e66b22ca78492c1e9d4e19443255cf8679ccc369081f3d9a4ddbcb2336a0923d  chromium/0105-
 5af86e28fa23233b5b0c838a868367fd417e0279414e318a74e4c5cdb4922211  brave-core/0012-v8-address-pushed-gap-resolver-temp-slots-via-SP-2b5.patch
 3220b4d8b0629372ff1b04a4a8544a850e070b987978c42f78bf6898ba396e20  chromium/0107-M156-gpu-Reject-ReadPixels-with-a-row-pitch-256MiB-i.patch
 f159cdb81a13fd00bd37fd2d7705deffe58c227b8e25c3b9355f5b33551d304d  chromium/0108-M156-Live-Caption-Guard-WebContents-in-CaptionBubble.patch
+48b9c4fb4bdc07f893dce92710aec5e6677873c7c555625a5b2b360e14ba73e8  chromium/0109-M156-Erase-empty-sandwich-before-ClearAnimationValue.patch
