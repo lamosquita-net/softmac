@@ -2189,6 +2189,12 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   cancelación de un `pipeTo` al abortar una navegación entre orígenes) podía atribuirse al llamante equivocado. Gravedad
   sin publicar; Mac y Linux, renderizador. **El diff de main aplica limpio a la 156** (con su prueba unitaria y dos WPT);
   se espera el merge M156. Diff en el scratchpad `n2105d/st.diff`.
+- **8154 `ec3c50a105` [M159] Blink, `ObservableEventListener` conserva el contexto *incumbent*** (main `57659f8c67`;
+  crbugs 596058771, 589392161; Change-Id `I81dbe6a037…`, 11-12). Mismo bug que `71949f9b81` (Streams): los *listeners*
+  de `EventTarget.when()` despachaban sin el *incumbent* de respaldo de la suscripción, y un evento síncrono desde otro
+  marco podía heredar el contexto del llamante de fuera. Gravedad sin publicar; Mac y Linux, renderizador. **El diff de
+  main aplica limpio a la 156** (con dos WPT); toca `observable.cc`, como `e23ce88c0c` (también en espera): al llegar los
+  merges, montarlos en el orden de la rama. Se espera el merge M156. Diff en el scratchpad `n2205c/ob.diff`.
 - **8154 `0add0a0a31` [M159] Blink, `Document::CheckCompletedInternal()` se aplaza con el *script* prohibido** (main
   `fae17f7a71`; crbugs 594603239, 591409498; 11-12). Llamarla de forma síncrona durante el estilo o el *layout* podía
   entrar en `DispatchLoadEventAndFinalize()`, lanzar eventos `load` o un `UpdateStyleAndLayout()` anidado en un documento
