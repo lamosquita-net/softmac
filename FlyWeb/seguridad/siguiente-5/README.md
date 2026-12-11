@@ -2145,6 +2145,11 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 
 Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 
+- **8154 `acb6ca5a98` [M159] Commerce, `CommerceUiTabHelper` resiste su destrucción reentrante** (main `f14df77139`;
+  crbugs 595016782, 584266380; 11-12). `MakeShoppingInsightsSidePanelUnavailable()` guardaba un puntero crudo a
+  `SidePanelEntry` a través de `SidePanelUI::Close()`, que puede destruir la pestaña (uso tras liberar en el navegador).
+  Gravedad sin publicar; Mac y Linux. **No aplica limpio a la 156** (falla `commerce_ui_tab_helper.cc`); se espera su
+  merge M156. Diff de main en el scratchpad `n1705b/cm.diff`.
 - **8154 `0add0a0a31` [M159] Blink, `Document::CheckCompletedInternal()` se aplaza con el *script* prohibido** (main
   `fae17f7a71`; crbugs 594603239, 591409498; 11-12). Llamarla de forma síncrona durante el estilo o el *layout* podía
   entrar en `DispatchLoadEventAndFinalize()`, lanzar eventos `load` o un `UpdateStyleAndLayout()` anidado en un documento
