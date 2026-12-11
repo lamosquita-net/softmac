@@ -16,7 +16,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 |---|---|---|---|
 | chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0106` | **`ab486f9e7e`** (tras `0105`: `d398d7af34`; tras `0104`: `41aa2df2a7`; tras `0103`: `2cadb9a41f`; tras `0102`: `6363a3f142`; tras `0101`: `38d4e95f15`; tras `0100`: `cab0d2c114`; tras `0099`: `3a3222ab8c`; tras `0098`: `7d3255215b`; tras `0097`: `3bf78a9a42`; tras `0096`: `f0a35839f8`; tras `0095`: `3c48067876`; tras `0094`: `034245bd29`; tras `0093`: `561a13f036`; tras `0092`: `0be477477b`; tras `0091`: `7d1a036052`; tras `0090`: `4f485a70ee`; tras `0089`: `ab916e2da4`; tras `0088`: `38495d4e89`; tras `0087`: `8d3982e157`; tras `0086`: `507e1cdca8`; tras `0085`: `5837d4984e`; tras `0084`: `d474b256b6`; tras `0083`: `212c368ef6`; tras `0082`: `5c8fdcc52a`; tras `0081`: `8d28cf9174`; tras `0080`: `38fc8c118d`; tras `0079`: `87a984f012`; tras `0078`: `0eafd85c6b`; tras `0077`: `c303e1c7d9`; tras `0076`: `e4c2084223`; tras `0075`: `a5dc72a5e3`; tras `0074`: `411fcd014d`; tras `0073`: `237f26f9fa`; tras `0072`: `62bb4041bf`; tras `0071`: `241b98d7a8`; tras `0070`: `182dd482f1`; tras `0069`: `8ba2ea9f93`; tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
-| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0011` | **`8cc51bb304`** (tras `0010`: `00322108a3`; tras `0009`: `2bedf2fa18`; tras `0008`: `f68458fba0`; tras `0007`: `31bd07df1f`; tras `0006`: `ab420f1295`; tras `0005`: `748233467f`; tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
+| brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0012` | **`d554f233ee`** (tras `0011`: `8cc51bb304`; tras `0010`: `00322108a3`; tras `0009`: `2bedf2fa18`; tras `0008`: `f68458fba0`; tras `0007`: `31bd07df1f`; tras `0006`: `ab420f1295`; tras `0005`: `748233467f`; tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0003` | **`f438b818dd`** (tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
 | ANGLE (`third_party/angle`) | `db885a866b` (gitlink `271bafce16` de LOCAL, el de la 3.1.4) | `angle/0001`–`0006` | **`5e49f0f00b`** (tras `0005`: `dbb54178fb`; tras `0004`: `a064278a48`; tras `0003`: `31d3381961`; tras `0002`: `14ccf098b0`; tras `0001`: `5af5627554`) |
 | ICU (`third_party/icu`) | `c66ba5d8cd` (el de la 156, sin parches) | `icu/0001` | **`a606a9d8c8`** |
@@ -1939,6 +1939,22 @@ nuestra V8 parte de la 15.6.75.66). Va con autor y fechas originales en `v8t` (`
 - **Época de caché:** no hace falta; no cambia el código generado.
 - **Para D8-LINUX:** `cctest` e inspector `regress/regress-589412816`.
 
+## `brave-core/0012`: V8, las ranuras temporales del *gap resolver* se direccionan desde SP (crbug 592265138)
+
+**Merge oficial a la 15.6 `2b5549d293`** (15.6.75.113; main `154c344c90`; Change-Id `Ic8e4c469bb…`; bugs 593677369 y
+592265138; 11-12). Gravedad sin publicar. Aplica limpio, con sus pruebas, con autor y fechas originales en `v8t`
+(`3f798097`). Sustituye a la espera del merge 15.9 `f6588ace60` (quitado de «Pendientes»). Verificado con
+`git apply --cached` sobre `8cc51bb304`: árbol **`d554f233ee`**.
+
+- **El fallo:** al resolver ciclos de movimientos, `CodeGenerator::Push`/`Pop` reservan ranuras temporales bajando SP,
+  pero `FrameAccessState::GetFrameOffset` las direccionaba desde FP. Tras un cambio dinámico de SP
+  (`kArchPrepareCallCFunction` o `kArchSetStackPointer`) pisaban el SP guardado, los argumentos de la llamada a C o la
+  pila anterior: corrupción de pila en código optimizado.
+- **El arreglo:** las ranuras por debajo del marco estático se direccionan desde SP. Pruebas: cctest
+  `test-code-generator.cc` (`GapMoveTempStackSlotAfterPrepareCallCFunction`, `GapMoveTempStackSlotAfterSetStackPointer`).
+- **Época de caché:** cambia código optimizado (TurboFan/Turboshaft, también Wasm); misma nota que `brave-core/0001`.
+- **Para D8-LINUX:** `cctest` (las dos pruebas nuevas de `test-code-generator.cc`).
+
 ## `skia/0001`: [M156] Skia, `FilterResult::analyzeBounds()` y la incoherencia entero/flotante (crbugs 580868051, 587060387)
 
 Merge oficial de Skia `chrome/m156` **`964be3829`** (08-12; main `a04a71f69f`; Change-Id `I7d523ce478…`; bugs 592896493,
@@ -2156,13 +2172,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   WebSocket de depuración desde su origen. Gravedad sin publicar; Mac y Linux. **No aplica limpio a la 156** (fallan
   `devtools_http_handler.cc` y su prueba; `net/server/http_server.*` sí). Se espera su merge M156; diff en el scratchpad
   `n2005/dt.diff`.
-- **V8 15.9 `f6588ace60` [M159] [compiler], ranuras temporales del *gap resolver* direccionadas desde SP** (crbugs
-  592265138, 593677044; main `154c344c90`; Change-Id `Ic8e4c469bb…`, 09-12). Tras ajustes dinámicos de SP, las ranuras
-  temporales de los ciclos de movimientos se direccionaban desde FP y pisaban el área de argumentos o la pila anterior
-  (corrupción de pila en código optimizado). Gravedad sin publicar. El código de `frame.cc` aplica a nuestra 15.6; la
-  prueba (`test/unittests/compiler/code-generator-unittest.cc`) no existe en la 15.6. Se espera su merge a la 15.6; diff
-  en el scratchpad `n1205/v8/gap.diff`. (El puerto loong64 `87cf1eea3c` de 590922486 no aplica; su original x64 ya lo
-  llevamos: roll de la 3.1.3 a 15.6.75.66 y `siguiente-2/brave-core/0004`.)
 - **8154 `1bccae4f3b` [M159] Red, los `ConnectJob` ya no se destruyen unos a otros de forma reentrante** (crbug 589666177;
   bug de merge 593322287; main `37c70c8dcd`; Change-Id `I4b0c00b4f6…`, 08-12; *Pure-Cherry-Pick*). Con DoH,
   `FlushWithError()` vaciaba `jobs_` de cada grupo y destruir un `ConnectJob` podía destruir otros y borrar el grupo que

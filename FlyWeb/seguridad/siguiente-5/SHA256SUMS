@@ -127,3 +127,4 @@ a77fe6bc5b8955e5d8687f389cd94fe6588172c799ef133fe7c8627c6777db35  chromium/0096-
 76231942ab37751148368b4b576d7b6bea64960df062ac012eb0aa9319b2100b  chromium/0104-M156-Omit-blur-events-on-removal-while-script-is-for.patch
 e66b22ca78492c1e9d4e19443255cf8679ccc369081f3d9a4ddbcb2336a0923d  chromium/0105-M156-Avoid-anchoring-caret-positions-on-PseudoElemen.patch
 40aa3d8b66257362f0a28ccc8bec9fc97959389767916a95711912b9c21fdc70  chromium/0106-M156-Blink-Use-cached_content_id_-in-CN2DRP-OnFlushF.patch
+5af86e28fa23233b5b0c838a868367fd417e0279414e318a74e4c5cdb4922211  brave-core/0012-v8-address-pushed-gap-resolver-temp-slots-via-SP-2b5.patch
