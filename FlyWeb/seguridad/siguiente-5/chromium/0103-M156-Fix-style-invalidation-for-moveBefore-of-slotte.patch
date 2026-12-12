@@ -1,0 +1,489 @@
+From f566c3114450f2d9b3613fe7cd428b7621c65d06 Mon Sep 17 00:00:00 2001
+From: Stefan Zager <szager@chromium.org>
+Date: Thu, 10 Dec 2026 23:17:43 +0000
+Subject: [PATCH] [M156] Fix style invalidation for moveBefore of slotted nodes
+
+Original change's description:
+> Fix style invalidation for moveBefore of slotted nodes
+>
+> When a slotted element (either assigned or fallback) moves between
+> the slot element and the shadow-host in a way that does not change
+> the element's flat tree parent, two things go wrong:
+>
+> - The code that tries to avoid style invalidations during a
+> state-preserving move is based on stale slot assignments, and fails
+> to apply necessary style invalidations. Fixed by loosening the
+> conditions for calling ParentSlotChanged() in
+> HTMLSlotElement::UpdateFlatTreeNodeDataForAssignedNodes.
+>
+> - The IsInCanvasSubtree flag is cleared aggressively when the element
+> is removed but is not properly re-applied upon insertion because
+> FlatTreeParentChanged() is skipped (because the element's flat tree
+> parent did not change). Fixed by tracking whether a slot element is
+> displaying active fallback or assigned nodes in
+> HTMLSlotElement::flat_tree_children_are_fallback_, and calling
+> ParentSlotChanged() unconditionally when it toggles.
+>
+> Fixed: 576125502,577329463
+> Change-Id: I4d90ae0bf045338470cfa92c6675213191cdd695
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8668537
+> Reviewed-by: Mason Freed <masonf@chromium.org>
+> Commit-Queue: Stefan Zager <szager@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1731027}
+
+(cherry picked from commit 3bea7d665d92f3c9d1d70ad1b3f71cde02cbe3e5)
+
+M156: Take a defensive copy of flat_tree_children_ before calling
+NotifySlottedNodesOfFlatTreeChange() to avoid a UAF when
+ParentSlotChanged() runs synchronously (crrev.com/c/8847526 is not on
+M156; see crbug.com/580848185).
+
+Bug: 594897515,576125502,577329463
+Change-Id: I4d90ae0bf045338470cfa92c6675213191cdd695
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8955340
+Reviewed-by: Stefan Zager <szager@chromium.org>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Reviewed-by: Daniel Murphy <dmurph@chromium.org>
+Commit-Queue: Daniel Murphy <dmurph@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2718}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../html/canvas/html_canvas_element_test.cc   | 134 ++++++++++++++
+ .../renderer/core/html/html_slot_element.cc   |  51 ++++--
+ .../renderer/core/html/html_slot_element.h    |   6 +-
+ .../core/html/html_slot_element_test.cc       | 164 ++++++++++++++++++
+ 4 files changed, 335 insertions(+), 20 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element_test.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element_test.cc
+index 77d7310437..417d63a02f 100644
+--- a/third_party/blink/renderer/core/html/canvas/html_canvas_element_test.cc
++++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element_test.cc
+@@ -1028,6 +1028,140 @@ TEST_P(HTMLCanvasElementTest,
+   EXPECT_TRUE(moved_into_locked_canvas->IsInCanvasSubtree());
+ }
+ 
++// Moving an element between a shadow host and its <slot> in either direction
++// when it is the slot's only flat-tree child switches the slot between
++// assigned-nodes mode and fallback mode without changing the element's
++// flat-tree parent or the slot's flat-tree child list ([target] -> [target]).
++// Both directions must still notify the moved node so its kIsInCanvasSubtree
++// flag is updated.
++TEST_P(HTMLCanvasElementTest, MoveElementBetweenShadowHostAndSlotKeepsFlag) {
++  // Avoid whitespace as direct children of the shadow hosts, since whitespace
++  // text nodes would be assigned to the unnamed <slot> and prevent fallback.
++  GetDocument().body()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
++    <canvas content="drawable">
++      <div drawable id="drawable">
++        <div id="host1"><template shadowrootmode="open">
++          <slot id="slot1"></slot>
++        </template><div id="slotted1">
++          <div id="slotted_child1"></div>
++        </div></div>
++        <div id="host2"><template shadowrootmode="open">
++          <slot id="slot2"></slot>
++        </template><div id="slotted2">
++          <div id="slotted_child2"></div>
++        </div></div>
++        <div id="host3"><template shadowrootmode="open">
++          <slot id="slot3">
++            <div id="fallback1">
++              <div id="fallback_child1"></div>
++            </div>
++          </slot>
++        </template></div>
++        <div id="host4"><template shadowrootmode="open">
++          <slot id="slot4">
++            <div id="fallback2">
++              <div id="fallback_child2"></div>
++            </div>
++          </slot>
++        </template></div>
++      </div>
++    </canvas>
++    <div id="other"></div>
++  )HTML");
++  UpdateAllLifecyclePhasesForTest();
++
++  auto* other = GetDocument().getElementById(AtomicString("other"));
++  auto* host1 = GetDocument().getElementById(AtomicString("host1"));
++  auto* slotted1 = GetDocument().getElementById(AtomicString("slotted1"));
++  auto* slotted_child1 =
++      GetDocument().getElementById(AtomicString("slotted_child1"));
++  auto* slot1 = host1->GetShadowRoot()->getElementById(AtomicString("slot1"));
++
++  auto* host2 = GetDocument().getElementById(AtomicString("host2"));
++  auto* slotted2 = GetDocument().getElementById(AtomicString("slotted2"));
++  auto* slotted_child2 =
++      GetDocument().getElementById(AtomicString("slotted_child2"));
++  auto* slot2 = host2->GetShadowRoot()->getElementById(AtomicString("slot2"));
++
++  auto* host3 = GetDocument().getElementById(AtomicString("host3"));
++  auto* slot3 = host3->GetShadowRoot()->getElementById(AtomicString("slot3"));
++  auto* fallback1 =
++      host3->GetShadowRoot()->getElementById(AtomicString("fallback1"));
++  auto* fallback_child1 =
++      host3->GetShadowRoot()->getElementById(AtomicString("fallback_child1"));
++
++  auto* host4 = GetDocument().getElementById(AtomicString("host4"));
++  auto* slot4 = host4->GetShadowRoot()->getElementById(AtomicString("slot4"));
++  auto* fallback2 =
++      host4->GetShadowRoot()->getElementById(AtomicString("fallback2"));
++  auto* fallback_child2 =
++      host4->GetShadowRoot()->getElementById(AtomicString("fallback_child2"));
++
++  ASSERT_TRUE(slotted1->IsInCanvasSubtree());
++  ASSERT_TRUE(slotted_child1->IsInCanvasSubtree());
++  ASSERT_TRUE(slotted2->IsInCanvasSubtree());
++  ASSERT_TRUE(slotted_child2->IsInCanvasSubtree());
++  ASSERT_TRUE(fallback1->IsInCanvasSubtree());
++  ASSERT_TRUE(fallback_child1->IsInCanvasSubtree());
++  ASSERT_TRUE(fallback2->IsInCanvasSubtree());
++  ASSERT_TRUE(fallback_child2->IsInCanvasSubtree());
++
++  // 1. Assigned node -> slot fallback content (via appendChild and moveBefore),
++  //    and slot fallback content -> assigned node (via appendChild and
++  //    moveBefore).
++  slot1->appendChild(slotted1);
++  slot2->moveBefore(slotted2, nullptr, ASSERT_NO_EXCEPTION);
++  host3->appendChild(fallback1);
++  host4->moveBefore(fallback2, nullptr, ASSERT_NO_EXCEPTION);
++
++  UpdateAllLifecyclePhasesForTest();
++
++  EXPECT_TRUE(slotted1->IsInCanvasSubtree());
++  EXPECT_TRUE(slotted_child1->IsInCanvasSubtree());
++  EXPECT_TRUE(slotted2->IsInCanvasSubtree());
++  EXPECT_TRUE(slotted_child2->IsInCanvasSubtree());
++  EXPECT_TRUE(fallback1->IsInCanvasSubtree());
++  EXPECT_TRUE(fallback_child1->IsInCanvasSubtree());
++  EXPECT_TRUE(fallback2->IsInCanvasSubtree());
++  EXPECT_TRUE(fallback_child2->IsInCanvasSubtree());
++
++  // 2. Move each element back in the opposite direction.
++  host1->appendChild(slotted1);
++  host2->moveBefore(slotted2, nullptr, ASSERT_NO_EXCEPTION);
++  slot3->appendChild(fallback1);
++  slot4->moveBefore(fallback2, nullptr, ASSERT_NO_EXCEPTION);
++
++  UpdateAllLifecyclePhasesForTest();
++
++  EXPECT_TRUE(slotted1->IsInCanvasSubtree());
++  EXPECT_TRUE(slotted_child1->IsInCanvasSubtree());
++  EXPECT_TRUE(slotted2->IsInCanvasSubtree());
++  EXPECT_TRUE(slotted_child2->IsInCanvasSubtree());
++  EXPECT_TRUE(fallback1->IsInCanvasSubtree());
++  EXPECT_TRUE(fallback_child1->IsInCanvasSubtree());
++  EXPECT_TRUE(fallback2->IsInCanvasSubtree());
++  EXPECT_TRUE(fallback_child2->IsInCanvasSubtree());
++
++  // 3. Detour an assigned node through an unrelated parent and back into the
++  //    same shadow host in a single task (via appendChild and moveBefore).
++  other->appendChild(slotted1);
++  EXPECT_FALSE(slotted1->IsInCanvasSubtree());
++  EXPECT_FALSE(slotted_child1->IsInCanvasSubtree());
++  host1->appendChild(slotted1);
++
++  other->moveBefore(slotted2, nullptr, ASSERT_NO_EXCEPTION);
++  EXPECT_FALSE(slotted2->IsInCanvasSubtree());
++  EXPECT_FALSE(slotted_child2->IsInCanvasSubtree());
++  host2->moveBefore(slotted2, nullptr, ASSERT_NO_EXCEPTION);
++
++  UpdateAllLifecyclePhasesForTest();
++
++  EXPECT_TRUE(slotted1->IsInCanvasSubtree());
++  EXPECT_TRUE(slotted_child1->IsInCanvasSubtree());
++  EXPECT_TRUE(slotted2->IsInCanvasSubtree());
++  EXPECT_TRUE(slotted_child2->IsInCanvasSubtree());
++}
++
+ // Moving a focused <input type=date> with no suggested value into a canvas
+ // subtree must not rebuild its fields, so slot assignment recalc does not move
+ // focus or run script.
+diff --git a/third_party/blink/renderer/core/html/html_slot_element.cc b/third_party/blink/renderer/core/html/html_slot_element.cc
+index db188fda6e..fb45f6b6df 100644
+--- a/third_party/blink/renderer/core/html/html_slot_element.cc
++++ b/third_party/blink/renderer/core/html/html_slot_element.cc
+@@ -316,23 +316,18 @@ void HTMLSlotElement::UpdateFlatTreeNodeDataForAssignedNodes() {
+   const HeapVector<Member<Node>> assigned_nodes = assigned_nodes_;
+   for (auto& current : assigned_nodes) {
+     bool mark_parent_slot_changed = false;
+-    if (!current->NeedsStyleRecalc() && !current->GetLayoutObject()) {
+-      if (current->IsTextNode() ||
+-          !To<Element>(current.Get())->GetComputedStyle()) {
+-        if (FlatTreeNodeData* node_data = current->GetFlatTreeNodeData()) {
+-          // This invalidation is covering the case where the node did not
+-          // change assignment, but between the assignment recalcs:
+-          //
+-          // 1. The node was removed from the host.
+-          // 2. The node was inserted into a different parent.
+-          // 3. The node was then re-inserted into the original host.
+-          //
+-          // In this case the AssignedSlot() and ComputedStyle and were cleared,
+-          // which means the node still needs to be marked for style recalc, but
+-          // the diffing in RecalcFlatTreeChildren() can not detect this.
+-          mark_parent_slot_changed = !node_data->AssignedSlot();
+-        }
+-      }
++    if (FlatTreeNodeData* node_data = current->GetFlatTreeNodeData()) {
++      // This invalidation is covering the case where the node did not
++      // change assignment, but between the assignment recalcs:
++      //
++      // 1. The node was removed from the host.
++      // 2. The node was inserted into a different parent.
++      // 3. The node was then re-inserted into the original host.
++      //
++      // In this case the AssignedSlot() and ComputedStyle and were cleared,
++      // which means the node still needs to be marked for style recalc, but
++      // the diffing in RecalcFlatTreeChildren() can not detect this.
++      mark_parent_slot_changed = !node_data->AssignedSlot();
+     }
+     FlatTreeNodeData& flat_tree_node_data = current->EnsureFlatTreeNodeData();
+     flat_tree_node_data.SetAssignedSlot(this);
+@@ -393,8 +388,15 @@ void HTMLSlotElement::RecalcFlatTreeChildren() {
+     }
+   }
+ 
++  // Defensive copy to prevent UAF if ParentSlotChanged() triggers synchronous
++  // script that mutates flat_tree_children_. See crbug.com/580848185.
++  const HeapVector<Member<Node>> new_flat_tree_children = flat_tree_children_;
++  bool switched_between_assignment_and_fallback =
++      flat_tree_children_are_fallback_ != assigned_nodes_.empty();
+   NotifySlottedNodesOfFlatTreeChange(old_flat_tree_children,
+-                                     flat_tree_children_);
++                                     new_flat_tree_children,
++                                     switched_between_assignment_and_fallback);
++  flat_tree_children_are_fallback_ = assigned_nodes_.empty();
+ }
+ 
+ void HTMLSlotElement::DispatchSlotChangeEvent() {
+@@ -605,7 +607,18 @@ void HTMLSlotElement::NotifySlottedNodesOfFlatTreeChangeByDynamicProgramming(
+ 
+ void HTMLSlotElement::NotifySlottedNodesOfFlatTreeChange(
+     const HeapVector<Member<Node>>& old_slotted,
+-    const HeapVector<Member<Node>>& new_slotted) {
++    const HeapVector<Member<Node>>& new_slotted,
++    bool switched_between_assignment_and_fallback) {
++  // If we previously used fallback content but now use assigned nodes, or
++  // vice versa, then all nodes need to be notified.
++  if (switched_between_assignment_and_fallback) {
++    probe::DidPerformSlotDistribution(this);
++    for (const auto& node : new_slotted) {
++      node->ParentSlotChanged();
++    }
++    return;
++  }
++
+   if (old_slotted == new_slotted)
+     return;
+   probe::DidPerformSlotDistribution(this);
+diff --git a/third_party/blink/renderer/core/html/html_slot_element.h b/third_party/blink/renderer/core/html/html_slot_element.h
+index 8c05c46d3c..95ac72b549 100644
+--- a/third_party/blink/renderer/core/html/html_slot_element.h
++++ b/third_party/blink/renderer/core/html/html_slot_element.h
+@@ -166,7 +166,8 @@ class CORE_EXPORT HTMLSlotElement final : public HTMLElement {
+ 
+   void NotifySlottedNodesOfFlatTreeChange(
+       const HeapVector<Member<Node>>& old_slotted,
+-      const HeapVector<Member<Node>>& new_slotted);
++      const HeapVector<Member<Node>>& new_slotted,
++      bool switched_between_assignment_and_fallback);
+   static void NotifySlottedNodesOfFlatTreeChangeNaive(
+       const HeapVector<Member<Node>>& old_assigned_nodes,
+       const HeapVector<Member<Node>>& new_assigned_nodes);
+@@ -186,6 +187,9 @@ class CORE_EXPORT HTMLSlotElement final : public HTMLElement {
+ 
+   HeapVector<Member<Node>> assigned_nodes_;
+   HeapVector<Member<Node>> flat_tree_children_;
++  // Tracks whether the most recent slot assignment was empty, hence the
++  // light-DOM children of the slot element (if any) were active fallback.
++  bool flat_tree_children_are_fallback_ = true;
+ 
+   bool slotchange_event_enqueued_ = false;
+ 
+diff --git a/third_party/blink/renderer/core/html/html_slot_element_test.cc b/third_party/blink/renderer/core/html/html_slot_element_test.cc
+index 9988e25ef4..bffad33750 100644
+--- a/third_party/blink/renderer/core/html/html_slot_element_test.cc
++++ b/third_party/blink/renderer/core/html/html_slot_element_test.cc
+@@ -5,10 +5,14 @@
+ #include "third_party/blink/renderer/core/html/html_slot_element.h"
+ 
+ #include "testing/gtest/include/gtest/gtest.h"
++#include "third_party/blink/renderer/core/css/properties/longhands.h"
+ #include "third_party/blink/renderer/core/css/style_engine.h"
++#include "third_party/blink/renderer/core/dom/flat_tree_traversal.h"
+ #include "third_party/blink/renderer/core/dom/shadow_root.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
++#include "third_party/blink/renderer/core/style/computed_style.h"
+ #include "third_party/blink/renderer/core/testing/dummy_page_holder.h"
++#include "third_party/blink/renderer/platform/bindings/exception_state.h"
+ #include "third_party/blink/renderer/platform/testing/task_environment.h"
+ 
+ namespace blink {
+@@ -194,4 +198,164 @@ TEST_F(HTMLSlotElementInDocumentTest, SlotableFallback) {
+   EXPECT_EQ(2u, GetFlatTreeChildren(*slot).size());
+ }
+ 
++TEST_F(HTMLSlotElementInDocumentTest,
++       MoveElementBetweenShadowHostAndSlotInvalidatesStyle) {
++  // Avoid whitespace as direct children of the shadow hosts, since whitespace
++  // text nodes would be assigned to the unnamed <slot> and prevent fallback.
++  GetDocument().body()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
++    <div id="host1"><template shadowrootmode="open">
++      <style>
++        ::slotted(div) { color: rgb(0, 128, 0); }
++        slot > div { color: rgb(0, 0, 255); }
++      </style>
++      <slot id="slot1"></slot>
++    </template><div id="slotted1"></div></div>
++    <div id="host2"><template shadowrootmode="open">
++      <style>
++        ::slotted(div) { color: rgb(0, 128, 0); }
++        slot > div { color: rgb(0, 0, 255); }
++      </style>
++      <slot id="slot2"></slot>
++    </template><div id="slotted2"></div></div>
++    <div id="host3"><template shadowrootmode="open">
++      <style>
++        ::slotted(div) { color: rgb(0, 128, 0); }
++        slot > div { color: rgb(0, 0, 255); }
++      </style>
++      <slot id="slot3">
++        <div id="fallback1"></div>
++      </slot>
++    </template></div>
++    <div id="host4"><template shadowrootmode="open">
++      <style>
++        ::slotted(div) { color: rgb(0, 128, 0); }
++        slot > div { color: rgb(0, 0, 255); }
++      </style>
++      <slot id="slot4">
++        <div id="fallback2"></div>
++      </slot>
++    </template></div>
++    <div id="other"></div>
++  )HTML");
++  GetDocument().View()->UpdateAllLifecyclePhasesForTest();
++
++  constexpr Color kAssignedColor = Color::FromRGB(0, 128, 0);
++  constexpr Color kFallbackColor = Color::FromRGB(0, 0, 255);
++
++  auto* other = GetDocument().getElementById(AtomicString("other"));
++  auto* host1 = GetDocument().getElementById(AtomicString("host1"));
++  auto* slotted1 = GetDocument().getElementById(AtomicString("slotted1"));
++  auto* slot1 = host1->GetShadowRoot()->getElementById(AtomicString("slot1"));
++
++  auto* host2 = GetDocument().getElementById(AtomicString("host2"));
++  auto* slotted2 = GetDocument().getElementById(AtomicString("slotted2"));
++  auto* slot2 = host2->GetShadowRoot()->getElementById(AtomicString("slot2"));
++
++  auto* host3 = GetDocument().getElementById(AtomicString("host3"));
++  auto* slot3 = host3->GetShadowRoot()->getElementById(AtomicString("slot3"));
++  auto* fallback1 =
++      host3->GetShadowRoot()->getElementById(AtomicString("fallback1"));
++
++  auto* host4 = GetDocument().getElementById(AtomicString("host4"));
++  auto* slot4 = host4->GetShadowRoot()->getElementById(AtomicString("slot4"));
++  auto* fallback2 =
++      host4->GetShadowRoot()->getElementById(AtomicString("fallback2"));
++
++  auto color_of = [](const Element* element) {
++    return element->GetComputedStyle()->VisitedDependentColor(
++        GetCSSPropertyColor());
++  };
++
++  ASSERT_EQ(FlatTreeTraversal::Parent(*slotted1), slot1);
++  ASSERT_EQ(FlatTreeTraversal::Parent(*slotted2), slot2);
++  ASSERT_EQ(FlatTreeTraversal::Parent(*fallback1), slot3);
++  ASSERT_EQ(FlatTreeTraversal::Parent(*fallback2), slot4);
++  ASSERT_TRUE(slotted1->GetComputedStyle());
++  ASSERT_TRUE(slotted2->GetComputedStyle());
++  ASSERT_TRUE(fallback1->GetComputedStyle());
++  ASSERT_TRUE(fallback2->GetComputedStyle());
++  EXPECT_EQ(color_of(slotted1), kAssignedColor);
++  EXPECT_EQ(color_of(slotted2), kAssignedColor);
++  EXPECT_EQ(color_of(fallback1), kFallbackColor);
++  EXPECT_EQ(color_of(fallback2), kFallbackColor);
++
++  // 1. Assigned node -> slot fallback content (via appendChild and moveBefore),
++  //    and slot fallback content -> assigned node (via appendChild and
++  //    moveBefore).
++  slot1->appendChild(slotted1);
++  slot2->moveBefore(slotted2, nullptr, ASSERT_NO_EXCEPTION);
++  host3->appendChild(fallback1);
++  host4->moveBefore(fallback2, nullptr, ASSERT_NO_EXCEPTION);
++
++  GetDocument().View()->UpdateAllLifecyclePhasesForTest();
++
++  EXPECT_EQ(FlatTreeTraversal::Parent(*slotted1), slot1);
++  ASSERT_TRUE(slotted1->GetComputedStyle());
++  EXPECT_TRUE(slotted1->GetLayoutObject());
++  EXPECT_EQ(color_of(slotted1), kFallbackColor);
++
++  EXPECT_EQ(FlatTreeTraversal::Parent(*slotted2), slot2);
++  ASSERT_TRUE(slotted2->GetComputedStyle());
++  EXPECT_TRUE(slotted2->GetLayoutObject());
++  EXPECT_EQ(color_of(slotted2), kFallbackColor);
++
++  EXPECT_EQ(FlatTreeTraversal::Parent(*fallback1), slot3);
++  ASSERT_TRUE(fallback1->GetComputedStyle());
++  EXPECT_TRUE(fallback1->GetLayoutObject());
++  EXPECT_EQ(color_of(fallback1), kAssignedColor);
++
++  EXPECT_EQ(FlatTreeTraversal::Parent(*fallback2), slot4);
++  ASSERT_TRUE(fallback2->GetComputedStyle());
++  EXPECT_TRUE(fallback2->GetLayoutObject());
++  EXPECT_EQ(color_of(fallback2), kAssignedColor);
++
++  // 2. Move each element back in the opposite direction.
++  host1->appendChild(slotted1);
++  host2->moveBefore(slotted2, nullptr, ASSERT_NO_EXCEPTION);
++  slot3->appendChild(fallback1);
++  slot4->moveBefore(fallback2, nullptr, ASSERT_NO_EXCEPTION);
++
++  GetDocument().View()->UpdateAllLifecyclePhasesForTest();
++
++  EXPECT_EQ(FlatTreeTraversal::Parent(*slotted1), slot1);
++  ASSERT_TRUE(slotted1->GetComputedStyle());
++  EXPECT_TRUE(slotted1->GetLayoutObject());
++  EXPECT_EQ(color_of(slotted1), kAssignedColor);
++
++  EXPECT_EQ(FlatTreeTraversal::Parent(*slotted2), slot2);
++  ASSERT_TRUE(slotted2->GetComputedStyle());
++  EXPECT_TRUE(slotted2->GetLayoutObject());
++  EXPECT_EQ(color_of(slotted2), kAssignedColor);
++
++  EXPECT_EQ(FlatTreeTraversal::Parent(*fallback1), slot3);
++  ASSERT_TRUE(fallback1->GetComputedStyle());
++  EXPECT_TRUE(fallback1->GetLayoutObject());
++  EXPECT_EQ(color_of(fallback1), kFallbackColor);
++
++  EXPECT_EQ(FlatTreeTraversal::Parent(*fallback2), slot4);
++  ASSERT_TRUE(fallback2->GetComputedStyle());
++  EXPECT_TRUE(fallback2->GetLayoutObject());
++  EXPECT_EQ(color_of(fallback2), kFallbackColor);
++
++  // 3. Detour an assigned node through an unrelated parent and back into the
++  //    same shadow host in a single task (via appendChild and moveBefore).
++  other->appendChild(slotted1);
++  host1->appendChild(slotted1);
++
++  other->moveBefore(slotted2, nullptr, ASSERT_NO_EXCEPTION);
++  host2->moveBefore(slotted2, nullptr, ASSERT_NO_EXCEPTION);
++
++  GetDocument().View()->UpdateAllLifecyclePhasesForTest();
++
++  EXPECT_EQ(FlatTreeTraversal::Parent(*slotted1), slot1);
++  ASSERT_TRUE(slotted1->GetComputedStyle());
++  EXPECT_TRUE(slotted1->GetLayoutObject());
++  EXPECT_EQ(color_of(slotted1), kAssignedColor);
++
++  EXPECT_EQ(FlatTreeTraversal::Parent(*slotted2), slot2);
++  ASSERT_TRUE(slotted2->GetComputedStyle());
++  EXPECT_TRUE(slotted2->GetLayoutObject());
++  EXPECT_EQ(color_of(slotted2), kAssignedColor);
++}
++
+ }  // namespace blink
+-- 
+2.43.0
+

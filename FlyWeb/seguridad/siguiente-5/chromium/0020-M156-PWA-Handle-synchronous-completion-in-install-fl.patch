@@ -1,0 +1,239 @@
+From efda351ffe535f3c89958e8d56cc32e7bd43b929 Mon Sep 17 00:00:00 2001
+From: Kunjan Vinay Patel <ksukh@google.com>
+Date: Mon, 7 Dec 2026 12:13:07 -0800
+Subject: [PATCH] [M156] [PWA] Handle synchronous completion in install flow
+ dialog
+
+Original change's description:
+> [PWA] Handle synchronous completion in install flow dialog
+>
+> When the install flow dialog enters the progress step, `OnAccept()` runs
+> the acceptance callback. If that callback fails synchronously, it closes
+> the dialog and destroys the delegate before `OnAccept()` returns, so
+> `AdvanceToNextStepOrClose()` accessed a destroyed delegate.
+>
+> If the callback succeeds synchronously with a zero-delay timer, the
+> dialog advances to the success step before the progress step finishes.
+> The rest of the progress step then hid the success buttons.
+>
+> If the dialog closes, exit `AdvanceToNextStepOrClose()` early. Start the
+> progress timer after the progress UI updates finish.
+>
+> Fixed: 584656604
+> Change-Id: Ib7e8040db50239dabd534e69a1f309d618b84f5f
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8890763
+> Reviewed-by: Daniel Murphy <dmurph@chromium.org>
+> Reviewed-by: Luke Deng <lukedeng@google.com>
+> Commit-Queue: Kunjan Patel <ksukh@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1760669}
+
+(cherry picked from commit 53a8bfa013b1bada5f8ad296bc0f0c07a397f394)
+
+Bug: 592896826,584656604
+Change-Id: Ib7e8040db50239dabd534e69a1f309d618b84f5f
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8892209
+Reviewed-by: Kunjan Patel <ksukh@chromium.org>
+Commit-Queue: Kunjan Patel <ksukh@chromium.org>
+Reviewed-by: Daniel Murphy <dmurph@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2623}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../web_app_install_dialog_browsertest.cc     | 88 +++++++++++++++++++
+ .../web_app_install_flow_dialog_delegate.cc   | 39 +++++++-
+ 2 files changed, 123 insertions(+), 4 deletions(-)
+
+diff --git a/chrome/browser/ui/views/web_apps/web_app_install_dialog_browsertest.cc b/chrome/browser/ui/views/web_apps/web_app_install_dialog_browsertest.cc
+index 9bc820dd80..84f32fd0af 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_install_dialog_browsertest.cc
++++ b/chrome/browser/ui/views/web_apps/web_app_install_dialog_browsertest.cc
+@@ -40,6 +40,7 @@
+ #include "ui/base/models/image_model.h"
+ #include "ui/color/color_id.h"
+ #include "ui/gfx/geometry/size.h"
++#include "ui/views/controls/button/md_text_button.h"
+ #include "ui/views/interaction/element_tracker_views.h"
+ #include "ui/views/test/dialog_test.h"
+ #include "ui/views/test/widget_test.h"
+@@ -214,6 +215,9 @@ class WebAppInstallDialogBrowserTest
+     dialog_accepted_ = accepted;
+     dialog_install_info_ = std::move(install_info);
+     install_result_callback_ = std::move(result_callback);
++    if (on_dialog_completed_closure_) {
++      std::move(on_dialog_completed_closure_).Run();
++    }
+   }
+ 
+   void CompleteInstall(bool success) {
+@@ -225,6 +229,7 @@ class WebAppInstallDialogBrowserTest
+   std::optional<bool> dialog_accepted_;
+   std::unique_ptr<WebAppInstallInfo> dialog_install_info_;
+   WebAppInstallationAcceptanceResultCallback install_result_callback_;
++  base::OnceClosure on_dialog_completed_closure_;
+   TestWebAppScreenshotFetcher screenshot_fetcher_;
+   base::WeakPtr<views::Widget> widget_ = nullptr;
+   base::WeakPtr<WebAppInstallFlowDialogDelegate> delegate_ = nullptr;
+@@ -304,6 +309,89 @@ IN_PROC_BROWSER_TEST_P(WebAppInstallDialogClosedTest, Success) {
+   EXPECT_TRUE(dialog_install_info_);
+ }
+ 
++IN_PROC_BROWSER_TEST_P(WebAppInstallDialogClosedTest,
++                       SynchronousInstallFailureClosesDialog) {
++  ShowUi("Intro");
++  ASSERT_TRUE(widget_);
++  ASSERT_TRUE(delegate_);
++
++  auto* dialog_delegate = widget_->widget_delegate()->AsDialogDelegate();
++  ASSERT_TRUE(dialog_delegate);
++  if (GetOsType() != InstallOsType::kOther) {
++    dialog_delegate->AcceptDialog();
++    ASSERT_TRUE(delegate_);
++    EXPECT_EQ(delegate_->GetCurrentStepForTesting(),
++              InstallDialogStep::kInstallerOptions);
++  }
++
++  auto* promoter = webapps::MLInstallabilityPromoter::FromWebContents(
++      browser()->GetTabStripModel()->GetActiveWebContents());
++  ASSERT_TRUE(promoter);
++  EXPECT_TRUE(promoter->HasCurrentInstall());
++
++  on_dialog_completed_closure_ =
++      base::BindLambdaForTesting([&]() { CompleteInstall(/*success=*/false); });
++
++  views::test::WidgetDestroyedWaiter destruction_waiter(widget_.get());
++  dialog_delegate->AcceptDialog();
++  EXPECT_FALSE(delegate_);
++  if (widget_) {
++    EXPECT_TRUE(widget_->IsClosed());
++    // Verify `already_started_close_` stayed true so repeat accept calls do not
++    // dereference the destroyed `DialogModel`.
++    dialog_delegate->AcceptDialog();
++  }
++  destruction_waiter.Wait();
++
++  EXPECT_EQ(dialog_accepted_, true);
++  EXPECT_FALSE(promoter->HasCurrentInstall());
++}
++
++IN_PROC_BROWSER_TEST_P(WebAppInstallDialogClosedTest,
++                       SynchronousInstallSuccessAdvancesToSuccessfulStep) {
++  ShowUi("Intro");
++  ASSERT_TRUE(widget_);
++  ASSERT_TRUE(delegate_);
++
++  auto* dialog_delegate = widget_->widget_delegate()->AsDialogDelegate();
++  ASSERT_TRUE(dialog_delegate);
++  if (GetOsType() != InstallOsType::kOther) {
++    dialog_delegate->AcceptDialog();
++    ASSERT_TRUE(delegate_);
++    EXPECT_EQ(delegate_->GetCurrentStepForTesting(),
++              InstallDialogStep::kInstallerOptions);
++  }
++
++  bool reparent_called = false;
++  on_dialog_completed_closure_ = base::BindLambdaForTesting([&]() {
++    std::move(install_result_callback_)
++        .Run(/*success=*/true,
++             base::BindLambdaForTesting([&]() { reparent_called = true; }));
++  });
++
++  dialog_delegate->AcceptDialog();
++  ASSERT_TRUE(widget_);
++  ASSERT_FALSE(widget_->IsClosed());
++  ASSERT_TRUE(delegate_);
++  EXPECT_EQ(delegate_->GetCurrentStepForTesting(),
++            InstallDialogStep::kSuccessful);
++  ASSERT_TRUE(dialog_delegate->GetOkButton());
++  EXPECT_TRUE(dialog_delegate->GetOkButton()->GetVisible());
++  ASSERT_TRUE(dialog_delegate->GetCancelButton());
++  EXPECT_TRUE(dialog_delegate->GetCancelButton()->GetVisible());
++  EXPECT_FALSE(views::ElementTrackerViews::GetInstance()->GetFirstMatchingView(
++      WebAppInstallFlowDialogDelegate::kLearnMoreButtonId,
++      views::ElementTrackerViews::GetContextForWidget(widget_.get()),
++      /*require_visible=*/true));
++  EXPECT_FALSE(reparent_called);
++
++  views::test::WidgetDestroyedWaiter destruction_waiter(widget_.get());
++  dialog_delegate->AcceptDialog();
++  destruction_waiter.Wait();
++
++  EXPECT_TRUE(reparent_called);
++}
++
+ INSTANTIATE_TEST_SUITE_P(
+     /** prefix */,
+     WebAppInstallDialogClosedTest,
+diff --git a/chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.cc b/chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.cc
+index 81bb09684f..03eeca1566 100644
+--- a/chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.cc
++++ b/chrome/browser/ui/views/web_apps/web_app_install_flow_dialog_delegate.cc
+@@ -203,6 +203,19 @@ NewPageActionHighlight(content::WebContents& web_contents) {
+   return tab_features->page_action_controller()->AddActivity(kActionInstallPwa);
+ }
+ 
++// A callback can destroy `delegate` or close its widget before async
++// teardown. Callers use this helper to avoid UI updates on a closed dialog.
++bool IsDialogClosing(
++    const base::WeakPtr<WebAppInstallFlowDialogDelegate>& delegate) {
++  if (!delegate || !delegate->dialog_model() ||
++      !delegate->dialog_model()->host()) {
++    return true;
++  }
++  auto* host = static_cast<views::BubbleDialogModelHost*>(
++      delegate->dialog_model()->host());
++  return !host->GetWidget() || host->GetWidget()->IsClosed();
++}
++
+ }  // namespace
+ 
+ WebAppInstallFlowDialogDelegate::WebAppInstallFlowDialogDelegate(
+@@ -241,6 +254,13 @@ WebAppInstallFlowDialogDelegate::~WebAppInstallFlowDialogDelegate() {
+ bool WebAppInstallFlowDialogDelegate::AdvanceToNextStepOrClose() {
+   CHECK(dialog_model());
+ 
++  // Early exits return true so `DialogDelegate` keeps `already_started_close_`
++  // true after a synchronous close.
++  base::WeakPtr<WebAppInstallFlowDialogDelegate> weak_this = AsWeakPtr();
++  if (IsDialogClosing(weak_this)) {
++    return true;
++  }
++
+   // Update install dialog step.
+   switch (current_step_) {
+     case InstallDialogStep::kInstallDialog:
+@@ -294,11 +314,12 @@ bool WebAppInstallFlowDialogDelegate::AdvanceToNextStepOrClose() {
+     case InstallDialogStep::kProgress: {
+       // Trigger the installation.
+       // TODO(crbug.com/508383640): Clean up metrics usage for new install flow.
++      // `OnAccept()` needs `kInstallButton` visible for `ui::ElementTracker`,
++      // and can synchronously close the dialog and destroy `this`.
+       OnAccept();
+-
+-      progress_delay_->Start(
+-          base::BindRepeating(&WebAppInstallFlowDialogDelegate::OnProgress,
+-                              weak_ptr_factory_.GetWeakPtr()));
++      if (IsDialogClosing(weak_this)) {
++        return true;
++      }
+ 
+       // Hide buttons on progress step.
+       dialog_model()->SetVisible(kLearnMoreButtonId, false);
+@@ -340,6 +361,16 @@ bool WebAppInstallFlowDialogDelegate::AdvanceToNextStepOrClose() {
+                              current_step_ == InstallDialogStep::kSuccessful);
+ 
+   UpdateDialogTitleAndHeader(current_step_);
++
++  if (current_step_ == InstallDialogStep::kProgress) {
++    // This call runs last so a synchronous zero-delay timer advance to
++    // `kSuccessful` keeps its buttons visible.
++    progress_delay_->Start(base::BindRepeating(
++        &WebAppInstallFlowDialogDelegate::OnProgress, weak_this));
++    if (IsDialogClosing(weak_this)) {
++      return true;
++    }
++  }
+   return false;
+ }
+ 
+-- 
+2.43.0
+

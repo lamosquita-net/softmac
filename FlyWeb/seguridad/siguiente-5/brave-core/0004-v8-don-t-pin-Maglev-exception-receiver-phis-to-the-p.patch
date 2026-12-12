@@ -1,0 +1,259 @@
+From a5ad2ea613a97dd4e9e3511b8389104a0031ac87 Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 16:08:01 +0000
+Subject: [PATCH] v8: don't pin Maglev exception receiver phis to the parameter
+ slot (d4ad2b3770, crbug 592533078)
+
+Official V8 15.6 merge d4ad2b3770 (15.6.75.106; main 5cb7df043a). Code and
+test apply as is.
+---
+ patches/v8/FLYWEB-SECURITY.md                 |  19 ++
+ .../v8/src-maglev-maglev-regalloc.cc.patch    |  33 ++++
+ ...-mjsunit-maglev-regress-592533078.js.patch | 168 ++++++++++++++++++
+ 3 files changed, 220 insertions(+)
+ create mode 100644 patches/v8/src-maglev-maglev-regalloc.cc.patch
+ create mode 100644 patches/v8/test-mjsunit-maglev-regress-592533078.js.patch
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index 511b17bf..e3e8c604 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,22 @@
++# FlyWeb (softmac `seguridad/siguiente-5`, version not decided yet), V8 15.6 merge d4ad2b3770 (crbug 592533078)
++
++SEGURIDAD-PORTES-33, 08-12-2026 (softmac `FlyWeb/seguridad/siguiente-5/brave-core/0004`). Official merge to 15.6
++d4ad2b3770 (15.6.75.106; main 5cb7df043a; bugs 593678537 and 592533078). Severity not published. Applies as is on 15.6
++with `siguiente-4/brave-core/0001`–`0015` and `siguiente-5/brave-core/0001`–`0003`, with its test. It is the 15.6
++counterpart of the 15.9 merge `60cf6efeac`, which was waiting in «Pendientes».
++
++- **The bug:** in Maglev's `StraightForwardRegisterAllocator::AllocateRegisters`, non-inlined exception handler blocks
++  pinned the receiver's exception phi to the incoming receiver's fixed parameter stack slot without interference
++  checking. That slot is owned by the initial receiver value and is shared by sequential catch blocks, so an exception
++  trampoline writing a canonicalized Smi receiver could overwrite a live HeapNumber pointer (type confusion).
++- **The fix:** the special case is removed; receiver exception phis use normal register and spill allocation. Test:
++  mjsunit `maglev/regress-592533078.js`.
++
++**Cache epoch:** it changes optimized code (Maglev). Same note as `siguiente-5/brave-core/0001`: covered by the 41 -> 42
++bump only if it ships in 3.3.0; in a later version, the epoch has to go up again with that version.
++
++To check (D8-LINUX): `d8`, mjsunit `maglev/regress-592533078` and `maglev/*`.
++
+ # FlyWeb (softmac `seguridad/siguiente-5`, version not decided yet), V8 15.6 merge 0e8b3265fe (crbug 590962346)
+ 
+ SEGURIDAD-PORTES-33, 07-12-2026 (softmac `FlyWeb/seguridad/siguiente-5/brave-core/0003`). Official merge to 15.6
+diff --git a/patches/v8/src-maglev-maglev-regalloc.cc.patch b/patches/v8/src-maglev-maglev-regalloc.cc.patch
+new file mode 100644
+index 00000000..6b9eb94f
+--- /dev/null
++++ b/patches/v8/src-maglev-maglev-regalloc.cc.patch
+@@ -0,0 +1,33 @@
++diff --git a/src/maglev/maglev-regalloc.cc b/src/maglev/maglev-regalloc.cc
++index 9bec10cd9fdeb14e7da819f75a717375dc0a56db..29c7876e987563cf58ba762c13472cbc0b7fc742 100644
++--- a/src/maglev/maglev-regalloc.cc
+++++ b/src/maglev/maglev-regalloc.cc
++@@ -529,28 +529,6 @@ void StraightForwardRegisterAllocator::AllocateRegisters() {
++                                         << phi->result().operand() << std::endl;
++               }
++             }
++-          } else if (phi->owner().is_parameter() &&
++-                     phi->owner().is_receiver() && !block->is_inline()) {
++-            // The receiver is a special case for a fairly silly reason:
++-            // OptimizedJSFrame::Summarize requires the receiver (and the
++-            // function) to be in a stack slot, since its value must be
++-            // available even though we're not deoptimizing (and thus register
++-            // states are not available).
++-            //
++-            // Note that this is skipped for inlined functions / nested graph
++-            // generation, since this a) wouldn't work (there's no receiver
++-            // stack slot); and b) isn't necessary (Summarize only looks at
++-            // noninlined functions).
++-            phi->regalloc_info()->Spill(compiler::AllocatedOperand(
++-                compiler::AllocatedOperand::STACK_SLOT,
++-                MachineRepresentation::kTagged,
++-                (StandardFrameConstants::kExpressionsOffset -
++-                 UnoptimizedFrameConstants::kRegisterFileFromFp) /
++-                        kSystemPointerSize +
++-                    interpreter::Register::receiver().index()));
++-            phi->result().SetAllocated(phi->regalloc_info()->spill_slot());
++-            // Break once both accumulator and receiver have been processed.
++-            break;
++           }
++         }
++       }
+diff --git a/patches/v8/test-mjsunit-maglev-regress-592533078.js.patch b/patches/v8/test-mjsunit-maglev-regress-592533078.js.patch
+new file mode 100644
+index 00000000..6a92e74d
+--- /dev/null
++++ b/patches/v8/test-mjsunit-maglev-regress-592533078.js.patch
+@@ -0,0 +1,168 @@
++diff --git a/test/mjsunit/maglev/regress-592533078.js b/test/mjsunit/maglev/regress-592533078.js
++new file mode 100644
++index 0000000000000000000000000000000000000000..ef1534af8821efd7584a390c3daf84376e9d5632
++--- /dev/null
+++++ b/test/mjsunit/maglev/regress-592533078.js
++@@ -0,0 +1,162 @@
+++// Copyright 2026 the V8 project authors. All rights reserved.
+++// Use of this source code is governed by a BSD-style license that can be
+++// found in the LICENSE file.
+++
+++// Flags: --allow-natives-syntax
+++
+++function getHeapNumber(n) {
+++  const o = { d: 1.5 };
+++  o.d = n;
+++  return Object.getOwnPropertyDescriptor(o, 'd').value;
+++}
+++
+++function thrower() {
+++  throw 1;
+++}
+++%NeverOptimizeFunction(thrower);
+++
+++const box = { val: {} };
+++box.val = 'init';
+++box.val = getHeapNumber(1);
+++
+++function readValProp(o) {
+++  return o.val.nonexistent;
+++}
+++%PrepareFunctionForOptimization(readValProp);
+++readValProp(box);
+++readValProp(box);
+++%OptimizeFunctionOnNextCall(readValProp);
+++assertEquals(undefined, readValProp(box));
+++
+++// Case 1: A live InitialValue(receiver) saved in a local must not be clobbered
+++// by a catch block's receiver ExceptionPhi.
+++function clobberInitialReceiver(outer, branch, sub) {
+++  'use strict';
+++  const initial = this;
+++  let sink = 0;
+++
+++  try {
+++    // Store initial into a HeapObject field on every throwing path so the
+++    // catch block elides CheckHeapObject on initial.
+++    if (outer === 2) {
+++      box.val = initial;
+++      thrower();
+++    }
+++    // Comparing `this` to internalized string literals updates the interpreter
+++    // receiver to CheckedInternalizedString, so joins create a separate numeric
+++    // Phi for `this` that untags and retags with Smi canonicalization.
+++    if (outer === 0) {
+++      if (branch) {
+++        if (sub) {
+++          if (this === 'a') return 0;
+++        }
+++        sink += this + 0.5;
+++      } else {
+++        sink += this + 0.5;
+++      }
+++      sink += 1;
+++    } else {
+++      if (branch) {
+++        if (sub) {
+++          if (this === 'b') return 0;
+++        }
+++        sink += this + 0.5;
+++      } else {
+++        sink += this + 0.5;
+++      }
+++      sink += 2;
+++    }
+++    sink += this - 0.5;
+++    box.val = initial;
+++    thrower();
+++  } catch (e) {
+++    box.val = initial;
+++    return { val: initial, self: this };
+++  }
+++  return sink;
+++}
+++
+++%PrepareFunctionForOptimization(clobberInitialReceiver);
+++clobberInitialReceiver.call('a', 0, 1, 1);
+++clobberInitialReceiver.call('b', 1, 1, 1);
+++clobberInitialReceiver.call(getHeapNumber(1), 2, 0, 0);
+++clobberInitialReceiver.call(getHeapNumber(2), 0, 1, 0);
+++clobberInitialReceiver.call(getHeapNumber(3), 0, 0, 0);
+++clobberInitialReceiver.call(getHeapNumber(4), 1, 1, 0);
+++clobberInitialReceiver.call(getHeapNumber(5), 1, 0, 0);
+++
+++%OptimizeFunctionOnNextCall(clobberInitialReceiver);
+++const res1 = clobberInitialReceiver.call(getHeapNumber(0x3fffffff), 0, 0, 0);
+++assertEquals(0x3fffffff, res1.val);
+++assertEquals(0x3fffffff, res1.self);
+++assertEquals(undefined, readValProp(box));
+++
+++// Case 2: A live receiver ExceptionPhi from an earlier catch block must not be
+++// clobbered by a later catch block's receiver ExceptionPhi.
+++function clobberPriorCatchReceiver(outer, branch, sub) {
+++  'use strict';
+++  let sink = 0;
+++
+++  try {
+++    // Force a receiver ExceptionPhi in the first catch block.
+++    if (outer === -1) {
+++      if (this === 'z') thrower();
+++      return 0;
+++    }
+++    thrower();
+++  } catch (e) {
+++    const saved = this;
+++    if (outer === -1) return saved;
+++
+++    try {
+++      if (outer === 2) {
+++        box.val = saved;
+++        thrower();
+++      }
+++      if (outer === 0) {
+++        if (branch) {
+++          if (sub) {
+++            if (this === 'a') return 0;
+++          }
+++          sink += this + 0.5;
+++        } else {
+++          sink += this + 0.5;
+++        }
+++        sink += 1;
+++      } else {
+++        if (branch) {
+++          if (sub) {
+++            if (this === 'b') return 0;
+++          }
+++          sink += this + 0.5;
+++        } else {
+++          sink += this + 0.5;
+++        }
+++        sink += 2;
+++      }
+++      sink += this - 0.5;
+++      box.val = saved;
+++      thrower();
+++    } catch (e2) {
+++      box.val = saved;
+++      return { val: saved, self: this };
+++    }
+++  }
+++  return sink;
+++}
+++
+++%PrepareFunctionForOptimization(clobberPriorCatchReceiver);
+++clobberPriorCatchReceiver.call('z', -1, 0, 0);
+++clobberPriorCatchReceiver.call('a', 0, 1, 1);
+++clobberPriorCatchReceiver.call('b', 1, 1, 1);
+++clobberPriorCatchReceiver.call(getHeapNumber(1), 2, 0, 0);
+++clobberPriorCatchReceiver.call(getHeapNumber(2), 0, 1, 0);
+++clobberPriorCatchReceiver.call(getHeapNumber(3), 0, 0, 0);
+++clobberPriorCatchReceiver.call(getHeapNumber(4), 1, 1, 0);
+++clobberPriorCatchReceiver.call(getHeapNumber(5), 1, 0, 0);
+++
+++%OptimizeFunctionOnNextCall(clobberPriorCatchReceiver);
+++const res2 = clobberPriorCatchReceiver.call(getHeapNumber(0x3fffffff), 0, 0, 0);
+++assertEquals(0x3fffffff, res2.val);
+++assertEquals(0x3fffffff, res2.self);
+++assertEquals(undefined, readValProp(box));
+-- 
+2.43.0
+

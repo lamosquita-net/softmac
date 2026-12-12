@@ -1,0 +1,408 @@
+From 4863dbed97a31b250222430bec417266f06ebb20 Mon Sep 17 00:00:00 2001
+From: Dan Murphy <dmurph@chromium.org>
+Date: Mon, 7 Dec 2026 13:56:49 -0800
+Subject: [PATCH] [M156] [webapps] Guard ManifestUrlChanged against host
+ destruction
+
+Original change's description:
+> [webapps] Guard ManifestUrlChanged against host destruction
+>
+> When ManifestManagerHost::ManifestUrlChanged() runs, it calls
+> PageImpl::UpdateManifestUrl(), which synchronously notifies
+> WebContentsObserver::DidUpdateWebManifestURL(). If an observer triggers
+> a synchronous navigation or early RenderFrameHost swap, the PageImpl and
+> its ManifestManagerHost PageUserData can be destroyed before
+> UpdateManifestUrl() returns. Previously, ManifestUrlChanged() then
+> called HasManifestSubscriptions() on the freed host (use-after-free),
+> and WebContentsImpl::OnManifestUrlChanged() continued iterating
+> remaining observers with a dangling RenderFrameHost*.
+>
+> Guard both sites against synchronous destruction:
+> - Capture a WeakPtr<ManifestManagerHost> across UpdateManifestUrl() in
+>   ManifestManagerHost::ManifestUrlChanged() and return early if
+>   destroyed.
+> - Add WebContentsObserverList::NotifyDidUpdateWebManifestURL(), which
+>   preserves is_notifying_observers_, takes the manifest URL by value so
+>   it cannot alias page state, and stops notifying remaining observers if
+>   the PageImpl is destroyed or is no longer primary.
+>
+> Add regression browser tests covering page destruction, host-only
+> deletion, and early RenderFrameHost swap during observer dispatch.
+>
+> Fixed: 591378380
+> Change-Id: Ibdf25ea2f5644863942b785534d44cf3643ad46d
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8886345
+> Commit-Queue: Daniel Murphy <dmurph@chromium.org>
+> Reviewed-by: Bo Liu <boliu@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1759781}
+
+(cherry picked from commit c89d20515041b731225d2801a8f2e2ae59c50ef4)
+
+Bug: 592896572,591378380
+Change-Id: Ibdf25ea2f5644863942b785534d44cf3643ad46d
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8892024
+Reviewed-by: Bo Liu <boliu@chromium.org>
+Commit-Queue: Daniel Murphy <dmurph@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2627}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../browser/manifest/manifest_browsertest.cc  | 222 ++++++++++++++++++
+ .../browser/manifest/manifest_manager_host.cc |   6 +
+ .../browser/web_contents/web_contents_impl.cc |  19 +-
+ .../browser/web_contents/web_contents_impl.h  |   7 +
+ 4 files changed, 252 insertions(+), 2 deletions(-)
+
+diff --git a/content/browser/manifest/manifest_browsertest.cc b/content/browser/manifest/manifest_browsertest.cc
+index d396e3ed3b..5f217149db 100644
+--- a/content/browser/manifest/manifest_browsertest.cc
++++ b/content/browser/manifest/manifest_browsertest.cc
+@@ -13,8 +13,12 @@
+ 
+ #include "base/command_line.h"
+ #include "base/functional/bind.h"
++#include "base/functional/callback.h"
++#include "base/functional/callback_helpers.h"
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/path_service.h"
++#include "base/run_loop.h"
+ #include "base/strings/stringprintf.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/test/bind.h"
+@@ -22,9 +26,11 @@
+ #include "build/build_config.h"
+ #include "content/browser/manifest/manifest_manager_host.h"
+ #include "content/browser/renderer_host/render_frame_host_impl.h"
++#include "content/common/content_navigation_policy.h"
+ #include "content/public/browser/manifest_icon_downloader.h"
+ #include "content/public/browser/page.h"
+ #include "content/public/browser/page_manifest_manager.h"
++#include "content/public/browser/reload_type.h"
+ #include "content/public/browser/render_frame_host.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/common/content_switches.h"
+@@ -36,12 +42,14 @@
+ #include "content/public/test/test_navigation_observer.h"
+ #include "content/shell/browser/shell.h"
+ #include "mojo/public/cpp/bindings/associated_remote.h"
++#include "mojo/public/cpp/bindings/receiver.h"
+ #include "mojo/public/cpp/test_support/fake_message_dispatch_context.h"
+ #include "mojo/public/cpp/test_support/test_utils.h"
+ #include "net/test/embedded_test_server/embedded_test_server.h"
+ #include "net/test/embedded_test_server/http_request.h"
+ #include "net/test/embedded_test_server/http_response.h"
+ #include "services/network/public/cpp/is_potentially_trustworthy.h"
++#include "services/service_manager/public/cpp/interface_provider.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
+@@ -49,6 +57,7 @@
+ #include "third_party/blink/public/mojom/favicon/favicon_url.mojom.h"
+ #include "third_party/blink/public/mojom/manifest/manifest.mojom.h"
+ #include "third_party/blink/public/mojom/manifest/manifest_manager.mojom.h"
++#include "third_party/blink/public/mojom/manifest/manifest_observer.mojom.h"
+ 
+ namespace content {
+ namespace {
+@@ -86,6 +95,37 @@ class MockWebContentsDelegate : public WebContentsDelegate {
+   raw_ptr<ManifestBrowserTest> test_ = nullptr;
+ };
+ 
++class MockManifestManager : public blink::mojom::ManifestManager {
++ public:
++  MockManifestManager() = default;
++  ~MockManifestManager() override = default;
++
++  void Bind(mojo::ScopedMessagePipeHandle handle) {
++    receiver_.reset();
++    receiver_.Bind(mojo::PendingReceiver<blink::mojom::ManifestManager>(
++        std::move(handle)));
++  }
++
++  MOCK_METHOD(void, RequestManifest, (RequestManifestCallback), (override));
++  MOCK_METHOD(void,
++              RequestManifestAndErrors,
++              (RequestManifestAndErrorsCallback),
++              (override));
++  MOCK_METHOD(void,
++              RequestManifestDebugInfo,
++              (RequestManifestDebugInfoCallback),
++              (override));
++  MOCK_METHOD(void,
++              ParseManifestFromString,
++              (const GURL&,
++               const GURL&,
++               const std::string&,
++               ParseManifestFromStringCallback),
++              (override));
++
++  mojo::Receiver<blink::mojom::ManifestManager> receiver_{this};
++};
++
+ class ManifestBrowserTest : public ContentBrowserTest,
+                             public WebContentsObserver {
+  protected:
+@@ -2005,5 +2045,187 @@ IN_PROC_BROWSER_TEST_F(
+             "Manifest scope_extensions origin must not be opaque.");
+ }
+ 
++class TestManifestUrlObserver : public WebContentsObserver {
++ public:
++  using Callback =
++      base::RepeatingCallback<void(RenderFrameHost* rfh, const GURL& url)>;
++
++  TestManifestUrlObserver(WebContents* web_contents, Callback callback)
++      : WebContentsObserver(web_contents), callback_(std::move(callback)) {}
++
++  int call_count() const { return call_count_; }
++
++  void DidUpdateWebManifestURL(RenderFrameHost* rfh,
++                               const GURL& manifest_url) override {
++    ++call_count_;
++    if (callback_) {
++      callback_.Run(rfh, manifest_url);
++    }
++  }
++
++ private:
++  Callback callback_;
++  int call_count_ = 0;
++};
++
++IN_PROC_BROWSER_TEST_F(
++    ManifestBrowserTest,
++    ManifestUrlChanged_DestroysPageDuringObserverNotification) {
++  const GURL test_url =
++      embedded_test_server()->GetURL("/manifest/dynamic-manifest.html");
++  ASSERT_TRUE(NavigateToURL(shell(), test_url));
++
++  WebContents* web_contents = shell()->web_contents();
++  RenderFrameHost* rfh = web_contents->GetPrimaryMainFrame();
++  MockManifestManager mock_manifest_manager;
++  service_manager::InterfaceProvider::TestApi test_api(
++      rfh->GetRemoteInterfaces());
++  test_api.SetBinderForName(
++      blink::mojom::ManifestManager::Name_,
++      base::BindRepeating(&MockManifestManager::Bind,
++                          base::Unretained(&mock_manifest_manager)));
++  EXPECT_CALL(mock_manifest_manager, RequestManifestAndErrors).Times(0);
++
++  base::test::TestFuture<base::expected<blink::mojom::ManifestPtr,
++                                        blink::mojom::RequestManifestErrorPtr>>
++      manifest_future;
++  PageManifestManager* manifest_manager =
++      PageManifestManager::GetOrCreate(web_contents->GetPrimaryPage());
++  auto subscription = manifest_manager->GetSpecifiedManifest(
++      base::BindOnce(&CopyMojoExpectedConstRef)
++          .Then(manifest_future.GetCallback()));
++
++  base::WeakPtr<Page> weak_page = web_contents->GetPrimaryPage().GetWeakPtr();
++  base::RunLoop run_loop;
++
++  TestManifestUrlObserver observer1(
++      web_contents, base::BindLambdaForTesting(
++                        [&](RenderFrameHost* observed_rfh, const GURL& url) {
++                          static_cast<RenderFrameHostImpl*>(observed_rfh)
++                              ->ReinitializeDocumentAssociatedDataForTesting();
++                          run_loop.Quit();
++                        }));
++  TestManifestUrlObserver observer2(web_contents, base::DoNothing());
++
++  const std::string manifest_link =
++      embedded_test_server()->GetURL("/manifest/sample-manifest.json").spec();
++  ASSERT_TRUE(ExecJs(shell(), "setManifestTo('" + manifest_link + "')"));
++  run_loop.Run();
++
++  EXPECT_FALSE(weak_page);
++  EXPECT_EQ(observer1.call_count(), 1);
++  EXPECT_EQ(observer2.call_count(), 0);
++  base::RunLoop().RunUntilIdle();
++  EXPECT_FALSE(manifest_future.IsReady());
++
++  test_api.ClearBinderForName(blink::mojom::ManifestManager::Name_);
++}
++
++IN_PROC_BROWSER_TEST_F(
++    ManifestBrowserTest,
++    ManifestUrlChanged_DeletesOnlyHostDuringObserverNotification) {
++  const GURL test_url =
++      embedded_test_server()->GetURL("/manifest/dynamic-manifest.html");
++  ASSERT_TRUE(NavigateToURL(shell(), test_url));
++
++  WebContents* web_contents = shell()->web_contents();
++  RenderFrameHost* rfh = web_contents->GetPrimaryMainFrame();
++  MockManifestManager mock_manifest_manager;
++  service_manager::InterfaceProvider::TestApi test_api(
++      rfh->GetRemoteInterfaces());
++  test_api.SetBinderForName(
++      blink::mojom::ManifestManager::Name_,
++      base::BindRepeating(&MockManifestManager::Bind,
++                          base::Unretained(&mock_manifest_manager)));
++  EXPECT_CALL(mock_manifest_manager, RequestManifestAndErrors).Times(0);
++
++  base::test::TestFuture<base::expected<blink::mojom::ManifestPtr,
++                                        blink::mojom::RequestManifestErrorPtr>>
++      manifest_future;
++  PageManifestManager* manifest_manager =
++      PageManifestManager::GetOrCreate(web_contents->GetPrimaryPage());
++  auto subscription = manifest_manager->GetSpecifiedManifest(
++      base::BindOnce(&CopyMojoExpectedConstRef)
++          .Then(manifest_future.GetCallback()));
++
++  base::WeakPtr<Page> weak_page = web_contents->GetPrimaryPage().GetWeakPtr();
++  base::RunLoop run_loop;
++
++  TestManifestUrlObserver observer1(
++      web_contents,
++      base::BindLambdaForTesting(
++          [&](RenderFrameHost* observed_rfh, const GURL& url) {
++            ManifestManagerHost::DeleteForPage(observed_rfh->GetPage());
++            run_loop.Quit();
++          }));
++  TestManifestUrlObserver observer2(web_contents, base::DoNothing());
++
++  const std::string manifest_link =
++      embedded_test_server()->GetURL("/manifest/sample-manifest.json").spec();
++  ASSERT_TRUE(ExecJs(shell(), "setManifestTo('" + manifest_link + "')"));
++  run_loop.Run();
++
++  EXPECT_TRUE(weak_page);
++  EXPECT_EQ(ManifestManagerHost::GetForPage(web_contents->GetPrimaryPage()),
++            nullptr);
++  EXPECT_EQ(observer1.call_count(), 1);
++  EXPECT_EQ(observer2.call_count(), 1);
++  base::RunLoop().RunUntilIdle();
++  EXPECT_FALSE(manifest_future.IsReady());
++
++  test_api.ClearBinderForName(blink::mojom::ManifestManager::Name_);
++}
++
++IN_PROC_BROWSER_TEST_F(
++    ManifestBrowserTest,
++    ManifestUrlChanged_EarlyRenderFrameHostSwapDuringObserverNotification) {
++  if (ShouldSkipEarlyCommitPendingForCrashedFrame()) {
++    GTEST_SKIP();
++  }
++
++  const GURL test_url =
++      embedded_test_server()->GetURL("/manifest/dynamic-manifest.html");
++  ASSERT_TRUE(NavigateToURL(shell(), test_url));
++
++  WebContents* web_contents = shell()->web_contents();
++  base::WeakPtr<Page> weak_page = web_contents->GetPrimaryPage().GetWeakPtr();
++
++  base::test::TestFuture<base::expected<blink::mojom::ManifestPtr,
++                                        blink::mojom::RequestManifestErrorPtr>>
++      manifest_future;
++  PageManifestManager* manifest_manager =
++      PageManifestManager::GetOrCreate(web_contents->GetPrimaryPage());
++  auto subscription = manifest_manager->GetSpecifiedManifest(
++      base::BindOnce(&CopyMojoExpectedConstRef)
++          .Then(manifest_future.GetCallback()));
++
++  CrashTab(web_contents);
++  ASSERT_TRUE(weak_page);
++
++  TestManifestUrlObserver observer1(
++      web_contents, base::BindLambdaForTesting(
++                        [&](RenderFrameHost* observed_rfh, const GURL& url) {
++                          web_contents->GetController().Reload(
++                              ReloadType::NORMAL,
++                              /*check_for_repost=*/false);
++                        }));
++  TestManifestUrlObserver observer2(web_contents, base::DoNothing());
++
++  ManifestManagerHost* host =
++      ManifestManagerHost::GetForPage(web_contents->GetPrimaryPage());
++  ASSERT_TRUE(host);
++  static_cast<blink::mojom::ManifestUrlChangeObserver*>(host)
++      ->ManifestUrlChanged(GURL());
++
++  // Reloading a crashed tab synchronously performs an early RenderFrameHost
++  // swap, destroying the old RenderFrameHost, PageImpl, and
++  // ManifestManagerHost during the observer notification.
++  EXPECT_FALSE(weak_page);
++  EXPECT_EQ(observer1.call_count(), 1);
++  EXPECT_EQ(observer2.call_count(), 0);
++  EXPECT_TRUE(WaitForLoadStop(web_contents));
++  EXPECT_FALSE(manifest_future.IsReady());
++}
++
+ }  // namespace
+ }  // namespace content
+diff --git a/content/browser/manifest/manifest_manager_host.cc b/content/browser/manifest/manifest_manager_host.cc
+index 0654671bd2..d7b35fe257 100644
+--- a/content/browser/manifest/manifest_manager_host.cc
++++ b/content/browser/manifest/manifest_manager_host.cc
+@@ -527,7 +527,13 @@ void ManifestManagerHost::OnRequestManifestAndErrors(
+ 
+ void ManifestManagerHost::ManifestUrlChanged(const GURL& manifest_url) {
+   last_manifest_success_result_ = std::nullopt;
++  base::WeakPtr<ManifestManagerHost> weak_this = weak_factory_.GetWeakPtr();
+   static_cast<PageImpl&>(page()).UpdateManifestUrl(manifest_url);
++  // Updating the manifest URL synchronously notifies WebContentsObservers,
++  // which may replace or destroy the Page and this host.
++  if (!weak_this) {
++    return;
++  }
+   if (HasManifestSubscriptions()) {
+     MaybeFetchManifestForSubscriptions();
+   }
+diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
+index 7e8e3b54f5..7bd13d6d9d 100644
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -1247,6 +1247,22 @@ void WebContentsImpl::WebContentsObserverList::
+   }
+ }
+ 
++void WebContentsImpl::WebContentsObserverList::NotifyDidUpdateWebManifestURL(
++    PageImpl& page,
++    GURL manifest_url) {
++  TRACE_EVENT0(TRACE_DISABLED_BY_DEFAULT("content.verbose"),
++               "WebContentsObserverList::NotifyDidUpdateWebManifestURL");
++  base::AutoReset<bool> scope(&is_notifying_observers_, true);
++  base::WeakPtr<PageImpl> weak_page = page.GetWeakPtrImpl();
++  for (WebContentsObserver& observer : observers_) {
++    if (!weak_page || !weak_page->IsPrimary()) {
++      return;
++    }
++    observer.DidUpdateWebManifestURL(&weak_page->GetMainDocument(),
++                                     manifest_url);
++  }
++}
++
+ // WebContentsImpl -------------------------------------------------------------
+ 
+ namespace {
+@@ -2588,8 +2604,7 @@ void WebContentsImpl::OnManifestUrlChanged(PageImpl& page) {
+   OPTIONAL_TRACE_EVENT2("content", "WebContentsImpl::NotifyManifestUrlChanged",
+                         "render_frame_host", &page.GetMainDocument(),
+                         "manifest_url", manifest_url);
+-  observers_.NotifyObservers(&WebContentsObserver::DidUpdateWebManifestURL,
+-                             &page.GetMainDocument(), *manifest_url);
++  observers_.NotifyDidUpdateWebManifestURL(page, std::move(*manifest_url));
+ }
+ 
+ WebUI* WebContentsImpl::GetWebUI() {
+diff --git a/content/browser/web_contents/web_contents_impl.h b/content/browser/web_contents/web_contents_impl.h
+index ebfe03ba7d..f06fb530ce 100644
+--- a/content/browser/web_contents/web_contents_impl.h
++++ b/content/browser/web_contents/web_contents_impl.h
+@@ -1954,6 +1954,13 @@ class CONTENT_EXPORT WebContentsImpl
+         NavigationObserverMethod observer_method,
+         NavigationHandle* navigation_handle);
+ 
++    // Notifies observers via DidUpdateWebManifestURL() while `page` remains
++    // alive and primary. Stops immediately if an observer destroys `page` or
++    // causes it to stop being the primary page (for example, via a synchronous
++    // navigation or early RenderFrameHost swap), preventing subsequent
++    // observers from receiving a dangling RenderFrameHost*.
++    void NotifyDidUpdateWebManifestURL(PageImpl& page, GURL manifest_url);
++
+     // Exposed to deal with IPC message handlers which need to stop iteration
+     // early.
+     const base::ObserverList<
+-- 
+2.43.0
+
