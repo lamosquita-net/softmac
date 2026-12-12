@@ -2220,6 +2220,11 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   `ec3c50a105`. Gravedad sin publicar; Mac y Linux, renderizador. **El diff aplica limpio a la 156** (con dos WPT); toca
   `observable.cc`, como `ec3c50a105` y `e23ce88c0c`: montarlos en el orden de la rama. Se espera el merge M156. Diff en
   el scratchpad `n0005c/ob2.diff`.
+- **8154 `29b178fb5b` [M159] Storage, `DatabaseIdentifier` distingue el puerto 0 del puerto por defecto** (main
+  `718c50e41b`; crbugs 596141188, 584147751; Change-Id `Id307253742…`, 12-12; *Pure-Cherry-Pick*). `https://x:0` y
+  `https://x` daban el mismo identificador de fichero (`https_x_0`) y podían compartir datos de almacenamiento; ahora el
+  puerto 0 se codifica `_00`. Gravedad sin publicar; Mac y Linux, navegador. **El diff aplica limpio a la 156** (con su
+  prueba); se espera el merge M156. Diff en el scratchpad `n0105c/db.diff`.
 - **8154 `0add0a0a31` [M159] Blink, `Document::CheckCompletedInternal()` se aplaza con el *script* prohibido** (main
   `fae17f7a71`; crbugs 594603239, 591409498; 11-12). Llamarla de forma síncrona durante el estilo o el *layout* podía
   entrar en `DispatchLoadEventAndFinalize()`, lanzar eventos `load` o un `UpdateStyleAndLayout()` anidado en un documento
