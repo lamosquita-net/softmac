@@ -2258,8 +2258,9 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
 - **8154 `691b55781e` [M159] File System, se quita el IPC sin uso `FileSystemManager::GetPlatformPath`** (main
   `7383405301`; crbugs 584272432, 583672969, 40810215; cierra 594608268; Change-Id `I4f2a81c6b9…`, 14-12). El método
   Mojo síncrono `GetPlatformPath()` (con `DoGetPlatformPath()`, `SyncGetPlatformPath()` y `kGetLocalPath`) servía a
-  Pepper y no tiene llamantes desde que se quitó; un renderizador comprometido aún podía usarlo para obtener rutas del
-  disco. El arreglo lo borra entero (15 ficheros). Gravedad sin publicar; Mac y Linux, frontera renderizador-navegador.
+  Pepper y no tiene llamantes desde que se quitó, pero seguía expuesto al renderizador. El arreglo lo borra entero (15
+  ficheros); el commit no describe el fallo de 594608268. Gravedad sin publicar; Mac y Linux, frontera
+  renderizador-navegador.
   **Casi aplica a la 156:** los 14 ficheros de C++ aplican limpio; solo falla `file_system.mojom` por contexto (el
   bloque anterior de la 159 trae `snapshot_permission_token`, que la 156 no tiene); el bloque borrado es idéntico. Brave
   no toca estos ficheros. Se espera el merge M156. Diff en el scratchpad `n0905e/fsa.diff`.
