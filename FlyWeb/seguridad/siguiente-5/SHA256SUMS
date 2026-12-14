@@ -144,3 +144,4 @@ a8061435d8114f8682d9478b7ad0fc6466f7062dea9d95e7d892e16b103f145a  chromium/0119-
 2c289221cefe630a571c23dae8415026a10dc2a09739691e0cbc056599651954  chromium/0120-M156-graphite-Exit-GPU-process-immediately-on-Dawn-c.patch
 f6735a488f2fd3d6351b3270b5d21aaac649cac3f2d7d15bc507788a3dab5def  chromium/0121-M156-XR-Make-more-GL-entry-points-opaque-FB-aware.patch
 d629b5441419eb41b40fdb00712e1f2f921153d1d44f9b442e6686409e2448c5  chromium/0122-M156-base-Widen-SequenceToken-and-TaskToken-to-64-bi.patch
+36b7d586d04944bbcc8052e30a9af611b54204363151e512c8185bbc66a6c291  chromium/0123-M156-Retarget-TouchEventManager-touch-points-removed.patch
