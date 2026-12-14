@@ -1,0 +1,244 @@
+From 2eb4b4216bf91f0e5dc7cc235bc91149b2ce5753 Mon Sep 17 00:00:00 2001
+From: Le Hoang Quyen <lehoangquyen@chromium.org>
+Date: Mon, 14 Dec 2026 19:45:36 +0000
+Subject: [PATCH] [M156] graphite: Exit GPU process immediately on Dawn context
+ loss
+
+Original change's description:
+> graphite: Exit GPU process immediately on Dawn context loss
+>
+> A recoverable Dawn error (such as OutOfMemory) can drop a command
+> buffer while leaving the wgpu::Device alive. Previously,
+> DawnSharedContext::MarkContextLost only latched the lost reason,
+> allowing subsequent commands and readbacks to execute against
+> uninitialized or stale GPU memory while context loss was propagated.
+>
+> Register an error-exit callback from GpuServiceImpl (when running
+> out-of-process) on DawnContextProvider so
+> DawnSharedContext::MarkContextLost synchronously terminates the GPU
+> process via RestartGpuProcessForContextLoss, preventing any further GPU
+> work or readbacks.
+>
+> Bug: 586650575
+> Change-Id: Iebd05d003d1c08c701cd6587794967b2ace13581
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8829269
+> Commit-Queue: Quyen Le <lehoangquyen@google.com>
+> Reviewed-by: Kyle Charbonneau <kylechar@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1748315}
+
+(cherry picked from commit d03ec5fdb05807ff65795875defab9a1707d24ae)
+
+Bug: 588203879,586650575
+Change-Id: Iebd05d003d1c08c701cd6587794967b2ace13581
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8978311
+Reviewed-by: Quyen Le <lehoangquyen@google.com>
+Reviewed-by: Colin Blundell <blundell@chromium.org>
+Commit-Queue: Colin Blundell <blundell@chromium.org>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2744}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ components/viz/service/gl/gpu_service_impl.cc |  4 ++
+ gpu/BUILD.gn                                  |  5 +-
+ .../service/dawn_context_provider.cc          | 28 ++++++++-
+ .../service/dawn_context_provider.h           |  8 +++
+ .../service/dawn_context_provider_unittest.cc | 62 +++++++++++++++++++
+ 5 files changed, 103 insertions(+), 4 deletions(-)
+ create mode 100644 gpu/command_buffer/service/dawn_context_provider_unittest.cc
+
+diff --git a/components/viz/service/gl/gpu_service_impl.cc b/components/viz/service/gl/gpu_service_impl.cc
+index 221b496a0e..d7d9540bbd 100644
+--- a/components/viz/service/gl/gpu_service_impl.cc
++++ b/components/viz/service/gl/gpu_service_impl.cc
+@@ -271,6 +271,10 @@ GpuServiceImpl::GpuServiceImpl(
+     dawn_context_provider_ = std::move(init_params.dawn_context_provider);
+ 
+     if (dawn_context_provider_) {
++      if (!in_host_process()) {
++        dawn_context_provider_->SetErrorExitCallback(
++            base::BindRepeating(&RestartGpuProcessForContextLoss));
++      }
+       // GpuServiceImpl holds the instance of DawnContextProvider, so it
+       // outlives the DawnContextProvider.
+       if (features::SkiaGraphiteUsesPersistentCache()) {
+diff --git a/gpu/BUILD.gn b/gpu/BUILD.gn
+index 356628d797..45fd0971bf 100644
+--- a/gpu/BUILD.gn
++++ b/gpu/BUILD.gn
+@@ -618,7 +618,10 @@ test("gpu_unittests") {
+   }
+ 
+   if (skia_use_dawn) {
+-    sources += [ "command_buffer/service/graphite_shared_context_unittest.cc" ]
++    sources += [
++      "command_buffer/service/dawn_context_provider_unittest.cc",
++      "command_buffer/service/graphite_shared_context_unittest.cc",
++    ]
+ 
+     if (is_win) {
+       sources += [ "ipc/service/dawn_texture_solid_color_pool_unittest.cc" ]
+diff --git a/gpu/command_buffer/service/dawn_context_provider.cc b/gpu/command_buffer/service/dawn_context_provider.cc
+index 279763b575..701f057158 100644
+--- a/gpu/command_buffer/service/dawn_context_provider.cc
++++ b/gpu/command_buffer/service/dawn_context_provider.cc
+@@ -605,6 +605,12 @@ class DawnSharedContext : public base::RefCountedThreadSafe<DawnSharedContext>,
+ 
+   std::optional<error::ContextLostReason> GetResetStatus() const;
+ 
++  void SetErrorExitCallback(
++      base::RepeatingCallback<void(std::string_view)> callback) {
++    base::AutoLock auto_lock(context_lost_lock_);
++    error_exit_cb_ = std::move(callback);
++  }
++
+   std::unique_ptr<GraphiteSharedContext> CreateGraphiteSharedContext(
+       const skgpu::graphite::ContextOptions& options,
+       GpuProcessShmCount* use_shader_cache_shm_count,
+@@ -775,6 +781,8 @@ class DawnSharedContext : public base::RefCountedThreadSafe<DawnSharedContext>,
+   mutable base::Lock context_lost_lock_;
+   std::optional<error::ContextLostReason> context_lost_reason_
+       GUARDED_BY(context_lost_lock_);
++  base::RepeatingCallback<void(std::string_view)> error_exit_cb_
++      GUARDED_BY(context_lost_lock_);
+ 
+   THREAD_CHECKER(main_thread_checker_);
+ };
+@@ -797,6 +805,7 @@ DawnSharedContext::~DawnSharedContext() {
+           ->UnregisterDumpProvider(this);
+     }
+     device_.SetLoggingCallback([](wgpu::LoggingType, wgpu::StringView) {});
++    SetErrorExitCallback({});
+ 
+     // Destroy GraphiteSharedContext and skgpu::graphite::Context before
+     // device_, on which skgpu::graphite::Context is created.
+@@ -1125,9 +1134,17 @@ std::optional<error::ContextLostReason> DawnSharedContext::GetResetStatus()
+ }
+ 
+ void DawnSharedContext::MarkContextLost(error::ContextLostReason reason) {
+-  base::AutoLock auto_lock(context_lost_lock_);
+-  if (!context_lost_reason_.has_value()) {
+-    context_lost_reason_ = reason;
++  base::RepeatingCallback<void(std::string_view)> error_exit_cb;
++  {
++    base::AutoLock auto_lock(context_lost_lock_);
++    if (!context_lost_reason_.has_value()) {
++      context_lost_reason_ = reason;
++    }
++    error_exit_cb = error_exit_cb_;
++  }
++  if (error_exit_cb) {
++    error_exit_cb.Run(base::StringPrintf("Dawn context lost with reason: %d",
++                                         static_cast<int>(reason)));
+   }
+ }
+ 
+@@ -1408,6 +1425,11 @@ std::optional<error::ContextLostReason> DawnContextProvider::GetResetStatus()
+   return dawn_shared_context_->GetResetStatus();
+ }
+ 
++void DawnContextProvider::SetErrorExitCallback(
++    base::RepeatingCallback<void(std::string_view)> callback) {
++  dawn_shared_context_->SetErrorExitCallback(std::move(callback));
++}
++
+ GraphiteSharedContext* DawnContextProvider::GetGraphiteSharedContext() const {
+   if (dawn_shared_context_->use_thread_safe_graphite_context()) {
+     // Both threads shares the same GraphiteSharedContext. DawnSharedContext
+diff --git a/gpu/command_buffer/service/dawn_context_provider.h b/gpu/command_buffer/service/dawn_context_provider.h
+index 818ae55112..461520c9d5 100644
+--- a/gpu/command_buffer/service/dawn_context_provider.h
++++ b/gpu/command_buffer/service/dawn_context_provider.h
+@@ -7,7 +7,9 @@
+ 
+ #include <memory>
+ #include <optional>
++#include <string_view>
+ 
++#include "base/functional/callback.h"
+ #include "base/functional/function_ref.h"
+ #include "base/memory/raw_ptr.h"
+ #include "build/build_config.h"
+@@ -112,6 +114,12 @@ class GPU_GLES2_EXPORT DawnContextProvider {
+ 
+   std::optional<error::ContextLostReason> GetResetStatus() const;
+ 
++  // Registers a callback invoked synchronously in MarkContextLost() to
++  // terminate the GPU process immediately rather than continuing in a corrupted
++  // state.
++  void SetErrorExitCallback(
++      base::RepeatingCallback<void(std::string_view)> callback);
++
+  private:
+   explicit DawnContextProvider(
+       scoped_refptr<DawnSharedContext> dawn_shared_context);
+diff --git a/gpu/command_buffer/service/dawn_context_provider_unittest.cc b/gpu/command_buffer/service/dawn_context_provider_unittest.cc
+new file mode 100644
+index 0000000000..b2245ea3e7
+--- /dev/null
++++ b/gpu/command_buffer/service/dawn_context_provider_unittest.cc
+@@ -0,0 +1,62 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "gpu/command_buffer/service/dawn_context_provider.h"
++
++#include <memory>
++#include <string>
++#include <string_view>
++
++#include "base/functional/bind.h"
++#include "base/functional/callback.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/test/task_environment.h"
++#include "base/test/test_future.h"
++#include "gpu/command_buffer/common/constants.h"
++#include "gpu/config/gpu_feature_info.h"
++#include "gpu/config/gpu_finch_features.h"
++#include "gpu/config/gpu_preferences.h"
++#include "testing/gmock/include/gmock/gmock.h"
++#include "testing/gtest/include/gtest/gtest.h"
++#include "third_party/dawn/include/dawn/dawn_proc.h"
++#include "third_party/dawn/include/dawn/native/DawnNative.h"  // nogncheck
++
++namespace gpu {
++namespace {
++
++class DawnContextProviderTest : public testing::Test {
++ protected:
++  void SetUp() override {
++    dawnProcSetProcs(&dawn::native::GetProcs());
++    features::InitSkiaGraphiteDefaultParamsForTesting();
++
++    context_provider_ = DawnContextProvider::CreateWithBackend(
++        wgpu::BackendType::Vulkan, /*force_fallback_adapter=*/true,
++        GpuPreferences(), GpuFeatureInfo());
++    if (!context_provider_) {
++      GTEST_SKIP() << "DawnContextProvider creation failed";
++    }
++  }
++
++  base::test::TaskEnvironment task_environment_;
++  std::unique_ptr<DawnContextProvider> context_provider_;
++};
++
++TEST_F(DawnContextProviderTest, ErrorExitCallbackInvokedOnError) {
++  base::test::TestFuture<std::string> exit_future;
++  context_provider_->SetErrorExitCallback(base::BindRepeating(
++      [](base::RepeatingCallback<void(std::string)> cb,
++         std::string_view reason) { cb.Run(std::string(reason)); },
++      exit_future.GetRepeatingCallback()));
++
++  context_provider_->GetDevice().InjectError(wgpu::ErrorType::OutOfMemory,
++                                             "simulated OOM");
++  EXPECT_THAT(exit_future.Get(),
++              testing::HasSubstr(
++                  base::NumberToString(static_cast<int>(error::kOutOfMemory))));
++  EXPECT_EQ(context_provider_->GetResetStatus(), error::kOutOfMemory);
++}
++
++}  // namespace
++}  // namespace gpu
+-- 
+2.43.0
+

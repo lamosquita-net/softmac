@@ -141,3 +141,5 @@ db45801f57dec481c98617c69791ec23f54f56f7cd80b60d902e1ea1bb11aaca  chromium/0113-
 ba62f5a0569f85746d3b708740ad48edb5f16052fa3aac9eae4143ef2f2cf65c  chromium/0117-M156-ContentSettings-Fix-UAF-in-OnContentSettingChan.patch
 d27da03a1c27b1efc0bffec814b32f37f2d866434d31fc278faef76ed21709a6  chromium/0118-M156-Media-Router-Guard-against-MediaRouterDialogCon.patch
 a8061435d8114f8682d9478b7ad0fc6466f7062dea9d95e7d892e16b103f145a  chromium/0119-M156-ViewTransition-Re-evaluate-owning-document-afte.patch
+2c289221cefe630a571c23dae8415026a10dc2a09739691e0cbc056599651954  chromium/0120-M156-graphite-Exit-GPU-process-immediately-on-Dawn-c.patch
+f6735a488f2fd3d6351b3270b5d21aaac649cac3f2d7d15bc507788a3dab5def  chromium/0121-M156-XR-Make-more-GL-entry-points-opaque-FB-aware.patch
