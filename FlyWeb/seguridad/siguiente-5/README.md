@@ -2310,6 +2310,15 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   `https://x` daban el mismo identificador de fichero (`https_x_0`) y podían compartir datos de almacenamiento; ahora el
   puerto 0 se codifica `_00`. Gravedad sin publicar; Mac y Linux, navegador. **El diff aplica limpio a la 156** (con su
   prueba); se espera el merge M156. Diff en el scratchpad `n0105c/db.diff`.
+- **8154 `a5f7e4829b` [M159] libxslt, `xsltAddTextString()` valida el estado de la caché de texto y los fallos al añadir**
+  (main `a1d8363fa6`; crbugs 589981468, 584257394; Change-Id `Ib0205dffbb…`, 14-12). Un fallo sin comprobar de
+  `xmlNodeAddContent()` podía dejar `target->content` apuntando a una cadena del diccionario de libxml mientras
+  `ctxt->lasttext` seguía guardando ese puntero, y una comparación sin guarda podía coincidir con los dos nulos; después
+  se llamaba a `xmlRealloc()` sobre un búfer que no era propio. El arreglo comprueba los retornos y exige
+  `ctxt->lasttext` no nulo antes del atajo de la caché (nuevo parche `chromium/0011-…` de libxslt). Gravedad sin
+  publicar; Mac y Linux, renderizador (XSLT). **El arreglo aplica limpio a la 156** (`transform.c`, el parche de
+  `chromium/`, `roll.py` y `core/BUILD.gn`); solo falla `xml_document_parser_test.cc` por contexto. Brave no toca
+  libxslt. Se espera el merge M156. Diff en el scratchpad `n1705e/xs.diff`.
 - **8154 `31a245f319` [M159] Blink, Navigation API, las *callbacks* que ya no se pueden ejecutar no dejan una excepción
   pendiente** (main `c6f20990d0`; crbugs 594608823, 589323187; Change-Id `I36265808fb…`, 14-12). Cuando una *callback*
   de `NavigateEvent` (`intercept()`, *precommit*) o de restauración de la Navigation API venía de un marco desconectado,
