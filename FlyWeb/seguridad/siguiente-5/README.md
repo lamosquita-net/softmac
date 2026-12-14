@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0117` | **`6006fac475`** (tras `0116`: `b8d4bbc9e5`; tras `0115`: `33b6b1acef`; tras `0114`: `b2b7b60d5f`; tras `0113`: `312056ac67`; tras `0112`: `3f2d778381`; tras `0111`: `0343540fe8`; tras `0110`: `6a6bb55aba`; tras `0109`: `3f8d04dd31`; tras `0108`: `4ab9e0f86d`; tras `0107`: `a93b806420`; tras `0106`: `ab486f9e7e`; tras `0105`: `d398d7af34`; tras `0104`: `41aa2df2a7`; tras `0103`: `2cadb9a41f`; tras `0102`: `6363a3f142`; tras `0101`: `38d4e95f15`; tras `0100`: `cab0d2c114`; tras `0099`: `3a3222ab8c`; tras `0098`: `7d3255215b`; tras `0097`: `3bf78a9a42`; tras `0096`: `f0a35839f8`; tras `0095`: `3c48067876`; tras `0094`: `034245bd29`; tras `0093`: `561a13f036`; tras `0092`: `0be477477b`; tras `0091`: `7d1a036052`; tras `0090`: `4f485a70ee`; tras `0089`: `ab916e2da4`; tras `0088`: `38495d4e89`; tras `0087`: `8d3982e157`; tras `0086`: `507e1cdca8`; tras `0085`: `5837d4984e`; tras `0084`: `d474b256b6`; tras `0083`: `212c368ef6`; tras `0082`: `5c8fdcc52a`; tras `0081`: `8d28cf9174`; tras `0080`: `38fc8c118d`; tras `0079`: `87a984f012`; tras `0078`: `0eafd85c6b`; tras `0077`: `c303e1c7d9`; tras `0076`: `e4c2084223`; tras `0075`: `a5dc72a5e3`; tras `0074`: `411fcd014d`; tras `0073`: `237f26f9fa`; tras `0072`: `62bb4041bf`; tras `0071`: `241b98d7a8`; tras `0070`: `182dd482f1`; tras `0069`: `8ba2ea9f93`; tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0119` | **`d22c433fe2`** (tras `0118`: `edfd9702e1`; tras `0117`: `6006fac475`; tras `0116`: `b8d4bbc9e5`; tras `0115`: `33b6b1acef`; tras `0114`: `b2b7b60d5f`; tras `0113`: `312056ac67`; tras `0112`: `3f2d778381`; tras `0111`: `0343540fe8`; tras `0110`: `6a6bb55aba`; tras `0109`: `3f8d04dd31`; tras `0108`: `4ab9e0f86d`; tras `0107`: `a93b806420`; tras `0106`: `ab486f9e7e`; tras `0105`: `d398d7af34`; tras `0104`: `41aa2df2a7`; tras `0103`: `2cadb9a41f`; tras `0102`: `6363a3f142`; tras `0101`: `38d4e95f15`; tras `0100`: `cab0d2c114`; tras `0099`: `3a3222ab8c`; tras `0098`: `7d3255215b`; tras `0097`: `3bf78a9a42`; tras `0096`: `f0a35839f8`; tras `0095`: `3c48067876`; tras `0094`: `034245bd29`; tras `0093`: `561a13f036`; tras `0092`: `0be477477b`; tras `0091`: `7d1a036052`; tras `0090`: `4f485a70ee`; tras `0089`: `ab916e2da4`; tras `0088`: `38495d4e89`; tras `0087`: `8d3982e157`; tras `0086`: `507e1cdca8`; tras `0085`: `5837d4984e`; tras `0084`: `d474b256b6`; tras `0083`: `212c368ef6`; tras `0082`: `5c8fdcc52a`; tras `0081`: `8d28cf9174`; tras `0080`: `38fc8c118d`; tras `0079`: `87a984f012`; tras `0078`: `0eafd85c6b`; tras `0077`: `c303e1c7d9`; tras `0076`: `e4c2084223`; tras `0075`: `a5dc72a5e3`; tras `0074`: `411fcd014d`; tras `0073`: `237f26f9fa`; tras `0072`: `62bb4041bf`; tras `0071`: `241b98d7a8`; tras `0070`: `182dd482f1`; tras `0069`: `8ba2ea9f93`; tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0012` | **`d554f233ee`** (tras `0011`: `8cc51bb304`; tras `0010`: `00322108a3`; tras `0009`: `2bedf2fa18`; tras `0008`: `f68458fba0`; tras `0007`: `31bd07df1f`; tras `0006`: `ab420f1295`; tras `0005`: `748233467f`; tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0003` | **`f438b818dd`** (tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
@@ -1942,6 +1942,40 @@ una sola de las dos sobrecargas, así que siguen recibiendo el aviso.
 - **Para LOCAL y D8-LINUX:** `unit_tests` con `--gtest_filter='HostContentSettingsMapTest.ObserverSelfDestroysOnContentSettingChanged'`
   y `components_unittests` con `--gtest_filter='ContentSettingsObservableProviderTest.*'`.
 
+## `chromium/0118`: [M156] Media Router, el diálogo de enviar a pantalla aguanta que se destruya su pestaña al activarla (crbug 591883273)
+
+Merge oficial 8078 **`8658ba56dd`** (14-12; main `ef2c15ac0b`; Change-Id `Ia9cd93f8eb…`; bugs 595016990 y 591883273).
+Su gemelo M159 es 8154 `e7578329d6`. Gravedad sin publicar. Aplica limpio, con sus pruebas, con autor y fechas
+originales. Verificado con `git apply --cached` sobre `6006fac475`: árbol **`edfd9702e1`**. Brave tiene
+`chromium_src/chrome/browser/media/router/media_router_feature.cc`, que no está entre los ficheros del merge.
+
+- **El fallo:** activar la pestaña que inicia el diálogo (o mostrar el *widget*) puede avisar de forma síncrona a los
+  observadores de activación de ventana y destruir esa pestaña, que es dueña de `MediaRouterDialogController` como
+  `WebContentsUserData`; el código seguía usando el controlador ya liberado (navegador).
+- **El arreglo:** `WeakPtr` alrededor de `ActivateContents()` / `ShowDialog()` en
+  `MediaRouterDialogControllerViews` y `MediaRouterDialogController::FocusOnMediaRouterDialog()`, comprobación de un
+  `WebContentsDelegate` nulo y `fullscreen_blocker_` en la pila hasta que la activación termina.
+- **Alcance:** Mac y Linux; proceso del navegador.
+- **Para LOCAL y D8-LINUX:** `unit_tests` con `--gtest_filter='MediaRouterDialogControllerViewsUnitTest.*'`,
+  `components_unittests` con `--gtest_filter='MediaRouterDialogControllerTest.*'` y `browser_tests` con
+  `--gtest_filter='CastDialogCoordinatorTest.ShowDialogDestroysCoordinatorDuringShow'`.
+
+## `chromium/0119`: [M156] Blink, View Transitions, se reevalúa el documento dueño tras `SkipTransition()` (crbug 591887568)
+
+Merge oficial 8078 **`2d43c68e6b`** (14-12; main `c4deec65cb`; Change-Id `I90602826198…`; bugs 593676895 y
+591887568). Su gemelo M159 es 8154 `f604ac81fc`. Gravedad sin publicar. Aplica limpio, con su WPT, con autor y fechas
+originales. Verificado con `git apply --cached` sobre `edfd9702e1`: árbol **`d22c433fe2`**. Brave no toca este
+fichero.
+
+- **El fallo:** `SkipTransition()` dentro de `ViewTransitionSupplement::StartTransition()` puede ejecutar *script* que
+  mueve el elemento a otro documento, lo desconecta o empieza otra transición; el documento se había guardado antes, así
+  que el `ViewTransitionSupplement` viejo se quedaba con una transición cuyo elemento estaba ya en otro marco.
+- **El arreglo:** tras cada `SkipTransition()` se vuelven a comprobar la navegación y las transiciones activas, se
+  delega en el documento nuevo si el elemento se ha movido y el documento se evalúa después.
+- **Alcance:** Mac y Linux; renderizador.
+- **Para LOCAL y D8-LINUX:** la WPT `external/wpt/css/css-view-transitions/move-element-on-skip-during-start.html` con
+  `run_web_tests.py`.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -2334,6 +2368,16 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   publicar; Mac y Linux, renderizador (XSLT). **El arreglo aplica limpio a la 156** (`transform.c`, el parche de
   `chromium/`, `roll.py` y `core/BUILD.gn`); solo falla `xml_document_parser_test.cc` por contexto. Brave no toca
   libxslt. Se espera el merge M156. Diff en el scratchpad `n1705e/xs.diff`.
+- **8154 `9762449b90` [M159] libxslt, `xsltAddKey()` parte bien los patrones de las claves y `xsltInitCtxtKey()` valida el
+  documento** (main `2b913803f1`; crbugs 573533411, cierra 590348933; Change-Id `I1771465701…`, 14-12). Un literal de
+  cadena con corchetes fuera de un predicado desincronizaba el estado de predicados al partir el patrón por `|`, y los
+  nodos que casaban podían ser de otro documento (temporales) y quedarse referenciados en la tabla de claves entre
+  evaluaciones. El arreglo corrige el partido de patrones, recorta los espacios iniciales y exige que el nodo sea del
+  documento antes de añadirlo (nuevo parche `chromium/0009-…` de libxslt). Gravedad sin publicar; Mac y Linux,
+  renderizador (XSLT). **El arreglo aplica a la 156** (`keys.c` y el parche de `chromium/`); `roll.py` solo aplica
+  después de `a5f7e4829b` (contexto de la lista de parches): montarlos en el orden de la rama. Falla por contexto la
+  prueba `xml_document_parser_sim_test.cc`. Brave no toca libxslt. Se espera el merge M156. Diff en el scratchpad
+  `n1905f/9762449b90.diff`.
 - **8154 `31a245f319` [M159] Blink, Navigation API, las *callbacks* que ya no se pueden ejecutar no dejan una excepción
   pendiente** (main `c6f20990d0`; crbugs 594608823, 589323187; Change-Id `I36265808fb…`, 14-12). Cuando una *callback*
   de `NavigateEvent` (`intercept()`, *precommit*) o de restauración de la Navigation API venía de un marco desconectado,
