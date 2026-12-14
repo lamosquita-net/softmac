@@ -136,3 +136,5 @@ d54fc4f637872564dff4611cce9ba3ab50f74ece33c6f0177cb3546d9e15effb  chromium/0111-
 ea918d8d02836ac8d3114745444ccc9e5933f0190c1845d17afb228e4dd4474b  chromium/0112-M156-views-Defer-occlusion-and-update-SublevelManage.patch
 db45801f57dec481c98617c69791ec23f54f56f7cd80b60d902e1ea1bb11aaca  chromium/0113-M156-Omit-service-worker-metadata-when-read-size-mis.patch
 4f36bc0952df89a055e8d443b843f23d3d571b8854f053052ad38af9f75b78f6  chromium/0114-M156-Only-repair-sandbox-file-system-databases-when-.patch
+71d3e4ab46b7ffa0ae3c25a04943bb2df554048cbb0c6f1596f9ec4a8693edf5  chromium/0115-M156-FSA-remove-unused-FileSystemManager-GetPlatform.patch
+2dff9f37572f404d5930a3ad0af99c9547754794d3b5a3e381a9221d0fbe243e  chromium/0116-M156-Defer-Document-CheckCompletedInternal-when-scri.patch
