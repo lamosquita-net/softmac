@@ -69,3 +69,5 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261214 · lista próxima versión · texto vacío en Contraseñas > Configuración > Importar: «…al Gestor de contraseñas para , selecciona un archivo CSV» (falta el nombre antes de la coma; captura de Titín, 3.3.0). Sin encargar aún; va con la lista de la próxima versión
 - 20261214 · D8-LINUX-6 · traslado a /media/archivo/d8-trabajo-archivo-20261207 · HECHO el 09-12 a las 21:24: 12 carpetas verificadas (entradas, bytes, du -sb, rsync --checksum), 113,8 GB, sin errores; LEEME-movido.txt escrito; NVMe de 65G a 172G libres; sin red de datos. El informe no llegó entonces (HTTP 409); recibido el 14-12
 - 20261214 · D8-LINUX-6 · buzon/D8-LINUX/20261214-COORDINACION-67-A1-descarga-en-el-estudio.md · confirmado (acuse de D8-LINUX-6) (A1 sí; bajada de Android en el estudio por Titín/hija el 16-12; D8 prepara lista, guion para Mac e importación; sin red de casa)
+- 20261214-1410 · MOTOR · buzon/NUBE-MOTOR/20261214-1410-SEGURIDAD-PORTES-33-webgpu-activo-en-flyweb.md · enviado
+- 20261214-1410 · COORDINACIÓN · buzon/COORDINACION/20261214-1410-SEGURIDAD-PORTES-33-regla-dawn-webgpu.md · enviado
