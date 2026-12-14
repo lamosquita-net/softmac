@@ -2225,6 +2225,14 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   `https://x` daban el mismo identificador de fichero (`https_x_0`) y podían compartir datos de almacenamiento; ahora el
   puerto 0 se codifica `_00`. Gravedad sin publicar; Mac y Linux, navegador. **El diff aplica limpio a la 156** (con su
   prueba); se espera el merge M156. Diff en el scratchpad `n0105c/db.diff`.
+- **8154 `b29744f242` [M159] Service Worker, los metadatos de una respuesta se omiten si la lectura no da el tamaño
+  esperado** (main `22dedd0bd0`; crbugs 595016684, 583757594; Change-Id `Ie6017e020b…`, 14-12). Al leer la cabecera de
+  una respuesta guardada, `ServiceWorkerResourceReaderImpl` reservaba el búfer de metadatos con el tamaño declarado y
+  entregaba el búfer entero aunque la lectura del disco devolviera menos bytes; ahora comprueba que el tamaño cabe en un
+  `int`, lee con el tamaño real del búfer y descarta los metadatos si la lectura no coincide. Gravedad sin publicar; Mac y
+  Linux, servicio de almacenamiento. **El diff aplica limpio a la 156** (con su prueba en
+  `service_worker_storage_control_impl_unittest.cc`); Brave no tiene `chromium_src` ni parches para esos ficheros. Se
+  espera el merge M156. Diff en el scratchpad `n0205e/b29.diff`.
 - **8154 `0add0a0a31` [M159] Blink, `Document::CheckCompletedInternal()` se aplaza con el *script* prohibido** (main
   `fae17f7a71`; crbugs 594603239, 591409498; 11-12). Llamarla de forma síncrona durante el estilo o el *layout* podía
   entrar en `DispatchLoadEventAndFinalize()`, lanzar eventos `load` o un `UpdateStyleAndLayout()` anidado en un documento
