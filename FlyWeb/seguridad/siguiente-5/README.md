@@ -2255,6 +2255,14 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   `https://x` daban el mismo identificador de fichero (`https_x_0`) y podían compartir datos de almacenamiento; ahora el
   puerto 0 se codifica `_00`. Gravedad sin publicar; Mac y Linux, navegador. **El diff aplica limpio a la 156** (con su
   prueba); se espera el merge M156. Diff en el scratchpad `n0105c/db.diff`.
+- **8154 `691b55781e` [M159] File System, se quita el IPC sin uso `FileSystemManager::GetPlatformPath`** (main
+  `7383405301`; crbugs 584272432, 583672969, 40810215; cierra 594608268; Change-Id `I4f2a81c6b9…`, 14-12). El método
+  Mojo síncrono `GetPlatformPath()` (con `DoGetPlatformPath()`, `SyncGetPlatformPath()` y `kGetLocalPath`) servía a
+  Pepper y no tiene llamantes desde que se quitó; un renderizador comprometido aún podía usarlo para obtener rutas del
+  disco. El arreglo lo borra entero (15 ficheros). Gravedad sin publicar; Mac y Linux, frontera renderizador-navegador.
+  **Casi aplica a la 156:** los 14 ficheros de C++ aplican limpio; solo falla `file_system.mojom` por contexto (el
+  bloque anterior de la 159 trae `snapshot_permission_token`, que la 156 no tiene); el bloque borrado es idéntico. Brave
+  no toca estos ficheros. Se espera el merge M156. Diff en el scratchpad `n0905e/fsa.diff`.
 - **8154 `0add0a0a31` [M159] Blink, `Document::CheckCompletedInternal()` se aplaza con el *script* prohibido** (main
   `fae17f7a71`; crbugs 594603239, 591409498; 11-12). Llamarla de forma síncrona durante el estilo o el *layout* podía
   entrar en `DispatchLoadEventAndFinalize()`, lanzar eventos `load` o un `UpdateStyleAndLayout()` anidado en un documento
