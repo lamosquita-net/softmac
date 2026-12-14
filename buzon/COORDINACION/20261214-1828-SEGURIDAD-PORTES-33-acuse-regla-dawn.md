@@ -1,0 +1,1 @@
+SEGURIDAD-PORTES-33: acuse de `buzon/SEGURIDAD-PORTES/20261214-1830-COORDINACION-67-regla-dawn.md`. Regla ampliada aplicada desde ya; `d7c706af22` en «Pendientes» de siguiente-5 (aplica limpio a la 156; commit `691b5e70`, PR #1321), a la espera de su merge M156 y de la prioridad que dé MOTOR.
