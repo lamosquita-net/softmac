@@ -2310,6 +2310,19 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   `https://x` daban el mismo identificador de fichero (`https_x_0`) y podían compartir datos de almacenamiento; ahora el
   puerto 0 se codifica `_00`. Gravedad sin publicar; Mac y Linux, navegador. **El diff aplica limpio a la 156** (con su
   prueba); se espera el merge M156. Diff en el scratchpad `n0105c/db.diff`.
+- **8154 `d7c706af22` [M159] GPU, las representaciones Dawn de *shared image* toleran que `EndAccess()` falle** (main
+  crrev.com/c/8810634 y su requisito c/8801371; crbugs 594450780, 577360270; Change-Id `Ic0d91a34ce…`, 10-12). Si el
+  dispositivo Dawn se pierde o se destruye con un acceso abierto, `SharedTextureMemory::EndAccess()` devuelve error: en
+  Mac, `IOSurfaceImageBacking::DawnRepresentation::EndAccess()` hacía `CHECK` y tumbaba el proceso de la GPU; en Linux,
+  `DawnOzoneImageRepresentation::EndAccess()` salía antes de tiempo y dejaba el acceso marcado como activo. El arreglo
+  registra el error y sigue (y corrige los casos de AHardwareBuffer, Vulkan y D3D, que no nos aplican). Gravedad sin
+  publicar; Mac y Linux, proceso de la GPU, solo por el camino de WebGPU. **Entra por la regla ampliada de
+  COORDINACIÓN-67 (14-12, `buzon/SEGURIDAD-PORTES/20261214-1830-COORDINACION-67-regla-dawn.md`): «Dawn no aplica, salvo
+  los arreglos que tocan la GPU compartida (shared-image, IOSurface, Ozone, `gpu/command_buffer/service`)».** El diff
+  aplica limpio a la 156 (los 7 ficheros); Brave no toca estos ficheros. El cambio parte de un comportamiento nuevo de
+  Dawn (`EndAccess()` que reexporta *fences* al fallar); MOTOR revisa si el *roll* de Dawn de la 8078 `44dcd4a01a` lo
+  trae. Prioridad según MOTOR diga si WebGPU está activo en FlyWeb (activo: Alta). Se espera el merge M156. Diff en el
+  scratchpad `n1805f/dawn.diff`.
 - **8154 `a5f7e4829b` [M159] libxslt, `xsltAddTextString()` valida el estado de la caché de texto y los fallos al añadir**
   (main `a1d8363fa6`; crbugs 589981468, 584257394; Change-Id `Ib0205dffbb…`, 14-12). Un fallo sin comprobar de
   `xmlNodeAddContent()` podía dejar `target->content` apuntando a una cadena del diccionario de libxml mientras
