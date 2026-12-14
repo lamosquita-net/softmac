@@ -2290,6 +2290,15 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   `https://x` daban el mismo identificador de fichero (`https_x_0`) y podían compartir datos de almacenamiento; ahora el
   puerto 0 se codifica `_00`. Gravedad sin publicar; Mac y Linux, navegador. **El diff aplica limpio a la 156** (con su
   prueba); se espera el merge M156. Diff en el scratchpad `n0105c/db.diff`.
+- **8154 `31a245f319` [M159] Blink, Navigation API, las *callbacks* que ya no se pueden ejecutar no dejan una excepción
+  pendiente** (main `c6f20990d0`; crbugs 594608823, 589323187; Change-Id `I36265808fb…`, 14-12). Cuando una *callback*
+  de `NavigateEvent` (`intercept()`, *precommit*) o de restauración de la Navigation API venía de un marco desconectado,
+  `Invoke()` lanzaba un error en el contexto de la *callback* y dejaba la excepción pendiente en el *isolate* a través de
+  una navegación síncrona. El arreglo M159 envuelve esas llamadas en un `v8::TryCatch` y rechaza la promesa con un
+  `Error` nuevo en el *realm* propio (solo toca `navigate_event.cc` y `navigation_api.cc`, más tres WPT *tentative*; no
+  el generador de *bindings* que describe el commit de main). Gravedad sin publicar; Mac y Linux, renderizador. **El
+  diff aplica limpio a la 156**; Brave no toca estos ficheros. Se espera el merge M156. Diff en el scratchpad
+  `n1105e/pr.diff`.
 - **8154 `ee536829b1` [M159] base, los hilos POSIX arrancan con el entorno de coma flotante por defecto** (main
   `177d52a31f`; crbugs 595017002, 578297817; 10-12). Un hilo creado mientras su creador tenía activado
   *flush-to-zero*/*denormals-are-zero* (p. ej., dentro de un `DenormalDisabler` de audio) heredaba ese estado para siempre,
