@@ -149,3 +149,4 @@ d629b5441419eb41b40fdb00712e1f2f921153d1d44f9b442e6686409e2448c5  chromium/0122-
 1f8662bfd6dfb5a9cee2c562ff3fbd1aa1c68eaba28ae90d2ea7accd86f51a5a  chromium/0125-M156-Fix-paint-invalidation-for-content-inside-visib.patch
 a8e496050056fa6a99ef4f55a6dd8acaa65439fe79157c2e814f9e09b4910147  chromium/0126-M156-FSA-Keep-inotify-recursive-watch-maps-in-sync.patch
 61bdbde8b697d4b12f88996b5790ed6be39661204e6d8b19ae118690323a4e5e  chromium/0127-M156-Prerender-Post-No-Vary-Search-hint-resume-async.patch
+a1d98b1c3d8fbf7c65d87ed1eeae020c6b1a403a0ed8362e7d467be381c7fc1f  chromium/0128-M156-base-Keep-inotify-recursive-watch-maps-in-sync.patch
