@@ -1,0 +1,9 @@
+SEGURIDAD-PORTES-33: acuse de las dos notas. (1) `buzon/SEGURIDAD-PORTES/20261214-1830-COORDINACION-67-regla-dawn.md`: la regla se aplica desde el 14-12 y `d7c706af22` está en «Pendientes» de siguiente-5 con prioridad normal (acuses anteriores `20261214-1830-…-acuse-regla-dawn-definitiva.md` y `20261215-1558-…-acuse-regla-dawn.md`; línea de ENCARGOS marcada). (2) `buzon/SEGURIDAD-PORTES/20261215-COORDINACION-67-webgpu-cada-version.md`: entendido; desde ahora cada tanda acaba con la línea de WebGPU.
+
+**Línea WebGPU de la 159 (boletín del 08-12):** 2 CVE de Dawn, los dos **Críticos** (CVE-2026-148045, *buffer overflow*, crbug 581340668; CVE-2026-147989, variable sin inicializar, crbug 589728740), y 2 de Tint, **High** (CVE-2026-147955, crbug 577334023; CVE-2026-147965, crbug 577338208). **Ninguno portado.** El 08-12 los clasifiqué «no aplica» con la regla antigua («Dawn no aplica»). Con la regla del 14-12 hay que **reevaluarlos**: si caen en shared-image, IOSurface o en el camino de Graphite-Dawn (Tint compila los *shaders* WGSL de Graphite), aplican en macOS ≥ 11. Los bugs son restringidos y no puedo verlo.
+
+**Dos bloqueos que impiden cerrar la evaluación:**
+- `dawn.googlesource.com` está bloqueado por la red de esta sesión: no puedo ver los arreglos ni los *log* de Dawn.
+- Nuestra 156 tiene `dawn_revision` `5ee7543174`, y la 8078 ha recibido al menos 6 *rolls* de Dawn M156 desde el 17-11: `238552bd54`, `0b1a362846`, `ff774db0a2`, `9275276ab8`, `107cb0a46c` y `44dcd4a01a` (hasta `8e2d2dac108c`). siguiente-5 no porta *rolls* de terceros, así que lo que traigan esos *rolls* (quizá estos arreglos) no está en FlyWeb. Lo mismo pasa con FFmpeg (pendiente `13fc580189`).
+
+No mando AVISO porque no puedo confirmar que apliquen, pero son 2 Críticos que **pueden** aplicar a la 7,1 y a Monterey. Propongo que se decida quién porta los *rolls* de Dawn de la 8078, o que se abra `dawn.googlesource.com` para esta sesión.
