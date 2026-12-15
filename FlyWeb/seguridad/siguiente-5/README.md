@@ -2723,3 +2723,11 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   sirve (404) y no se puede *fetch* por SHA, así que **no está comprobado** que le falten; por las fechas (noviembre y
   diciembre de 2026), lo previsible es que sí. Gravedad sin publicar. Se espera el merge M156 (un *roll* de FFmpeg en
   la 8078).
+- **8154 `6529b2dc55` [M159] Blink *layout*, `CHECK` de que los hijos de un *break token* siguen enganchados en
+  `BlockChildIterator`** (main `3f9507864e`; crbugs 597105075, 591885428; Change-Id `I029671ce45…`, 14-12). Endurecimiento:
+  la comprobación del padre en `BlockChildIterator::NextChild()` pasa a `CHECK` de *release* dentro de
+  `if (container_break_token_)`. Si un fallo de invalidación deja un `BlockBreakToken` que apunta a un `LayoutBox` ya
+  quitado, antes se saltaban los hermanos siguientes en silencio y podía acabar en UAF; ahora el renderer se cierra. Solo
+  afecta al *layout* fragmentado (multicolumna, impresión). Aplica a Mac y Linux. Gravedad sin publicar. El diff
+  (`block_child_iterator.cc/.h` y su prueba) aplica limpio a la 156; Brave no toca estos ficheros. Se espera el merge
+  M156. Diff en el scratchpad `n0405f/bci.diff`.
