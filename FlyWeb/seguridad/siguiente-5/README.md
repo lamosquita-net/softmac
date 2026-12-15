@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0128` | **`7c31e10574`** (tras `0127`: `276044b9a0`; tras `0126`: `914e1a65e7`; tras `0125`: `74eda4fb53`; tras `0124`: `2090774663`; tras `0123`: `36fd84be85`; tras `0122`: `87beecbd38`; tras `0121`: `299a283427`; tras `0120`: `b7cb2b6409`; tras `0119`: `d22c433fe2`; tras `0118`: `edfd9702e1`; tras `0117`: `6006fac475`; tras `0116`: `b8d4bbc9e5`; tras `0115`: `33b6b1acef`; tras `0114`: `b2b7b60d5f`; tras `0113`: `312056ac67`; tras `0112`: `3f2d778381`; tras `0111`: `0343540fe8`; tras `0110`: `6a6bb55aba`; tras `0109`: `3f8d04dd31`; tras `0108`: `4ab9e0f86d`; tras `0107`: `a93b806420`; tras `0106`: `ab486f9e7e`; tras `0105`: `d398d7af34`; tras `0104`: `41aa2df2a7`; tras `0103`: `2cadb9a41f`; tras `0102`: `6363a3f142`; tras `0101`: `38d4e95f15`; tras `0100`: `cab0d2c114`; tras `0099`: `3a3222ab8c`; tras `0098`: `7d3255215b`; tras `0097`: `3bf78a9a42`; tras `0096`: `f0a35839f8`; tras `0095`: `3c48067876`; tras `0094`: `034245bd29`; tras `0093`: `561a13f036`; tras `0092`: `0be477477b`; tras `0091`: `7d1a036052`; tras `0090`: `4f485a70ee`; tras `0089`: `ab916e2da4`; tras `0088`: `38495d4e89`; tras `0087`: `8d3982e157`; tras `0086`: `507e1cdca8`; tras `0085`: `5837d4984e`; tras `0084`: `d474b256b6`; tras `0083`: `212c368ef6`; tras `0082`: `5c8fdcc52a`; tras `0081`: `8d28cf9174`; tras `0080`: `38fc8c118d`; tras `0079`: `87a984f012`; tras `0078`: `0eafd85c6b`; tras `0077`: `c303e1c7d9`; tras `0076`: `e4c2084223`; tras `0075`: `a5dc72a5e3`; tras `0074`: `411fcd014d`; tras `0073`: `237f26f9fa`; tras `0072`: `62bb4041bf`; tras `0071`: `241b98d7a8`; tras `0070`: `182dd482f1`; tras `0069`: `8ba2ea9f93`; tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0133` | **`0bc1e3aee5`** (tras `0132`: `e7bcf3ad13`; tras `0131`: `14b060d35c`; tras `0130`: `5ab3dd7d1f`; tras `0129`: `3763998db6`; tras `0128`: `7c31e10574`; tras `0127`: `276044b9a0`; tras `0126`: `914e1a65e7`; tras `0125`: `74eda4fb53`; tras `0124`: `2090774663`; tras `0123`: `36fd84be85`; tras `0122`: `87beecbd38`; tras `0121`: `299a283427`; tras `0120`: `b7cb2b6409`; tras `0119`: `d22c433fe2`; tras `0118`: `edfd9702e1`; tras `0117`: `6006fac475`; tras `0116`: `b8d4bbc9e5`; tras `0115`: `33b6b1acef`; tras `0114`: `b2b7b60d5f`; tras `0113`: `312056ac67`; tras `0112`: `3f2d778381`; tras `0111`: `0343540fe8`; tras `0110`: `6a6bb55aba`; tras `0109`: `3f8d04dd31`; tras `0108`: `4ab9e0f86d`; tras `0107`: `a93b806420`; tras `0106`: `ab486f9e7e`; tras `0105`: `d398d7af34`; tras `0104`: `41aa2df2a7`; tras `0103`: `2cadb9a41f`; tras `0102`: `6363a3f142`; tras `0101`: `38d4e95f15`; tras `0100`: `cab0d2c114`; tras `0099`: `3a3222ab8c`; tras `0098`: `7d3255215b`; tras `0097`: `3bf78a9a42`; tras `0096`: `f0a35839f8`; tras `0095`: `3c48067876`; tras `0094`: `034245bd29`; tras `0093`: `561a13f036`; tras `0092`: `0be477477b`; tras `0091`: `7d1a036052`; tras `0090`: `4f485a70ee`; tras `0089`: `ab916e2da4`; tras `0088`: `38495d4e89`; tras `0087`: `8d3982e157`; tras `0086`: `507e1cdca8`; tras `0085`: `5837d4984e`; tras `0084`: `d474b256b6`; tras `0083`: `212c368ef6`; tras `0082`: `5c8fdcc52a`; tras `0081`: `8d28cf9174`; tras `0080`: `38fc8c118d`; tras `0079`: `87a984f012`; tras `0078`: `0eafd85c6b`; tras `0077`: `c303e1c7d9`; tras `0076`: `e4c2084223`; tras `0075`: `a5dc72a5e3`; tras `0074`: `411fcd014d`; tras `0073`: `237f26f9fa`; tras `0072`: `62bb4041bf`; tras `0071`: `241b98d7a8`; tras `0070`: `182dd482f1`; tras `0069`: `8ba2ea9f93`; tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0012` | **`d554f233ee`** (tras `0011`: `8cc51bb304`; tras `0010`: `00322108a3`; tras `0009`: `2bedf2fa18`; tras `0008`: `f68458fba0`; tras `0007`: `31bd07df1f`; tras `0006`: `ab420f1295`; tras `0005`: `748233467f`; tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0003` | **`f438b818dd`** (tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
@@ -2130,6 +2130,94 @@ originales. Verificado con `git apply --cached` sobre `276044b9a0`: árbol **`7c
 - **Para D8-LINUX:** `base_unittests` con `--gtest_filter='FilePathWatcherTest.RecursiveWatch*'` (las cuatro pruebas
   nuevas, con los mismos nombres que en `chromium/0126`). En Mac no hay nada que probar.
 
+## `chromium/0129`: [M156] Blink, los destinos de *scroll snap* deben ser elementos del documento del *scroller* (crbug 590435429)
+
+Merge oficial 8078 **`c0255f7836`** (15-12; main `edabb39796`; Change-Id `I034de8e666…`; bugs 596998493 y 590435429). Su
+gemelo M159 es 8154 `1dbfab7355`. Gravedad sin publicar. Aplica limpio, con su prueba, con autor y fechas originales.
+Verificado con `git apply --cached` sobre `7c31e10574`: árbol **`3763998db6`**. Brave no toca estos ficheros.
+
+- **El fallo:** la resolución de destinos de *scroll snap* podía devolver nodos que no son elementos, desconectados o de
+  otro documento cuando un `DOMNodeId` de 31 bits daba la vuelta y se reutilizaba tras recolectar un área de *snap*
+  borrada, o cuando el área se adoptaba en otro documento.
+- **El arreglo:** el destino resuelto tiene que ser un elemento conectado del documento del *scroller*.
+- **Alcance:** Mac y Linux; renderizador.
+- **Para LOCAL y D8-LINUX:** `blink_unittests` con
+  `--gtest_filter='*PaintLayerScrollableAreaTest.SnapEventTargetRequiresSameDocumentElement*'`.
+
+## `chromium/0130`: [M156] Blink, los destinos de eventos de *scroll snap* se reorientan al ámbito del *scroller* al encolarlos (crbugs 590435429, 591887553, 584089838, 553349383)
+
+Merge oficial 8078 **`ea4cc69c20`** (15-12; main `606b29e291`; Change-Id `I90e79e08a5…`; bugs 596962132, 590435429,
+591887553, 584089838 y 553349383). Va detrás de `0129` (mismo fichero). Su gemelo M159 es 8154 `c24c0d556e`. Gravedad sin
+publicar. Aplica limpio sobre `0129`, con sus pruebas, con autor y fechas originales. Verificado con `git apply --cached`
+sobre `3763998db6`: árbol **`5ab3dd7d1f`**. Brave no toca estos ficheros.
+
+- **El fallo:** si el destino de *snap* estaba en un *shadow DOM* cerrado o de agente de usuario y se desconectaba antes o
+  después de despachar el evento, su ámbito volvía a ser el documento y la reorientación perezosa exponía el nodo
+  interno del *shadow*.
+- **El arreglo:** el destino se reorienta contra el ámbito del *scroller* al encolar el evento (la reorientación perezosa
+  de `SnapEvent::snapTargetBlock/Inline` se mantiene).
+- **Alcance:** Mac y Linux; renderizador.
+- **Para LOCAL y D8-LINUX:** `blink_unittests` con
+  `--gtest_filter='*PaintLayerScrollableAreaTest.SnapEventTarget*'` (incluye las dos pruebas nuevas,
+  `SnapEventTargetRetargetsClosedShadowElement` y `SnapEventTargetDoesNotRetargetSlottedLightDomElement`, y la de `0129`).
+
+## `chromium/0131`: [M156] Blink, las vinculaciones de *animation-trigger* de CSS se comparan por valor (crbug 593904839)
+
+Merge oficial 8078 **`3951a35b75`** (15-12; main `24eb98756d`; Change-Id `Ie380654dfa…`; bugs 597379193 y 593904839). Su
+gemelo M159 es 8154 `22aab87542`. Gravedad sin publicar. Aplica limpio, con su prueba, con autor y fechas originales.
+Verificado con `git apply --cached` sobre `5ab3dd7d1f`: árbol **`14b060d35c`**. Brave no toca estos ficheros.
+
+- **El fallo:** al resolver el estilo sin reutilizar el estilo base en caché (p. ej., con un `!important` que pisa una
+  propiedad animada) se creaba una lista de vinculaciones nueva que parecía cambiada aunque no lo estuviera; eso
+  disparaba actualizaciones de animación espurias y un `DCHECK`.
+- **El arreglo:** las vinculaciones se comparan por valor, no por puntero.
+- **Alcance:** Mac y Linux; renderizador.
+- **Para LOCAL y D8-LINUX:** `blink_unittests` con `--gtest_filter='*CSSAnimationsTest.TriggerAttachmentsComparedByValue*'`.
+- El otro arreglo del mismo bug, 8154 `d85da62c4e` (cancelación pendiente en el compositor), sigue en «Pendientes».
+
+## `chromium/0132`: [M156, adaptado] Canvas 2D, no se guarda el `PaintCanvas` mientras se mide el texto (crbug 590196548)
+
+Merge oficial 8078 **`9e066abcbc`** (15-12; main `af8d03a739`; Change-Id `Id986e81b26…`; bugs 595984708 y 590196548). Su
+gemelo M159 es 8154 `2cf308b73a` (sale de «Pendientes»). Gravedad sin publicar. Con autor y fechas originales.
+Verificado con `git apply --cached` sobre `14b060d35c`: árbol **`e7bcf3ad13`**.
+
+- **Adaptación (solo de contexto):** el último bloque de `canvas_rendering_context_2d_test.cc` añade pruebas al final del
+  fichero, donde nosotros ya tenemos la prueba `ContextCreationErrorEventReentrancy` de `3.1.4/chromium/0002`. Se cambió
+  solo el contexto de ese bloque; el contenido añadido es el del merge.
+- **Brave:** tiene `chromium_src` y un parche de `base_rendering_context_2d.cc`, pero en `getImageDataInternal` y en
+  `measureText`; el arreglo va en `DrawTextInternal()` y no se solapan.
+- **El fallo:** `BaseRenderingContext2D::DrawTextInternal()` tomaba un puntero crudo al `PaintCanvas` y una referencia al
+  estado antes de medir el texto, y los usaba después; medir el texto puede cargar fuentes y reentrar en el lienzo, que
+  destruye el *recorder* dueño del `PaintCanvas`.
+- **El arreglo:** comprueba que hay lienzo antes de medir, vuelve a pedir el `PaintCanvas` después y lee la
+  transformación de `GetState()`.
+- **Alcance:** Mac y Linux; renderizador.
+- **Para LOCAL y D8-LINUX:** `blink_unittests` con `--gtest_filter='*CanvasRenderingContext2DFontReentrancyTest*'` (las
+  tres pruebas nuevas: `ResizeToZeroDuringMeasurement`, `ResizeToNonZeroDuringMeasurement` y
+  `StateRestoreDuringMeasurementCapturesUpdatedTransform`).
+
+## `chromium/0133`: [M156, adaptado] Pantalla completa, sin destrucción reentrante en `NotifyTabExclusiveAccessLost()` (crbug 555547989)
+
+Merge oficial 8078 **`e29e2cf364`** (15-12; main `c24fa56ca5`; Change-Id `I0e407dfe4b…`; bugs 570373516 y 555547989).
+Gravedad sin publicar. Con autor y fechas originales. Verificado con `git apply --cached` sobre `e7bcf3ad13`: árbol
+**`0bc1e3aee5`**. Brave no toca estos ficheros.
+
+- **Adaptación (solo de contexto):** ya llevamos en `fullscreen_controller.cc` los `CHECK` de `WeakPtr` de
+  `3.1.4/parte4/chromium/0009` (otro arreglo, del mismo fichero). El bloque de `NotifyTabExclusiveAccessLost()` se
+  adaptó a esa línea de más; las dos protecciones conviven.
+- **El fallo:** `FullscreenController::NotifyTabExclusiveAccessLost()` podía acabar destruyendo `this` de forma
+  reentrante y volver a un método con `this` colgante.
+- **El arreglo:** `NotifyTabExclusiveAccessLost()` se guarda con `base::AutoReset<bool>` y el destructor hace
+  `CHECK(!in_notify_tab_exclusive_access_lost_)`, así que la destrucción reentrante se para en el acto.
+- **Alcance:** Mac y Linux; proceso del navegador.
+- **Para LOCAL y D8-LINUX:** `unit_tests` con
+  `--gtest_filter='*FullscreenControllerDeathTest.DestructionDuringNotifyTabExclusiveAccessLostChecks*'`.
+
+**Merge M156 que no se monta (caso 0011):** 8078 `f12f9da6cd` (PiP, UAF en `EnterVideoPictureInPicture` con un hijo de
+*Document PiP*; crbugs 573452343, 565681453). Ya lo llevamos desde `3.0.1/chromium/0048` (CVE-2026-121185): nuestros
+`picture_in_picture_window_manager.cc/.h` son idénticos al resultado del merge, y en
+`video_picture_in_picture_window_controller_impl.cc` solo difiere una función nuestra ajena a este arreglo.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
@@ -2562,14 +2650,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   liberar). Gravedad sin publicar; Mac y Linux, renderizador. **No aplica limpio a la 156** (fallan
   `local_frame_view.cc`, `flex_layout_algorithm.cc` y la prueba `paint_layer_scrollable_area_test.cc`); Brave no toca
   estos ficheros. Se espera el merge M156. Diff en el scratchpad `n2205f/d3d9f3f7e4.diff`.
-- **8154 `2cf308b73a` [M159] Canvas 2D, no se guarda el `PaintCanvas` mientras se mide el texto** (main `af8d03a739`;
-  crbugs 595983621, 590196548; 14-12). `BaseRenderingContext2D::DrawTextInternal()` tomaba un puntero crudo al
-  `PaintCanvas` y una referencia al estado antes de medir el texto y los usaba después; medir puede cargar fuentes y
-  reentrar en código que reinicia el *canvas* y destruye el grabador dueño del `PaintCanvas` (uso tras liberar). El
-  arreglo vuelve a pedir el `PaintCanvas` tras medir y lee la transformación de `GetState()`. Gravedad sin publicar; Mac
-  y Linux, renderizador. **No aplica limpio a la 156** (fallan `DEPS`, `base_rendering_context_2d.cc` y la prueba).
-  **Brave toca `base_rendering_context_2d.cc`** (`chromium_src` y un parche, *farbling*): al llegar el merge M156, mirar
-  que no choque. Diff en el scratchpad `n2305f/2cf308b73a.diff`.
 - **8154 `31a245f319` [M159] Blink, Navigation API, las *callbacks* que ya no se pueden ejecutar no dejan una excepción
   pendiente** (main `c6f20990d0`; crbugs 594608823, 589323187; Change-Id `I36265808fb…`, 14-12). Cuando una *callback*
   de `NavigateEvent` (`intercept()`, *precommit*) o de restauración de la Navigation API venía de un marco desconectado,
@@ -2797,3 +2877,15 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   En la 156 fallan los `#include "base/check.h"` de 3 ficheros (contexto; trivial) y el bloque de `inline_node.cc`
   (`ComputeContentSize()` ha cambiado); los demás bloques aplican. Brave no toca estos ficheros. Se espera el merge M156.
   Diff en el scratchpad `n1005f/flt.diff`.
+- **8154 `d85da62c4e` [M159] Blink, *animation-trigger* conserva la cancelación pendiente en el compositor** (main
+  `1a5bc686eb`; crbugs 597378306, 593904839; Change-Id `I6bf3f2dbd9…`, 15-12). Un aviso del *trigger* podía pisar una
+  cancelación del compositor ya encolada (p. ej., por un `!important`) y dejar la animación del compositor desfasada del
+  hilo principal. Es el segundo arreglo del bug de `chromium/0131`. Aplica a Mac y Linux. Gravedad sin publicar. En la
+  156 falla `compositor_animations_test.cc`; el resto, por ver al montarlo. Brave no toca estos ficheros. Se espera el
+  merge M156. Diff en el scratchpad `n2055/d85da62c4e.diff`.
+- **8154 `c0dd1668a0` [M159] Background Fetch, sin rebajar a GET al reintentar y sin cabeceras viejas** (main
+  `70b45644a6`; crbugs 595017496, 576203568; Change-Id `Ic393bda07b…`, 15-12). Una petición Background Fetch no GET sin
+  cuerpo podía reanudarse o reintentarse con `DownloadItemImpl::Resume()`, que la rebaja a GET; y al completar no se
+  refrescaban `url_chain` ni `response_headers`, así que CORS podía evaluar cabeceras de una respuesta anterior. Aplica a
+  Mac y Linux. Gravedad sin publicar. En la 156 fallan `background_fetch_browsertest.cc` y `controller_impl.cc`. Brave no
+  toca estos ficheros. Se espera el merge M156. Diff en el scratchpad `n2055/c0dd1668a0.diff`.
