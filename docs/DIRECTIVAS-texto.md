@@ -110,10 +110,30 @@ Las superadas o cumplidas están en [`DIRECTIVAS-archivo.md`](DIRECTIVAS-archivo
   propias, empezando por lo que se repite. Fila FM.45.
 
 <a id="d-graphite"></a>
-- **Skia Graphite, fuera** (Titín, 27-10): mientras Chromium conserve el camino actual de dibujo (Ganesh; en Mac, ANGLE
-  sobre OpenGL en Mojave y sobre Metal desde 10.15, como en la 7,1), Graphite queda apagado por parche propio desde el
-  nivel 146. Traducirlo a Mojave sería >20 h con riesgo alto de regresión de GPU; se reabre solo si upstream borra ese
-  camino. Fuente: `macos11-niveles.md` §8.4, `plan-fork.md`.
+- **Skia Graphite apagada por debajo de macOS 11** (Titín, 27-10; precisado por COORDINACIÓN-67 el 15-12 con MOTOR-48):
+  Graphite queda apagado por parche propio desde el nivel 146 **en Mojave y Catalina**. Traducirlo a Mojave costaría más
+  de 20 h, con riesgo alto de regresión de GPU, y se reabre solo si upstream borra el camino actual (Ganesh y ANGLE).
+  **En macOS 11 o posterior Graphite va encendido, como en Chromium 156**: la 7,1 dibuja con GraphiteDawnMetal. Por eso
+  ahí Dawn se ejecuta aunque WebGPU esté apagado, y los arreglos de Dawn que tocan shared-image, IOSurface o Graphite sí
+  aplican (regla de SEGURIDAD-PORTES del 14-12). El texto del 27-10 decía «apagado» sin más porque era de la base 128.
+  El respaldo OpenGL de ANGLE para los portátiles de 2012–2015 (3.1.2, #994) es otra cosa y sigue igual. Fuentes:
+  `macos11-niveles.md` §8.4, `plan-fork.md`, `b1d-regla17.md` §4,
+  `buzon/COORDINACION/20261214-1829-MOTOR-48-webgpu-activo-respuesta.md`.
+
+<a id="d-webgpu"></a>
+- **WebGPU apagado por seguridad y revisado en cada versión** (Titín, 15-12; confirma el punto 6 del plan de la 3.x, del
+  09-11): WebGPU (Dawn) sigue apagado **por seguridad**. Es una superficie grande, con un fallo explotado
+  (CVE-2026-5281) y muchos CVE de Dawn en cada Chrome.
+  - **Estado actual:**
+    - En Mojave y Catalina no se puede encender, ni con parámetro de arranque.
+    - En macOS 11 o posterior y en Linux viene apagado (brave-core). Solo lo enciende quien lo active a mano en
+      `chrome://flags` o al arrancar, como en Brave y en Chrome.
+  - **Se reabre cuando sea seguro, y para que no se quede desfasado se revisa en cada versión.** Con cada tanda de
+    seguridad (SEGURIDAD-PORTES) y con cada informe de un Chrome nuevo (INVESTIGACIÓN-MOTOR) se dejan **dos líneas**:
+    - cuántos CVE de Dawn y WebGPU trae ese Chrome, y si los nuestros están portados;
+    - qué webs reales lo exigen ya, y si hay cambios en Dawn que hagan más fácil o más difícil abrirlo en Mojave.
+  - Con eso se replantea el punto de decisión de `hoja-de-ruta.md` §5 (vía a, el Dawn de la base con sus CVE portados;
+    vía b, un Dawn nuevo). Lo propone COORDINACIÓN y **decide Titín**.
 
 <a id="d-saltos-era"></a>
 - **Saltos grandes por era de macOS, capa para lo intermedio** (Titín, 27-10): como el salto 116 → 128 (de Chromium Legacy

@@ -40,7 +40,8 @@ y aquí se añade su línea.
 - **Cifrado por software, estándar, modular y con la CPU** (27-10): AES-256-GCM como objetivo, aceleración de cada CPU sin exigir AVX, en un módulo cambiable; sin T2. [texto](DIRECTIVAS-texto.md#d-cifrado)
 - **Seguridad fuera de Blink/V8, en línea propia** (26-10): subir de base no arregla los CVE: se portan en el fork; cada base nueva obliga a rehacer el triaje. [texto](DIRECTIVAS-texto.md#d-seguridad-fuera)
 - **Capa de compatibilidad propia para Mojave** (27-10): las APIs de macOS 10.15+ se traducen a 10.14 en un solo módulo de FlyWeb, no en parches sueltos. [texto](DIRECTIVAS-texto.md#d-capa-compat)
-- **Skia Graphite, fuera** (27-10): apagado por parche propio mientras Chromium conserve el camino de dibujo actual; se reabre solo si upstream lo borra. [texto](DIRECTIVAS-texto.md#d-graphite)
+- **Skia Graphite apagada por debajo de macOS 11** (27-10; precisado el 15-12): parche propio en Mojave y Catalina; en macOS 11 o posterior va encendida, como en Chromium 156. [texto](DIRECTIVAS-texto.md#d-graphite)
+- **WebGPU apagado por seguridad y revisado en cada versión** (Titín, 15-12): se reabre cuando sea seguro; en cada tanda y en cada informe de un Chrome nuevo, dos líneas de estado para que no se quede desfasado. [texto](DIRECTIVAS-texto.md#d-webgpu)
 - **Saltos grandes por era de macOS, capa para lo intermedio** (27-10): la base cambia de golpe al final de cada era; GPU, red y sandbox, solo si la huella sigue coincidiendo con la del Chrome declarado. [texto](DIRECTIVAS-texto.md#d-saltos-era)
 
 ## Motor
