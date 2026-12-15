@@ -2714,3 +2714,12 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   bloques de `canvas_2d_recorder_context.cc/.h`, `canvas_rendering_context_2d.cc` y
   `canvas_rendering_context_2d_state.cc`, porque ese código ha cambiado mucho desde la 156. Se espera el merge M156.
 
+- **8154 `13fc580189` [M159] *Roll* de FFmpeg `50888952b`..`69fcec933` (9 *commits*)** (Bug 589800522, Fixed 593321199;
+  Change-Id `I4ad6dce924…`, 14-12). Arreglos de robustez del *demuxer*: `oggdec` limpia `os->header` si falla la
+  cabecera; `h264_direct` mantiene entrelazado el tipo del bloque colocado; `mov` ignora `iacb` y los átomos de
+  descripción de muestras fuera de un `trak`, no copia un índice vacío a los subflujos IAMF y separa la resolución de
+  `trak` de la de `iprp` (HEIF); Theora bloqueado en Ogg. Los otros dos (FourCC de AV2 y el modelo de código pequeño en
+  x64) no son de seguridad. FFmpeg se usa en Mac y en Linux. La 156 fija `ffmpeg_revision` `d62d9c00d7`, que gitiles no
+  sirve (404) y no se puede *fetch* por SHA, así que **no está comprobado** que le falten; por las fechas (noviembre y
+  diciembre de 2026), lo previsible es que sí. Gravedad sin publicar. Se espera el merge M156 (un *roll* de FFmpeg en
+  la 8078).
