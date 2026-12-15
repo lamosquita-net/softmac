@@ -146,3 +146,4 @@ f6735a488f2fd3d6351b3270b5d21aaac649cac3f2d7d15bc507788a3dab5def  chromium/0121-
 d629b5441419eb41b40fdb00712e1f2f921153d1d44f9b442e6686409e2448c5  chromium/0122-M156-base-Widen-SequenceToken-and-TaskToken-to-64-bi.patch
 36b7d586d04944bbcc8052e30a9af611b54204363151e512c8185bbc66a6c291  chromium/0123-M156-Retarget-TouchEventManager-touch-points-removed.patch
 45c585e46ccca5cc600727e8e6323e384f062f38614bf8d30a10e0648b33885f  chromium/0124-M156-SidePanel-Guard-active-entry-across-view-remova.patch
+1f8662bfd6dfb5a9cee2c562ff3fbd1aa1c68eaba28ae90d2ea7accd86f51a5a  chromium/0125-M156-Fix-paint-invalidation-for-content-inside-visib.patch
