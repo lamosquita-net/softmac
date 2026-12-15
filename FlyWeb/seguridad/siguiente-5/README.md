@@ -2246,8 +2246,8 @@ sobre `6303ec7d03`: árbol **`b6420df34b`**. Brave no toca estos ficheros.
   `browsing_data_remover_browsertest_base.cc`, que ahora anota las bases y las comprueba después, porque abrirlas puede
   cambiar sus ficheros.
 - **Alcance:** Mac y Linux; todos los procesos que usan LevelDB.
-- **Para LOCAL y D8-LINUX:** no trae prueba nueva. Las que tocan esa base son las de `BrowsingDataRemoverBrowserTest` en
-  `browser_tests`.
+- **Para LOCAL y D8-LINUX:** no trae prueba nueva; las afectadas son las de `browser_tests` que usan
+  `browsing_data_remover_browsertest_base.cc`.
 
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
