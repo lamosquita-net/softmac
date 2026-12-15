@@ -46,5 +46,5 @@ scratchpad, en `n2305g/cve1215/st.tsv`.
 
 **WebGPU (159.0.8154.107):** 12 CVE de Dawn y Tint (7 Critical, 5 High). **Ninguno portado.** Con la regla del 14-12 pueden
 aplicar en macOS ≥ 11 (Graphite-Dawn compila *shaders* con Tint). Sin acceso a `dawn.googlesource.com` no puedo
-confirmarlo, y nuestra Dawn de la 156 (`5ee7543174`) no lleva los *rolls* de Dawn M156. Con los del 08-12 son **4
-Critical de Dawn y Tint en la 159 y 7 más en la .107, todos sin portar**.
+confirmarlo, y nuestra Dawn de la 156 (`5ee7543174`) no lleva los *rolls* de Dawn M156. Sumando el boletín del 08-12
+(2 Critical de Dawn y 2 High de Tint), la 159 lleva **9 Critical y 7 High de Dawn y Tint, todos sin portar**.
