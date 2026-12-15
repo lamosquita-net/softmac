@@ -729,11 +729,35 @@ MOTOR-48 cuenta **51** funciones estables de la 159 que no tenemos; con 1, 3 y 4
 3. **`:heading`:** «sin comprobar [N]» → Firefox 162 la envía (08-12) con `headingoffset`/`headingreset` **[P]**; Chrome sigue en experimental.
 4. **`Promise.allKeyed`:** «Safari: no» → confirmado **no implementada** (lista de omitidas de test262 de WebKit) **[P]**.
 
-## 10. Fuentes y límites
+## 10. WebGPU (línea 2 de `d-webgpu`, DIRECTIVAS #1341)
+
+WebGPU sigue **apagado por seguridad**; esta es la segunda de las dos líneas que piden las directivas (la primera, los CVE de Dawn, la da SEGURIDAD).
+
+**Webs reales que lo exigen: no he encontrado ninguna grande que lo exija sin alternativa [N].** Lo que sí hay:
+- **WebLLM** (inferencia de modelos de lenguaje en el navegador) está construido sobre WebGPU y es el caso más cercano a «exige» **[P: su README]**.
+- **Transformers.js** y **ONNX Runtime Web** lo usan solo si se pide (`device: 'webgpu'`) y tienen respaldo en wasm **[P: README de Transformers.js; ONNX: S]**.
+- **Three.js** `WebGPURenderer` cae solo a WebGL 2 **[S: VR.org, 06-05-2026]**.
+- Soporte: Chrome, Edge, Firefox y Safari (Safari solo desde macOS 26) **[S: web.dev]**; un análisis secundario (enterno.io) dice que una parte grande del escritorio sigue en el respaldo WebGL **[S, sin contrastar]**.
+- Lectura: mientras Safari lo exija en macOS 26 y los Mac con Mojave queden fuera de todos los navegadores, ninguna web con público masivo puede quitar el respaldo WebGL **[I]**. Apagar WebGPU en FlyWeb no rompe nada que yo haya podido localizar.
+
+**Cambios en Dawn de la 156 a la 159: más difícil, no más fácil.** Las revisiones fijadas en `DEPS` son `68b5c1f3f2fc` (156.0.8078.105) y `8630c3c627c4` (159.0.8154.59); el espejo `google/dawn` no las sirve («not our ref»), así que comparé por fechas (26-09 → 07-11) **[I]**:
+| Medida del backend Metal de Dawn | 156 (26-09) | 159 (07-11) | HEAD (15-12) |
+|---|---|---|---|
+| Ficheros en `src/dawn/native/metal` | 46 | 54 | 53 |
+| Guardas `@available` | 12 | 19 | 20 |
+| Menciones de versiones de macOS | 19 | 35 | 37 |
+| Usos de `supportsFamily` | 34 | 34 | 35 |
+Entre las dos ramas: 564 commits de Dawn, **33 en el backend Metal** y 23 en el generador de shaders MSL (Tint) **[P: `git log` sobre un clon de `google/dawn`]**.
+- **Argument buffers («ArgBufs»):** el interruptor `metal_use_argument_buffers` ya existía en la 156; la 159 trae el trabajo para hacerlo el camino principal (`binding_array`, mapeo de ranuras, desplazamientos dinámicos en el buffer inmediato) y pruebas con y sin él (03-12). Es **opcional**, pero cada camino nuevo es código que habría que mantener o desactivar en Mojave.
+- **Tabla de recursos (*resource table*)** y **tensores** (`Target macOS 27 for tensors`, 26-10): API de macOS 13 en adelante, detrás de `@available` **[P]**. Los shaders compilan con `MTLLanguageVersion3_2` dentro de una guarda de macOS 15.
+- **Nada baja el mínimo:** `metal-mojave.md` §3.3 contó 12 ficheros con API de 10.15 o posterior; no repetí ese conteo, pero las medidas de arriba (más ficheros, más versiones citadas, `supportsFamily` igual) no apuntan a que haya menos **[I]**.
+- **Conclusión:** para Mojave, abrir WebGPU **sigue siendo igual de inviable y cada versión suma deuda**: la vía a (Dawn de la base con sus CVE portados) se aleja con el tiempo y la vía b (Dawn nuevo) exigiría igualmente Metal 3 en lo nuevo. Graphite (apagado por debajo de macOS 11, encendido desde 11, según DIRECTIVAS) no cambia esto.
+
+## 11. Fuentes y límites
 
 - **[P]** Blink: `runtime_enabled_features.json5` y `css_properties.json5` en las ramas 8078, 8127, 8154, 8195 y `main`. chromestatus: `https://chromestatus.com/api/v0/features?milestone=159`. Calendario: chromiumdash.
   Commits de Chromium: búsqueda de GitHub (`repo:chromium/chromium`) y vista de commit de Gitiles; los arreglos de la 159.x se comparan por líneas distintivas contra la etiqueta 159.0.8154.59.
-- **[P]** V8: clon de `v8/v8` y `feature-flags.h`. TC39: `tc39/proposals` (README y `finished-proposals.md`).
+- **[P]** V8: clon de `v8/v8` y `feature-flags.h`. Dawn: clon de `google/dawn` (`git log` y `git grep` por fechas), `DEPS` de Chromium 156.0.8078.105 y 159.0.8154.59; README de WebLLM y de Transformers.js. TC39: `tc39/proposals` (README y `finished-proposals.md`).
 - **[P]** Firefox 161–163: `https://developer.mozilla.org/en-US/docs/Mozilla/Firefox/Releases/<N>`. Safari: notas de la 27.2 y la 27.3 beta (Apple) y entradas de `webkit.org/blog`.
   JavaScriptCore: `Source/JavaScriptCore/runtime/OptionsList.h` en las ramas `safari-7622…7625-branch` y `Source/WTF/Scripts/Preferences/UnifiedWebPreferences.yaml` y `JSTests/test262/config.yaml` en `main` de WebKit.
 - **No pude** leer el historial de Gitiles ni Gerrit; el estado de `\Z` en Firefox, de las fichas de Chrome sin bandera propia (filas 7, 9 y 10 de §3.1) y de la voz en FlyWeb (fila 11) queda **[N]**.
