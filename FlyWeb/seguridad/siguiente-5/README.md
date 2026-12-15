@@ -2889,3 +2889,12 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   refrescaban `url_chain` ni `response_headers`, así que CORS podía evaluar cabeceras de una respuesta anterior. Aplica a
   Mac y Linux. Gravedad sin publicar. En la 156 fallan `background_fetch_browsertest.cc` y `controller_impl.cc`. Brave no
   toca estos ficheros. Se espera el merge M156. Diff en el scratchpad `n2055/c0dd1668a0.diff`.
+- **8154 `b5abc38941` [M159] Blobs, `MojoBlobReader` ya no desmapea el *buffer* activo al fallar una lectura** (main
+  `03192c103d`; crbugs 597375662, 589815779; Change-Id `If638a8653a…`, 15-12). Ante un error, `MojoBlobReader::DidRead()`
+  hacía `pending_write_->Complete(0)`, que cerraba la tubería y desmapeaba la memoria compartida aunque un hilo de
+  trabajo aún tuviera un `NetToMojoIOBuffer` apuntándola (sin `kStageNetToMojoBuffer`). El hilo escribía después en
+  memoria desmapeada del **proceso del navegador**. El arreglo suelta `pending_write_` sin completarlo y cancela antes el
+  vigilante de cierre. No he encontrado `kStageNetToMojoBuffer` en los ficheros de la 156 que he mirado, así que no sé
+  si nuestra 156 hace ese *staging*. Aplica a Mac y Linux. Gravedad sin publicar. Aplica limpio a la 156
+  (`storage/browser/blob/mojo_blob_reader.cc` y la prueba `BlobImplTest.ReadAll_ErrorWhileWorkerBufferInFlight` en
+  `storage_unittests`); Brave no toca estos ficheros. Se espera el merge M156. Diff en el scratchpad `n2205g/blob.diff`.
