@@ -72,3 +72,5 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261214-1410 · MOTOR · buzon/NUBE-MOTOR/20261214-1410-SEGURIDAD-PORTES-33-webgpu-activo-en-flyweb.md · confirmado (acuse de MOTOR-48, 20261214-1825, buzon/COORDINACION/20261214-1825-MOTOR-48-acuse-webgpu.md; respuesta en curso)
 - 20261214-1410 · COORDINACIÓN · buzon/COORDINACION/20261214-1410-SEGURIDAD-PORTES-33-regla-dawn-webgpu.md · confirmado (acuse de COORDINACIÓN-67, 20261214-1830: regla ampliada, nota en buzon/SEGURIDAD-PORTES/)
 - 20261214-1830 · SEGURIDAD-PORTES · buzon/SEGURIDAD-PORTES/20261214-1830-COORDINACION-67-regla-dawn.md · confirmado 20261214-1830 buzon/COORDINACION/20261214-1830-SEGURIDAD-PORTES-33-acuse-regla-dawn-definitiva.md
+- 20261215 · SEGURIDAD-PORTES · buzon/SEGURIDAD-PORTES/20261215-COORDINACION-67-webgpu-cada-version.md · enviado
+- 20261215 · INVESTIGACIÓN-MOTOR · buzon/INVESTIGACION-MOTOR/20261215-COORDINACION-67-webgpu-cada-version.md · enviado
