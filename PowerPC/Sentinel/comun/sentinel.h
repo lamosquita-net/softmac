@@ -1,12 +1,12 @@
 /*
- * Centinela G5: lo que comparten la kext y el lector.
+ * Sentinel: lo que comparten la kext y el lector.
  * Tipos de tamaño fijo y alineados a 4 bytes: la kext va en ppc y el lector puede ir en ppc o ppc64.
  */
-#ifndef CENTINELA_H
-#define CENTINELA_H
+#ifndef SENTINEL_H
+#define SENTINEL_H
 
 #define CEN_VERSION        "0.1"
-#define CEN_CTL_NOMBRE     "net.softmac.centinelag5"   /* control del kernel (PF_SYSTEM) */
+#define CEN_CTL_NOMBRE     "net.softmac.sentinel"   /* control del kernel (PF_SYSTEM) */
 
 /* getsockopt(SYSPROTO_CONTROL, ...) sobre el control */
 #define CEN_OPT_LEER       1   /* copia y saca del anillo tantas conexiones como quepan en el búfer */

@@ -5,7 +5,7 @@ Software para Macs que Apple ha dejado atrás, en un único repositorio.
 - **Objetivo garantizado:** macOS 10.14 Mojave, Mac Intel de 64 bits (x86_64).
 - **Debería funcionar:** macOS 10.15 a 12 Monterey, sin garantía.
 - **FlyWeb también para Linux:** Ubuntu 22.04 o superior y Debian 12 o superior, PC de 64 bits (amd64).
-- **Utilidades para PowerPC:** Mac OS X 10.5 Leopard y 10.4 Tiger en Power Mac G5 y G4 (carpeta [`PowerPC/`](PowerPC/)).
+- **Soft PowerMac | Software nativo para Mac OS X en PowerPC:** 10.5 Leopard y 10.4 Tiger en Power Mac G5 y G4 (carpeta [`PowerPC/`](PowerPC/)).
 
 ## Proyectos
 
@@ -14,7 +14,7 @@ Software para Macs que Apple ha dejado atrás, en un único repositorio.
 | [`FlyWeb/`](FlyWeb/) | Navegador actual para Mojave (y Linux) | [Brave](https://github.com/brave/brave-core) sobre Chromium 156, con el motor web al nivel de Chrome 158 y sin los servicios de Brave | MPL-2.0 (Brave) + BSD-3 y terceros (Chromium) |
 | [`FlyHand/`](FlyHand/) | Plugin de Illustrator para abrir documentos de FreeHand 3 a 11/MX | [libfreehand](https://wiki.documentfoundation.org/DLP/Libraries/libfreehand) | MPL-2.0 |
 | [`BackupDrive/`](BackupDrive/) | Copia de seguridad bidireccional con Google Drive | fork de [rclone](https://rclone.org) v1.67.0 (`bisync`) | MIT |
-| [`PowerPC/`](PowerPC/) | Utilidades nativas para Mac OS X en PowerPC: [Ratón G5](PowerPC/RatonG5/) (rueda, botones y velocidad del ratón; [descarga](https://ppc.lamosquita.net/)). Próximamente, cortafuegos de salida y SMB 2/3 | código propio | MIT |
+| [`PowerPC/`](PowerPC/) | Soft PowerMac, software nativo para Mac OS X en PowerPC: [Ratón G5](PowerPC/RatonG5/) (rueda, botones y velocidad del ratón; [descarga](https://ppc.lamosquita.net/)). Próximamente, [Sentinel](PowerPC/Sentinel/) (cortafuegos de salida) y SMB 2/3 | código propio | MIT |
 
 ## FlyWeb
 
