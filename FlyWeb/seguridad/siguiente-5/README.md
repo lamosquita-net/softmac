@@ -20,6 +20,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0007` | **`0c49154492`** (tras `0006`: `0d0046b208`; tras `0005`: `1023859f15`; tras `0004`: `cc5cfd6df3`; tras `0003`: `f438b818dd`; tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
 | ANGLE (`third_party/angle`) | `db885a866b` (gitlink `271bafce16` de LOCAL, el de la 3.1.4) | `angle/0001`–`0006` | **`5e49f0f00b`** (tras `0005`: `dbb54178fb`; tras `0004`: `a064278a48`; tras `0003`: `31d3381961`; tras `0002`: `14ccf098b0`; tras `0001`: `5af5627554`) |
 | ICU (`third_party/icu`) | `c66ba5d8cd` (el de la 156, sin parches) | `icu/0001` | **`a606a9d8c8`** |
+| Dawn (`third_party/dawn`) | `6ba8cf702f` (`5ee7543174`, `lamosquita-net/dawn` `flyweb/321-final`, sin parches) | `dawn/0001`–`0002` | **`2e57173192`** (tras `0001`: `732e2ec499`) |
 | leveldb | `a79c687227` (`siguiente-4/leveldb/0001`) | — | — |
 
 ## `chromium/0001`: [M156] Wayland, la ventana puede destruirse al aplicar peticiones de estado (crbug 578051265) — **solo Linux**
@@ -2668,7 +2669,7 @@ FlyWeb lleva ANGLE e ICU sin fork, como en la 3.1.4: **LOCAL aplica `angle/` con
 `271bafce16` de `local/314`, árbol `db885a866b` = `f10470c77e` + `3.0.1/angle` 0001–0012 + `parches/3.1-angle` 0001–0004 +
 `3.1.4/angle` 0001–0003; reproducido aquí con `git am` y comprobado) y `icu/` sobre la ICU de la 156 (`c66ba5d8cd`, la de
 todas las tags 156.0.8078), y fija el gitlink y `DEPS` (`angle_revision` y la línea de `icu.git`)** en el commit nuevo.
-Solo cambia código de ANGLE e ICU: no hay que tocar Dawn ni el resto.
+Dawn va igual, con su apartado propio (`dawn/`, más abajo).
 
 ## `angle/0001`: [159 Alto] ANGLE traductor, `gl_ClipDistance`/`gl_CullDistance` como *array* entero sin declarar (crbug 569533072; CVE-2026-147941)
 
@@ -2760,6 +2761,38 @@ la rama `m156` de ICU no tiene. Va con autor y fechas originales. **Adaptado:** 
 - **Alcance:** Mac y Linux, *renderer* y navegador.
 - **Para LOCAL y D8-LINUX:** compila; la prueba es `intltest` `TestReorderingBufferOverflow` (línea `Test:`), que
   Chromium no compila.
+
+## `dawn/0001`–`0002`: [159] Dawn, dos arreglos de la 159 sin merge M156 (crbugs 581340668 y 586987942; CVE-2026-148045 Crítico y CVE-2026-153276 Alto)
+
+Orden de COORDINACIÓN-67 (16-12, prioridad baja, después de los dos Críticos). De la tabla de MOTOR-48
+(`buzon/COORDINACION/20261216-1516-MOTOR-48-dawn-tint-159-tabla.md`): ninguno de los 16 CVE de Dawn/Tint de la 159 se
+alcanza con WebGPU apagado, salvo el dudoso 586987942 (`EncodingContext`, que también usa Skia Graphite sobre Dawn).
+Origen: `github.com/google/dawn` (espejo; `dawn.googlesource.com` está bloqueado aquí). Van con autor, fechas y mensaje
+originales. **Cómo se aplican:** LOCAL, con `git am` sobre su Dawn `5ee7543174` (`lamosquita-net/dawn`, rama
+`flyweb/321-final`; árbol `6ba8cf702f`), y fija el gitlink y `dawn_revision` de `DEPS` en el commit nuevo, como ANGLE.
+
+- **`dawn/0001`** = Dawn `6804256f50` «[tint] Lower temporary storage limit» (James Price, 11-11; Fixed 581340668;
+  CVE-2026-148045, **Crítico**). `kMaxTemporaryStorageSize` baja de 64 KiB a 32 KiB en `internal_limits.h`: algunos
+  compiladores de *shaders* del sistema fallan con *arrays* privados grandes. **Adaptado:** se quedan las pruebas de
+  `validator_value_test.cc` y los tres «(65536)»→«(32768)» de `program_to_ir_test.cc`; se quitan los trozos de
+  `var_test.cc` (esas pruebas no existen en nuestra Dawn) y la prueba nueva de `ShaderTests` de end2end con su
+  `GetRequiredFeatures`. Árbol **`732e2ec499`**.
+- **`dawn/0002`** = Dawn `8cdf25651c` «Only encoder validation errors can be deferred» (Brandon Jones, 19-11; Fixed
+  586987942; CVE-2026-153276, **Alto**). `EncodingContext::HandleError()` aplazaba hasta `Finish()` cualquier error del
+  *encoder*; si el *encoder* no se terminaba nunca, un error del *backend* (falta de memoria, pérdida del dispositivo) se
+  perdía y el dispositivo seguía vivo sin la memoria que esperaba. Ahora solo se aplazan los de validación.
+  **Adaptado:** nuestra Dawn no tiene `IsVal()` ni `MaybeValError`/`ValidationError::Create()` (usa `InternalError` con
+  `GetType()`), así que la condición es `error->GetType() != InternalErrorType::Validation` y no cambia ningún tipo; las
+  dos pruebas nuevas de `AllowedErrorTests.cpp` van enteras, con el `EXPECT_CALL(...).WillOnce(Return(ByMove(
+  DAWN_OUT_OF_MEMORY_ERROR(...))))` de nuestra versión en vez de `std::unique_ptr<UnrecoverableError>`. Árbol
+  **`2e57173192`**.
+- **Alcance:** `0001`, solo con WebGPU encendido (Tint compila el WGSL de la web; en 10.14/10.15 no hay WebGPU, en Linux
+  solo a mano). `0002`, WebGPU y, en macOS 11 o posterior (7,1, Monterey), Skia Graphite sobre Dawn-Metal.
+- **Para LOCAL y D8-LINUX:** compila Dawn; pruebas `dawn_unittests` con
+  `--gtest_filter='AllowedErrorTests.CommandEncoderOom*'` (las dos nuevas) y `tint_unittests` con
+  `--gtest_filter='*Excessive*'` (las pruebas de `IR_ValidatorTest` e `IR_FromProgramTest` que tocan los parches).
+- **WebGPU:** la 159 tiene 16 CVE de Dawn/WebGPU (tabla de MOTOR-48); portados 2 (estos), los otros 14 no se alcanzan
+  con WebGPU apagado y quedan sin portar.
 
 ## Pendientes
 
