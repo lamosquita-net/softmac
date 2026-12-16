@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Cuenta las descargas reales de DMG de ppc.lamosquita.net a partir del access log de Apache.
+
+Corre una vez al día en ns2 como «servidor». Procesa los días ya cerrados que aún no ha contado.
+Descarga real: GET con 200 completo, o 206 de la misma IP, User-Agent y fichero que sumen el fichero en el día.
+Salida, en PPC_REG:
+  descargas-ip.tsv  una línea por descarga (fecha, fichero, IP, User-Agent, bytes, bot); se quitan las de más de
+                    RETENCION_DIAS días
+  totales.tsv       por día y fichero: descargas, IP únicas y descargas de bots; sin IP, para siempre
+"""
+import collections, datetime, glob, gzip, os, re, sys
+
+LOGS = os.environ.get("PPC_LOGS", "/var/log/flyweb/ppc.lamosquita.net/apache_access.log")
+WEB = os.environ.get("PPC_WEB", "/var/www/ppc.lamosquita.net")
+REG = os.environ.get("PPC_REG", "/var/log/flyweb/ppc-descargas")
+RETENCION_DIAS = int(os.environ.get("RETENCION_DIAS", "90"))
+PROPIAS = {"127.0.0.1", "::1"}  # nuestras comprobaciones desde ns2
+BOT = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|go-http|okhttp|libwww|scan|preview|headless|^-?$", re.I)
+LINEA = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "GET /descargas/([A-Za-z0-9._-]+\.dmg)(?:\?\S*)? [^"]*" '
+                   r'(200|206) (\d+) "(?:\\.|[^"\\])*" "((?:\\.|[^"\\])*)"')
+
+
+def lineas(base):
+    for ruta in sorted(glob.glob(base + "*")):
+        abrir = gzip.open if ruta.endswith(".gz") else open
+        with abrir(ruta, "rt", errors="replace") as f:
+            yield from f
+
+
+def descargas(entradas, tam, desde, hoy):
+    """[(momento, fichero, ip, ua, bytes, bot)] de los días d con desde < d < hoy."""
+    res, trozos = [], collections.defaultdict(list)
+    for l in entradas:
+        m = LINEA.match(l)
+        if not m:
+            continue
+        ip, cuando, fich, estado, n, ua = m.groups()
+        t = datetime.datetime.strptime(cuando, "%d/%b/%Y:%H:%M:%S %z")
+        if ip in PROPIAS or not desde < t.date().isoformat() < hoy or fich not in tam:
+            continue
+        ua = ua.replace("\t", " ")[:300]
+        if estado == "206":
+            trozos[(t.date(), fich, ip, ua)].append((t, int(n)))
+        elif int(n) >= tam[fich]:
+            res.append((t, fich, ip, ua, int(n)))
+    for (_, fich, ip, ua), partes in trozos.items():
+        suma = 0
+        for t, n in sorted(partes):
+            suma += n
+            if suma >= tam[fich]:
+                res.append((t, fich, ip, ua, suma))
+                suma = 0
+    return sorted(res)
+
+
+def leer(nombre):
+    try:
+        with open(os.path.join(REG, nombre)) as f:
+            return [l.rstrip("\n").split("\t") for l in f if l.strip()]
+    except FileNotFoundError:
+        return []
+
+
+def escribir(nombre, filas):
+    ruta = os.path.join(REG, nombre)
+    with open(ruta + ".nuevo", "w") as f:
+        f.writelines("\t".join(map(str, x)) + "\n" for x in filas)
+    os.chmod(ruta + ".nuevo", 0o640)
+    os.replace(ruta + ".nuevo", ruta)
+
+
+def main(hoy=None):
+    hoy = hoy or datetime.date.today()
+    ayer = (hoy - datetime.timedelta(days=1)).isoformat()
+    estado = leer("ultimo-dia")
+    desde = estado[0][0] if estado else ""
+    d = os.path.join(WEB, "descargas")
+    tam = {f: os.path.getsize(os.path.join(d, f)) for f in os.listdir(d) if f.endswith(".dmg")}
+    nuevas = descargas(lineas(LOGS), tam, desde, hoy.isoformat())
+    detalle = [[t.isoformat(), f, ip, ua, str(n), "bot" if BOT.search(ua) else "no"] for t, f, ip, ua, n in nuevas]
+    dias = {x[0][:10] for x in detalle}
+    limite = (hoy - datetime.timedelta(days=RETENCION_DIAS)).isoformat()
+    antes = [x for x in leer("descargas-ip.tsv") if x[0][:10] not in dias]
+    escribir("descargas-ip.tsv", [x for x in antes + detalle if x[0][:10] >= limite])
+    grupos = collections.defaultdict(list)
+    for x in detalle:
+        grupos[(x[0][:10], x[1])].append(x)
+    totales = [x for x in leer("totales.tsv") if x[0] not in dias]
+    for (dia, fich), g in sorted(grupos.items()):
+        personas = [x for x in g if x[5] == "no"]
+        totales.append([dia, fich, str(len(personas)), str(len({x[2] for x in personas})), str(len(g) - len(personas))])
+    escribir("totales.tsv", totales)
+    escribir("ultimo-dia", [[ayer]])
+    print(f"hasta {ayer}: {len(detalle)} descargas nuevas")
+
+
+if __name__ == "__main__":
+    main()

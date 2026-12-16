@@ -1,0 +1,10 @@
+[Unit]
+Description=ppc: recuento diario
+
+[Timer]
+OnCalendar=*-*-* 03:20
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target
