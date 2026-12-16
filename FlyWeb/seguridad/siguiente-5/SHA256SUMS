@@ -158,3 +158,4 @@ a91f0a38bc79280f9dcae31b1e973999f489b7ee05fd208d07ac940a5d77a66a  chromium/0133-
 10be4a07ae4efe57caa304de4b6c6243981c829b383caf273e5108a6a1b01f43  chromium/0134-M156-Blobs-Avoid-unmapping-active-buffer-on-MojoBlob.patch
 0f5938a9ebd4e3ad582753aadca5111e55726b31769ec53738b1ed4d41f5a086  chromium/0135-M156-LevelDB-disable-reuse_logs.patch
 fd2323a8bf16ad2bfd05e55ee7e8a0690b15c89f9452e697bdeb39144e658df1  chromium/0136-M156-BackgroundFetch-Prevent-non-GET-retry-downgrade.patch
+49fb21a82455c3ef8699bf130eb0e8aa00e9cf2f06848df84c8d303a9ac111f3  chromium/0137-M156-Synchronize-file-logging-state-on-all-platforms.patch
