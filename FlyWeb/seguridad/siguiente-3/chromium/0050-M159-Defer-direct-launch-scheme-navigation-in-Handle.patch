@@ -1,0 +1,179 @@
+From 5a5bae3d22adf70a1288643ac5a8a188a78b8b18 Mon Sep 17 00:00:00 2001
+From: Mustafa Emre Acer <meacer@chromium.org>
+Date: Mon, 30 Nov 2026 13:00:04 -0800
+Subject: [PATCH] [M159] Defer direct launch scheme navigation in
+ HandleExternalProtocol
+
+Original change's description:
+> Defer direct launch scheme navigation in HandleExternalProtocol
+>
+> ChromeContentBrowserClient::HandleExternalProtocol is called
+> synchronously from NavigationURLLoaderImpl while it is creating the
+> loader factory for an external-protocol navigation. For direct launch
+> scheme URLs (google-chrome:/chromium:), it called WebContents::OpenURL
+> synchronously. If the disposition ends up as kCurrentTab (e.g. via the
+> tabbed web app home-tab rule in browser_navigator.cc), OpenURL starts a
+> new navigation in the same frame, which destroys the NavigationRequest
+> and its NavigationURLLoaderImpl while the latter is still on the stack,
+> resulting in a use-after-free.
+>
+> Post the OpenURL call to the UI thread task runner with a WeakPtr to
+> the WebContents instead, matching what ExternalProtocolHandler does
+> for closing the tab (crbug.com/361600654).
+>
+> Bug: 589323185
+> Change-Id: Idb0508ad404595aff59d21d67074a6f9874a9dd4
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8856832
+> Reviewed-by: Carlos IL <carlosil@chromium.org>
+> Commit-Queue: Mustafa Emre Acer <meacer@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1752662}
+
+(cherry picked from commit 5d925b8f9edbd912522d93851b6b5c69aa408e35)
+
+Bug: 590348292,589323185
+Change-Id: Idb0508ad404595aff59d21d67074a6f9874a9dd4
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8878380
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8154@{#2297}
+Cr-Branched-From: 5abc82b75a12aba2070f008c93349d463e81dc10-refs/heads/main@{#1739869}
+---
+ .../browser/chrome_content_browser_client.cc  | 28 ++++++++-
+ .../chrome_content_browser_client_unittest.cc | 59 ++++++++++++++++---
+ 2 files changed, 79 insertions(+), 8 deletions(-)
+
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index 694754664b..c83e01a0ee 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -1204,6 +1204,20 @@ bool ShouldHonorPolicies() {
+ const char kDisableSandboxExternalProtocolSwitch[] =
+     "disable-sandbox-external-protocols";
+ 
++// Direct launch schemes (google-chrome:, chromium:) are not supported on
++// Android.
++#if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
++    BUILDFLAG(IS_WIN)
++// Opens the inner URL of a direct launch scheme URL (e.g. google-chrome:) in
++// `web_contents`, if it still exists.
++void OpenDirectLaunchUrl(base::WeakPtr<content::WebContents> web_contents,
++                         const content::OpenURLParams& params) {
++  if (web_contents) {
++    web_contents->OpenURL(params, /*navigation_handle_callback=*/{});
++  }
++}
++#endif
++
+ void LaunchURL(
+     base::WeakPtr<ChromeContentBrowserClient> client,
+     const GURL& url,
+@@ -7389,6 +7403,8 @@ bool ChromeContentBrowserClient::HandleExternalProtocol(
+     mojo::PendingRemote<network::mojom::URLLoaderFactory>* out_factory) {
+   CHECK(content::BrowserThread::CurrentlyOn(content::BrowserThread::UI));
+ 
++  // Direct launch schemes (google-chrome:, chromium:) are not supported on
++  // Android.
+ #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
+     BUILDFLAG(IS_WIN)
+   // Handle the google-chrome:// scheme (and chromium://).
+@@ -7429,7 +7445,17 @@ bool ChromeContentBrowserClient::HandleExternalProtocol(
+         // launches) to prevent it from being treated as a privileged
+         // browser-initiated navigation.
+         params.initiator_origin = initiating_origin.value_or(url::Origin());
+-        web_contents->OpenURL(params, /*navigation_handle_callback=*/{});
++        // This is called synchronously from within the NavigationURLLoader of
++        // the navigation to the direct launch URL. OpenURL may synchronously
++        // start a new navigation in the same frame (e.g. if the disposition is
++        // rewritten to kCurrentTab), which would destroy the NavigationRequest
++        // and its NavigationURLLoader while they are still on the stack.
++        // Defer the navigation to avoid this. See https://crbug.com/589323185
++        // and https://crbug.com/361600654.
++        content::GetUIThreadTaskRunner({})->PostTask(
++            FROM_HERE,
++            base::BindOnce(&OpenDirectLaunchUrl, web_contents->GetWeakPtr(),
++                           std::move(params)));
+         return true;
+       }
+     }
+diff --git a/chrome/browser/chrome_content_browser_client_unittest.cc b/chrome/browser/chrome_content_browser_client_unittest.cc
+index 3265f5a919..e3c5c15eee 100644
+--- a/chrome/browser/chrome_content_browser_client_unittest.cc
++++ b/chrome/browser/chrome_content_browser_client_unittest.cc
+@@ -2979,14 +2979,17 @@ TEST_F(ChromeContentBrowserClientHandleExternalProtocolTest,
+   GURL url(scheme + ":http://example.com");
+   mojo::PendingRemote<network::mojom::URLLoaderFactory> out_factory;
+ 
++  bool opened = false;
+   EXPECT_CALL(delegate, OpenURLFromTab)
+-      .WillOnce([](content::WebContents* source,
+-                   const content::OpenURLParams& params,
+-                   base::OnceCallback<void(content::NavigationHandle&)>) {
+-        EXPECT_EQ(GURL("http://example.com"), params.url);
+-        EXPECT_TRUE(params.is_renderer_initiated);
+-        return nullptr;
+-      });
++      .WillOnce(
++          [&opened](content::WebContents* source,
++                    const content::OpenURLParams& params,
++                    base::OnceCallback<void(content::NavigationHandle&)>) {
++            EXPECT_EQ(GURL("http://example.com"), params.url);
++            EXPECT_TRUE(params.is_renderer_initiated);
++            opened = true;
++            return nullptr;
++          });
+ 
+   bool handled = client.HandleExternalProtocol(
+       url,
+@@ -3000,6 +3003,48 @@ TEST_F(ChromeContentBrowserClientHandleExternalProtocolTest,
+ 
+   EXPECT_TRUE(handled);
+   EXPECT_EQ(0, process()->bad_msg_count());
++
++  // The navigation must not be started synchronously, since
++  // HandleExternalProtocol is called from within the NavigationURLLoader of the
++  // ongoing navigation, and opening the URL may destroy it
++  // (https://crbug.com/589323185).
++  EXPECT_FALSE(opened);
++  base::RunLoop().RunUntilIdle();
++  EXPECT_TRUE(opened);
++}
++
++// Tests that the deferred navigation is dropped if the WebContents is destroyed
++// before it runs.
++TEST_F(ChromeContentBrowserClientHandleExternalProtocolTest,
++       GoogleChromeSchemeWebContentsDestroyedBeforeOpen) {
++  ChromeContentBrowserClient client;
++  base::test::ScopedFeatureList feature_list{features::kGoogleChromeScheme};
++
++  std::string scheme = shell_integration::GetDirectLaunchUrlScheme();
++  if (scheme.empty()) {
++    GTEST_SKIP() << "Direct launch scheme not defined.";
++  }
++
++  MockWebContentsDelegate delegate;
++  web_contents()->SetDelegate(&delegate);
++  EXPECT_CALL(delegate, OpenURLFromTab).Times(0);
++
++  GURL url(scheme + ":http://example.com");
++  mojo::PendingRemote<network::mojom::URLLoaderFactory> out_factory;
++
++  bool handled = client.HandleExternalProtocol(
++      url,
++      base::BindRepeating(
++          &ChromeContentBrowserClientHandleExternalProtocolTest::web_contents,
++          base::Unretained(this)),
++      content::FrameTreeNodeId(), nullptr, false, false,
++      network::mojom::WebSandboxFlags::kNone, ui::PAGE_TRANSITION_LINK, false,
++      std::nullopt, /*initiator_document=*/nullptr, net::IsolationInfo(),
++      &out_factory);
++  EXPECT_TRUE(handled);
++
++  DeleteContents();
++  base::RunLoop().RunUntilIdle();
+ }
+ 
+ TEST_F(ChromeContentBrowserClientHandleExternalProtocolTest,
+-- 
+2.43.0
+
