@@ -4,6 +4,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const enUso = document.getElementById('en-uso')
   const tabla = document.getElementById('tabla')
   const tablaLin = document.getElementById('tabla-linux')
+  const tablaSw = document.getElementById('tabla-software')
   try {
     const r = await fetch('cifras.csv', { cache: 'no-cache' })
     if (!r.ok) throw new Error(r.status)
@@ -11,11 +12,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     const hace30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10)
     const v = {}
     const lin = {}
+    const sw = {}
     for (const [fecha, tipo, dmg, n] of filas) {
       if (tipo === 'lin') {
         const y = (lin[dmg] ??= { n: 0, n30: 0 })
         y.n += Number(n)
         if (fecha >= hace30) y.n30 += Number(n)
+        continue
+      }
+      if (tipo === 'sw' || tipo === 'gh') {
+        const z = (sw[dmg] ??= { sw: 0, sw30: 0, gh: 0 })
+        z[tipo] += Number(n)
+        if (tipo === 'sw' && fecha >= hace30) z.sw30 += Number(n)
         continue
       }
       if (tipo !== 'web' && tipo !== 'act') continue
@@ -45,8 +53,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       for (const c of [verLin(deb), lin[deb].n30, lin[deb].n]) tr.insertCell().textContent = c
     }
     if (!ordenLin.length) tablaLin.insertRow().insertCell().textContent = 'Todavía no hay descargas contadas.'
+    for (const dmg of Object.keys(sw).sort()) {
+      const tr = tablaSw.insertRow()
+      for (const c of [dmg.replace(/\.dmg$/, '').replace('-', ' '), sw[dmg].sw30, sw[dmg].sw, sw[dmg].gh]) tr.insertCell().textContent = c
+    }
+    if (!Object.keys(sw).length) tablaSw.insertRow().insertCell().textContent = 'Todavía no hay descargas contadas.'
     const ultima = orden[0]
-    const fechas = filas.map((f) => f[0]).sort()
+    const fechas = filas.filter((f) => f[1] !== 'sw' && f[1] !== 'gh').map((f) => f[0]).sort()
     const desde = fechas[0]
     const hasta = fechas[fechas.length - 1]
     enUso.textContent = ultima
