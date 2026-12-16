@@ -76,7 +76,8 @@ def escribir(nombre, filas):
 
 
 def github():
-    """{fichero: download_count} de las releases de PREFIJOS; None si GitHub no contesta."""
+    """{fichero: download_count} de las releases de PREFIJOS; None si GitHub no contesta.
+    Solo los ficheros que acaban en -<versión de la etiqueta>.<extensión>: los sueltos sin versión no cuentan."""
     pet = urllib.request.Request(API, headers={"User-Agent": "ppc-descargas"})
     try:
         with urllib.request.urlopen(pet, timeout=60) as r:
@@ -84,7 +85,8 @@ def github():
             for rel in json.load(r):
                 if rel["tag_name"].startswith(PREFIJOS) and not rel["draft"]:
                     for a in rel["assets"]:
-                        if re.fullmatch(FICHERO, a["name"]):
+                        version = re.escape(rel["tag_name"].rsplit("-", 1)[1])
+                        if re.fullmatch(FICHERO, a["name"]) and re.search(f"-{version}\\.(?:dmg|tar\\.gz|dylib)$", a["name"]):
                             res[a["name"]] += int(a["download_count"])
             return dict(res)
     except (OSError, ValueError, KeyError, TypeError) as e:

@@ -16,7 +16,7 @@ Lee el access log de Apache (sin cookies, sin cambiar el vhost) y apunta cada de
   (decisión de Titín). La IP solo sirve para saber si una misma descarga varias veces: ni perfiles ni cruces.
 - `totales.tsv`: día, fichero, descargas, IP únicas, bots, y «GitHub (sin IP)»: lo que ha subido ese día el
   `download_count` del fichero en las releases cuya etiqueta empieza por `ratong5-`, `libsqlite3-` o `sentinel-`
-  (`PREFIJOS` en el guion; una utilidad nueva se añade ahí) (API pública, sin token). Sin IP, se conserva.
+  (`PREFIJOS` en el guion; una utilidad nueva se añade ahí; solo ficheros que acaban en `-<versión>.<extensión>`) (API pública, sin token). Sin IP, se conserva.
   El primer día recoge todo el acumulado anterior.
 - Límite: en los 206 se suman bytes, no rangos; reintentos solapados podrían contar de más.
 
