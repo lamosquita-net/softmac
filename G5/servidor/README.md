@@ -11,15 +11,21 @@ Exige PR fusionado, portada con el enlace y el SHA-256, y DMG con ese SHA-256. N
 Lee el access log de Apache (sin cookies, sin cambiar el vhost) y apunta cada descarga real de `.dmg`.
 - Cuenta: GET 200 completo, o 206 de la misma IP, User-Agent y fichero que en el día sumen el fichero.
   No cuentan HEAD, 304, descargas cortadas ni las nuestras desde 127.0.0.1. Los bots van aparte.
-- `descargas-ip.tsv`: fecha, fichero, IP, User-Agent, bytes, bot. Las líneas de más de `RETENCION_DIAS`
-  (propuesta: 90) **se eliminan automáticamente**.
+- `descargas-ip-AAAA.tsv`: fecha, fichero, IP, User-Agent, bytes, bot. Un fichero por año; **no se borra nada**
+  (decisión de Titín). La IP solo sirve para saber si una misma descarga varias veces: ni perfiles ni cruces.
 - `totales.tsv`: día, fichero, descargas, IP únicas, bots, y «GitHub (sin IP)»: lo que ha subido ese día el
   `download_count` del DMG en las releases `ratong5-*` (API pública, sin token). Sin IP, se conserva.
   El primer día recoge todo el acumulado anterior.
 - Límite: en los 206 se suman bytes, no rangos; reintentos solapados podrían contar de más.
 
+## Cifras públicas (propuesta, sin hacer)
+No se publican en ppc. `ppc-descargas` deja en la carpeta del registro `cifras-software.csv`, sin IP
+(`fecha,tipo,dmg,descargas`; `sw` = desde ns2, `gh` = GitHub). Para el apartado «por software» de la página de cifras
+de FlyWeb, `flyweb-cifras` añadiría esas líneas a su `cifras.csv`. Haría falta: admitir `sw` y `gh` en el validador de
+`flyweb-desplegar` (lo instala Titín), el apartado en `cifras.html` y `cifras.js` (el JS lo instala Titín).
+
 ## `~/.config/ppc.conf` en ns2 (no va al repositorio)
-`PPC_AVISO=` (destinatario de los avisos; vacío, sin correo) y `RETENCION_DIAS=90`.
+`PPC_AVISO=` (destinatario de los avisos; vacío, sin correo).
 
 ## Instalación
 1. Titín, una vez: `sudo install -d -o servidor -g adm -m 2750 /var/log/flyweb/ppc-descargas`

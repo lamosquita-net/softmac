@@ -4,9 +4,10 @@
 Corre una vez al día en ns2 como «servidor». Procesa los días ya cerrados que aún no ha contado.
 Descarga real: GET con 200 completo, o 206 de la misma IP, User-Agent y fichero que sumen el fichero en el día.
 Salida, en PPC_REG:
-  descargas-ip.tsv  una línea por descarga (fecha, fichero, IP, User-Agent, bytes, bot); se quitan las de más de
-                    RETENCION_DIAS días
+  descargas-ip-AAAA.tsv  una línea por descarga (fecha, fichero, IP, User-Agent, bytes, bot), un fichero por año;
+                    no se borra nada. La IP solo sirve para saber si una misma descarga varias veces
   totales.tsv       por día y fichero: descargas, IP únicas, bots y «GitHub (sin IP)»; sin IP, para siempre
+  cifras-software.csv  lo de totales.tsv sin IP, en el formato de cifras.csv de FlyWeb (tipos sw y gh)
   github.tsv        último contador de cada DMG en las releases ratong5-* (una petición al día, sin token)
 """
 import collections, datetime, glob, gzip, json, os, re, sys, urllib.request
@@ -14,7 +15,6 @@ import collections, datetime, glob, gzip, json, os, re, sys, urllib.request
 LOGS = os.environ.get("PPC_LOGS", "/var/log/flyweb/ppc.lamosquita.net/apache_access.log")
 WEB = os.environ.get("PPC_WEB", "/var/www/ppc.lamosquita.net")
 REG = os.environ.get("PPC_REG", "/var/log/flyweb/ppc-descargas")
-RETENCION_DIAS = int(os.environ.get("RETENCION_DIAS", "90"))
 API = "https://api.github.com/repos/lamosquita-net/softmac/releases?per_page=100"
 CABECERA = ["#dia", "fichero", "descargas", "ips_unicas", "bots", "GitHub (sin IP)"]
 PROPIAS = {"127.0.0.1", "::1"}  # nuestras comprobaciones desde ns2
@@ -117,9 +117,10 @@ def main(hoy=None):
     nuevas = descargas(lineas(LOGS), tam, desde, hoy.isoformat())
     detalle = [[t.isoformat(), f, ip, ua, str(n), "bot" if BOT.search(ua) else "no"] for t, f, ip, ua, n in nuevas]
     dias = {x[0][:10] for x in detalle}
-    limite = (hoy - datetime.timedelta(days=RETENCION_DIAS)).isoformat()
-    antes = [x for x in leer("descargas-ip.tsv") if x[0][:10] not in dias]
-    escribir("descargas-ip.tsv", [x for x in antes + detalle if x[0][:10] >= limite])
+    for anio in sorted({d[:4] for d in dias}):
+        nombre = f"descargas-ip-{anio}.tsv"
+        antes = [x for x in leer(nombre) if x[0][:10] not in dias]
+        escribir(nombre, antes + [x for x in detalle if x[0][:4] == anio])
     grupos = collections.defaultdict(list)
     for x in detalle:
         grupos[(x[0][:10], x[1])].append(x)
@@ -129,6 +130,10 @@ def main(hoy=None):
         totales.append([dia, fich, str(len(personas)), str(len({x[2] for x in personas})), str(len(g) - len(personas)), "0"])
     sumar_github(totales, ayer)
     escribir("totales.tsv", [CABECERA] + sorted(totales))
+    cifras = [["fecha,tipo,dmg,descargas"]]
+    for dia, fich, n, _, _, gh in sorted(totales):
+        cifras += [[f"{dia},{tipo},{fich},{v}"] for tipo, v in (("sw", n), ("gh", gh)) if int(v)]
+    escribir("cifras-software.csv", cifras)
     escribir("ultimo-dia", [[ayer]])
     print(f"hasta {ayer}: {len(detalle)} descargas nuevas")
 

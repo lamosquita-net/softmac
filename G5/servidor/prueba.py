@@ -28,10 +28,11 @@ c.github = lambda: cuenta
 for _ in range(2):  # repetir no duplica
     c.main(datetime.date(2026, 12, 16))
 assert c.leer("totales.tsv")[1:] == [["2026-12-15", "A-1.0.dmg", "3", "2", "1", "7"]], c.leer("totales.tsv")
-assert len(c.leer("descargas-ip.tsv")) == 4
+assert len(c.leer("descargas-ip-2026.tsv")) == 4
+assert [x[0] for x in c.leer("cifras-software.csv")][1:] == ["2026-12-15,sw,A-1.0.dmg,3", "2026-12-15,gh,A-1.0.dmg,7"]
 cuenta = {"A-1.0.dmg": 9}
-c.main(datetime.date(2027, 6, 1))  # pasada la retención: sin IP, los totales quedan
-assert c.leer("descargas-ip.tsv") == [] and len(c.leer("totales.tsv")) == 4
+c.main(datetime.date(2027, 6, 1))  # meses después: no se borra nada
+assert len(c.leer("descargas-ip-2026.tsv")) == 5 and len(c.leer("totales.tsv")) == 4
 assert c.leer("totales.tsv")[-1] == ["2027-05-31", "A-1.0.dmg", "0", "0", "0", "2"]
 cuenta = None
 c.main(datetime.date(2027, 6, 2))  # GitHub caído: no se pierde el contador
