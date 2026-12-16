@@ -1,0 +1,17 @@
+boletin	gravedad	cve	crbug	titulo
+2026-12-15 (159.0.8154.107)	Critical	CVE-2026-153134	589368929	Use after free in Tint
+2026-12-15 (159.0.8154.107)	Critical	CVE-2026-153207	590811404	Use after free in Tint
+2026-12-15 (159.0.8154.107)	Critical	CVE-2026-153241	592333142	Buffer overflow in Tint
+2026-12-15 (159.0.8154.107)	Critical	CVE-2026-153227	587337006	Expired pointer dereference in Tint
+2026-12-15 (159.0.8154.107)	Critical	CVE-2026-153324	591192563	Type confusion in Tint
+2026-12-15 (159.0.8154.107)	Critical	CVE-2026-153226	588864303	Buffer overflow in Dawn
+2026-12-15 (159.0.8154.107)	Critical	CVE-2026-153299	590462414	Use after free in Tint
+2026-12-15 (159.0.8154.107)	High	CVE-2026-153290	584071084	Uninitialized resource in Dawn
+2026-12-15 (159.0.8154.107)	High	CVE-2026-153276	586987942	Uninitialized resource in Dawn
+2026-12-15 (159.0.8154.107)	High	CVE-2026-153171	587994305	Out of bounds write in Dawn
+2026-12-15 (159.0.8154.107)	High	CVE-2026-153297	591582668	Buffer overflow in Tint
+2026-12-15 (159.0.8154.107)	High	CVE-2026-153232	591811902	Buffer overflow in Tint
+2026-12-08 (159.0.8154.58)	Critical	CVE-2026-148045	581340668	Buffer overflow in Dawn
+2026-12-08 (159.0.8154.58)	Critical	CVE-2026-147989	589728740	Use of uninitialized variable in Dawn
+2026-12-08 (159.0.8154.58)	High	CVE-2026-147955	577334023	Out of bounds write in Tint
+2026-12-08 (159.0.8154.58)	High	CVE-2026-147965	577338208	Out of bounds write in Tint
