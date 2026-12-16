@@ -1,0 +1,32 @@
+Ratón G5 — utilidad de ratón para Mac OS X 10.5 Leopard y 10.4 Tiger en PowerPC (G5 y G4)
+=========================================================================================
+
+Sustituye a USB Overdrive: sentido y suavidad de la rueda, velocidad y curva de aceleración
+del puntero, y acciones para los botones derecho, central, 4 y 5.
+
+INSTALAR
+1. Si tienes USB Overdrive u otra utilidad de ratón, desinstálala antes.
+2. Haz doble clic en «RatonG5.prefPane». Preferencias del Sistema pregunta si instalarlo
+   solo para ti o para todos los usuarios: cualquiera de las dos vale.
+3. Activa en Preferencias del Sistema → Acceso Universal la casilla
+   «Permitir acceso para dispositivos de ayuda» (sin ella el agente no puede leer el ratón).
+4. Abre el panel «Ratón G5». La primera vez deja en marcha su agente y lo programa para
+   cada inicio de sesión. Abajo debe poner «Agente RatonG5 … funcionando».
+
+SI EL PUNTERO SE VUELVE LOCO
+- Los cambios del puntero se prueban 15 segundos: si no pulsas «Guardar» con el ratón,
+  se deshacen solos.
+- Ctrl + Opción + Cmd + Mayúsculas a la vez quitan la curva y el control del puntero.
+
+DESINSTALAR
+Botón «Desinstalar…» del panel: para el agente y manda el panel a la Papelera.
+Tus ajustes se quedan en ~/Library/Preferences/net.softmac.ratong5.plist.
+
+AVISOS PARA TIGER (10.4) — versión aún sin probar en un G4
+- El agente arranca como ítem de inicio de sesión (Cuentas → Ítems de inicio) y no con launchd.
+- Tiger no tiene rueda por píxeles: el modo «Suave» reparte cada paso en desplazamientos
+  de una línea, menos fino que en Leopard.
+- Exposé y Dashboard usan el atajo configurado en el sistema (F9–F12 de serie).
+- Si algo falla, anota qué hacías y el texto de la Consola que empiece por «RatonG5».
+
+Código y licencia (MIT): carpeta G5/RatonG5 del repositorio softmac.
