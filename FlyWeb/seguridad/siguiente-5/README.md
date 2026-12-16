@@ -2949,3 +2949,10 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   `https_upgrades_interceptor.cc/.h`**, que envuelve `MaybeCreateLoader`/`MaybeCreateLoaderForResponse` y redefine
   `IsEnabled()` e `IsLocalhost()`. Al montarlo hay que revisar que los cambios encajen con esas macros. Se espera el
   merge M156. Diff en el scratchpad `n0105g/hfm.diff`.
+- **8154 `c54afe28a5` [M159] Mac, UAF del oyente de `FocusManager` en `ImmersiveModeControllerMac`** (main `9fdc5e5e54`;
+  crbugs 592898165, 591440936; Change-Id `Ifb484f4474…`, 16-12). Al cerrar el navegador, `ImmersiveModeControllerMac`
+  seguía observando los cambios de foco y dejaba enganchados sus punteros `FocusTraversable`. El arreglo lo desactiva
+  durante el cierre (`browser_view.cc`) y añade `CHECK` de ciclo de vida. **Solo Mac**, proceso del navegador. Gravedad sin
+  publicar. En la 156 fallan los tres ficheros: `browser_view.cc`, `immersive_mode_controller_mac.h` y `.mm`. La clase ya
+  cambió con `chromium/0084` (8078 `ec4bba07ed`). Brave tiene `chromium_src` de `browser_view.cc/.h`. Se espera el merge
+  M156. Diff en el scratchpad `n0205g/imm.diff`.
