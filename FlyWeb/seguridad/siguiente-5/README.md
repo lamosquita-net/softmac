@@ -2553,6 +2553,12 @@ afectan al motor Graphite (más `SkMatrixPriv.h` en `0005`), así que en 10.14/1
 - **Para LOCAL:** compila. Las pruebas nuevas son de Skia (`tests/graphite/`; se ejecutan con `dm` de Skia, no con un binario de Chromium) (`DeviceTestClearResetsOrderingState`,
   `ImageShader_LargeTranslationSubset`, `DrawCoverageMaskClippedOutDropsScratchRead` y las tres `NotifyInUseTest*` nuevas);
   solo tienen sentido en la 7,1 o en Monterey.
+- **Comprobado (16-12) que FlyWeb compila y usa Graphite en macOS ≥ 11:** `skia/BUILD.gn` define siempre `SK_GRAPHITE`
+  (y `SK_DAWN` en Mac, `skia/features.gni`); `kSkiaGraphite` está activa por defecto en Apple
+  (`gpu/config/gpu_finch_features.cc`); FlyWeb solo la apaga **por código por debajo de 10.15** (`a336fb0b2f`,
+  `FlyWeb/docs/b1d/README.md`, «Graphite, WebGPU y Dawn»). Lo de «FlyWeb no compila Graphite» de
+  `siguiente-4/README.md` (adaptación de la prueba `tests/graphite/ImageShaderTest.cpp`, que se dejó fuera por depender de
+  `20fe3a4b`) era un error mío; esa prueba se puede recuperar ahora que `skia/0005` lleva `20fe3a4b`.
 - Queda por **revisar con este mismo criterio** el resto de lo que el 04-12 y después se dio por «no aplica: Graphite»
   en `siguiente-4/README.md` y en este README (p. ej. `chromium/0120` ya entró como Graphite-Dawn).
 
