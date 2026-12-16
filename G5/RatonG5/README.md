@@ -1,6 +1,6 @@
 # Ratón G5 (RatonG5) 0.3.2
 
-Utilidad de ratón para Mac OS X 10.5 en PowerPC (G5 y G4), en sustitución de USB Overdrive. 32 bits (`ppc`).
+Utilidad de ratón para Mac OS X 10.5 y 10.4 en PowerPC (G5 y G4), en sustitución de USB Overdrive. 32 bits (`ppc`).
 
 - **Rueda:** sentido invertible (vertical y horizontal) y tres modos: *del sistema*, *por líneas* (1–12 líneas por paso)
   o *suave* (cada paso se reparte en eventos de píxeles, con distancia y duración ajustables y frenado).
@@ -39,5 +39,8 @@ Si el ratón queda inservible y tampoco sirve el teclado, desde otro Mac por SSH
 `defaults write net.softmac.ratong5 ControlarPuntero -bool NO; defaults write net.softmac.ratong5 CurvaPropia -bool NO; killall RatonG5Agent`
 (launchd vuelve a arrancar el agente con esos ajustes).
 
-## Próximo
-- Llevarlo a Tiger (10.4u) para el G4: cambiar `CGEventCreateScrollWheelEvent` (10.5) por una alternativa de 10.4.
+## Tiger (10.4)
+El mismo binario vale para Leopard y Tiger: se compila con el SDK 10.5 y `-mmacosx-version-min=10.4`, y lo único que
+no existe en Tiger, `CGEventCreateScrollWheelEvent` (rueda en píxeles), queda enlazado en débil. En Tiger el modo
+*suave* reparte cada paso en eventos de una línea (≈ 10 px por línea), copiados del último evento real de la rueda;
+el resto funciona igual. `instalar.sh` usa `launchctl load` sin `-S Aqua` en 10.4. Pendiente de probar en el G4.

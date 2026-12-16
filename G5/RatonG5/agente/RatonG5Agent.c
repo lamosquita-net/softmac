@@ -146,7 +146,32 @@ static void leerAjustes(void) {
 
 /* ---------- desplazamiento suave ---------- */
 
+/* Tiger (10.4) no tiene CGEventCreateScrollWheelEvent ni eventos de rueda en píxeles: allí el desplazamiento
+ * suave se reparte en eventos de una línea, copiados del último evento real de la rueda. */
+#define RG5_PX_POR_LINEA 10.0
+static CGEventRef plantillaRueda = NULL;
+static double lineasV = 0, lineasH = 0;
+
+static Boolean hayPixeles(void) { return CGEventCreateScrollWheelEvent != NULL; }
+
+static void enviarLineasTiger(int32_t dy, int32_t dx) {
+    lineasV += dy / RG5_PX_POR_LINEA; lineasH += dx / RG5_PX_POR_LINEA;
+    int32_t ly = (int32_t)lineasV, lx = (int32_t)lineasH;
+    if (!(ly || lx) || !plantillaRueda) return;
+    lineasV -= ly; lineasH -= lx;
+    CGEventRef e = CGEventCreateCopy(plantillaRueda);
+    if (!e) return;
+    CGEventSetIntegerValueField(e, kCGScrollWheelEventDeltaAxis1, ly);
+    CGEventSetIntegerValueField(e, kCGScrollWheelEventDeltaAxis2, lx);
+    CGEventRef pos = CGEventCreate(NULL);
+    if (pos) { CGEventSetLocation(e, CGEventGetLocation(pos)); CFRelease(pos); }
+    CGEventSetIntegerValueField(e, kCGEventSourceUserData, RG5_MARCA);
+    CGEventPost(kCGSessionEventTap, e);
+    CFRelease(e);
+}
+
 static void enviarPixeles(int32_t dy, int32_t dx) {
+    if (!hayPixeles()) { enviarLineasTiger(dy, dx); return; }
     CGEventRef e = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, dy, dx);
     if (!e) return;
     CGEventRef pos = CGEventCreate(NULL);
@@ -179,8 +204,8 @@ static void ticSuave(CFRunLoopTimerRef t, void *info) {
 static void empujarSuave(double pasosV, double pasosH) {
     double nuevoV = pasosV * aj.pixeles, nuevoH = pasosH * aj.pixeles;
     /* si cambia el sentido, se olvida lo pendiente */
-    if (nuevoV * pendienteV < 0) { pendienteV = 0; restoV = 0; }
-    if (nuevoH * pendienteH < 0) { pendienteH = 0; restoH = 0; }
+    if (nuevoV * pendienteV < 0) { pendienteV = 0; restoV = 0; lineasV = 0; }
+    if (nuevoH * pendienteH < 0) { pendienteH = 0; restoH = 0; lineasH = 0; }
     pendienteV += nuevoV; pendienteH += nuevoH;
     CFRunLoopTimerSetNextFireDate(relojSuave, CFAbsoluteTimeGetCurrent());
 }
@@ -422,7 +447,11 @@ static CGEventRef alPasar(CGEventTapProxy proxy, CGEventType tipo, CGEventRef e,
         return e;
     }
 
-    /* modo suave: se traga el evento y se reparte en píxeles */
+    /* modo suave: se traga el evento y se reparte en píxeles (en Tiger, en líneas) */
+    if (!hayPixeles()) {
+        if (plantillaRueda) CFRelease(plantillaRueda);
+        plantillaRueda = CGEventCreateCopy(e);
+    }
     empujarSuave(v, h);
     return NULL;
 }
@@ -543,6 +572,7 @@ static void intentarTap(CFRunLoopTimerRef t, void *info) {
 
 int main(void) {
     openlog("RatonG5Agent", LOG_PID, LOG_USER);
+    if (!hayPixeles()) syslog(LOG_NOTICE, "RatonG5: sistema sin rueda en píxeles (Tiger): el modo suave va por líneas");
     CGSetLocalEventsSuppressionInterval(0.0);   /* que recolocar el puntero no congele el ratón 0,25 s */
     relojPrueba = CFRunLoopTimerCreate(NULL, CFAbsoluteTimeGetCurrent() + 1e9, 1e9, 0, 0, finPrueba, NULL);
     CFRunLoopAddTimer(CFRunLoopGetCurrent(), relojPrueba, kCFRunLoopCommonModes);

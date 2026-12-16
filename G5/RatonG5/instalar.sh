@@ -27,6 +27,7 @@ cat > "$LA" <<PLIST
 	<key>LimitLoadToSessionType</key><string>Aqua</string>
 	<key>RunAtLoad</key><true/>
 	<key>KeepAlive</key><true/>
+	<key>OnDemand</key><false/>
 	<key>ThrottleInterval</key><integer>10</integer>
 </dict>
 </plist>
@@ -34,7 +35,10 @@ PLIST
 # Por SSH, launchctl no llega a la sesión gráfica (bsexec pide root): entonces se arranca el agente
 # a mano para probar ya, y desde el próximo inicio de sesión lo arranca launchd.
 if [ -z "$SSH_CONNECTION" ]; then
-    launchctl load -S Aqua "$LA" && echo "Agente cargado."
+    case "$(sw_vers -productVersion)" in
+        10.4*) launchctl load "$LA" && echo "Agente cargado (Tiger).";;   # Tiger: sin -S; OnDemand=false lo mantiene vivo
+        *)     launchctl load -S Aqua "$LA" && echo "Agente cargado.";;
+    esac
 else
     # Leopard no trae pgrep: se para el agente anterior (si lo hay) y se arranca el nuevo, desligado de la sesión SSH.
     for pid in $(ps -axo pid=,user=,command= | awk -v u="$USER" '$2==u && $3 ~ /RatonG5Agent$/ {print $1}'); do

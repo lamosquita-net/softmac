@@ -1,9 +1,10 @@
 #!/bin/bash
 # Compila RatonG5 en el G5 (Xcode 3.1.4, gcc-4.2, SDK 10.5, 32 bits ppc).
+# Sirve para Leopard y para Tiger (10.4): lo que solo existe en 10.5 se enlaza en débil y se comprueba al usarlo.
 # Resultado: build/RatonG5.prefPane (con el agente dentro, en Contents/Resources).
 set -e
 cd "$(dirname "$0")"
-SDK="-isysroot /Developer/SDKs/MacOSX10.5.sdk -mmacosx-version-min=10.5"
+SDK="-isysroot /Developer/SDKs/MacOSX10.5.sdk -mmacosx-version-min=10.4"
 CF="-arch ppc -O2 -Wall $SDK"
 P=build/RatonG5.prefPane/Contents
 mkdir -p $P/MacOS $P/Resources
