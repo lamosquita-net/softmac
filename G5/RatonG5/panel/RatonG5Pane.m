@@ -221,6 +221,9 @@
     [v addSubview:guardarBtn];
     estado = [self etiqueta:@"" en:NSMakeRect(20, 8, 555, 20)];
     [estado setTextColor:[NSColor darkGrayColor]];
+    /* Al sustituir loadMainView, NSPreferencePane ya no llama a mainViewDidLoad: hay que llamarlo aquí
+       (sin esto no se cargaban los valores ni se escuchaba al agente) */
+    [self mainViewDidLoad];
     return v;
 }
 
