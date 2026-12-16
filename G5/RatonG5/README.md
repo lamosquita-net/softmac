@@ -1,4 +1,4 @@
-# Ratón G5 (RatonG5) 0.3.2
+# Ratón G5 (RatonG5) 0.4
 
 Utilidad de ratón para Mac OS X 10.5 y 10.4 en PowerPC (G5 y G4), en sustitución de USB Overdrive. 32 bits (`ppc`).
 
@@ -26,10 +26,18 @@ Utilidad de ratón para Mac OS X 10.5 y 10.4 en PowerPC (G5 y G4), en sustituci�
 - `panel/RatonG5Pane.m`: panel de Preferencias del Sistema (Cocoa, interfaz en código).
 - `comun/ajustes.h`: claves del dominio `net.softmac.ratong5` y avisos entre panel y agente.
 
-## Compilar e instalar (en el G5, sin sudo)
+## Instalar (usuario final)
+`RatonG5-<versión>.dmg` → doble clic en `RatonG5.prefPane` → abrir el panel. Al mostrarse, el panel arranca el agente
+que lleva dentro (`Contents/Resources/RatonG5Agent.app`) y lo deja programado para cada inicio de sesión: en Leopard
+con un LaunchAgent cargado en la sesión gráfica (`launchctl load -S Aqua`), en Tiger con un ítem de inicio de sesión.
+Si el panel cambia de sitio o de versión, lo rehace. «Desinstalar…» en el panel lo deshace todo (a la Papelera).
+Instrucciones para el usuario: `LEEME.txt` (va en el DMG).
+
+## Compilar (en el G5, sin sudo)
 ```
-./compilar.sh     # gcc-4.2, SDK 10.5 → build/RatonG5.prefPane
-./instalar.sh     # ~/Library/PreferencePanes y ~/Library/LaunchAgents
+./compilar.sh     # gcc-4.2, SDK 10.5 con mínimo 10.4 → build/RatonG5.prefPane
+./crear-dmg.sh    # → build/RatonG5-<versión>.dmg
+./instalar.sh     # para pruebas: copia el panel a ~/Library/PreferencePanes (lo anterior a ~/Cuarentena-RatonG5/)
 ./desinstalar.sh  # lo mueve a ~/Cuarentena-RatonG5/<fecha>/ (no borra nada)
 ```
 Requisito: Preferencias del Sistema → Acceso Universal → «Permitir acceso para dispositivos de ayuda».
@@ -43,4 +51,5 @@ Si el ratón queda inservible y tampoco sirve el teclado, desde otro Mac por SSH
 El mismo binario vale para Leopard y Tiger: se compila con el SDK 10.5 y `-mmacosx-version-min=10.4`, y lo único que
 no existe en Tiger, `CGEventCreateScrollWheelEvent` (rueda en píxeles), queda enlazado en débil. En Tiger el modo
 *suave* reparte cada paso en eventos de una línea (≈ 10 px por línea), copiados del último evento real de la rueda;
-el resto funciona igual. `instalar.sh` usa `launchctl load` sin `-S Aqua` en 10.4. Pendiente de probar en el G4.
+el resto funciona igual. El agente arranca como ítem de inicio de sesión. **Pendiente de probar en el G4** (sin red
+ni monitor por ahora): los avisos para el usuario están en `LEEME.txt`.

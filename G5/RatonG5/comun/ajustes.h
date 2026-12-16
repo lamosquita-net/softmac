@@ -3,14 +3,14 @@
 #ifndef RATONG5_AJUSTES_H
 #define RATONG5_AJUSTES_H
 
-#define RG5_VERSION            "0.3.2"
+#define RG5_VERSION            "0.4"
 #define RG5_DOMINIO            "net.softmac.ratong5"
 
 /* Avisos entre el panel y el agente (centro de notificaciones distribuido) */
 #define RG5_AVISO_RECARGAR     "net.softmac.ratong5.recargar"
 #define RG5_AVISO_PING         "net.softmac.ratong5.ping"
 #define RG5_AVISO_PONG         "net.softmac.ratong5.pong"
-/* Red de seguridad del puntero (0.3.2): el agente avisa de una prueba pendiente (objeto = segundos),
+/* Red de seguridad del puntero (0.4): el agente avisa de una prueba pendiente (objeto = segundos),
  * el panel confirma, y si no llega la confirmación el agente deshace y avisa. */
 #define RG5_AVISO_PRUEBA       "net.softmac.ratong5.prueba"
 #define RG5_AVISO_CONFIRMAR    "net.softmac.ratong5.confirmar"

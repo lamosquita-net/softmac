@@ -6,6 +6,7 @@
 #include "../comun/ajustes.h"
 #include <sys/sysctl.h>
 #include <unistd.h>
+#include <signal.h>
 
 #define S(x) [NSString stringWithUTF8String:(x)]
 #define NBOT (RG5_BOTON_ULTIMO + 1)
@@ -70,6 +71,8 @@
 - (void)fotoGuardada;
 - (void)guardarCambios:(id)s;
 - (void)avisar;
+- (BOOL)agenteEnMarcha;
+- (void)restablecer:(id)s;
 @end
 
 @implementation RatonG5Pane
@@ -219,7 +222,13 @@
     [guardarBtn setTarget:self]; [guardarBtn setAction:@selector(guardarCambios:)];
     [guardarBtn setEnabled:NO];
     [v addSubview:guardarBtn];
-    estado = [self etiqueta:@"" en:NSMakeRect(20, 8, 555, 20)];
+    estado = [self etiqueta:@"" en:NSMakeRect(20, 8, 450, 20)];
+    [estado setFont:[NSFont systemFontOfSize:11]];
+    NSButton *quitar = [[[NSButton alloc] initWithFrame:NSMakeRect(475, 4, 110, 26)] autorelease];
+    [quitar setBezelStyle:NSRoundedBezelStyle]; [quitar setTitle:@"Desinstalar…"];
+    [[quitar cell] setControlSize:NSSmallControlSize]; [quitar setFont:[NSFont systemFontOfSize:11]];
+    [quitar setTarget:self]; [quitar setAction:@selector(desinstalar:)];
+    [v addSubview:quitar];
     [estado setTextColor:[NSColor darkGrayColor]];
     /* Al sustituir loadMainView, NSPreferencePane ya no llama a mainViewDidLoad: hay que llamarlo aquí
        (sin esto no se cargaban los valores ni se escuchaba al agente) */
@@ -337,19 +346,20 @@ static const char *clavesPuntero[] = { RG5_CONTROLAR_PUNTERO, RG5_VELOCIDAD, RG5
 - (BOOL)hayCambiosSinGuardar { return guardado && ![[self punteroEnPrefs] isEqual:guardado]; }
 
 /* ¿Está el agente en marcha para este usuario? (por si no contesta a los avisos) */
-- (BOOL)agenteEnMarcha {
+- (pid_t)pidAgente {
     int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_UID, (int)getuid() };
-    size_t n = 0; BOOL si = NO; unsigned i;
-    if (sysctl(mib, 4, NULL, &n, NULL, 0) != 0) return NO;
+    size_t n = 0; pid_t pid = 0; unsigned i;
+    if (sysctl(mib, 4, NULL, &n, NULL, 0) != 0) return 0;
     n += 16 * sizeof(struct kinfo_proc);
     struct kinfo_proc *p = malloc(n);
-    if (!p) return NO;
+    if (!p) return 0;
     if (sysctl(mib, 4, p, &n, NULL, 0) == 0)
         for (i = 0; i < n / sizeof(struct kinfo_proc); i++)
-            if (strncmp(p[i].kp_proc.p_comm, "RatonG5Agent", MAXCOMLEN) == 0) si = YES;
+            if (strncmp(p[i].kp_proc.p_comm, "RatonG5Agent", MAXCOMLEN) == 0) pid = p[i].kp_proc.p_pid;
     free(p);
-    return si;
+    return pid;
 }
+- (BOOL)agenteEnMarcha { return [self pidAgente] != 0; }
 
 - (void)tic:(NSTimer *)t {
     (void)t;
@@ -467,7 +477,134 @@ static const char *clavesPuntero[] = { RG5_CONTROLAR_PUNTERO, RG5_VELOCIDAD, RG5
     [self refrescarTextos];
 }
 
-- (void)didSelect { [self preguntarAgente]; }
+/* ---------- instalación: el panel deja el agente listo para el usuario ----------
+ * Basta con abrir el .prefPane (doble clic). Al mostrarse, el panel arranca el agente que lleva dentro
+ * (Contents/Resources/RatonG5Agent.app) y hace que arranque solo en cada inicio de sesión:
+ *  - Leopard: LaunchAgent en ~/Library/LaunchAgents, cargado con launchctl en la sesión gráfica;
+ *  - Tiger: ítem de inicio de sesión (el launchd de 10.4 no garantiza acceso a la sesión gráfica).
+ * Sin sudo ni instalador. */
+
+#define RG5_ETIQUETA_LA @"net.softmac.ratong5.agent"
+- (NSString *)rutaLaunchAgent {
+    return [[NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents"]
+            stringByAppendingPathComponent:[RG5_ETIQUETA_LA stringByAppendingString:@".plist"]];
+}
+- (NSString *)appAgente { return [[[self bundle] resourcePath] stringByAppendingPathComponent:@"RatonG5Agent.app"]; }
+- (BOOL)esLeopardOMas { return floor(NSAppKitVersionNumber) >= 949; }   /* 949 = AppKit de 10.5 */
+- (void)launchctl:(NSString *)orden {
+    NSMutableArray *a = [NSMutableArray arrayWithObject:orden];
+    if ([orden isEqualToString:@"load"]) [a addObjectsFromArray:[NSArray arrayWithObjects:@"-S", @"Aqua", nil]];
+    [a addObject:[self rutaLaunchAgent]];
+    NSTask *t = [[[NSTask alloc] init] autorelease];
+    [t setLaunchPath:@"/bin/launchctl"]; [t setArguments:a];
+    [t setStandardOutput:[NSFileHandle fileHandleWithNullDevice]];
+    [t setStandardError:[NSFileHandle fileHandleWithNullDevice]];
+    NS_DURING [t launch]; [t waitUntilExit]; NS_HANDLER NS_ENDHANDLER
+}
+
+/* Ítems de inicio de sesión de Tiger: com.apple.loginwindow → AutoLaunchedApplicationDictionary */
+#define RG5_LOGINWINDOW CFSTR("com.apple.loginwindow")
+#define RG5_ITEMS CFSTR("AutoLaunchedApplicationDictionary")
+- (NSMutableArray *)itemsDeInicio {
+    NSArray *a = [(id)CFPreferencesCopyValue(RG5_ITEMS, RG5_LOGINWINDOW, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) autorelease];
+    return a ? [[a mutableCopy] autorelease] : [NSMutableArray array];
+}
+- (void)guardarItems:(NSArray *)a {
+    CFPreferencesSetValue(RG5_ITEMS, (CFArrayRef)a, RG5_LOGINWINDOW, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+    CFPreferencesSynchronize(RG5_LOGINWINDOW, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+}
+/* Quita los ítems de RatonG5 (de esta u otra ubicación); devuelve si quitó alguno */
+- (BOOL)quitarItemsRaton:(NSMutableArray *)a menos:(NSString *)ruta {
+    BOOL quitado = NO; int i;
+    for (i = (int)[a count] - 1; i >= 0; i--) {
+        NSString *p = [[a objectAtIndex:i] objectForKey:@"Path"];
+        if ([[p lastPathComponent] isEqualToString:@"RatonG5Agent.app"] && ![p isEqualToString:ruta]) {
+            [a removeObjectAtIndex:i]; quitado = YES;
+        }
+    }
+    return quitado;
+}
+
+/* Devuelve YES si ha tenido que arrancar el agente */
+- (BOOL)asegurarAgente {
+    NSString *app = [self appAgente];
+    if (![self esLeopardOMas]) {
+        NSMutableArray *a = [self itemsDeInicio];
+        BOOL cambio = [self quitarItemsRaton:a menos:app], esta = NO; unsigned i;
+        for (i = 0; i < [a count]; i++)
+            if ([[[a objectAtIndex:i] objectForKey:@"Path"] isEqualToString:app]) esta = YES;
+        if (!esta) {
+            [a addObject:[NSDictionary dictionaryWithObjectsAndKeys:app, @"Path", [NSNumber numberWithBool:YES], @"Hide", nil]];
+            cambio = YES;
+        }
+        if (cambio) [self guardarItems:a];
+        if ([self agenteEnMarcha]) return NO;
+        return [[NSWorkspace sharedWorkspace] launchApplication:app];
+    }
+    NSString *agente = [app stringByAppendingPathComponent:@"Contents/MacOS/RatonG5Agent"];
+    NSDictionary *quiero = [NSDictionary dictionaryWithObjectsAndKeys:
+        RG5_ETIQUETA_LA, @"Label",
+        [NSArray arrayWithObject:agente], @"ProgramArguments",
+        @"Aqua", @"LimitLoadToSessionType",
+        [NSNumber numberWithBool:YES], @"RunAtLoad",
+        [NSNumber numberWithBool:YES], @"KeepAlive",
+        [NSNumber numberWithInt:10], @"ThrottleInterval", nil];
+    NSString *la = [self rutaLaunchAgent];
+    NSDictionary *hay = [NSDictionary dictionaryWithContentsOfFile:la];
+    if (hay && [hay isEqual:quiero]) {
+        if ([self agenteEnMarcha]) return NO;
+        [self launchctl:@"load"];
+        return YES;
+    }
+    if (hay) [self launchctl:@"unload"];   /* otra versión, o el panel estaba en otro sitio */
+    pid_t viejo = [self pidAgente];        /* uno arrancado a mano (por SSH o por instalar.sh antiguo) */
+    if (viejo) kill(viejo, SIGTERM);
+    [[NSFileManager defaultManager] createDirectoryAtPath:[la stringByDeletingLastPathComponent] attributes:nil];
+    if (![quiero writeToFile:la atomically:YES]) {
+        [estado setStringValue:@"No se pudo escribir el LaunchAgent en ~/Library/LaunchAgents."];
+        return NO;
+    }
+    [self launchctl:@"load"];
+    return YES;
+}
+
+- (void)desinstalar:(id)s {
+    (void)s;
+    NSAlert *a = [[[NSAlert alloc] init] autorelease];
+    [a setMessageText:@"¿Desinstalar Ratón G5?"];
+    [a setInformativeText:@"Se para el agente y el panel va a la Papelera (tus ajustes se quedan). "
+                          @"Después cierra Preferencias del Sistema."];
+    [a addButtonWithTitle:@"Cancelar"]; [a addButtonWithTitle:@"Desinstalar"];
+    [a beginSheetModalForWindow:[[self mainView] window] modalDelegate:self
+                 didEndSelector:@selector(desinstalarFin:r:c:) contextInfo:NULL];
+}
+- (void)desinstalarFin:(NSAlert *)a r:(int)r c:(void *)c {
+    (void)a; (void)c;
+    if (r != NSAlertSecondButtonReturn) return;
+    [self restablecer:nil];   /* que el puntero vuelva a ser cosa del panel de Apple */
+    NSString *la = [self rutaLaunchAgent], *pp = [[self bundle] bundlePath];
+    NSWorkspace *w = [NSWorkspace sharedWorkspace]; int tag;
+    if ([[NSFileManager defaultManager] fileExistsAtPath:la]) {
+        [self launchctl:@"unload"];
+        [w performFileOperation:NSWorkspaceRecycleOperation source:[la stringByDeletingLastPathComponent] destination:@""
+                          files:[NSArray arrayWithObject:[la lastPathComponent]] tag:&tag];
+    }
+    NSMutableArray *items = [self itemsDeInicio];
+    if ([self quitarItemsRaton:items menos:nil]) [self guardarItems:items];
+    pid_t pid = [self pidAgente];
+    if (pid) kill(pid, SIGTERM);
+    BOOL ok = [w performFileOperation:NSWorkspaceRecycleOperation source:[pp stringByDeletingLastPathComponent]
+                          destination:@"" files:[NSArray arrayWithObject:[pp lastPathComponent]] tag:&tag];
+    [estado setStringValue:ok ? @"Desinstalado: cierra Preferencias del Sistema."
+                              : @"Agente parado. Quita el panel a mano (clic derecho → Eliminar)."];
+}
+
+- (void)didSelect {
+    if ([self asegurarAgente])   /* recién arrancado: darle tiempo antes de preguntarle */
+        [self performSelector:@selector(preguntarAgente) withObject:nil afterDelay:2.5];
+    else
+        [self preguntarAgente];
+}
 
 - (void)preguntarAgente {
     respondio = NO;
