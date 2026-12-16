@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sentinel: compila la kext (ppc) y el lector (ppc + ppc64) en build/. Se ejecuta en el Mac PowerPC, sin sudo.
+# Sentinel: compila la kext (ppc) y el servicio sentineld (ppc + ppc64) en build/. Se ejecuta en el Mac PowerPC, sin sudo.
 # No instala ni carga nada: para eso, ver README.md.
 set -e
 cd "$(dirname "$0")"
@@ -21,12 +21,13 @@ gcc-4.0 -arch ppc -isysroot $SDK $MIN -static -nostdlib -r build/obj/sentinel.o 
 cp kext/Info.plist build/Sentinel.kext/Contents/Info.plist
 plutil -lint build/Sentinel.kext/Contents/Info.plist
 
-# Lector
+# Servicio
 for a in ppc ppc64; do
     gcc-4.2 -arch $a -isysroot $SDK -mmacosx-version-min=10.5 -O2 -Wall -Wextra -Werror \
-        -o build/obj/lector-$a lector/lector.c
+        -o build/obj/sentineld-$a servicio/sentineld.c
 done
-lipo -create build/obj/lector-ppc build/obj/lector-ppc64 -output build/sentinel-lector
+lipo -create build/obj/sentineld-ppc build/obj/sentineld-ppc64 -output build/sentineld
+cp reglas-ejemplo.txt build/
 
 # Comprobación: símbolos que la kext pide al kernel; todos deben estar en BSDKernel o Libkern.
 E=/System/Library/Extensions/System.kext/PlugIns
@@ -35,4 +36,4 @@ nm -u build/Sentinel.kext/Contents/MacOS/Sentinel | sort -u > build/obj/pedidos.
 FALTAN=$(comm -23 build/obj/pedidos.txt build/obj/exportados.txt)
 if [ -n "$FALTAN" ]; then echo "FALTAN en el kernel:"; echo "$FALTAN"; exit 1; fi
 echo "Símbolos del kernel: todos resueltos ($(wc -l < build/obj/pedidos.txt | tr -d ' '))."
-file build/Sentinel.kext/Contents/MacOS/Sentinel build/sentinel-lector
+file build/Sentinel.kext/Contents/MacOS/Sentinel build/sentineld
