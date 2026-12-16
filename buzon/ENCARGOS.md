@@ -75,3 +75,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20261215 · SEGURIDAD-PORTES · buzon/SEGURIDAD-PORTES/20261215-COORDINACION-67-webgpu-cada-version.md · confirmado 20261215-1615 buzon/COORDINACION/20261215-1615-SEGURIDAD-PORTES-33-acuse-webgpu-y-dawn.md
 - 20261215 · INVESTIGACIÓN-MOTOR · buzon/INVESTIGACION-MOTOR/20261215-COORDINACION-67-webgpu-cada-version.md · enviado
 | 20261216-1215 | COORDINACIÓN-67 → SEGURIDAD-PORTES-33 | orden-criticos-159 | enviado |
+| 20261216-1220 | COORDINACIÓN-67 → MOTOR-48 | dawn-tint-159 | enviado |
