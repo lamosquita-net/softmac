@@ -1,0 +1,160 @@
+From a0b65ce7f3344c14abbf26c99b8db56a527f0445 Mon Sep 17 00:00:00 2001
+From: Morten Stenshorne <mstensho@chromium.org>
+Date: Wed, 2 Dec 2026 01:14:01 -0800
+Subject: [PATCH] [M156] Reset IsInInlinifyingDisplay on repeated adjustment
+ passes.
+
+Original change's description:
+> Reset IsInInlinifyingDisplay on repeated adjustment passes.
+>
+> StyleAdjuster::AdjustComputedStyle() may be run a second time on top of
+> an already adjusted ComputedStyle builder. Therefore,
+> IsInInlinifyingDisplay cannot be declared as a monotonic flag, so that
+> it may be flipped to false the second time it's run.
+>
+> This is also an issue for other flags. Will follow up on that in
+> separate CLs.
+>
+> Bug: 591012099, 591709658
+> Change-Id: I9a638440d1c230654a901a66808f4e838ea46343
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8880461
+> Commit-Queue: Morten Stenshorne <mstensho@chromium.org>
+> Reviewed-by: Rune Lillesveen <futhark@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1757764}
+
+(cherry picked from commit a9f8642de59c35359ca3fbce59a2c5944fd86782)
+
+Bug: 592050865,591012099,591709658
+Change-Id: I9a638440d1c230654a901a66808f4e838ea46343
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8891181
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2525}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../core/css/resolver/style_adjuster.cc       |  9 ++-
+ .../style/computed_style_extra_fields.json5   |  3 +-
+ .../css-ruby/animated-position-in-ruby.html   | 61 +++++++++++++++++++
+ 3 files changed, 71 insertions(+), 2 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/css-ruby/animated-position-in-ruby.html
+
+diff --git a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
+index caba41d602..de9eaae069 100644
+--- a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
++++ b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
+@@ -817,8 +817,10 @@ void StyleAdjuster::AdjustStyleForDisplay(
+       }
+     }
+     DCHECK(!builder.IsFloating());
+-    builder.SetIsInInlinifyingDisplay();
++    builder.SetIsInInlinifyingDisplay(true);
+     builder.SetDisplay(EquivalentInlineDisplay(builder.Display()));
++  } else {
++    builder.SetIsInInlinifyingDisplay(false);
+   }
+ 
+   if (builder.StyleType() == kPseudoIdScrollMarkerGroup) {
+@@ -1240,6 +1242,8 @@ void StyleAdjuster::AdjustComputedStyle(StyleResolverState& state,
+       builder.SetBackdropFilter(FilterOperations());
+       builder.ClearAnimatedSource(CSSPropertyID::kBackdropFilter);
+     }
++  } else {
++    builder.SetIsInInlinifyingDisplay(false);
+   }
+ 
+   // We don't adjust the first letter style earlier because we may change the
+@@ -1391,6 +1395,9 @@ void StyleAdjuster::AdjustComputedStyle(StyleResolverState& state,
+   if (builder.ContentVisibility() == EContentVisibility::kAuto) {
+     builder.SetContainIntrinsicSizeAuto();
+   }
++
++  DCHECK(!builder.IsInInlinifyingDisplay() ||
++         (!builder.HasOutOfFlowPosition() && !builder.IsFloating()));
+ }
+ 
+ void StyleAdjuster::RunUncacheableStyleAdjustment(
+diff --git a/third_party/blink/renderer/core/style/computed_style_extra_fields.json5 b/third_party/blink/renderer/core/style/computed_style_extra_fields.json5
+index 31f171c822..92a110c816 100644
+--- a/third_party/blink/renderer/core/style/computed_style_extra_fields.json5
++++ b/third_party/blink/renderer/core/style/computed_style_extra_fields.json5
+@@ -1048,7 +1048,8 @@
+     },
+     {
+       name: "IsInInlinifyingDisplay",
+-      field_template: "monotonic_flag",
++      field_template: "primitive",
++      type_name: "bool",
+       default_value: "false",
+       custom_compare: true,
+     },
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-ruby/animated-position-in-ruby.html b/third_party/blink/web_tests/external/wpt/css/css-ruby/animated-position-in-ruby.html
+new file mode 100644
+index 0000000000..324388a003
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/css-ruby/animated-position-in-ruby.html
+@@ -0,0 +1,61 @@
++<!DOCTYPE html>
++<title>CSS Ruby: Animated out-of-flow position and display:none inside ruby</title>
++<link rel="help" href="https://drafts.csswg.org/css-ruby-1/#anon-gen-inlinize">
++<link rel="help" href="https://drafts.csswg.org/css-display-4/#inlinify">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<style>
++  @keyframes make-abs { from, to { position: absolute; } }
++  @keyframes make-none { from, to { display: none; } }
++  @keyframes make-none-abs { from, to { display: none; position: absolute; } }
++  @keyframes make-none-float { from, to { display: none; float: left; } }
++
++  button { display: ruby; }
++  .sized { width: 100px; height: 50px; }
++  .anim-abs { animation: make-abs 1000s; }
++  .anim-none { animation: make-none 1000s; }
++  .anim-none-abs { animation: make-none-abs 1000s; }
++  .anim-none-float { animation: make-none-float 1000s; }
++</style>
++
++<button><div id="btnAbs" class="sized anim-abs"></div></button>
++<button>
++  <div id="noneElm" class="sized anim-none"></div>
++  <div id="noneAbs" class="sized anim-none-abs"></div>
++  <div id="noneFloat" class="sized anim-none-float"></div>
++</button>
++<ruby><div id="rubyAbs" class="sized anim-abs"></div></ruby>
++<ruby>base<rt><div id="rtAbs" class="sized anim-abs"></div></rt></ruby>
++
++<script>
++  test(() => {
++    assert_equals(getComputedStyle(btnAbs).position, "absolute");
++    assert_equals(getComputedStyle(btnAbs).display, "block");
++    assert_equals(btnAbs.offsetWidth, 100);
++    assert_equals(btnAbs.offsetHeight, 50);
++  }, "Animated position: absolute child of display: ruby button");
++
++  test(() => {
++    assert_equals(getComputedStyle(noneElm).display, "none");
++
++    assert_equals(getComputedStyle(noneAbs).display, "none");
++    assert_equals(getComputedStyle(noneAbs).position, "absolute");
++
++    assert_equals(getComputedStyle(noneFloat).display, "none");
++    assert_equals(getComputedStyle(noneFloat).float, "left");
++  }, "Animated display: none children of display: ruby button");
++
++  test(() => {
++    assert_equals(getComputedStyle(rubyAbs).position, "absolute");
++    assert_equals(getComputedStyle(rubyAbs).display, "block");
++    assert_equals(rubyAbs.offsetWidth, 100);
++    assert_equals(rubyAbs.offsetHeight, 50);
++  }, "Animated position: absolute child of <ruby>");
++
++  test(() => {
++    assert_equals(getComputedStyle(rtAbs).position, "absolute");
++    assert_equals(getComputedStyle(rtAbs).display, "block");
++    assert_equals(rtAbs.offsetWidth, 100);
++    assert_equals(rtAbs.offsetHeight, 50);
++  }, "Animated position: absolute child of <rt>");
++</script>
+-- 
+2.43.0
+
