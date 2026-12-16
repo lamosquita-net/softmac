@@ -37,6 +37,6 @@ Todas las páginas siguen el mismo patrón, sin modo oscuro:
 - Fuentes: D-DIN (en el servidor, como antes) y `fuentes/JetBrainsMono.woff2` (OFL 1.1, variable 100–800, solo
   latín). Con «reducir movimiento», ninguna mosca se mueve.
 - **Caché:** las páginas cargan `estilo.css`, `img/*.svg` y `js/*.js` con `?v=<huella>`. Quien cambie uno de esos ficheros
-  ejecuta `python3 FlyWeb/web/versionar.py` en el mismo PR (`--comprobar` lo verifica). Además, Apache manda
+  ejecuta `python3 FlyWeb/web/versionar.py` en el mismo PR (recalcula `?v=` y el `integrity` de los JS; `--comprobar` y `python3 -B FlyWeb/web/prueba.py` lo verifican). Además, Apache manda
   `Cache-Control: no-cache` para HTML, CSS, JS, SVG y CSV (E2-05).
 
