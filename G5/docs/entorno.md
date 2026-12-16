@@ -57,8 +57,11 @@ dyld: Library not loaded: /usr/lib/libsqlite3.0.dylib
 ```
 
 **Consecuencia:** las apps y los paneles de preferencias de las utilidades se compilan en **32 bits (`-arch ppc`)**.
-El código en C sin Cocoa puede ser ppc64. Las kext van en ppc, como el núcleo de PPC. Arreglar la biblioteca supondría
-cambiar un fichero del sistema que trae Sorbet, y eso no está propuesto.
+El código en C sin Cocoa puede ser ppc64. Las kext van en ppc, como el núcleo de PPC.
+
+**Arreglado (16-12-2026):** `G5/libsqlite3/` añade la parte ppc64 (SQLite 3.7.12, mismas opciones) a la biblioteca de
+Sorbet sin tocar su parte de 32 bits. Instalada y probada: Cocoa arranca en 64 bits. Las utilidades siguen en 32 bits
+para servir también en G4 y en Sorbet sin el arreglo.
 
 ## 5. Pruebas de compilación (`G5/pruebas/hola/`)
 
