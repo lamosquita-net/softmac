@@ -171,3 +171,4 @@ cf3ab71c75f8c310d975271912a46adb85df5f0abb9c5bf7c110bc338a70d2f8  chromium/0139-
 6a3736fad537aca6a3beb83e8013da2ba419af6735aafca71c9b0dd8a30d5b2b  dawn/0001-tint-Lower-temporary-storage-limit.patch
 973eb4224ae34436952153e7659df0608044d33b76709da1b7eff6e7d1283edd  dawn/0002-Only-encoder-validation-errors-can-be-deferred.patch
 654a0814e88017b9da0fb0e58eed7c5225c69ff1aaa6665d5f7f80642756ad2b  chromium/0143-M156-Prerender-Update-FrameTree-for-proxy-only-Rende.patch
+a39b5a99b401886d528fa8be5308a824c020bcf72658fcbae6330332b487a9d1  chromium/0144-M156-Prerender-Add-kill-switch-for-proxy-only-Render.patch
