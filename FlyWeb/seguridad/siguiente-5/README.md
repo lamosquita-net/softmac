@@ -2922,6 +2922,15 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   uniones al normalizar y limpiar (nuevo parche `chromium/0012-…`), con WPT. Gravedad sin publicar; Mac y Linux,
   renderizador (XSLT). **Aplica a la 156 detrás de `a5f7e4829b`, `9762449b90` y `f07a08a9a6`** (solo `roll.py` depende
   de ellos); Brave no toca libxslt. Se espera el merge M156. Diff en el scratchpad `n2205f/0a9fd58690.diff`.
+- **8154 `0c279735e2` [M159] XSLT, una hoja incluida varias veces con alias de espacio de nombres por defecto no se
+  vuelve a modificar** (main `4c81e904b7`; crbug 573566109; cierra 597790552; Change-Id `I6d28c0de8f…`, 16-12). Al
+  incluir la misma sub-hoja varias veces, libxslt volvía a recorrer el documento ya compilado y, con un alias de espacio
+  de nombres por defecto, cambiaba en el sitio los nodos de la plantilla y confundía a quién pertenecían. El arreglo
+  (nuevo parche `chromium/0014-…` de libxslt: `pattern.c`, `transform.c`, `xslt.c`) evita reprocesar esos documentos, y
+  `xsl_style_sheet_libxslt.cc` libera bien los datos de la hoja en `ClearDocuments()` (fuga); con prueba y WPT. Gravedad
+  sin publicar; Mac y Linux, renderizador (XSLT). **El código aplica limpio a la 156**; fallan `roll.py`, `DEPS` y
+  `xml_document_parser_sim_test.cc` del analizador XML y `TestExpectations` (contexto de los otros arreglos de libxslt
+  de esta lista). Brave no toca libxslt. Se espera el merge M156. Diff en el scratchpad `n2115b/0c279735e2.diff`.
 - **8154 `d3d9f3f7e4` [M159] Blink, el estado de `DelayScrollOffsetClampScope` pasa a cada `LocalFrameView`** (main
   `48f0408bfc`; crbugs 593916160, 589094220; 14-12). La lista de áreas por ajustar era estática: ajustar una podía
   maquetar una imagen SVG, que abría su propio ámbito y vaciaba la lista mientras el bucle de fuera la recorría (uso tras
