@@ -163,3 +163,5 @@ c30ee90f3c0fb0acfa4795c54175fe9b585451b215b944a6556ebd48bd99a8c9  skia/0004-M156
 6a3cf20cbce71e30d0468068c0841fa277f1af91a70bae85e0d9dc1d4c610cfd  skia/0005-M156-Reland-graphite-Fix-incorrect-subset-elision-fo.patch
 c80dd474bfd77d919e31f4e558b32c2ef712ba1fa6e21fc8cc46ee45e912d694  skia/0006-M156-graphite-Stamp-glyph-atlas-tokens-after-toKey.patch
 9dba51498216598346834940c554bb470c0880999f40a2bad8ddf5ac4763722f  skia/0007-M156-graphite-Keep-scratch-textures-until-last-read.patch
+2d8b909756888299e3df848dead5bb615b12fc4b298d57e37bd931e9a774940d  chromium/0138-M156-Prevent-WebContents-destruction-while-creating-.patch
+cf3ab71c75f8c310d975271912a46adb85df5f0abb9c5bf7c110bc338a70d2f8  chromium/0139-M156-Ask-WebContentsViewDelegate-for-top-level-windo.patch
