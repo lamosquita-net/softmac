@@ -2249,6 +2249,11 @@ sobre `6303ec7d03`: árbol **`b6420df34b`**. Brave no toca estos ficheros.
 - **Para LOCAL y D8-LINUX:** no trae prueba nueva; las afectadas son las de `browser_tests` que usan
   `browsing_data_remover_browsertest_base.cc`.
 
+**Merge M156 que no se monta (IA de Google):** 8078 `792aa348a4` (*reland* de «[aim-drive] Verify Drive consent with the
+backend before granting it», bug 593321298, 15-12). Toca `chrome/browser/ui/webui/drive_picker_host/`, el selector de
+Drive del Modo IA de Google. FlyWeb lo tiene apagado: Brave pone `omnibox::kAimEnabled` desactivado por defecto en
+`chromium_src/components/omnibox/browser/aim_eligibility_service_features.cc`. Aplica limpio por si se quisiera montar.
+
 ## `brave-core/0001`: V8, fuera el plegado inseguro de `ChangeFloat64ToTagged` (crbug 592434809)
 
 **Merge oficial a la 15.6 `80febacd77`** (15.6.75.102; main `06bca4a4ab`; bugs 593321585 y 592434809; 07-12). Gravedad
