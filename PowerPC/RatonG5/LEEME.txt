@@ -29,4 +29,4 @@ AVISOS PARA TIGER (10.4) — versión aún sin probar en un G4
 - Exposé y Dashboard usan el atajo configurado en el sistema (F9–F12 de serie).
 - Si algo falla, anota qué hacías y el texto de la Consola que empiece por «RatonG5».
 
-Código y licencia (MIT): carpeta G5/RatonG5 del repositorio softmac.
+Código y licencia (MIT): carpeta PowerPC/RatonG5 del repositorio softmac.

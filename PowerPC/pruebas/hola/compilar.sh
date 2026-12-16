@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compila y ejecuta los «hola mundo» en el G5 (Xcode 3.1.4, gcc-4.2, SDK 10.5).
-# Uso, en el G5: cd G5/pruebas/hola && ./compilar.sh
+# Uso, en el G5: cd PowerPC/pruebas/hola && ./compilar.sh
 set -e
 cd "$(dirname "$0")"
 SDK="-isysroot /Developer/SDKs/MacOSX10.5.sdk -mmacosx-version-min=10.5"

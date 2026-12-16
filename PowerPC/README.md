@@ -1,4 +1,4 @@
-# G5 — utilidades nativas para Mac OS X en PowerPC
+# PowerPC — utilidades nativas para Mac OS X en PowerPC
 
 Utilidades propias para Power Mac G5 y G4 con Mac OS X 10.5 Leopard (también Sorbet Leopard) y 10.4 Tiger. Siguen la
 idea de softmac: que las máquinas que Apple dejó atrás sigan siendo útiles hoy. Son aparte de FlyWeb y del objetivo
