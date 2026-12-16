@@ -23,12 +23,19 @@ open(f"{t}/access.log", "w").write("".join([
     l("198.51.100.3", 206, 600), l("198.51.100.3", 206, 600), l("198.51.100.4", 206, 600),
     l("198.51.100.5", 200, 1400, metodo="HEAD"), l("198.51.100.6", 200, 1400, "Googlebot"),
     l("127.0.0.1", 200, 1400), l("198.51.100.7", 200, 1400, dia=16)]))  # hoy: aún no
+cuenta = {"A-1.0.dmg": 7}
+c.github = lambda: cuenta
 for _ in range(2):  # repetir no duplica
     c.main(datetime.date(2026, 12, 16))
-assert c.leer("totales.tsv") == [["2026-12-15", "A-1.0.dmg", "3", "2", "1"]], c.leer("totales.tsv")
+assert c.leer("totales.tsv")[1:] == [["2026-12-15", "A-1.0.dmg", "3", "2", "1", "7"]], c.leer("totales.tsv")
 assert len(c.leer("descargas-ip.tsv")) == 4
+cuenta = {"A-1.0.dmg": 9}
 c.main(datetime.date(2027, 6, 1))  # pasada la retención: sin IP, los totales quedan
-assert c.leer("descargas-ip.tsv") == [] and len(c.leer("totales.tsv")) == 2
+assert c.leer("descargas-ip.tsv") == [] and len(c.leer("totales.tsv")) == 4
+assert c.leer("totales.tsv")[-1] == ["2027-05-31", "A-1.0.dmg", "0", "0", "0", "2"]
+cuenta = None
+c.main(datetime.date(2027, 6, 2))  # GitHub caído: no se pierde el contador
+assert c.leer("github.tsv") == [["A-1.0.dmg", "9"]]
 
 dmg = b"dmg nuevo"
 suma = hashlib.sha256(dmg).hexdigest()

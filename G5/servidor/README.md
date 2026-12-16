@@ -13,7 +13,9 @@ Lee el access log de Apache (sin cookies, sin cambiar el vhost) y apunta cada de
   No cuentan HEAD, 304, descargas cortadas ni las nuestras desde 127.0.0.1. Los bots van aparte.
 - `descargas-ip.tsv`: fecha, fichero, IP, User-Agent, bytes, bot. Las líneas de más de `RETENCION_DIAS`
   (propuesta: 90) **se eliminan automáticamente**.
-- `totales.tsv`: día, fichero, descargas, IP únicas, bots. Sin IP, se conserva.
+- `totales.tsv`: día, fichero, descargas, IP únicas, bots, y «GitHub (sin IP)»: lo que ha subido ese día el
+  `download_count` del DMG en las releases `ratong5-*` (API pública, sin token). Sin IP, se conserva.
+  El primer día recoge todo el acumulado anterior.
 - Límite: en los 206 se suman bytes, no rangos; reintentos solapados podrían contar de más.
 
 ## `~/.config/ppc.conf` en ns2 (no va al repositorio)

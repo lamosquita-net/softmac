@@ -6,14 +6,17 @@ Descarga real: GET con 200 completo, o 206 de la misma IP, User-Agent y fichero 
 Salida, en PPC_REG:
   descargas-ip.tsv  una línea por descarga (fecha, fichero, IP, User-Agent, bytes, bot); se quitan las de más de
                     RETENCION_DIAS días
-  totales.tsv       por día y fichero: descargas, IP únicas y descargas de bots; sin IP, para siempre
+  totales.tsv       por día y fichero: descargas, IP únicas, bots y «GitHub (sin IP)»; sin IP, para siempre
+  github.tsv        último contador de cada DMG en las releases ratong5-* (una petición al día, sin token)
 """
-import collections, datetime, glob, gzip, os, re, sys
+import collections, datetime, glob, gzip, json, os, re, sys, urllib.request
 
 LOGS = os.environ.get("PPC_LOGS", "/var/log/flyweb/ppc.lamosquita.net/apache_access.log")
 WEB = os.environ.get("PPC_WEB", "/var/www/ppc.lamosquita.net")
 REG = os.environ.get("PPC_REG", "/var/log/flyweb/ppc-descargas")
 RETENCION_DIAS = int(os.environ.get("RETENCION_DIAS", "90"))
+API = "https://api.github.com/repos/lamosquita-net/softmac/releases?per_page=100"
+CABECERA = ["#dia", "fichero", "descargas", "ips_unicas", "bots", "GitHub (sin IP)"]
 PROPIAS = {"127.0.0.1", "::1"}  # nuestras comprobaciones desde ns2
 BOT = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|go-http|okhttp|libwww|scan|preview|headless|^-?$", re.I)
 LINEA = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "GET /descargas/([A-Za-z0-9._-]+\.dmg)(?:\?\S*)? [^"]*" '
@@ -69,6 +72,41 @@ def escribir(nombre, filas):
     os.replace(ruta + ".nuevo", ruta)
 
 
+def github():
+    """{DMG: download_count} de las releases ratong5-*; None si GitHub no contesta."""
+    pet = urllib.request.Request(API, headers={"User-Agent": "ppc-descargas"})
+    try:
+        with urllib.request.urlopen(pet, timeout=60) as r:
+            res = collections.Counter()
+            for rel in json.load(r):
+                if rel["tag_name"].startswith("ratong5-") and not rel["draft"]:
+                    for a in rel["assets"]:
+                        if re.fullmatch(r"[A-Za-z0-9._-]+\.dmg", a["name"]):
+                            res[a["name"]] += int(a["download_count"])
+            return dict(res)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"GitHub no contesta: {e}", file=sys.stderr)
+        return None
+
+
+def sumar_github(totales, ayer):
+    """Apunta en la fila de «ayer» lo que ha subido cada contador desde la última vez."""
+    ahora = github()
+    if ahora is None:  # se sumará en la próxima pasada
+        return
+    antes = {f: int(n) for f, n in leer("github.tsv")}
+    for fich, n in sorted(ahora.items()):
+        nuevas = max(0, n - antes.get(fich, 0))
+        if not nuevas:
+            continue
+        fila = next((x for x in totales if x[:2] == [ayer, fich]), None)
+        if fila is None:
+            fila = [ayer, fich, "0", "0", "0", "0"]
+            totales.append(fila)
+        fila[5] = str(int(fila[5]) + nuevas)
+    escribir("github.tsv", [[f, str(n)] for f, n in sorted({**antes, **ahora}.items())])
+
+
 def main(hoy=None):
     hoy = hoy or datetime.date.today()
     ayer = (hoy - datetime.timedelta(days=1)).isoformat()
@@ -85,11 +123,12 @@ def main(hoy=None):
     grupos = collections.defaultdict(list)
     for x in detalle:
         grupos[(x[0][:10], x[1])].append(x)
-    totales = [x for x in leer("totales.tsv") if x[0] not in dias]
+    totales = [x for x in leer("totales.tsv") if x[0] not in dias and x[0] != CABECERA[0]]
     for (dia, fich), g in sorted(grupos.items()):
         personas = [x for x in g if x[5] == "no"]
-        totales.append([dia, fich, str(len(personas)), str(len({x[2] for x in personas})), str(len(g) - len(personas))])
-    escribir("totales.tsv", totales)
+        totales.append([dia, fich, str(len(personas)), str(len({x[2] for x in personas})), str(len(g) - len(personas)), "0"])
+    sumar_github(totales, ayer)
+    escribir("totales.tsv", [CABECERA] + sorted(totales))
     escribir("ultimo-dia", [[ayer]])
     print(f"hasta {ayer}: {len(detalle)} descargas nuevas")
 
