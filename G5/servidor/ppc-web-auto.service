@@ -1,0 +1,8 @@
+[Unit]
+Description=ppc: publicar lo fusionado en main
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/ppc.conf
+ExecStart=%h/bin/ppc-web-auto ejecutar
+Nice=10

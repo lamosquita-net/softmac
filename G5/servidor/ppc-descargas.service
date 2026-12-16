@@ -1,0 +1,8 @@
+[Unit]
+Description=ppc: contar las descargas
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/ppc.conf
+ExecStart=%h/bin/ppc-descargas
+Nice=10

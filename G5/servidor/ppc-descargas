@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Cuenta las descargas reales de DMG de ppc.lamosquita.net a partir del access log de Apache.
+
+Corre una vez al día en ns2 como «servidor». Procesa los días ya cerrados que aún no ha contado.
+Descarga real: GET con 200 completo, o 206 de la misma IP, User-Agent y fichero que sumen el fichero en el día.
+Salida, en PPC_REG:
+  descargas-ip-AAAA.tsv  una línea por descarga (fecha, fichero, IP, User-Agent, bytes, bot), un fichero por año;
+                    no se borra nada. La IP solo sirve para saber si una misma descarga varias veces
+  totales.tsv       por día y fichero: descargas, IP únicas, bots y «GitHub (sin IP)»; sin IP, para siempre
+  cifras-software.csv  lo de totales.tsv sin IP, en el formato de cifras.csv de FlyWeb (tipos sw y gh)
+  github.tsv        último contador de cada DMG en las releases ratong5-* (una petición al día, sin token)
+"""
+import collections, datetime, glob, gzip, json, os, re, sys, urllib.request
+
+LOGS = os.environ.get("PPC_LOGS", "/var/log/flyweb/ppc.lamosquita.net/apache_access.log")
+WEB = os.environ.get("PPC_WEB", "/var/www/ppc.lamosquita.net")
+REG = os.environ.get("PPC_REG", "/var/log/flyweb/ppc-descargas")
+API = "https://api.github.com/repos/lamosquita-net/softmac/releases?per_page=100"
+CABECERA = ["#dia", "fichero", "descargas", "ips_unicas", "bots", "GitHub (sin IP)"]
+PROPIAS = {"127.0.0.1", "::1"}  # nuestras comprobaciones desde ns2
+BOT = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|go-http|okhttp|libwww|scan|preview|headless|^-?$", re.I)
+LINEA = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "GET /descargas/([A-Za-z0-9._-]+\.dmg)(?:\?\S*)? [^"]*" '
+                   r'(200|206) (\d+) "(?:\\.|[^"\\])*" "((?:\\.|[^"\\])*)"')
+
+
+def lineas(base):
+    for ruta in sorted(glob.glob(base + "*")):
+        abrir = gzip.open if ruta.endswith(".gz") else open
+        with abrir(ruta, "rt", errors="replace") as f:
+            yield from f
+
+
+def descargas(entradas, tam, desde, hoy):
+    """[(momento, fichero, ip, ua, bytes, bot)] de los días d con desde < d < hoy."""
+    res, trozos = [], collections.defaultdict(list)
+    for l in entradas:
+        m = LINEA.match(l)
+        if not m:
+            continue
+        ip, cuando, fich, estado, n, ua = m.groups()
+        t = datetime.datetime.strptime(cuando, "%d/%b/%Y:%H:%M:%S %z")
+        if ip in PROPIAS or not desde < t.date().isoformat() < hoy or fich not in tam:
+            continue
+        ua = ua.replace("\t", " ")[:300]
+        if estado == "206":
+            trozos[(t.date(), fich, ip, ua)].append((t, int(n)))
+        elif int(n) >= tam[fich]:
+            res.append((t, fich, ip, ua, int(n)))
+    for (_, fich, ip, ua), partes in trozos.items():
+        suma = 0
+        for t, n in sorted(partes):
+            suma += n
+            if suma >= tam[fich]:
+                res.append((t, fich, ip, ua, suma))
+                suma = 0
+    return sorted(res)
+
+
+def leer(nombre):
+    try:
+        with open(os.path.join(REG, nombre)) as f:
+            return [l.rstrip("\n").split("\t") for l in f if l.strip()]
+    except FileNotFoundError:
+        return []
+
+
+def escribir(nombre, filas):
+    ruta = os.path.join(REG, nombre)
+    with open(ruta + ".nuevo", "w") as f:
+        f.writelines("\t".join(map(str, x)) + "\n" for x in filas)
+    os.chmod(ruta + ".nuevo", 0o640)
+    os.replace(ruta + ".nuevo", ruta)
+
+
+def github():
+    """{DMG: download_count} de las releases ratong5-*; None si GitHub no contesta."""
+    pet = urllib.request.Request(API, headers={"User-Agent": "ppc-descargas"})
+    try:
+        with urllib.request.urlopen(pet, timeout=60) as r:
+            res = collections.Counter()
+            for rel in json.load(r):
+                if rel["tag_name"].startswith("ratong5-") and not rel["draft"]:
+                    for a in rel["assets"]:
+                        if re.fullmatch(r"[A-Za-z0-9._-]+\.dmg", a["name"]):
+                            res[a["name"]] += int(a["download_count"])
+            return dict(res)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"GitHub no contesta: {e}", file=sys.stderr)
+        return None
+
+
+def sumar_github(totales, ayer):
+    """Apunta en la fila de «ayer» lo que ha subido cada contador desde la última vez."""
+    ahora = github()
+    if ahora is None:  # se sumará en la próxima pasada
+        return
+    antes = {f: int(n) for f, n in leer("github.tsv")}
+    for fich, n in sorted(ahora.items()):
+        nuevas = max(0, n - antes.get(fich, 0))
+        if not nuevas:
+            continue
+        fila = next((x for x in totales if x[:2] == [ayer, fich]), None)
+        if fila is None:
+            fila = [ayer, fich, "0", "0", "0", "0"]
+            totales.append(fila)
+        fila[5] = str(int(fila[5]) + nuevas)
+    escribir("github.tsv", [[f, str(n)] for f, n in sorted({**antes, **ahora}.items())])
+
+
+def main(hoy=None):
+    hoy = hoy or datetime.date.today()
+    ayer = (hoy - datetime.timedelta(days=1)).isoformat()
+    estado = leer("ultimo-dia")
+    desde = estado[0][0] if estado else ""
+    d = os.path.join(WEB, "descargas")
+    tam = {f: os.path.getsize(os.path.join(d, f)) for f in os.listdir(d) if f.endswith(".dmg")}
+    nuevas = descargas(lineas(LOGS), tam, desde, hoy.isoformat())
+    detalle = [[t.isoformat(), f, ip, ua, str(n), "bot" if BOT.search(ua) else "no"] for t, f, ip, ua, n in nuevas]
+    dias = {x[0][:10] for x in detalle}
+    for anio in sorted({d[:4] for d in dias}):
+        nombre = f"descargas-ip-{anio}.tsv"
+        antes = [x for x in leer(nombre) if x[0][:10] not in dias]
+        escribir(nombre, antes + [x for x in detalle if x[0][:4] == anio])
+    grupos = collections.defaultdict(list)
+    for x in detalle:
+        grupos[(x[0][:10], x[1])].append(x)
+    totales = [x for x in leer("totales.tsv") if x[0] not in dias and x[0] != CABECERA[0]]
+    for (dia, fich), g in sorted(grupos.items()):
+        personas = [x for x in g if x[5] == "no"]
+        totales.append([dia, fich, str(len(personas)), str(len({x[2] for x in personas})), str(len(g) - len(personas)), "0"])
+    sumar_github(totales, ayer)
+    escribir("totales.tsv", [CABECERA] + sorted(totales))
+    cifras = [["fecha,tipo,dmg,descargas"]]
+    for dia, fich, n, _, _, gh in sorted(totales):
+        cifras += [[f"{dia},{tipo},{fich},{v}"] for tipo, v in (("sw", n), ("gh", gh)) if int(v)]
+    escribir("cifras-software.csv", cifras)
+    escribir("ultimo-dia", [[ayer]])
+    print(f"hasta {ayer}: {len(detalle)} descargas nuevas")
+
+
+if __name__ == "__main__":
+    main()
