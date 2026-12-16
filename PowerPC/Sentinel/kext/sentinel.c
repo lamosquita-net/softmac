@@ -1,5 +1,5 @@
 /*
- * Centinela G5 0.1, fase 1: SOLO OBSERVA.
+ * Sentinel 0.1, fase 1: SOLO OBSERVA.
  *
  * Filtro de sockets global (KPI sflt, Tiger y Leopard) para TCP y UDP en IPv4 e IPv6. Anota qué proceso abre cada
  * conexión saliente y a qué destino, en un anillo de memoria fija que el lector recoge por un control del kernel.
@@ -25,13 +25,13 @@
 #include <netinet/in.h>
 #include <kern/locks.h>
 #include <libkern/OSAtomic.h>
-#include "../comun/centinela.h"
+#include "../comun/sentinel.h"
 
-#define CEN_LOG "CentinelaG5: "
+#define CEN_LOG "Sentinel: "
 
-/* Identificadores de filtro: únicos en el sistema ('CnG1'..'CnG4') */
+/* Identificadores de filtro: únicos en el sistema ('Snt1'..'Snt4') */
 enum { F_TCP4, F_UDP4, F_TCP6, F_UDP6, F_N };
-static const sflt_handle cen_handle[F_N] = { 0x436E4731, 0x436E4732, 0x436E4733, 0x436E4734 };
+static const sflt_handle cen_handle[F_N] = { 0x536E7431, 0x536E7432, 0x536E7433, 0x536E7434 };
 
 static struct {
     int registrado;               /* sflt_register fue bien */
@@ -233,7 +233,7 @@ static int registrar(int i, int dominio, int tipo, int proto)
     bzero(&f, sizeof(f));
     f.sf_handle = cen_handle[i];
     f.sf_flags = SFLT_GLOBAL;
-    f.sf_name = (char *)"CentinelaG5";
+    f.sf_name = (char *)"Sentinel";
     f.sf_unregistered = cen_unregistered;
     f.sf_attach = cen_attach;
     f.sf_detach = cen_detach;
@@ -252,16 +252,16 @@ static int registrar(int i, int dominio, int tipo, int proto)
     return 1;
 }
 
-kern_return_t CentinelaG5_start(kmod_info_t *ki, void *d);
-kern_return_t CentinelaG5_stop(kmod_info_t *ki, void *d);
+kern_return_t Sentinel_start(kmod_info_t *ki, void *d);
+kern_return_t Sentinel_stop(kmod_info_t *ki, void *d);
 
-kern_return_t CentinelaG5_start(kmod_info_t *ki, void *d)
+kern_return_t Sentinel_start(kmod_info_t *ki, void *d)
 {
     struct kern_ctl_reg reg;
     errno_t e;
     (void)ki; (void)d;
 
-    cen_grupo = lck_grp_alloc_init("net.softmac.centinelag5", LCK_GRP_ATTR_NULL);
+    cen_grupo = lck_grp_alloc_init("net.softmac.sentinel", LCK_GRP_ATTR_NULL);
     if (cen_grupo == NULL) return KERN_RESOURCE_SHORTAGE;
     cen_cerrojo = lck_mtx_alloc_init(cen_grupo, LCK_ATTR_NULL);
     if (cen_cerrojo == NULL) {
@@ -299,7 +299,7 @@ kern_return_t CentinelaG5_start(kmod_info_t *ki, void *d)
     return KERN_SUCCESS;
 }
 
-kern_return_t CentinelaG5_stop(kmod_info_t *ki, void *d)
+kern_return_t Sentinel_stop(kmod_info_t *ki, void *d)
 {
     int i;
     (void)ki; (void)d;

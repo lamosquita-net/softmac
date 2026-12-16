@@ -5,13 +5,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>Spanish</string>
 	<key>CFBundleExecutable</key>
-	<string>CentinelaG5</string>
+	<string>Sentinel</string>
 	<key>CFBundleIdentifier</key>
-	<string>net.softmac.centinelag5</string>
+	<string>net.softmac.sentinel</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>CentinelaG5</string>
+	<string>Sentinel</string>
 	<key>CFBundlePackageType</key>
 	<string>KEXT</string>
 	<key>CFBundleShortVersionString</key>

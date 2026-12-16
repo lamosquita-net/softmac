@@ -1,4 +1,4 @@
-# Centinela G5: cortafuegos de salida por aplicación
+# Sentinel: cortafuegos de salida por aplicación
 
 Para Mac OS X 10.5 Leopard (también Sorbet Leopard) y 10.4 Tiger en PowerPC. Hace lo que LuLu o Little Snitch en
 macOS moderno: saber qué programa se conecta a dónde y, en las fases siguientes, permitirlo o denegarlo.
@@ -34,18 +34,18 @@ se anota una vez por minuto y destino. El lector escribe una línea por conexió
 
 Compilar en el propio Mac (Xcode 3.1.4, sin sudo): `./compilar.sh`. Usa las opciones de la plantilla de kext de
 Xcode y comprueba que todos los símbolos que pide la kext existen en el kernel. Para enlazarla contra el kernel en
-marcha sin cargarla: `kextload -n -z -s build/simbolos -k /mach_kernel -a net.softmac.centinelag5@0x40000000
-build/CentinelaG5.kext`.
+marcha sin cargarla: `kextload -n -z -s build/simbolos -k /mach_kernel -a net.softmac.sentinel@0x40000000
+build/Sentinel.kext`.
 
 Probar (con sudo; guardar antes el trabajo abierto):
 ```
-sudo mkdir -p /Users/Shared/CentinelaG5-prueba
-sudo cp -R build/CentinelaG5.kext build/centinela-lector /Users/Shared/CentinelaG5-prueba/
-sudo chown -R root:wheel /Users/Shared/CentinelaG5-prueba && sudo chmod -R go-w /Users/Shared/CentinelaG5-prueba
-sudo kextload -t /Users/Shared/CentinelaG5-prueba/CentinelaG5.kext
-sudo -b /Users/Shared/CentinelaG5-prueba/centinela-lector -o /Users/Shared/CentinelaG5-prueba/conexiones.txt
+sudo mkdir -p /Users/Shared/Sentinel-prueba
+sudo cp -R build/Sentinel.kext build/sentinel-lector /Users/Shared/Sentinel-prueba/
+sudo chown -R root:wheel /Users/Shared/Sentinel-prueba && sudo chmod -R go-w /Users/Shared/Sentinel-prueba
+sudo kextload -t /Users/Shared/Sentinel-prueba/Sentinel.kext
+sudo -b /Users/Shared/Sentinel-prueba/sentinel-lector -o /Users/Shared/Sentinel-prueba/conexiones.txt
 ```
-Estado: `sudo centinela-lector -e`. Descargar: `sudo killall centinela-lector; sudo kextunload -b net.softmac.centinelag5`.
+Estado: `sudo sentinel-lector -e`. Descargar: `sudo killall sentinel-lector; sudo kextunload -b net.softmac.sentinel`.
 
 **Probado** en PowerMac11,2 con Sorbet Leopard 10.5.9 (16-12-2026): carga, anotación de navegador, DNS, NTP (IPv6),
 SMB y aplicaciones; descarga limpia y recarga. Tiger: compila para 10.4, sin probar.

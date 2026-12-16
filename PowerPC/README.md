@@ -1,4 +1,4 @@
-# PowerPC — utilidades nativas para Mac OS X en PowerPC
+# Soft PowerMac | Software nativo para Mac OS X en PowerPC
 
 Utilidades propias para Power Mac G5 y G4 con Mac OS X 10.5 Leopard (también Sorbet Leopard) y 10.4 Tiger. Siguen la
 idea de softmac: que las máquinas que Apple dejó atrás sigan siendo útiles hoy. Son aparte de FlyWeb y del objetivo
@@ -7,7 +7,7 @@ Mojave/Intel del resto del repo. Las lleva el agente **codeG5**.
 | Utilidad | Estado |
 |---|---|
 | 1. Ratón (`RatonG5/`): rueda (sentido, suave/por líneas), botones, velocidad y aceleración. Sustituye a USB Overdrive | 0.4 ([release `ratong5-0.4`](https://github.com/lamosquita-net/softmac/releases/tag/ratong5-0.4)): rueda, velocidad, botones, curva propia, red de seguridad e instalador (DMG) |
-| 2. Cortafuegos de salida por aplicación, configurable como LuLu (`CentinelaG5/`, kext con filtro de sockets) | Fase 1 (0.1): la kext anota qué programa se conecta a dónde, sin bloquear; probada en el G5. Siguen reglas, aviso y panel |
+| 2. Cortafuegos de salida por aplicación, configurable como LuLu: **Sentinel** (`Sentinel/`, kext con filtro de sockets) | Fase 1 (0.1): la kext anota qué programa se conecta a dónde, sin bloquear; probada en el G5. Siguen reglas, aviso y panel |
 | 3. SMB 2/3 para escribir en servidores actuales (macOS moderno, NAS) | Pendiente |
 | Arreglo: `libsqlite3/` con la parte ppc64 que le falta a la de Sorbet, para que Cocoa arranque en 64 bits | Hecho y probado |
 
@@ -15,7 +15,7 @@ Mojave/Intel del resto del repo. Las lleva el agente **codeG5**.
 
 | Modelo | Sistema | Estado |
 |---|---|---|
-| Power Mac G5 (PowerMac11,2, 970MP de doble núcleo) | Sorbet Leopard 10.5.9 | Probado: Ratón G5 0.4; libsqlite3 ppc64 (Cocoa en 64 bits); Centinela G5 fase 1 |
+| Power Mac G5 (PowerMac11,2, 970MP de doble núcleo) | Sorbet Leopard 10.5.9 | Probado: Ratón G5 0.4; libsqlite3 ppc64 (Cocoa en 64 bits); Sentinel fase 1 |
 | Power Mac G4 | Mac OS X 10.4 Tiger | Pendiente: Ratón G5 0.4 se compila para 10.4, sin probar todavía |
 
 ## Documentación

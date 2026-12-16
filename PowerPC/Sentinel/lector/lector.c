@@ -1,9 +1,9 @@
 /*
- * Centinela G5: lector de la fase 1. Se conecta al control de la kext (hace falta root) y escribe una línea por
+ * Sentinel: lector de la fase 1. Se conecta al control de la kext (hace falta root) y escribe una línea por
  * conexión saliente: hora, programa (ruta completa si sigue vivo), pid, protocolo y destino.
- *   sudo centinela-lector                 → a la pantalla
- *   sudo centinela-lector -o fichero      → añade al fichero (legible por todos: 0644)
- *   sudo centinela-lector -e              → solo el estado de la kext
+ *   sudo sentinel-lector                 → a la pantalla
+ *   sudo sentinel-lector -o fichero      → añade al fichero (legible por todos: 0644)
+ *   sudo sentinel-lector -e              → solo el estado de la kext
  * Ctrl-C o kill lo cierran; la kext no se puede descargar mientras está conectado.
  */
 #include <stdio.h>
@@ -22,7 +22,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <libproc.h>
-#include "../comun/centinela.h"
+#include "../comun/sentinel.h"
 
 static volatile sig_atomic_t seguir = 1;
 static void parar(int s) { (void)s; seguir = 0; }
@@ -47,7 +47,7 @@ static int conectar(void)
     sc.sc_id = info.ctl_id;
     sc.sc_unit = 0;
     if (connect(s, (struct sockaddr *)&sc, sizeof(sc)) < 0) {
-        if (errno == EPERM || errno == EACCES) fprintf(stderr, "Hace falta root: sudo %s\n", "centinela-lector");
+        if (errno == EPERM || errno == EACCES) fprintf(stderr, "Hace falta root: sudo %s\n", "sentinel-lector");
         else perror("connect");
         close(s);
         return -1;
@@ -96,7 +96,7 @@ int main(int argc, char **argv)
     if ((s = conectar()) < 0) return 1;
     if (!estado(s, &e)) { fprintf(stderr, "La kext no contesta al estado.\n"); return 1; }
     if (solo_estado) {
-        printf("Centinela G5 %u.%u: %u conexiones anotadas, %u perdidas, %u sockets vigilados\n",
+        printf("Sentinel %u.%u: %u conexiones anotadas, %u perdidas, %u sockets vigilados\n",
                (e.version >> 8) & 0xff, e.version & 0xff, e.anotadas, e.perdidas, e.sockets);
         return 0;
     }
@@ -107,7 +107,7 @@ int main(int argc, char **argv)
     signal(SIGINT, parar);
     signal(SIGTERM, parar);
     signal(SIGHUP, parar);
-    fprintf(f, "# Centinela G5 lector %s: empieza (kext: %u anotadas, %u sockets vigilados)\n",
+    fprintf(f, "# Sentinel lector %s: empieza (kext: %u anotadas, %u sockets vigilados)\n",
             CEN_VERSION, e.anotadas, e.sockets);
     fflush(f);
     perdidas_vistas = e.perdidas;
