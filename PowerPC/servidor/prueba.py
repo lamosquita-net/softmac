@@ -38,6 +38,11 @@ cuenta = None
 c.main(datetime.date(2027, 6, 2))  # GitHub caído: no se pierde el contador
 assert c.leer("github.tsv") == [["A-1.0.dmg", "9"]]
 
+# .tar.gz y .dylib cuentan igual; otra extensión, no
+for f in ("lib-x-3.7.12.tar.gz", "libz.0.dylib", "nota.txt"):
+    open(f"{t}/web/descargas/{f}", "wb").write(b"x" * 10)
+    assert bool(c.LINEA.match(l("198.51.100.9", 200, 400).replace("A-1.0.dmg", f))) == (f != "nota.txt"), f
+
 dmg = b"dmg nuevo"
 suma = hashlib.sha256(dmg).hexdigest()
 repo = {"VERSION": f"b 2.0 B-2.0.dmg {suma}\n".encode(), "index.html": f"descargas/B-2.0.dmg {suma}".encode()}

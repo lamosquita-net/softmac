@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cuenta las descargas reales de DMG de ppc.lamosquita.net a partir del access log de Apache.
+"""Cuenta las descargas reales (.dmg, .tar.gz y .dylib) de ppc.lamosquita.net a partir del access log de Apache.
 
 Corre una vez al día en ns2 como «servidor». Procesa los días ya cerrados que aún no ha contado.
 Descarga real: GET con 200 completo, o 206 de la misma IP, User-Agent y fichero que sumen el fichero en el día.
@@ -8,7 +8,7 @@ Salida, en PPC_REG:
                     no se borra nada. La IP solo sirve para saber si una misma descarga varias veces
   totales.tsv       por día y fichero: descargas, IP únicas, bots y «GitHub (sin IP)»; sin IP, para siempre
   cifras-software.csv  lo de totales.tsv sin IP, en el formato de cifras.csv de FlyWeb (tipos sw y gh)
-  github.tsv        último contador de cada DMG en las releases ratong5-* (una petición al día, sin token)
+  github.tsv        último contador de cada fichero en las releases de Soft PowerMac (una petición al día, sin token)
 """
 import collections, datetime, glob, gzip, json, os, re, sys, urllib.request
 
@@ -17,9 +17,12 @@ WEB = os.environ.get("PPC_WEB", "/var/www/ppc.lamosquita.net")
 REG = os.environ.get("PPC_REG", "/var/log/flyweb/ppc-descargas")
 API = "https://api.github.com/repos/lamosquita-net/softmac/releases?per_page=100"
 CABECERA = ["#dia", "fichero", "descargas", "ips_unicas", "bots", "GitHub (sin IP)"]
+# Releases de Soft PowerMac que se cuentan en GitHub, por el principio de su etiqueta. Las de FlyWeb no.
+PREFIJOS = ("ratong5-", "libsqlite3-", "sentinel-")
+FICHERO = r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.(?:dmg|tar\.gz|dylib)"  # lo mismo admiten flyweb-cifras y flyweb-desplegar
 PROPIAS = {"127.0.0.1", "::1"}  # nuestras comprobaciones desde ns2
 BOT = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|go-http|okhttp|libwww|scan|preview|headless|^-?$", re.I)
-LINEA = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "GET /descargas/([A-Za-z0-9._-]+\.dmg)(?:\?\S*)? [^"]*" '
+LINEA = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "GET /descargas/(' + FICHERO + r')(?:\?\S*)? [^"]*" '
                    r'(200|206) (\d+) "(?:\\.|[^"\\])*" "((?:\\.|[^"\\])*)"')
 
 
@@ -73,15 +76,17 @@ def escribir(nombre, filas):
 
 
 def github():
-    """{DMG: download_count} de las releases ratong5-*; None si GitHub no contesta."""
+    """{fichero: download_count} de las releases de PREFIJOS; None si GitHub no contesta.
+    Solo los ficheros que acaban en -<versión de la etiqueta>.<extensión>: los sueltos sin versión no cuentan."""
     pet = urllib.request.Request(API, headers={"User-Agent": "ppc-descargas"})
     try:
         with urllib.request.urlopen(pet, timeout=60) as r:
             res = collections.Counter()
             for rel in json.load(r):
-                if rel["tag_name"].startswith("ratong5-") and not rel["draft"]:
+                if rel["tag_name"].startswith(PREFIJOS) and not rel["draft"]:
                     for a in rel["assets"]:
-                        if re.fullmatch(r"[A-Za-z0-9._-]+\.dmg", a["name"]):
+                        version = re.escape(rel["tag_name"].rsplit("-", 1)[1])
+                        if re.fullmatch(FICHERO, a["name"]) and re.search(f"-{version}\\.(?:dmg|tar\\.gz|dylib)$", a["name"]):
                             res[a["name"]] += int(a["download_count"])
             return dict(res)
     except (OSError, ValueError, KeyError, TypeError) as e:
@@ -113,7 +118,7 @@ def main(hoy=None):
     estado = leer("ultimo-dia")
     desde = estado[0][0] if estado else ""
     d = os.path.join(WEB, "descargas")
-    tam = {f: os.path.getsize(os.path.join(d, f)) for f in os.listdir(d) if f.endswith(".dmg")}
+    tam = {f: os.path.getsize(os.path.join(d, f)) for f in os.listdir(d) if re.fullmatch(FICHERO, f)}
     nuevas = descargas(lineas(LOGS), tam, desde, hoy.isoformat())
     detalle = [[t.isoformat(), f, ip, ua, str(n), "bot" if BOT.search(ua) else "no"] for t, f, ip, ua, n in nuevas]
     dias = {x[0][:10] for x in detalle}
