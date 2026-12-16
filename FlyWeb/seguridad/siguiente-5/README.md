@@ -2533,8 +2533,8 @@ en `chrome/m159` y no en `chrome/m156`. Aplica limpio sobre `skia/0002`, con aut
 Ganesh». La regla de COORDINACIÓN-67 del 14-12 («Dawn no aplica, salvo shared-image, IOSurface y Graphite-Dawn en macOS 11
 o posterior»), el estudio de MOTOR-48 y la precisión de DIRECTIVAS del 15-12 (Graphite apagado por debajo de macOS 11 y
 **encendido desde macOS 11**) lo cambian: en la 7,1 (Sequoia) y en Monterey, Skia dibuja con Graphite sobre Dawn-Metal.
-El boletín de la 159.0.8154.107 (15-12) publica el arreglo de `0007` como **dos High** (CVE con crbugs 582927014 y
-589891969, «Use of released resource in Skia»).
+El boletín de la 159.0.8154.107 (15-12) publica el arreglo de `0007` como **dos High**: CVE-2026-153161 (crbug 582927014) y CVE-2026-153267
+(crbug 589891969), «Use of released resource in Skia».
 
 Los cuatro son merges oficiales de Skia `chrome/m156`. Se montan en orden cronológico con *cherry-pick*, con autor,
 fechas y *committer* originales, sobre `skia/0003` (`f438b818dd`). `0007` solo aplica detrás de los otros tres.
@@ -2550,7 +2550,7 @@ afectan al motor Graphite (más `SkMatrixPriv.h` en `0005`), así que en 10.14/1
 - **`skia/0007`** = m156 `57fd53bed7` (26-11; bugs 592895823, 589891969, 582927014). Una textura *scratch* volvía al
   *pool* cuando aún se iba a leer, y otra capa podía recibirla y mostrar píxeles de otra superficie.
 - **Alcance:** Mac con macOS ≥ 11 (7,1, Monterey), proceso de GPU. Sin efecto en 10.14/10.15 ni en Linux.
-- **Para LOCAL:** compila. Las pruebas nuevas son de Graphite en `dm`/`skia_unittests` (`DeviceTestClearResetsOrderingState`,
+- **Para LOCAL:** compila. Las pruebas nuevas son de Skia (`tests/graphite/`; se ejecutan con `dm` de Skia, no con un binario de Chromium) (`DeviceTestClearResetsOrderingState`,
   `ImageShader_LargeTranslationSubset`, `DrawCoverageMaskClippedOutDropsScratchRead` y las tres `NotifyInUseTest*` nuevas);
   solo tienen sentido en la 7,1 o en Monterey.
 - Queda por **revisar con este mismo criterio** el resto de lo que el 04-12 y después se dio por «no aplica: Graphite»
