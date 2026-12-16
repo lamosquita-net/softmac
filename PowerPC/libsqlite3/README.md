@@ -16,8 +16,8 @@ no notan nada.
   LaunchServices, Security, CalendarStore, SyncServices, Subversion, Apache…).
 
 ## Descargar ya compilada
-[Release `libsqlite3-ppc64-3.7.12`](https://github.com/lamosquita-net/softmac/releases/tag/libsqlite3-ppc64-3.7.12): solo la parte ppc64 (`libsqlite3-ppc64.dylib`, sha256
-`ef6e1807a4224ad1f8ba88c82c6ef96e9db195fc25d6607fe50a5058ce1a07f9`) y `unir.sh`, que la une con `lipo` a la biblioteca de
+[Release `libsqlite3-ppc64-3.7.12`](https://github.com/lamosquita-net/softmac/releases/tag/libsqlite3-ppc64-3.7.12): `libsqlite3-ppc64-3.7.12.tar.gz`, con solo la parte ppc64
+(`libsqlite3-ppc64.dylib`, sha256 `ef6e1807a4224ad1f8ba88c82c6ef96e9db195fc25d6607fe50a5058ce1a07f9`) y `unir.sh`, que la une con `lipo` a la biblioteca de
 cada uno sin sudo y deja el resultado en `resultado/`. No se redistribuye el binario de Sorbet. Después se instala como
 abajo, con `resultado/libsqlite3.0.dylib` en lugar de `build/libsqlite3.0.dylib`.
 
