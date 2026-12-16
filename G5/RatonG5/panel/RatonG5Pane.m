@@ -4,6 +4,8 @@
 #import <PreferencePanes/PreferencePanes.h>
 #import <ApplicationServices/ApplicationServices.h>
 #include "../comun/ajustes.h"
+#include <sys/sysctl.h>
+#include <unistd.h>
 
 #define S(x) [NSString stringWithUTF8String:(x)]
 #define NBOT (RG5_BOTON_ULTIMO + 1)
@@ -48,10 +50,12 @@
     NSButton *curva;
     NSSlider *cSens, *cAcel, *cUmbral, *cExp, *cTope;
     NSTextField *tSens, *tAcel, *tUmbral, *tExp, *tTope;
-    NSButton *mantener;
+    NSButton *guardarBtn, *restablecer;
     NSTextField *aviso;
     NSTimer *cuenta;
     int quedan;
+    NSDictionary *guardado;   /* ajustes del puntero guardados (los que confirma el agente) */
+    NSAlert *hoja;            /* «¿Guardar los cambios?» al salir del panel */
     BOOL respondio;
     NSPopUpButton *accion[NBOT];
     RG5Grabador *grabador[NBOT];
@@ -63,6 +67,9 @@
 - (void)cambio:(id)sender;
 - (void)cargarValores;
 - (void)ocultarPrueba;
+- (void)fotoGuardada;
+- (void)guardarCambios:(id)s;
+- (void)avisar;
 @end
 
 @implementation RatonG5Pane
@@ -197,13 +204,21 @@
         [detalle[b] setFont:[NSFont systemFontOfSize:11]];
     }
 
-    aviso = [self etiqueta:@"" en:NSMakeRect(20, 40, 420, 20)];
+    NSTextField *em = [self etiqueta:@"Sin ratón: ⌃ Ctrl + ⌥ Opción + ⌘ Cmd + ⇧ Mayúsculas a la vez quitan la curva y el control del puntero."
+                                  en:NSMakeRect(20, 84, 420, 30)];
+    [em setFont:[NSFont systemFontOfSize:11]];
+    restablecer = [[[NSButton alloc] initWithFrame:NSMakeRect(440, 84, 145, 30)] autorelease];
+    [restablecer setBezelStyle:NSRoundedBezelStyle]; [restablecer setTitle:@"Restablecer puntero"];
+    [restablecer setTarget:self]; [restablecer setAction:@selector(restablecer:)];
+    [v addSubview:restablecer];
+    aviso = [self etiqueta:@"" en:NSMakeRect(20, 40, 420, 34)];
     [aviso setTextColor:[NSColor redColor]]; [aviso setHidden:YES];
-    mantener = [[[NSButton alloc] initWithFrame:NSMakeRect(450, 34, 125, 30)] autorelease];
-    [mantener setBezelStyle:NSRoundedBezelStyle]; [mantener setTitle:@"Mantener"];
-    [mantener setKeyEquivalent:@"\r"]; [mantener setTarget:self]; [mantener setAction:@selector(confirmar:)];
-    [mantener setHidden:YES];
-    [v addSubview:mantener];
+    /* sin tecla Retorno a propósito: guardar con un clic demuestra que el ratón se puede usar */
+    guardarBtn = [[[NSButton alloc] initWithFrame:NSMakeRect(440, 40, 145, 30)] autorelease];
+    [guardarBtn setBezelStyle:NSRoundedBezelStyle]; [guardarBtn setTitle:@"Guardar"];
+    [guardarBtn setTarget:self]; [guardarBtn setAction:@selector(guardarCambios:)];
+    [guardarBtn setEnabled:NO];
+    [v addSubview:guardarBtn];
     estado = [self etiqueta:@"" en:NSMakeRect(20, 8, 555, 20)];
     [estado setTextColor:[NSColor darkGrayColor]];
     return v;
@@ -291,44 +306,140 @@
 
 - (void)mainViewDidLoad {
     [self cargarValores];
+    [self fotoGuardada];
     NSDistributedNotificationCenter *dc = [NSDistributedNotificationCenter defaultCenter];
     [dc addObserver:self selector:@selector(pong:) name:S(RG5_AVISO_PONG) object:nil];
-    [dc addObserver:self selector:@selector(prueba:) name:S(RG5_AVISO_PRUEBA) object:nil];
     [dc addObserver:self selector:@selector(deshecho:) name:S(RG5_AVISO_DESHECHO) object:nil];
 }
 
-/* ---------- red de seguridad del puntero ---------- */
+/* ---------- red de seguridad del puntero ----------
+ * Los cambios del puntero se aplican al momento pero quedan «a prueba»: el panel lleva la cuenta atrás y el
+ * botón Guardar; el agente, por su cuenta, los deshace a los 15 s si nadie los guarda (aunque el panel se cierre). */
+
+static const char *clavesPuntero[] = { RG5_CONTROLAR_PUNTERO, RG5_VELOCIDAD, RG5_SIN_ACELERACION, RG5_CURVA,
+    RG5_CURVA_SENS, RG5_CURVA_ACEL, RG5_CURVA_UMBRAL, RG5_CURVA_EXP, RG5_CURVA_TOPE };
+#define NPUNTERO (sizeof(clavesPuntero) / sizeof(clavesPuntero[0]))
+
+- (NSDictionary *)punteroEnPrefs {
+    CFPreferencesAppSynchronize(CFSTR(RG5_DOMINIO));
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    unsigned i;
+    for (i = 0; i < NPUNTERO; i++) {
+        id v = [self valor:clavesPuntero[i]];
+        [d setObject:v ? v : (id)[NSNull null] forKey:S(clavesPuntero[i])];
+    }
+    return d;
+}
+- (void)fotoGuardada { [guardado release]; guardado = [[self punteroEnPrefs] retain]; }
+- (BOOL)hayCambiosSinGuardar { return guardado && ![[self punteroEnPrefs] isEqual:guardado]; }
+
+/* ¿Está el agente en marcha para este usuario? (por si no contesta a los avisos) */
+- (BOOL)agenteEnMarcha {
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_UID, (int)getuid() };
+    size_t n = 0; BOOL si = NO; unsigned i;
+    if (sysctl(mib, 4, NULL, &n, NULL, 0) != 0) return NO;
+    n += 16 * sizeof(struct kinfo_proc);
+    struct kinfo_proc *p = malloc(n);
+    if (!p) return NO;
+    if (sysctl(mib, 4, p, &n, NULL, 0) == 0)
+        for (i = 0; i < n / sizeof(struct kinfo_proc); i++)
+            if (strncmp(p[i].kp_proc.p_comm, "RatonG5Agent", MAXCOMLEN) == 0) si = YES;
+    free(p);
+    return si;
+}
 
 - (void)tic:(NSTimer *)t {
     (void)t;
-    if (--quedan <= 0) { [self ocultarPrueba]; return; }
-    [aviso setStringValue:[NSString stringWithFormat:
-        @"¿Mantener los cambios del puntero? Se deshacen en %d s.", quedan]];
+    if (--quedan > 0) {
+        [aviso setStringValue:[NSString stringWithFormat:
+            @"Cambios del puntero a prueba: pulsa «Guardar» con el ratón o se deshacen en %d s.", quedan]];
+        return;
+    }
+    [cuenta invalidate]; cuenta = nil;
+    [aviso setStringValue:@"Deshaciendo los cambios del puntero…"];
+    if (hoja) [NSApp endSheet:[hoja window] returnCode:NSAlertFirstButtonReturn];   /* = Descartar */
+    [self performSelector:@selector(trasDeshacer) withObject:nil afterDelay:1.0];
 }
-- (void)prueba:(NSNotification *)n {
-    quedan = [[n object] intValue] + 1;
-    [aviso setHidden:NO]; [mantener setHidden:NO];
+- (void)empezarPrueba {
+    quedan = RG5_SEGUNDOS_PRUEBA + 1;
+    [aviso setHidden:NO]; [guardarBtn setEnabled:YES];
     [cuenta invalidate];
     cuenta = [NSTimer scheduledTimerWithTimeInterval:1.0 target:self selector:@selector(tic:) userInfo:nil repeats:YES];
     [self tic:nil];
 }
 - (void)ocultarPrueba {
     [cuenta invalidate]; cuenta = nil;
-    [aviso setHidden:YES]; [mantener setHidden:YES];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(trasDeshacer) object:nil];
+    [aviso setHidden:YES]; [guardarBtn setEnabled:NO];
 }
-- (void)confirmar:(id)s {
+/* Vuelve a escribir los ajustes guardados (descartar, o deshacer si el agente no está) */
+- (void)volverALoGuardado {
+    unsigned i;
+    for (i = 0; i < NPUNTERO; i++) {
+        id v = [guardado objectForKey:S(clavesPuntero[i])];
+        [self guardar:clavesPuntero[i] valor:(v == [NSNull null]) ? nil : v];
+    }
+    CFPreferencesAppSynchronize(CFSTR(RG5_DOMINIO));
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(avisar) object:nil];
+    [self avisar];
+    [self cargarValores];
+    [self ocultarPrueba];
+}
+/* Fin de la cuenta atrás: el agente ya debería haberlo deshecho; si no está en marcha, lo hace el panel */
+- (void)trasDeshacer {
+    if ([self hayCambiosSinGuardar]) {
+        if ([self agenteEnMarcha]) [self fotoGuardada];   /* lo que haya dejado el agente (p. ej. emergencia) */
+        else { [self volverALoGuardado]; [estado setStringValue:@"Cambios del puntero deshechos."]; return; }
+    }
+    [self cargarValores];
+    [self ocultarPrueba];
+    [estado setStringValue:@"Cambios del puntero deshechos."];
+}
+- (void)guardarCambios:(id)s {
     (void)s;
+    if (hoja) return;
+    [self cambio:self];   /* lo que se ve en el panel es lo que se guarda */
     [[NSDistributedNotificationCenter defaultCenter] postNotificationName:S(RG5_AVISO_CONFIRMAR) object:nil
                                                                  userInfo:nil deliverImmediately:YES];
+    [self fotoGuardada];
     [self ocultarPrueba];
-    [estado setStringValue:@"Cambios del puntero confirmados."];
+    [estado setStringValue:@"Cambios del puntero guardados."];
 }
+- (void)restablecer:(id)s {
+    (void)s;
+    [controlarPuntero setState:NSOffState]; [curva setState:NSOffState];
+    [self cambio:nil];
+    [self guardarCambios:nil];
+    [estado setStringValue:@"Puntero restablecido: manda otra vez el panel Teclado y ratón."];
+}
+/* El agente deshizo los cambios (fin de la prueba o teclas de emergencia) */
 - (void)deshecho:(NSNotification *)n {
     (void)n;
-    [self ocultarPrueba];
-    CFPreferencesAppSynchronize(CFSTR(RG5_DOMINIO));
     [self cargarValores];
+    [self fotoGuardada];
+    [self ocultarPrueba];
     [estado setStringValue:@"Se han deshecho los cambios del puntero."];
+}
+
+/* Al salir del panel (o cerrar Preferencias) con cambios sin guardar, se pregunta */
+- (NSPreferencePaneUnselectReply)shouldUnselect {
+    if (!cuenta || ![self hayCambiosSinGuardar]) return NSUnselectNow;
+    hoja = [[NSAlert alloc] init];
+    [hoja setMessageText:@"¿Guardar los cambios del puntero?"];
+    [hoja setInformativeText:@"Si no los guardas, se vuelve a los ajustes anteriores."];
+    [hoja addButtonWithTitle:@"Descartar"];
+    [hoja addButtonWithTitle:@"Guardar"];
+    [hoja beginSheetModalForWindow:[[self mainView] window] modalDelegate:self
+                    didEndSelector:@selector(alerta:fin:contexto:) contextInfo:NULL];
+    return NSUnselectLater;
+}
+- (void)alerta:(NSAlert *)a fin:(int)r contexto:(void *)c {
+    (void)c;
+    [[a window] orderOut:nil];
+    [hoja autorelease]; hoja = nil;
+    if (r == NSAlertSecondButtonReturn) [self guardarCambios:nil];
+    else [self volverALoGuardado];
+    [self replyToShouldUnselect:YES];
 }
 
 - (void)cargarValores {
@@ -373,7 +484,11 @@
 }
 
 - (void)sinRespuesta {
-    if (!respondio) [estado setStringValue:@"El agente no responde: ejecuta instalar.sh o vuelve a iniciar sesión."];
+    if (respondio) return;
+    if ([self agenteEnMarcha])
+        [estado setStringValue:@"El agente funciona, pero no contesta al panel: cierra la sesión y vuelve a entrar."];
+    else
+        [estado setStringValue:@"El agente no está en marcha: cierra la sesión y vuelve a entrar."];
 }
 
 /* ---------- cambios ---------- */
@@ -400,6 +515,10 @@
         [self guardar:rg5ClaveBoton(k, b, RG5_BOTON_ACCION) valor:[NSNumber numberWithInt:[[accion[b] selectedItem] tag]]];
     CFPreferencesAppSynchronize(CFSTR(RG5_DOMINIO));
     [self refrescarTextos];
+    if (sender != self) {
+        if ([self hayCambiosSinGuardar]) [self empezarPrueba];
+        else [self ocultarPrueba];
+    }
     /* con los deslizadores se avisa al soltar o, como mucho, cada 0,15 s */
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(avisar) object:nil];
     [self performSelector:@selector(avisar) withObject:nil afterDelay:0.15];
@@ -412,6 +531,7 @@
 
 - (void)dealloc {
     [cuenta invalidate];
+    [guardado release];
     [[NSDistributedNotificationCenter defaultCenter] removeObserver:self];
     [super dealloc];
 }

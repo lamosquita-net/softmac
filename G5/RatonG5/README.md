@@ -1,4 +1,4 @@
-# Ratón G5 (RatonG5) 0.3.1
+# Ratón G5 (RatonG5) 0.3.2
 
 Utilidad de ratón para Mac OS X 10.5 en PowerPC (G5 y G4), en sustitución de USB Overdrive. 32 bits (`ppc`).
 
@@ -10,10 +10,12 @@ Utilidad de ratón para Mac OS X 10.5 en PowerPC (G5 y G4), en sustitución de U
 - **Curva propia (0.3):** el sistema pasa a lineal y el agente escala cada movimiento con
   `ganancia = sensibilidad · (1 + aceleración · max(0, v − umbral)^exponente)`, limitada por el tope, y recoloca el
   puntero. Al desactivarla se devuelve la aceleración del panel de Apple.
-- **Red de seguridad (0.3.1):** cada cambio del puntero (velocidad, aceleración o curva) se prueba 15 s: si no se
-  pulsa «Mantener» (o Retorno) en el panel, el agente vuelve solo a lo anterior. **Ctrl + Opción + Cmd + Mayúsculas**
-  a la vez quitan la curva y el control del puntero en cualquier momento, solo con el teclado. Límites: velocidad
-  mínima 0,2 y tope de la curva ×10.
+- **Red de seguridad (0.3.2):** cada cambio del puntero (velocidad, aceleración o curva) se aplica al momento pero
+  queda a prueba 15 s, con cuenta atrás en el panel: si no se pulsa **«Guardar»** con el ratón (a propósito sin
+  tecla Retorno: el clic demuestra que el ratón se puede usar), el agente vuelve solo a lo anterior, aunque el panel
+  esté cerrado. Al salir del panel con cambios a prueba pregunta «Guardar / Descartar». **Ctrl + Opción + Cmd +
+  Mayúsculas** a la vez quitan la curva y el control del puntero en cualquier momento, solo con el teclado (el panel
+  lo recuerda junto al botón «Restablecer puntero»). Límites: velocidad mínima 0,2 y tope de la curva ×10.
 - **Botones (0.2):** derecho, central y los botones 4 y 5 (el izquierdo nunca) a: clic izquierdo, derecho o central, doble clic;
   atrás/adelante (Cmd-← / Cmd-→, que valen en Safari y en los Firefox de PPC; el Finder de 10.5 usa Cmd-[ y Cmd-]
   y se puede poner como atajo); Exposé (todas o de la app), mostrar el escritorio, Dashboard (pulsando el atajo que

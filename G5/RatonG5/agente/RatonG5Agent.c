@@ -507,6 +507,7 @@ static void alAviso(CFNotificationCenterRef c, void *obs, CFStringRef nombre, co
     if (CFStringCompare(nombre, CFSTR(RG5_AVISO_RECARGAR), 0) == kCFCompareEqualTo) {
         leerAjustes();
     } else if (CFStringCompare(nombre, CFSTR(RG5_AVISO_CONFIRMAR), 0) == kCFCompareEqualTo) {
+        leerAjustes();   /* se confirma lo que hay guardado, aunque el aviso de recargar llegue después */
         confirmado = punteroActual(); hayConfirmado = true;
         CFRunLoopTimerSetNextFireDate(relojPrueba, CFAbsoluteTimeGetCurrent() + 1e9);
         syslog(LOG_NOTICE, "RatonG5: ajustes del puntero confirmados");
