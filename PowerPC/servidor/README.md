@@ -5,7 +5,8 @@ No toca `flyweb-web-auto` ni ningún vhost.
 
 ## `ppc-web-auto` (cada 30 min)
 Publica `PowerPC/web` (o `G5/web` si no existe) de `main` y el DMG de cada línea de `VERSION`, bajado de la release `<utilidad>-<versión>`.
-Exige PR fusionado, portada con el enlace y el SHA-256, y DMG con ese SHA-256. No borra ni sustituye DMG.
+Admite `.dmg`, `.tar.gz` y `.dylib` y nombres de utilidad con guiones; el fichero debe acabar en `-<versión>.<extensión>`.
+Exige PR fusionado, portada con el enlace y el SHA-256, y fichero con ese SHA-256. No borra ni sustituye descargas.
 
 ## `ppc-descargas` (cada día)
 Lee el access log de Apache (sin cookies, sin cambiar el vhost) y apunta cada descarga real de `.dmg`.
