@@ -9,7 +9,7 @@ Mojave/Intel del resto del repo. Las lleva el agente **codeG5**.
 | 1. Ratón (`RatonG5/`): rueda (sentido, suave/por líneas), botones, velocidad y aceleración. Sustituye a USB Overdrive | 0.4 ([release `ratong5-0.4`](https://github.com/lamosquita-net/softmac/releases/tag/ratong5-0.4)): rueda, velocidad, botones, curva propia, red de seguridad e instalador (DMG) |
 | 2. Cortafuegos de salida por aplicación, configurable como LuLu: **Sentinel** (`Sentinel/`, kext con filtro de sockets) | Fase 1 (0.1): la kext anota qué programa se conecta a dónde, sin bloquear; probada en el G5. Siguen reglas, aviso y panel |
 | 3. SMB 2/3 para escribir en servidores actuales (macOS moderno, NAS) | Pendiente |
-| Arreglo: `libsqlite3/` con la parte ppc64 que le falta a la de Sorbet, para que Cocoa arranque en 64 bits | Hecho y probado |
+| Arreglo: `libsqlite3/` con la parte ppc64 que le falta a la de Sorbet, para que Cocoa arranque en 64 bits | Hecho y probado; [release `libsqlite3-ppc64-3.7.12`](https://github.com/lamosquita-net/softmac/releases/tag/libsqlite3-ppc64-3.7.12) |
 
 ## Máquinas de prueba
 
