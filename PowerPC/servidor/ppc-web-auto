@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publica en ppc.lamosquita.net lo fusionado en main (PowerPC/web o, si no existe, G5/web) y el DMG de cada línea de VERSION.
+"""Publica en ppc.lamosquita.net lo fusionado en main (PowerPC/web) y el DMG de cada línea de VERSION.
 
 Corre en ns2 como «servidor» (dueño de la web: no usa sudo). Calcado de flyweb-web-auto, sin tocarlo.
 Solo publica si cada fichero cambiado llegó a main por un PR fusionado, la portada enlaza cada DMG con su
@@ -16,8 +16,9 @@ EST = os.environ.get("PPC_EST", os.path.expanduser("~/.local/state/ppc-web-auto"
 AVISO = os.environ.get("PPC_AVISO", "")
 FICHEROS = ["icono.png", "favicon.ico", "apple-touch-icon.png", "apple-touch-icon-precomposed.png",
             "robots.txt", "index.html"]  # la portada, la última
-
-CARPETAS = ["PowerPC/web/", "G5/web/"]  # la carpeta G5 pasa a llamarse PowerPC
+# Carpeta de la web en el repositorio. Se llamaba G5/ y pasa a PowerPC/: se prueban las dos en este orden, para
+# que el cambio de nombre en main no corte la publicación. G5/web se podrá quitar cuando main ya no la tenga.
+CARPETAS = ["PowerPC/web/", "G5/web/"]
 
 
 class Parar(Exception):
@@ -79,23 +80,23 @@ def escribir(ruta, datos):
     os.replace(tmp, ruta)
 
 
-def carpeta_web(raw):
-    """La primera carpeta que tenga VERSION en este commit, con su contenido. Solo un 404 pasa a la siguiente."""
+def carpeta_web(commit):
+    """(carpeta, VERSION) de la primera de CARPETAS que exista en ese commit."""
     for carpeta in CARPETAS:
         try:
-            return carpeta, bajar(raw + carpeta + "VERSION")
+            return carpeta, bajar(f"https://raw.githubusercontent.com/{REPO}/{commit}/{carpeta}VERSION")
         except urllib.error.HTTPError as e:
-            if e.code != 404 or carpeta == CARPETAS[-1]:
+            if e.code != 404:
                 raise
+    raise Parar("no hay VERSION en " + " ni en ".join(CARPETAS))
 
 
 def preparar(commit):
     """Devuelve [(destino relativo, contenido)] de lo que cambia; no escribe nada."""
-    raiz = f"https://raw.githubusercontent.com/{REPO}/{commit}/"
-    carpeta, version_txt = carpeta_web(raiz)
-    raw = raiz + carpeta
+    carpeta, version = carpeta_web(commit)
+    raw = f"https://raw.githubusercontent.com/{REPO}/{commit}/{carpeta}"
     utiles = []
-    for linea in version_txt.decode().splitlines():
+    for linea in version.decode().splitlines():
         if not linea.strip():
             continue
         c = linea.split()

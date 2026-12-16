@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Pruebas sin red ni servidor: python3 -B prueba.py"""
-import datetime, hashlib, os, tempfile, urllib.error
+import datetime, hashlib, os, tempfile
 from importlib.machinery import SourceFileLoader
 
 aqui = os.path.dirname(os.path.abspath(__file__))
@@ -41,18 +41,7 @@ assert c.leer("github.tsv") == [["A-1.0.dmg", "9"]]
 dmg = b"dmg nuevo"
 suma = hashlib.sha256(dmg).hexdigest()
 repo = {"VERSION": f"b 2.0 B-2.0.dmg {suma}\n".encode(), "index.html": f"descargas/B-2.0.dmg {suma}".encode()}
-def bajar(u, hay="G5/web/"):
-    if u.endswith(".dmg"):
-        return dmg
-    if f"/{hay}" not in u:
-        raise urllib.error.HTTPError(u, 404, "no", None, None)
-    return repo.get(u.rsplit("/", 1)[1], b"i")
-
-
-for hay in p.CARPETAS:  # con la carpeta nueva y con la vieja
-    p.bajar = lambda u: bajar(u, hay)
-    assert p.carpeta_web("https://x/")[0] == hay
-p.bajar = bajar
+p.bajar = lambda u: dmg if u.endswith(".dmg") else repo.get(u.rsplit("/", 1)[1], b"i")
 p.commit_main = lambda: "a" * 40
 p.viene_de_pr = lambda c_, r: False
 assert p.main("ejecutar") == 1 and not os.path.exists(f"{t}/web/index.html")  # sin PR no publica
@@ -62,4 +51,21 @@ assert p.main("ejecutar") == 0 and open(f"{t}/web/descargas/B-2.0.dmg", "rb").re
 open(f"{t}/web/descargas/B-2.0.dmg", "wb").write(b"otro")
 open(f"{t}/est/hecho", "w").write("")  # obliga a volver a mirar
 assert p.main("ejecutar") == 1  # nunca sustituye un DMG
+
+# Carpeta: PowerPC/web si existe; si no (main de antes del cambio de nombre), G5/web
+vistas = []
+p.viene_de_pr = lambda c_, r: vistas.append(r) or True
+def sin_powerpc(u):
+    if "/PowerPC/web/" in u:
+        raise p.urllib.error.HTTPError(u, 404, "Not Found", {}, None)
+    return dmg if u.endswith(".dmg") else repo.get(u.rsplit("/", 1)[1], b"i")
+p.bajar = sin_powerpc
+assert p.carpeta_web("a" * 40)[0] == "G5/web/"
+p.bajar = lambda u: dmg if u.endswith(".dmg") else repo.get(u.rsplit("/", 1)[1], b"i")
+assert p.carpeta_web("a" * 40)[0] == "PowerPC/web/"
+os.remove(f"{t}/web/index.html")
+open(f"{t}/web/descargas/B-2.0.dmg", "wb").write(dmg)
+p.bajar = sin_powerpc
+vistas.clear()
+assert p.preparar("a" * 40) and vistas and all(r.startswith("G5/web/") for r in vistas), vistas
 print("TODO BIEN")
