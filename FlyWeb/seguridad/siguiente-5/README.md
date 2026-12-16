@@ -3054,3 +3054,13 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   publicar. En la 156 fallan los tres ficheros: `browser_view.cc`, `immersive_mode_controller_mac.h` y `.mm`. La clase ya
   cambió con `chromium/0084` (8078 `ec4bba07ed`). Brave tiene `chromium_src` de `browser_view.cc/.h`. Se espera el merge
   M156. Diff en el scratchpad `n0205g/imm.diff`.
+- **8154 `ddbbd2d0fd` + `c592d48e10` [M159] Prerender, al activar se actualiza el `FrameTree` de los `RenderViewHost` sin
+  marcos (*proxy-only*)** (main `8a5343b1e7` y `868a310008`; crbugs 597331555, 596801153; Change-Id `I5e053bf6a7…` y
+  `Ifa3f285fec…`, 16-12). Al activar un prerender, un `SiteInstanceGroup` que quedaba vivo solo con *proxies* (por un
+  `NavigationStateKeepAlive`) pasaba su `RenderViewHost` al `FrameTree` principal, pero este seguía apuntando al `FrameTree`
+  de prerender, ya destruido, y registrado en él. El arreglo (`prerender_host.cc`, `frame_tree.cc`) limpia antes los
+  marcos pendientes de borrar y reasigna esos `RenderViewHost`. El segundo commit lo pone tras el interruptor
+  `kPrerenderUpdateProxyOnlyRenderViewHostsOnActivation`, activo por defecto. Aplica a Mac y Linux, proceso del navegador.
+  Gravedad sin publicar. En la 156 el primero aplica limpio. Del segundo solo fallan `prerender_features.cc/.h` (por el
+  contexto: hay que añadir el interruptor a mano). Brave no toca estos ficheros (su `frame_tree` es el de Blink). Se
+  espera el merge M156. Diffs en el scratchpad `n1205g/ddbbd2d0fd.diff` y `n1205g/c592d48e10.diff`.
