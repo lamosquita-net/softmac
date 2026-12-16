@@ -6,6 +6,39 @@
 #include "../comun/ajustes.h"
 
 #define S(x) [NSString stringWithUTF8String:(x)]
+#define NBOT (RG5_BOTON_ULTIMO + 1)
+
+/* Botón que, al pulsarlo, graba el siguiente atajo de teclado */
+@interface RG5Grabador : NSButton {
+    BOOL grabando;
+    id avisar; SEL alGrabar;
+}
+- (void)prepararCon:(id)objetivo accion:(SEL)a;
+@end
+
+@implementation RG5Grabador
+- (void)prepararCon:(id)objetivo accion:(SEL)a {
+    avisar = objetivo; alGrabar = a;
+    [self setTarget:self]; [self setAction:@selector(empezar:)];
+}
+- (BOOL)acceptsFirstResponder { return YES; }
+- (void)empezar:(id)s {
+    (void)s;
+    grabando = YES;
+    [self setTitle:@"Pulsa el atajo…"];
+    [[self window] makeFirstResponder:self];
+}
+- (void)keyDown:(NSEvent *)e {
+    if (!grabando) { [super keyDown:e]; return; }
+    grabando = NO;
+    [avisar performSelector:alGrabar withObject:e];
+}
+- (BOOL)performKeyEquivalent:(NSEvent *)e {
+    if (grabando && [e type] == NSKeyDown) { [self keyDown:e]; return YES; }
+    return [super performKeyEquivalent:e];
+}
+- (BOOL)resignFirstResponder { grabando = NO; [avisar performSelector:alGrabar withObject:nil]; return YES; }
+@end
 
 @interface RatonG5Pane : NSPreferencePane {
     NSButton *invertirV, *invertirH, *controlarPuntero, *sinAceleracion;
@@ -13,8 +46,14 @@
     NSSlider *lineas, *pixeles, *duracion, *velocidad;
     NSTextField *txtLineas, *txtPixeles, *txtDuracion, *txtVelocidad, *estado;
     BOOL respondio;
+    NSPopUpButton *accion[NBOT];
+    RG5Grabador *grabador[NBOT];
+    NSButton *elegirApp[NBOT];
+    NSTextField *detalle[NBOT];
 }
 - (void)preguntarAgente;
+- (void)refrescarTextos;
+- (void)cambio:(id)sender;
 @end
 
 @implementation RatonG5Pane
@@ -58,9 +97,9 @@
 }
 
 - (NSView *)loadMainView {
-    NSView *v = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 595, 400)] autorelease];
+    NSView *v = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 595, 590)] autorelease];
     [self setMainView:v];
-    float y = 360;
+    float y = 550;
 
     NSTextField *t = [self etiqueta:@"Rueda" en:NSMakeRect(20, y, 300, 20)];
     [t setFont:[NSFont boldSystemFontOfSize:13]];
@@ -99,6 +138,34 @@
     y -= 26;
     sinAceleracion = [self casilla:@"Sin aceleración (movimiento lineal)" en:NSMakeRect(186, y, 360, 20)];
 
+    y -= 40;
+    t = [self etiqueta:@"Botones" en:NSMakeRect(20, y, 300, 20)];
+    [t setFont:[NSFont boldSystemFontOfSize:13]];
+    NSArray *nombres = [NSArray arrayWithObjects:@"", @"Derecho:", @"Central (rueda):", @"Botón 4:", @"Botón 5:", nil];
+    NSArray *acciones = [NSArray arrayWithObjects:@"Normal", @"Clic izquierdo", @"Clic derecho", @"Clic central",
+                         @"Atrás (Cmd-←)", @"Adelante (Cmd-→)", @"Exposé: todas las ventanas",
+                         @"Exposé: ventanas de la aplicación", @"Mostrar el escritorio", @"Dashboard",
+                         @"Atajo de teclado", @"Abrir una aplicación", nil];
+    int b;
+    for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++) {
+        y -= 32;
+        [self etiqueta:[nombres objectAtIndex:b] en:NSMakeRect(36, y + 2, 110, 20)];
+        accion[b] = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(150, y - 2, 230, 26) pullsDown:NO] autorelease];
+        [accion[b] addItemsWithTitles:acciones];
+        [accion[b] setTag:b]; [accion[b] setTarget:self]; [accion[b] setAction:@selector(cambio:)];
+        [v addSubview:accion[b]];
+        grabador[b] = [[[RG5Grabador alloc] initWithFrame:NSMakeRect(386, y - 2, 120, 28)] autorelease];
+        [grabador[b] setBezelStyle:NSRoundedBezelStyle]; [grabador[b] setTitle:@"Grabar atajo"];
+        [grabador[b] setTag:b]; [grabador[b] prepararCon:self accion:@selector(atajoGrabado:)];
+        [v addSubview:grabador[b]];
+        elegirApp[b] = [[[NSButton alloc] initWithFrame:NSMakeRect(386, y - 2, 120, 28)] autorelease];
+        [elegirApp[b] setBezelStyle:NSRoundedBezelStyle]; [elegirApp[b] setTitle:@"Elegir…"];
+        [elegirApp[b] setTag:b]; [elegirApp[b] setTarget:self]; [elegirApp[b] setAction:@selector(elegir:)];
+        [v addSubview:elegirApp[b]];
+        detalle[b] = [self etiqueta:@"" en:NSMakeRect(508, y + 2, 85, 20)];
+        [detalle[b] setFont:[NSFont systemFontOfSize:11]];
+    }
+
     estado = [self etiqueta:@"" en:NSMakeRect(20, 8, 555, 20)];
     [estado setTextColor:[NSColor darkGrayColor]];
     return v;
@@ -119,6 +186,62 @@
     BOOL p = [controlarPuntero state] == NSOnState;
     [sinAceleracion setEnabled:p];
     [velocidad setEnabled:p && [sinAceleracion state] != NSOnState];
+    int b; char k[64];
+    for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++) {
+        int a = [accion[b] indexOfSelectedItem];
+        [grabador[b] setHidden:a != RG5_ACC_ATAJO];
+        [elegirApp[b] setHidden:a != RG5_ACC_ABRIR_APP];
+        NSString *d = @"";
+        if (a == RG5_ACC_ATAJO) {
+            d = [self valor:rg5ClaveBoton(k, b, RG5_BOTON_TEXTO)];
+            [grabador[b] setTitle:d ? d : @"Grabar atajo"];
+            d = @"";
+        } else if (a == RG5_ACC_ABRIR_APP) {
+            NSString *r = [self valor:rg5ClaveBoton(k, b, RG5_BOTON_APP)];
+            d = r ? [[r lastPathComponent] stringByDeletingPathExtension] : @"(ninguna)";
+        }
+        [detalle[b] setStringValue:d];
+    }
+}
+
+/* ---------- atajos y aplicaciones ---------- */
+
+- (void)atajoGrabado:(NSEvent *)e {
+    RG5Grabador *g = (RG5Grabador *)[[[self mainView] window] firstResponder];
+    int b = [g isKindOfClass:[RG5Grabador class]] ? [g tag] : 0;
+    if (e && b) {
+        unsigned m = [e modifierFlags];
+        NSMutableString *txt = [NSMutableString string];
+        if (m & NSControlKeyMask)   [txt appendString:@"⌃"];
+        if (m & NSAlternateKeyMask) [txt appendString:@"⌥"];
+        if (m & NSShiftKeyMask)     [txt appendString:@"⇧"];
+        if (m & NSCommandKeyMask)   [txt appendString:@"⌘"];
+        NSString *c = [[e charactersIgnoringModifiers] uppercaseString];
+        unichar u = [c length] ? [c characterAtIndex:0] : 0;
+        if (u >= 0xF700 || u < 0x20) c = [NSString stringWithFormat:@"tecla %d", [e keyCode]];
+        [txt appendString:c];
+        char k[64];
+        [self guardar:rg5ClaveBoton(k, b, RG5_BOTON_TECLA) valor:[NSNumber numberWithInt:[e keyCode]]];
+        /* NSCommandKeyMask y compañía tienen los mismos bits que kCGEventFlagMask* */
+        [self guardar:rg5ClaveBoton(k, b, RG5_BOTON_MODS) valor:[NSNumber numberWithUnsignedInt:
+             m & (NSControlKeyMask | NSAlternateKeyMask | NSShiftKeyMask | NSCommandKeyMask)]];
+        [self guardar:rg5ClaveBoton(k, b, RG5_BOTON_TEXTO) valor:txt];
+        [[[self mainView] window] makeFirstResponder:nil];
+        [self cambio:nil];
+    } else {
+        [self refrescarTextos];
+    }
+}
+
+- (void)elegir:(id)sender {
+    int b = [sender tag];
+    NSOpenPanel *o = [NSOpenPanel openPanel];
+    [o setCanChooseDirectories:NO]; [o setAllowsMultipleSelection:NO];
+    if ([o runModalForDirectory:@"/Applications" file:nil types:[NSArray arrayWithObject:@"app"]] == NSOKButton) {
+        char k[64];
+        [self guardar:rg5ClaveBoton(k, b, RG5_BOTON_APP) valor:[[o filenames] objectAtIndex:0]];
+        [self cambio:nil];
+    }
 }
 
 - (void)mainViewDidLoad {
@@ -131,6 +254,9 @@
     [controlarPuntero setState:[self bool:RG5_CONTROLAR_PUNTERO def:NO] ? NSOnState : NSOffState];
     [velocidad setDoubleValue:[self real:RG5_VELOCIDAD def:1.5]];
     [sinAceleracion setState:[self bool:RG5_SIN_ACELERACION def:NO] ? NSOnState : NSOffState];
+    int b; char k[64];
+    for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++)
+        [accion[b] selectItemAtIndex:(int)[self real:rg5ClaveBoton(k, b, RG5_BOTON_ACCION) def:RG5_ACC_NORMAL]];
     [self refrescarTextos];
 
     [[NSDistributedNotificationCenter defaultCenter] addObserver:self selector:@selector(pong:)
@@ -173,6 +299,9 @@
     [self guardar:RG5_CONTROLAR_PUNTERO valor:[NSNumber numberWithBool:[controlarPuntero state] == NSOnState]];
     [self guardar:RG5_VELOCIDAD valor:[NSNumber numberWithDouble:[velocidad doubleValue]]];
     [self guardar:RG5_SIN_ACELERACION valor:[NSNumber numberWithBool:[sinAceleracion state] == NSOnState]];
+    int b; char k[64];
+    for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++)
+        [self guardar:rg5ClaveBoton(k, b, RG5_BOTON_ACCION) valor:[NSNumber numberWithInt:[accion[b] indexOfSelectedItem]]];
     CFPreferencesAppSynchronize(CFSTR(RG5_DOMINIO));
     [self refrescarTextos];
     /* con los deslizadores se avisa al soltar o, como mucho, cada 0,15 s */

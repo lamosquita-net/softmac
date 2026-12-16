@@ -3,6 +3,8 @@
  * - Rueda: sentido invertible y modo «líneas» (N líneas por paso) o «suave»
  *   (cada paso se reparte en eventos de píxeles durante unos 160 ms, con frenado).
  * - Puntero: velocidad y aceleración del sistema (IOHID) con más margen que el panel de Apple.
+ * - Botones (0.2): el derecho, el central y los 4 y 5 se reasignan a otro clic, atrás/adelante,
+ *   Exposé, Escritorio, Dashboard, un atajo de teclado o abrir una aplicación. El izquierdo no se toca.
  *
  * Usa un CGEventTap de sesión (necesita «Permitir acceso para dispositivos de ayuda»).
  * Lo arranca launchd (~/Library/LaunchAgents/net.softmac.ratong5.agent.plist).
@@ -12,8 +14,10 @@
 #include <IOKit/hidsystem/IOHIDLib.h>
 #include <IOKit/hidsystem/IOHIDParameter.h>
 #include <IOKit/hidsystem/event_status_driver.h>
+#include <dlfcn.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include <syslog.h>
 #include "../comun/ajustes.h"
 
@@ -27,6 +31,7 @@ typedef struct {
     double lineas, pixeles, duracionMs;
     Boolean controlarPuntero, sinAceleracion;
     double velocidad;
+    struct { int accion, tecla; CGEventFlags mods; char app[1024]; } boton[RG5_BOTON_ULTIMO + 1];
 } Ajustes;
 
 static Ajustes aj;
@@ -35,6 +40,7 @@ static CFRunLoopSourceRef fuenteTap = NULL;
 static CFRunLoopTimerRef relojSuave = NULL;
 static double pendienteV = 0, pendienteH = 0;   /* píxeles que faltan por enviar */
 static double restoV = 0, restoH = 0;           /* fracciones acumuladas */
+static int accionPulsada[RG5_BOTON_ULTIMO + 1];  /* acción tomada al pulsar, para el arrastre y la suelta */
 
 /* ---------- ajustes ---------- */
 
@@ -81,10 +87,26 @@ static void leerAjustes(void) {
     aj.controlarPuntero = leerBool(RG5_CONTROLAR_PUNTERO, false);
     aj.velocidad        = leerReal(RG5_VELOCIDAD, 1.5, 0, 6);
     aj.sinAceleracion   = leerBool(RG5_SIN_ACELERACION, false);
+    int b; char k[64];
+    for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++) {
+        aj.boton[b].accion = (int)leerReal(rg5ClaveBoton(k, b, RG5_BOTON_ACCION), RG5_ACC_NORMAL, 0, RG5_ACC_TOTAL - 1);
+        aj.boton[b].tecla  = (int)leerReal(rg5ClaveBoton(k, b, RG5_BOTON_TECLA), -1, -1, 127);
+        aj.boton[b].mods   = (CGEventFlags)leerReal(rg5ClaveBoton(k, b, RG5_BOTON_MODS), 0, 0, 4294967295.0);
+        aj.boton[b].app[0] = 0;
+        CFStringRef ck = CFStringCreateWithCString(NULL, rg5ClaveBoton(k, b, RG5_BOTON_APP), kCFStringEncodingUTF8);
+        CFPropertyListRef ruta = CFPreferencesCopyAppValue(ck, CFSTR(RG5_DOMINIO));
+        CFRelease(ck);
+        if (ruta) {
+            if (CFGetTypeID(ruta) == CFStringGetTypeID())
+                CFStringGetFileSystemRepresentation((CFStringRef)ruta, aj.boton[b].app, sizeof(aj.boton[b].app));
+            CFRelease(ruta);
+        }
+    }
     pendienteV = pendienteH = restoV = restoH = 0;
     aplicarPuntero();
-    syslog(LOG_NOTICE, "RatonG5: ajustes: modo %d, invertir %d/%d, líneas %.1f, suave %.0f px %.0f ms",
-           aj.modo, aj.invertirV, aj.invertirH, aj.lineas, aj.pixeles, aj.duracionMs);
+    syslog(LOG_NOTICE, "RatonG5: ajustes: modo %d, invertir %d/%d, líneas %.1f, suave %.0f px %.0f ms, botones %d/%d/%d/%d",
+           aj.modo, aj.invertirV, aj.invertirH, aj.lineas, aj.pixeles, aj.duracionMs,
+           aj.boton[1].accion, aj.boton[2].accion, aj.boton[3].accion, aj.boton[4].accion);
 }
 
 /* ---------- desplazamiento suave ---------- */
@@ -128,6 +150,88 @@ static void empujarSuave(double pasosV, double pasosH) {
     CFRunLoopTimerSetNextFireDate(relojSuave, CFAbsoluteTimeGetCurrent());
 }
 
+/* ---------- botones ---------- */
+
+static void pulsarTecla(CGKeyCode tecla, CGEventFlags mods) {
+    CGEventRef d = CGEventCreateKeyboardEvent(NULL, tecla, true);
+    CGEventRef u = CGEventCreateKeyboardEvent(NULL, tecla, false);
+    if (d && u) {
+        CGEventSetFlags(d, mods); CGEventSetFlags(u, mods);
+        CGEventPost(kCGSessionEventTap, d); CGEventPost(kCGSessionEventTap, u);
+    }
+    if (d) CFRelease(d);
+    if (u) CFRelease(u);
+}
+
+/* Exposé y Dashboard: la función privada del Dock de 10.5; si no está, las teclas F9–F12 de serie */
+static void avisarDock(const char *aviso, CGKeyCode teclaRespaldo) {
+    typedef void (*FuncDock)(CFStringRef, void *);
+    static FuncDock f = NULL; static int buscado = 0;
+    if (!buscado++) f = (FuncDock)dlsym(RTLD_DEFAULT, "CoreDockSendNotification");
+    if (f) {
+        CFStringRef n = CFStringCreateWithCString(NULL, aviso, kCFStringEncodingUTF8);
+        f(n, NULL); CFRelease(n);
+    } else {
+        pulsarTecla(teclaRespaldo, 0);
+    }
+}
+
+static void abrirApp(const char *ruta) {
+    if (!ruta[0]) return;
+    CFURLRef u = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)ruta, strlen(ruta), true);
+    if (!u) return;
+    OSStatus r = LSOpenCFURLRef(u, NULL);
+    if (r != noErr) syslog(LOG_WARNING, "RatonG5: no se pudo abrir %s (%d)", ruta, (int)r);
+    CFRelease(u);
+}
+
+/* Acciones de un solo golpe (se hacen al pulsar; la suelta y el arrastre se tragan) */
+static void hacerAccion(int b) {
+    switch (aj.boton[b].accion) {
+    case RG5_ACC_ATRAS:         pulsarTecla(123, kCGEventFlagMaskCommand); break; /* Cmd-flecha izquierda */
+    case RG5_ACC_ADELANTE:      pulsarTecla(124, kCGEventFlagMaskCommand); break; /* Cmd-flecha derecha */
+    case RG5_ACC_EXPOSE_TODAS:  avisarDock("com.apple.expose.awake", 101); break;       /* F9 */
+    case RG5_ACC_EXPOSE_APP:    avisarDock("com.apple.expose.front.awake", 109); break; /* F10 */
+    case RG5_ACC_ESCRITORIO:    avisarDock("com.apple.showdesktop.awake", 103); break;  /* F11 */
+    case RG5_ACC_DASHBOARD:     avisarDock("com.apple.dashboard.awake", 111); break;    /* F12 */
+    case RG5_ACC_ATAJO:
+        if (aj.boton[b].tecla >= 0) pulsarTecla((CGKeyCode)aj.boton[b].tecla, aj.boton[b].mods);
+        break;
+    case RG5_ACC_ABRIR_APP:     abrirApp(aj.boton[b].app); break;
+    }
+}
+
+static int faseDe(CGEventType t) { /* 0 pulsar, 1 arrastrar, 2 soltar */
+    switch (t) {
+    case kCGEventRightMouseDown: case kCGEventOtherMouseDown: return 0;
+    case kCGEventRightMouseDragged: case kCGEventOtherMouseDragged: return 1;
+    default: return 2;
+    }
+}
+
+static CGEventRef alBoton(CGEventType tipo, CGEventRef e) {
+    int b = (int)CGEventGetIntegerValueField(e, kCGMouseEventButtonNumber);
+    if (b < RG5_BOTON_PRIMERO || b > RG5_BOTON_ULTIMO) return e;
+    int fase = faseDe(tipo);
+    if (fase == 0) accionPulsada[b] = aj.boton[b].accion;
+    int acc = accionPulsada[b];
+    if (fase == 2) accionPulsada[b] = RG5_ACC_NORMAL;
+
+    if (acc == RG5_ACC_NORMAL) return e;
+    if (acc == RG5_ACC_CLIC_IZQ || acc == RG5_ACC_CLIC_DER || acc == RG5_ACC_CLIC_CENTRAL) {
+        static const CGEventType tabla[3][3] = {
+            { kCGEventLeftMouseDown,  kCGEventLeftMouseDragged,  kCGEventLeftMouseUp },
+            { kCGEventRightMouseDown, kCGEventRightMouseDragged, kCGEventRightMouseUp },
+            { kCGEventOtherMouseDown, kCGEventOtherMouseDragged, kCGEventOtherMouseUp } };
+        int i = acc - RG5_ACC_CLIC_IZQ;
+        CGEventSetType(e, tabla[i][fase]);
+        CGEventSetIntegerValueField(e, kCGMouseEventButtonNumber, i == 2 ? 2 : i);
+        return e;
+    }
+    if (fase == 0) hacerAccion(b);
+    return NULL;
+}
+
 /* ---------- el tap ---------- */
 
 static void ponerDelta(CGEventRef e, int eje, double lineas) {
@@ -148,8 +252,8 @@ static CGEventRef alPasar(CGEventTapProxy proxy, CGEventType tipo, CGEventRef e,
         if (tap) CGEventTapEnable(tap, true);
         return e;
     }
-    if (tipo != kCGEventScrollWheel) return e;
     if (CGEventGetIntegerValueField(e, kCGEventSourceUserData) == RG5_MARCA) return e;
+    if (tipo != kCGEventScrollWheel) return alBoton(tipo, e);
 
     double v = (double)CGEventGetIntegerValueField(e, kCGScrollWheelEventDeltaAxis1);
     double h = (double)CGEventGetIntegerValueField(e, kCGScrollWheelEventDeltaAxis2);
@@ -206,7 +310,11 @@ static void intentarTap(CFRunLoopTimerRef t, void *info) {
     (void)info;
     if (tap) return;
     tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault,
-                           CGEventMaskBit(kCGEventScrollWheel), alPasar, NULL);
+                           CGEventMaskBit(kCGEventScrollWheel) |
+                           CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventRightMouseUp) |
+                           CGEventMaskBit(kCGEventRightMouseDragged) |
+                           CGEventMaskBit(kCGEventOtherMouseDown) | CGEventMaskBit(kCGEventOtherMouseUp) |
+                           CGEventMaskBit(kCGEventOtherMouseDragged), alPasar, NULL);
     if (!tap) {
         static int avisado = 0;
         if (!avisado++) syslog(LOG_WARNING, "RatonG5: sin tap; activa «Permitir acceso para dispositivos de ayuda» en Acceso Universal");
@@ -215,7 +323,7 @@ static void intentarTap(CFRunLoopTimerRef t, void *info) {
     fuenteTap = CFMachPortCreateRunLoopSource(NULL, tap, 0);
     CFRunLoopAddSource(CFRunLoopGetCurrent(), fuenteTap, kCFRunLoopCommonModes);
     CGEventTapEnable(tap, true);
-    syslog(LOG_NOTICE, "RatonG5 %s: tap de la rueda activo", RG5_VERSION);
+    syslog(LOG_NOTICE, "RatonG5 %s: tap de la rueda y los botones activo", RG5_VERSION);
     if (t) CFRunLoopTimerInvalidate(t);
 }
 
