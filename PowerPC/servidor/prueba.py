@@ -67,4 +67,15 @@ assert p.main("ejecutar") == 0 and open(f"{t}/web/descargas/B-2.0.dmg", "rb").re
 open(f"{t}/web/descargas/B-2.0.dmg", "wb").write(b"otro")
 open(f"{t}/est/hecho", "w").write("")  # obliga a volver a mirar
 assert p.main("ejecutar") == 1  # nunca sustituye un DMG
+# Nombres admitidos en VERSION: con guiones, .tar.gz y .dylib, siempre con la versión en el nombre
+for f in ("RatonG5-0.4.dmg", "libsqlite3-ppc64-3.7.12.tar.gz", "libsqlite3-3.7.12.dylib"):
+    assert p.fichero_valido(f, f.rsplit("-", 1)[1].rsplit(".tar.gz", 1)[0].rsplit(".dmg", 1)[0].rsplit(".dylib", 1)[0]), f
+for f in ("libsqlite3.0.dylib", "../x-1.0.dmg", "x-1.0.sh", "x-2.0.dmg", "x-1.0.dmg.html"):
+    assert not p.fichero_valido(f, "1.0"), f
+repo["VERSION"] = f"lib-ppc64 3.7.12 lib-ppc64-3.7.12.tar.gz {suma}\n".encode()
+repo["index.html"] = f"descargas/lib-ppc64-3.7.12.tar.gz {suma}".encode()
+urls = []
+p.bajar = lambda u: urls.append(u) or (dmg if u.endswith(".tar.gz") else repo.get(u.rsplit("/", 1)[1], b"i"))
+assert "descargas/lib-ppc64-3.7.12.tar.gz" in [f for f, _ in p.preparar("a" * 40)]
+assert any(u.endswith("/releases/download/lib-ppc64-3.7.12/lib-ppc64-3.7.12.tar.gz") for u in urls), urls
 print("TODO BIEN")

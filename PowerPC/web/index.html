@@ -3,7 +3,7 @@
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>softmac PowerPC: dar vida a Macs obsoletos</title>
+<title>Soft PowerMac | Software nativo para Mac OS X en PowerPC</title>
 <meta name="description" content="Utilidades libres para Power Mac G4 y G5 con Mac OS X 10.4 Tiger y 10.5 Leopard.">
 <link rel="shortcut icon" href="favicon.ico">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -25,8 +25,8 @@ code { font: 12px Monaco, monospace; word-wrap: break-word; }
 </head>
 <body>
 <div class="pagina">
-<h1>Dar vida a Macs obsoletos</h1>
-<p>softmac PowerPC: utilidades libres para Power Mac G4 y G5, para que las máquinas que Apple dejó atrás sigan
+<h1>Soft PowerMac</h1>
+<p><strong>Software nativo para Mac OS X en PowerPC.</strong> Dar vida a Macs obsoletos: utilidades libres para Power Mac G4 y G5, para que las máquinas que Apple dejó atrás sigan
 siendo útiles hoy.</p>
 
 <p class="aviso">Desde Leopard o Tiger no se puede abrir esta web: descárgalo desde otro ordenador y pásalo al Mac PowerPC.</p>
@@ -55,9 +55,21 @@ Para desinstalar, usa el botón «Desinstalar…» del panel.</p>
 </div>
 
 <div class="tarjeta">
+<h2>libsqlite3 de 64 bits para Sorbet Leopard</h2>
+<p>La biblioteca SQLite de Sorbet Leopard solo trae la parte de 32 bits, y por eso ningún programa Cocoa de 64 bits
+arranca. Aquí está la parte de 64 bits (ppc64) que falta, con un guion que la une a tu biblioteca sin tocar la parte
+de 32 bits.</p>
+<p>Probado en un Power Mac G5 con Sorbet Leopard 10.5.9. En Leopard normal no hace falta: su biblioteca ya la trae.</p>
+<p><a class="boton" href="descargas/libsqlite3-ppc64-3.7.12.tar.gz">Descargar libsqlite3 ppc64 3.7.12 (327 KB)</a></p>
+<p class="dato">También en <a href="https://github.com/lamosquita-net/softmac/releases/tag/libsqlite3-ppc64-3.7.12">GitHub</a>, con las instrucciones de instalación (guardando antes
+la original) y de vuelta atrás. SQLite es de dominio público.<br>
+SHA-256: <code>585161859208c70d5e37dff4c2ac0eca25146b0b67c54bb72d77d46be4e27444</code></p>
+</div>
+
+<div class="tarjeta">
 <h2>Próximamente</h2>
 <ul>
-<li>Cortafuegos de salida por aplicación.</li>
+<li>Sentinel: cortafuegos de salida por aplicación.</li>
 <li>SMB 2/3, para escribir en servidores y NAS actuales.</li>
 </ul>
 </div>
