@@ -3,7 +3,7 @@
 #ifndef RATONG5_AJUSTES_H
 #define RATONG5_AJUSTES_H
 
-#define RG5_VERSION            "0.2"
+#define RG5_VERSION            "0.2.1"
 #define RG5_DOMINIO            "net.softmac.ratong5"
 
 /* Avisos entre el panel y el agente (centro de notificaciones distribuido) */
@@ -41,6 +41,7 @@ enum {
     RG5_ACC_ATRAS, RG5_ACC_ADELANTE,
     RG5_ACC_EXPOSE_TODAS, RG5_ACC_EXPOSE_APP, RG5_ACC_ESCRITORIO, RG5_ACC_DASHBOARD,
     RG5_ACC_ATAJO, RG5_ACC_ABRIR_APP,
+    RG5_ACC_DOBLE_CLIC,          /* 0.2.1: va al final para no mover los números ya guardados */
     RG5_ACC_TOTAL
 };
 

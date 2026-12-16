@@ -152,19 +152,53 @@ static void empujarSuave(double pasosV, double pasosH) {
 
 /* ---------- botones ---------- */
 
+/* Las teclas se envían por el tap de HID: así las ven también los atajos del sistema (Exposé, Spotlight…) */
 static void pulsarTecla(CGKeyCode tecla, CGEventFlags mods) {
     CGEventRef d = CGEventCreateKeyboardEvent(NULL, tecla, true);
     CGEventRef u = CGEventCreateKeyboardEvent(NULL, tecla, false);
     if (d && u) {
         CGEventSetFlags(d, mods); CGEventSetFlags(u, mods);
-        CGEventPost(kCGSessionEventTap, d); CGEventPost(kCGSessionEventTap, u);
+        CGEventPost(kCGHIDEventTap, d); CGEventPost(kCGHIDEventTap, u);
     }
     if (d) CFRelease(d);
     if (u) CFRelease(u);
 }
 
-/* Exposé y Dashboard: la función privada del Dock de 10.5; si no está, las teclas F9–F12 de serie */
-static void avisarDock(const char *aviso, CGKeyCode teclaRespaldo) {
+/* Lee un atajo del sistema (com.apple.symbolichotkeys; 32 Exposé todas, 33 de la app, 36 escritorio,
+ * 62 Dashboard). Devuelve false si está desactivado o no se puede leer. */
+static Boolean atajoDelSistema(int id, CGKeyCode *tecla, CGEventFlags *mods) {
+    Boolean ok = false;
+    CFPreferencesAppSynchronize(CFSTR("com.apple.symbolichotkeys"));
+    CFPropertyListRef todo = CFPreferencesCopyAppValue(CFSTR("AppleSymbolicHotKeys"), CFSTR("com.apple.symbolichotkeys"));
+    if (!todo) return false;
+    if (CFGetTypeID(todo) == CFDictionaryGetTypeID()) {
+        CFStringRef k = CFStringCreateWithFormat(NULL, NULL, CFSTR("%d"), id);
+        CFDictionaryRef d = CFDictionaryGetValue((CFDictionaryRef)todo, k);
+        CFRelease(k);
+        if (d && CFGetTypeID(d) == CFDictionaryGetTypeID()) {
+            CFBooleanRef en = CFDictionaryGetValue(d, CFSTR("enabled"));
+            CFDictionaryRef v = CFDictionaryGetValue(d, CFSTR("value"));
+            CFArrayRef par = v && CFGetTypeID(v) == CFDictionaryGetTypeID() ? CFDictionaryGetValue(v, CFSTR("parameters")) : NULL;
+            int t = -1; long m = 0;
+            if (par && CFGetTypeID(par) == CFArrayGetTypeID() && CFArrayGetCount(par) >= 3) {
+                CFNumberGetValue(CFArrayGetValueAtIndex(par, 1), kCFNumberIntType, &t);
+                CFNumberGetValue(CFArrayGetValueAtIndex(par, 2), kCFNumberLongType, &m);
+            }
+            if ((!en || CFBooleanGetValue(en)) && t >= 0 && t < 128) {
+                *tecla = (CGKeyCode)t; *mods = (CGEventFlags)m; ok = true;
+            }
+        }
+    }
+    CFRelease(todo);
+    return ok;
+}
+
+/* Exposé, Escritorio y Dashboard: se pulsa el atajo que tenga el usuario en el sistema.
+ * Si lo tiene desactivado, se avisa al Dock (función privada de 10.5; solo funciona con el
+ * agente dentro de la sesión gráfica, es decir, arrancado por launchd al iniciar sesión). */
+static void avisarDock(const char *aviso, int idAtajo) {
+    CGKeyCode t; CGEventFlags m;
+    if (atajoDelSistema(idAtajo, &t, &m)) { pulsarTecla(t, m); return; }
     typedef void (*FuncDock)(CFStringRef, void *);
     static FuncDock f = NULL; static int buscado = 0;
     if (!buscado++) f = (FuncDock)dlsym(RTLD_DEFAULT, "CoreDockSendNotification");
@@ -172,7 +206,28 @@ static void avisarDock(const char *aviso, CGKeyCode teclaRespaldo) {
         CFStringRef n = CFStringCreateWithCString(NULL, aviso, kCFStringEncodingUTF8);
         f(n, NULL); CFRelease(n);
     } else {
-        pulsarTecla(teclaRespaldo, 0);
+        syslog(LOG_WARNING, "RatonG5: el atajo %d está desactivado y no hay CoreDockSendNotification", idAtajo);
+    }
+}
+
+/* Doble clic izquierdo donde está el puntero */
+static void dobleClic(void) {
+    CGEventRef pos = CGEventCreate(NULL);
+    CGPoint p = pos ? CGEventGetLocation(pos) : CGPointMake(0, 0);
+    if (pos) CFRelease(pos);
+    int n;
+    for (n = 1; n <= 2; n++) {
+        CGEventRef d = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseDown, p, kCGMouseButtonLeft);
+        CGEventRef u = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseUp, p, kCGMouseButtonLeft);
+        if (d && u) {
+            CGEventSetIntegerValueField(d, kCGMouseEventClickState, n);
+            CGEventSetIntegerValueField(u, kCGMouseEventClickState, n);
+            CGEventSetIntegerValueField(d, kCGEventSourceUserData, RG5_MARCA);
+            CGEventSetIntegerValueField(u, kCGEventSourceUserData, RG5_MARCA);
+            CGEventPost(kCGSessionEventTap, d); CGEventPost(kCGSessionEventTap, u);
+        }
+        if (d) CFRelease(d);
+        if (u) CFRelease(u);
     }
 }
 
@@ -190,10 +245,11 @@ static void hacerAccion(int b) {
     switch (aj.boton[b].accion) {
     case RG5_ACC_ATRAS:         pulsarTecla(123, kCGEventFlagMaskCommand); break; /* Cmd-flecha izquierda */
     case RG5_ACC_ADELANTE:      pulsarTecla(124, kCGEventFlagMaskCommand); break; /* Cmd-flecha derecha */
-    case RG5_ACC_EXPOSE_TODAS:  avisarDock("com.apple.expose.awake", 101); break;       /* F9 */
-    case RG5_ACC_EXPOSE_APP:    avisarDock("com.apple.expose.front.awake", 109); break; /* F10 */
-    case RG5_ACC_ESCRITORIO:    avisarDock("com.apple.showdesktop.awake", 103); break;  /* F11 */
-    case RG5_ACC_DASHBOARD:     avisarDock("com.apple.dashboard.awake", 111); break;    /* F12 */
+    case RG5_ACC_EXPOSE_TODAS:  avisarDock("com.apple.expose.awake", 32); break;
+    case RG5_ACC_EXPOSE_APP:    avisarDock("com.apple.expose.front.awake", 33); break;
+    case RG5_ACC_ESCRITORIO:    avisarDock("com.apple.showdesktop.awake", 36); break;
+    case RG5_ACC_DASHBOARD:     avisarDock("com.apple.dashboard.awake", 62); break;
+    case RG5_ACC_DOBLE_CLIC:    dobleClic(); break;
     case RG5_ACC_ATAJO:
         if (aj.boton[b].tecla >= 0) pulsarTecla((CGKeyCode)aj.boton[b].tecla, aj.boton[b].mods);
         break;

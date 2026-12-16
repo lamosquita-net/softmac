@@ -142,16 +142,25 @@
     t = [self etiqueta:@"Botones" en:NSMakeRect(20, y, 300, 20)];
     [t setFont:[NSFont boldSystemFontOfSize:13]];
     NSArray *nombres = [NSArray arrayWithObjects:@"", @"Derecho:", @"Central (rueda):", @"Botón 4:", @"Botón 5:", nil];
+    /* orden en el menú → número de acción (tag); «-» es un separador */
+    static const int orden[] = { RG5_ACC_NORMAL, -1, RG5_ACC_CLIC_IZQ, RG5_ACC_CLIC_DER, RG5_ACC_CLIC_CENTRAL,
+        RG5_ACC_DOBLE_CLIC, -1, RG5_ACC_ATRAS, RG5_ACC_ADELANTE, -1, RG5_ACC_EXPOSE_TODAS, RG5_ACC_EXPOSE_APP,
+        RG5_ACC_ESCRITORIO, RG5_ACC_DASHBOARD, -1, RG5_ACC_ATAJO, RG5_ACC_ABRIR_APP };
     NSArray *acciones = [NSArray arrayWithObjects:@"Normal", @"Clic izquierdo", @"Clic derecho", @"Clic central",
                          @"Atrás (Cmd-←)", @"Adelante (Cmd-→)", @"Exposé: todas las ventanas",
                          @"Exposé: ventanas de la aplicación", @"Mostrar el escritorio", @"Dashboard",
-                         @"Atajo de teclado", @"Abrir una aplicación", nil];
+                         @"Atajo de teclado", @"Abrir una aplicación", @"Doble clic", nil];
     int b;
     for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++) {
         y -= 32;
         [self etiqueta:[nombres objectAtIndex:b] en:NSMakeRect(36, y + 2, 110, 20)];
         accion[b] = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(150, y - 2, 230, 26) pullsDown:NO] autorelease];
-        [accion[b] addItemsWithTitles:acciones];
+        unsigned i;
+        for (i = 0; i < sizeof(orden) / sizeof(orden[0]); i++) {
+            if (orden[i] < 0) { [[accion[b] menu] addItem:[NSMenuItem separatorItem]]; continue; }
+            [accion[b] addItemWithTitle:[acciones objectAtIndex:orden[i]]];
+            [[accion[b] lastItem] setTag:orden[i]];
+        }
         [accion[b] setTag:b]; [accion[b] setTarget:self]; [accion[b] setAction:@selector(cambio:)];
         [v addSubview:accion[b]];
         grabador[b] = [[[RG5Grabador alloc] initWithFrame:NSMakeRect(386, y - 2, 120, 28)] autorelease];
@@ -188,7 +197,7 @@
     [velocidad setEnabled:p && [sinAceleracion state] != NSOnState];
     int b; char k[64];
     for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++) {
-        int a = [accion[b] indexOfSelectedItem];
+        int a = [[accion[b] selectedItem] tag];
         [grabador[b] setHidden:a != RG5_ACC_ATAJO];
         [elegirApp[b] setHidden:a != RG5_ACC_ABRIR_APP];
         NSString *d = @"";
@@ -256,7 +265,7 @@
     [sinAceleracion setState:[self bool:RG5_SIN_ACELERACION def:NO] ? NSOnState : NSOffState];
     int b; char k[64];
     for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++)
-        [accion[b] selectItemAtIndex:(int)[self real:rg5ClaveBoton(k, b, RG5_BOTON_ACCION) def:RG5_ACC_NORMAL]];
+        [accion[b] selectItemWithTag:(int)[self real:rg5ClaveBoton(k, b, RG5_BOTON_ACCION) def:RG5_ACC_NORMAL]];
     [self refrescarTextos];
 
     [[NSDistributedNotificationCenter defaultCenter] addObserver:self selector:@selector(pong:)
@@ -301,7 +310,7 @@
     [self guardar:RG5_SIN_ACELERACION valor:[NSNumber numberWithBool:[sinAceleracion state] == NSOnState]];
     int b; char k[64];
     for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++)
-        [self guardar:rg5ClaveBoton(k, b, RG5_BOTON_ACCION) valor:[NSNumber numberWithInt:[accion[b] indexOfSelectedItem]]];
+        [self guardar:rg5ClaveBoton(k, b, RG5_BOTON_ACCION) valor:[NSNumber numberWithInt:[[accion[b] selectedItem] tag]]];
     CFPreferencesAppSynchronize(CFSTR(RG5_DOMINIO));
     [self refrescarTextos];
     /* con los deslizadores se avisa al soltar o, como mucho, cada 0,15 s */

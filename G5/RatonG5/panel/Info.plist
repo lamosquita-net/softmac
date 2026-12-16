@@ -8,8 +8,8 @@
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>Ratón G5</string>
 	<key>CFBundlePackageType</key><string>BNDL</string>
-	<key>CFBundleShortVersionString</key><string>0.2</string>
-	<key>CFBundleVersion</key><string>2</string>
+	<key>CFBundleShortVersionString</key><string>0.2.1</string>
+	<key>CFBundleVersion</key><string>3</string>
 	<key>NSPrefPaneIconFile</key><string>RatonG5.tiff</string>
 	<key>NSPrefPaneIconLabel</key><string>Ratón G5</string>
 	<key>NSPrincipalClass</key><string>RatonG5Pane</string>

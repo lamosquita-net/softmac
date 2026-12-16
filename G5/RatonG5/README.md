@@ -1,4 +1,4 @@
-# Ratón G5 (RatonG5) 0.2
+# Ratón G5 (RatonG5) 0.2.1
 
 Utilidad de ratón para Mac OS X 10.5 en PowerPC (G5 y G4), en sustitución de USB Overdrive. 32 bits (`ppc`).
 
@@ -7,10 +7,10 @@ Utilidad de ratón para Mac OS X 10.5 en PowerPC (G5 y G4), en sustitución de U
   Con Cmd, Ctrl, Opción o Mayúsculas pulsadas la rueda solo se invierte, para no romper el zoom de las apps.
 - **Puntero:** velocidad del sistema hasta 6 (el panel de Apple llega a 3) o sin aceleración (lineal).
   Solo se toca si se marca «Ajustar el puntero desde aquí».
-- **Botones (0.2):** derecho, central y los botones 4 y 5 (el izquierdo nunca) a: clic izquierdo, derecho o central;
+- **Botones (0.2):** derecho, central y los botones 4 y 5 (el izquierdo nunca) a: clic izquierdo, derecho o central, doble clic;
   atrás/adelante (Cmd-← / Cmd-→, que valen en Safari y en los Firefox de PPC; el Finder de 10.5 usa Cmd-[ y Cmd-]
-  y se puede poner como atajo); Exposé (todas o de la app), mostrar el escritorio, Dashboard (por la función del Dock
-  de 10.5, o F9–F12 si no está); un atajo de teclado grabado en el panel; o abrir una aplicación.
+  y se puede poner como atajo); Exposé (todas o de la app), mostrar el escritorio, Dashboard (pulsando el atajo que
+  tenga el usuario en el sistema, F9–F12 de serie); un atajo de teclado grabado en el panel; o abrir una aplicación.
 
 ## Piezas
 - `agente/RatonG5Agent.c`: agente en C (CGEventTap de sesión + IOHIDSetAccelerationWithKey). Lo arranca launchd.
