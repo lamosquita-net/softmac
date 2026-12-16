@@ -45,6 +45,9 @@
     NSPopUpButton *modo;
     NSSlider *lineas, *pixeles, *duracion, *velocidad;
     NSTextField *txtLineas, *txtPixeles, *txtDuracion, *txtVelocidad, *estado;
+    NSButton *curva;
+    NSSlider *cSens, *cAcel, *cUmbral, *cExp, *cTope;
+    NSTextField *tSens, *tAcel, *tUmbral, *tExp, *tTope;
     BOOL respondio;
     NSPopUpButton *accion[NBOT];
     RG5Grabador *grabador[NBOT];
@@ -97,9 +100,9 @@
 }
 
 - (NSView *)loadMainView {
-    NSView *v = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 595, 590)] autorelease];
+    NSView *v = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 595, 760)] autorelease];
     [self setMainView:v];
-    float y = 550;
+    float y = 720;
 
     NSTextField *t = [self etiqueta:@"Rueda" en:NSMakeRect(20, y, 300, 20)];
     [t setFont:[NSFont boldSystemFontOfSize:13]];
@@ -137,6 +140,19 @@
     txtVelocidad = [self etiqueta:@"" en:NSMakeRect(480, y, 100, 20)];
     y -= 26;
     sinAceleracion = [self casilla:@"Sin aceleración (movimiento lineal)" en:NSMakeRect(186, y, 360, 20)];
+    y -= 30;
+    curva = [self casilla:@"Curva propia (sustituye a la velocidad y la aceleración del sistema)" en:NSMakeRect(36, y, 540, 20)];
+    NSString *nomC[5] = { @"Sensibilidad:", @"Aceleración:", @"Umbral:", @"Exponente:", @"Tope:" };
+    double minC[5] = { 0.2, 0, 0, 1, 1 }, maxC[5] = { 4, 2, 10, 3, 20 };
+    NSSlider **desl[5] = { &cSens, &cAcel, &cUmbral, &cExp, &cTope };
+    NSTextField **txt[5] = { &tSens, &tAcel, &tUmbral, &tExp, &tTope };
+    int c;
+    for (c = 0; c < 5; c++) {
+        y -= 26;
+        [self etiqueta:nomC[c] en:NSMakeRect(56, y, 130, 20)];
+        *desl[c] = [self deslizador:NSMakeRect(190, y, 280, 22) min:minC[c] max:maxC[c]];
+        *txt[c] = [self etiqueta:@"" en:NSMakeRect(480, y, 110, 20)];
+    }
 
     y -= 40;
     t = [self etiqueta:@"Botones" en:NSMakeRect(20, y, 300, 20)];
@@ -193,8 +209,15 @@
     [pixeles setEnabled:m == RG5_RUEDA_SUAVE];
     [duracion setEnabled:m == RG5_RUEDA_SUAVE];
     BOOL p = [controlarPuntero state] == NSOnState;
-    [sinAceleracion setEnabled:p];
-    [velocidad setEnabled:p && [sinAceleracion state] != NSOnState];
+    BOOL cv = [curva state] == NSOnState;
+    [sinAceleracion setEnabled:p && !cv];
+    [velocidad setEnabled:p && !cv && [sinAceleracion state] != NSOnState];
+    [cSens setEnabled:cv]; [cAcel setEnabled:cv]; [cUmbral setEnabled:cv]; [cExp setEnabled:cv]; [cTope setEnabled:cv];
+    [tSens setStringValue:[NSString stringWithFormat:@"× %.2f", [cSens doubleValue]]];
+    [tAcel setStringValue:[NSString stringWithFormat:@"%.2f", [cAcel doubleValue]]];
+    [tUmbral setStringValue:[NSString stringWithFormat:@"%.1f cuentas", [cUmbral doubleValue]]];
+    [tExp setStringValue:[NSString stringWithFormat:@"%.2f", [cExp doubleValue]]];
+    [tTope setStringValue:[NSString stringWithFormat:@"× %.1f máx.", [cTope doubleValue]]];
     int b; char k[64];
     for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++) {
         int a = [[accion[b] selectedItem] tag];
@@ -263,6 +286,12 @@
     [controlarPuntero setState:[self bool:RG5_CONTROLAR_PUNTERO def:NO] ? NSOnState : NSOffState];
     [velocidad setDoubleValue:[self real:RG5_VELOCIDAD def:1.5]];
     [sinAceleracion setState:[self bool:RG5_SIN_ACELERACION def:NO] ? NSOnState : NSOffState];
+    [curva setState:[self bool:RG5_CURVA def:NO] ? NSOnState : NSOffState];
+    [cSens setDoubleValue:[self real:RG5_CURVA_SENS def:1.0]];
+    [cAcel setDoubleValue:[self real:RG5_CURVA_ACEL def:0.4]];
+    [cUmbral setDoubleValue:[self real:RG5_CURVA_UMBRAL def:2]];
+    [cExp setDoubleValue:[self real:RG5_CURVA_EXP def:1.5]];
+    [cTope setDoubleValue:[self real:RG5_CURVA_TOPE def:6]];
     int b; char k[64];
     for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++)
         [accion[b] selectItemWithTag:(int)[self real:rg5ClaveBoton(k, b, RG5_BOTON_ACCION) def:RG5_ACC_NORMAL]];
@@ -308,6 +337,12 @@
     [self guardar:RG5_CONTROLAR_PUNTERO valor:[NSNumber numberWithBool:[controlarPuntero state] == NSOnState]];
     [self guardar:RG5_VELOCIDAD valor:[NSNumber numberWithDouble:[velocidad doubleValue]]];
     [self guardar:RG5_SIN_ACELERACION valor:[NSNumber numberWithBool:[sinAceleracion state] == NSOnState]];
+    [self guardar:RG5_CURVA valor:[NSNumber numberWithBool:[curva state] == NSOnState]];
+    [self guardar:RG5_CURVA_SENS valor:[NSNumber numberWithDouble:[cSens doubleValue]]];
+    [self guardar:RG5_CURVA_ACEL valor:[NSNumber numberWithDouble:[cAcel doubleValue]]];
+    [self guardar:RG5_CURVA_UMBRAL valor:[NSNumber numberWithDouble:[cUmbral doubleValue]]];
+    [self guardar:RG5_CURVA_EXP valor:[NSNumber numberWithDouble:[cExp doubleValue]]];
+    [self guardar:RG5_CURVA_TOPE valor:[NSNumber numberWithDouble:[cTope doubleValue]]];
     int b; char k[64];
     for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++)
         [self guardar:rg5ClaveBoton(k, b, RG5_BOTON_ACCION) valor:[NSNumber numberWithInt:[[accion[b] selectedItem] tag]]];

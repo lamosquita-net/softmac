@@ -1,4 +1,4 @@
-# Ratón G5 (RatonG5) 0.2.1
+# Ratón G5 (RatonG5) 0.3
 
 Utilidad de ratón para Mac OS X 10.5 en PowerPC (G5 y G4), en sustitución de USB Overdrive. 32 bits (`ppc`).
 
@@ -7,6 +7,9 @@ Utilidad de ratón para Mac OS X 10.5 en PowerPC (G5 y G4), en sustitución de U
   Con Cmd, Ctrl, Opción o Mayúsculas pulsadas la rueda solo se invierte, para no romper el zoom de las apps.
 - **Puntero:** velocidad del sistema hasta 6 (el panel de Apple llega a 3) o sin aceleración (lineal).
   Solo se toca si se marca «Ajustar el puntero desde aquí».
+- **Curva propia (0.3):** el sistema pasa a lineal y el agente escala cada movimiento con
+  `ganancia = sensibilidad · (1 + aceleración · max(0, v − umbral)^exponente)`, limitada por el tope, y recoloca el
+  puntero. Al desactivarla se devuelve la aceleración del panel de Apple.
 - **Botones (0.2):** derecho, central y los botones 4 y 5 (el izquierdo nunca) a: clic izquierdo, derecho o central, doble clic;
   atrás/adelante (Cmd-← / Cmd-→, que valen en Safari y en los Firefox de PPC; el Finder de 10.5 usa Cmd-[ y Cmd-]
   y se puede poner como atajo); Exposé (todas o de la app), mostrar el escritorio, Dashboard (pulsando el atajo que
@@ -27,5 +30,4 @@ Requisito: Preferencias del Sistema → Acceso Universal → «Permitir acceso p
 Registro: `grep RatonG5 /var/log/system.log`.
 
 ## Próximo
-- v0.3: curva de aceleración propia (sensibilidad, umbral, exponente, tope).
 - Llevarlo a Tiger (10.4u) para el G4: cambiar `CGEventCreateScrollWheelEvent` (10.5) por una alternativa de 10.4.

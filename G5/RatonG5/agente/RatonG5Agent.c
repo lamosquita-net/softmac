@@ -5,6 +5,8 @@
  * - Puntero: velocidad y aceleración del sistema (IOHID) con más margen que el panel de Apple.
  * - Botones (0.2): el derecho, el central y los 4 y 5 se reasignan a otro clic, atrás/adelante,
  *   Exposé, Escritorio, Dashboard, un atajo de teclado o abrir una aplicación. El izquierdo no se toca.
+ * - Curva propia (0.3): el sistema pasa a lineal y el agente escala cada movimiento con su curva
+ *   y recoloca el puntero (CGWarpMouseCursorPosition).
  *
  * Usa un CGEventTap de sesión (necesita «Permitir acceso para dispositivos de ayuda»).
  * Lo arranca launchd (~/Library/LaunchAgents/net.softmac.ratong5.agent.plist).
@@ -31,6 +33,8 @@ typedef struct {
     double lineas, pixeles, duracionMs;
     Boolean controlarPuntero, sinAceleracion;
     double velocidad;
+    Boolean curva;
+    double cSens, cAcel, cUmbral, cExp, cTope;
     struct { int accion, tecla; CGEventFlags mods; char app[1024]; } boton[RG5_BOTON_ULTIMO + 1];
 } Ajustes;
 
@@ -66,11 +70,30 @@ static double leerReal(const char *clave, double def, double min, double max) {
     return v;
 }
 
+static Boolean punteroTocado = false;   /* si el agente cambió la aceleración del sistema */
+
+/* Valor del panel de Apple (com.apple.mouse.scaling), para devolverlo al dejar de controlar el puntero */
+static double aceleracionDeApple(void) {
+    double v = 1.0;
+    CFPreferencesAppSynchronize(kCFPreferencesAnyApplication);
+    CFPropertyListRef p = CFPreferencesCopyAppValue(CFSTR("com.apple.mouse.scaling"), kCFPreferencesAnyApplication);
+    if (p) {
+        if (CFGetTypeID(p) == CFNumberGetTypeID()) CFNumberGetValue((CFNumberRef)p, kCFNumberDoubleType, &v);
+        else if (CFGetTypeID(p) == CFStringGetTypeID()) v = CFStringGetDoubleValue((CFStringRef)p);
+        CFRelease(p);
+    }
+    return v;
+}
+
 static void aplicarPuntero(void) {
-    if (!aj.controlarPuntero) return;
+    double valor;
+    if (aj.curva) valor = -1.0;                                     /* lineal: la curva la pone el agente */
+    else if (aj.controlarPuntero) valor = aj.sinAceleracion ? -1.0 : aj.velocidad;
+    else if (punteroTocado) valor = aceleracionDeApple();           /* devolver lo del panel de Apple */
+    else return;
+    punteroTocado = aj.curva || aj.controlarPuntero;
     NXEventHandle h = NXOpenEventStatus();
     if (!h) { syslog(LOG_WARNING, "RatonG5: no se pudo abrir IOHIDSystem"); return; }
-    double valor = aj.sinAceleracion ? -1.0 : aj.velocidad;
     kern_return_t r = IOHIDSetAccelerationWithKey(h, CFSTR(kIOHIDMouseAccelerationType), valor);
     NXCloseEventStatus(h);
     syslog(LOG_NOTICE, "RatonG5: aceleración del ratón = %.2f (%s)", valor, r == KERN_SUCCESS ? "bien" : "error");
@@ -102,11 +125,18 @@ static void leerAjustes(void) {
             CFRelease(ruta);
         }
     }
+    aj.curva   = leerBool(RG5_CURVA, false);
+    aj.cSens   = leerReal(RG5_CURVA_SENS, 1.0, 0.2, 4);
+    aj.cAcel   = leerReal(RG5_CURVA_ACEL, 0.4, 0, 2);
+    aj.cUmbral = leerReal(RG5_CURVA_UMBRAL, 2, 0, 10);
+    aj.cExp    = leerReal(RG5_CURVA_EXP, 1.5, 1, 3);
+    aj.cTope   = leerReal(RG5_CURVA_TOPE, 6, 1, 20);
     pendienteV = pendienteH = restoV = restoH = 0;
     aplicarPuntero();
-    syslog(LOG_NOTICE, "RatonG5: ajustes: modo %d, invertir %d/%d, líneas %.1f, suave %.0f px %.0f ms, botones %d/%d/%d/%d",
+    syslog(LOG_NOTICE, "RatonG5: ajustes: modo %d, invertir %d/%d, líneas %.1f, suave %.0f px %.0f ms, botones %d/%d/%d/%d, curva %d (%.2f %.2f %.1f %.2f %.1f)",
            aj.modo, aj.invertirV, aj.invertirH, aj.lineas, aj.pixeles, aj.duracionMs,
-           aj.boton[1].accion, aj.boton[2].accion, aj.boton[3].accion, aj.boton[4].accion);
+           aj.boton[1].accion, aj.boton[2].accion, aj.boton[3].accion, aj.boton[4].accion,
+           aj.curva, aj.cSens, aj.cAcel, aj.cUmbral, aj.cExp, aj.cTope);
 }
 
 /* ---------- desplazamiento suave ---------- */
@@ -288,6 +318,43 @@ static CGEventRef alBoton(CGEventType tipo, CGEventRef e) {
     return NULL;
 }
 
+/* ---------- curva propia ---------- */
+
+static double restoX = 0, restoY = 0;
+
+/* El puntero ya se movió el delta lineal (d). Se lleva a: posición − d + d·ganancia, dentro de las pantallas. */
+static void aplicarCurva(CGEventRef e) {
+    double dx = (double)CGEventGetIntegerValueField(e, kCGMouseEventDeltaX);
+    double dy = (double)CGEventGetIntegerValueField(e, kCGMouseEventDeltaY);
+    if (dx == 0 && dy == 0) return;
+    double v = sqrt(dx * dx + dy * dy);
+    double extra = v > aj.cUmbral ? pow(v - aj.cUmbral, aj.cExp) : 0;
+    double g = aj.cSens * (1.0 + aj.cAcel * extra);
+    if (g > aj.cTope) g = aj.cTope;
+    double nx = dx * g + restoX, ny = dy * g + restoY;
+    double ix = floor(nx + 0.5), iy = floor(ny + 0.5);
+    restoX = nx - ix; restoY = ny - iy;
+
+    CGPoint p = CGEventGetLocation(e);
+    CGPoint q = CGPointMake(p.x - dx + ix, p.y - dy + iy);
+    /* que no salga de las pantallas: si el destino no está en ninguna, se ajusta a la del punto actual */
+    CGDirectDisplayID pant; CGDisplayCount n = 0;
+    CGGetDisplaysWithPoint(q, 1, &pant, &n);
+    if (n == 0) {
+        CGGetDisplaysWithPoint(p, 1, &pant, &n);
+        if (n == 0) pant = CGMainDisplayID();
+        CGRect r = CGDisplayBounds(pant);
+        if (q.x < r.origin.x) q.x = r.origin.x;
+        if (q.y < r.origin.y) q.y = r.origin.y;
+        if (q.x > r.origin.x + r.size.width - 1) q.x = r.origin.x + r.size.width - 1;
+        if (q.y > r.origin.y + r.size.height - 1) q.y = r.origin.y + r.size.height - 1;
+    }
+    CGWarpMouseCursorPosition(q);
+    CGEventSetLocation(e, q);
+    CGEventSetIntegerValueField(e, kCGMouseEventDeltaX, (int64_t)ix);
+    CGEventSetIntegerValueField(e, kCGMouseEventDeltaY, (int64_t)iy);
+}
+
 /* ---------- el tap ---------- */
 
 static void ponerDelta(CGEventRef e, int eje, double lineas) {
@@ -309,6 +376,11 @@ static CGEventRef alPasar(CGEventTapProxy proxy, CGEventType tipo, CGEventRef e,
         return e;
     }
     if (CGEventGetIntegerValueField(e, kCGEventSourceUserData) == RG5_MARCA) return e;
+    if (tipo == kCGEventMouseMoved || tipo == kCGEventLeftMouseDragged ||
+        tipo == kCGEventRightMouseDragged || tipo == kCGEventOtherMouseDragged) {
+        if (aj.curva) aplicarCurva(e);
+        if (tipo == kCGEventMouseMoved || tipo == kCGEventLeftMouseDragged) return e;
+    }
     if (tipo != kCGEventScrollWheel) return alBoton(tipo, e);
 
     double v = (double)CGEventGetIntegerValueField(e, kCGScrollWheelEventDeltaAxis1);
@@ -370,7 +442,8 @@ static void intentarTap(CFRunLoopTimerRef t, void *info) {
                            CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventRightMouseUp) |
                            CGEventMaskBit(kCGEventRightMouseDragged) |
                            CGEventMaskBit(kCGEventOtherMouseDown) | CGEventMaskBit(kCGEventOtherMouseUp) |
-                           CGEventMaskBit(kCGEventOtherMouseDragged), alPasar, NULL);
+                           CGEventMaskBit(kCGEventOtherMouseDragged) |
+                           CGEventMaskBit(kCGEventMouseMoved) | CGEventMaskBit(kCGEventLeftMouseDragged), alPasar, NULL);
     if (!tap) {
         static int avisado = 0;
         if (!avisado++) syslog(LOG_WARNING, "RatonG5: sin tap; activa «Permitir acceso para dispositivos de ayuda» en Acceso Universal");
@@ -385,6 +458,7 @@ static void intentarTap(CFRunLoopTimerRef t, void *info) {
 
 int main(void) {
     openlog("RatonG5Agent", LOG_PID, LOG_USER);
+    CGSetLocalEventsSuppressionInterval(0.0);   /* que recolocar el puntero no congele el ratón 0,25 s */
     leerAjustes();
 
     CFNotificationCenterRef c = CFNotificationCenterGetDistributedCenter();
