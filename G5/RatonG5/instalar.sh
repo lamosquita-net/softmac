@@ -36,6 +36,10 @@ PLIST
 if [ -z "$SSH_CONNECTION" ]; then
     launchctl load -S Aqua "$LA" && echo "Agente cargado."
 else
-    pgrep -u "$USER" RatonG5Agent >/dev/null || nohup "$PANEL/Contents/Resources/RatonG5Agent" >/dev/null 2>&1 &
+    # Leopard no trae pgrep: se para el agente anterior (si lo hay) y se arranca el nuevo, desligado de la sesión SSH.
+    for pid in $(ps -axo pid=,user=,command= | awk -v u="$USER" '$2==u && $3 ~ /RatonG5Agent$/ {print $1}'); do
+        kill "$pid"
+    done
+    nohup "$PANEL/Contents/Resources/RatonG5Agent" </dev/null >/dev/null 2>&1 &
     echo "Instalado. Agente arrancado a mano; launchd lo arrancará desde el próximo inicio de sesión."
 fi

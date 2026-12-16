@@ -12,5 +12,6 @@ gcc-4.2 $CF -o $P/Resources/RatonG5Agent agente/RatonG5Agent.c \
 gcc-4.2 $CF -bundle -o $P/MacOS/RatonG5 panel/RatonG5Pane.m \
     -framework Cocoa -framework PreferencePanes -framework ApplicationServices
 cp panel/Info.plist $P/Info.plist
+cp panel/RatonG5.tiff $P/Resources/RatonG5.tiff
 echo "Compilado: $(pwd)/build/RatonG5.prefPane"
 file $P/MacOS/RatonG5 $P/Resources/RatonG5Agent
