@@ -1,7 +1,7 @@
 # G5 — entorno de desarrollo (codeG5, 16-12-2026)
 
 Inventario técnico de un Power Mac G5 de desarrollo, sacado por SSH con una sola sesión. Es la base para las utilidades nativas de
-`G5/`: ratón, cortafuegos de salida y SMB 2/3. Son utilidades propias, aparte de FlyWeb.
+`PowerPC/`: ratón, cortafuegos de salida y SMB 2/3. Son utilidades propias, aparte de FlyWeb.
 
 ## 1. Máquina y sistema
 
@@ -59,11 +59,11 @@ dyld: Library not loaded: /usr/lib/libsqlite3.0.dylib
 **Consecuencia:** las apps y los paneles de preferencias de las utilidades se compilan en **32 bits (`-arch ppc`)**.
 El código en C sin Cocoa puede ser ppc64. Las kext van en ppc, como el núcleo de PPC.
 
-**Arreglado (16-12-2026):** `G5/libsqlite3/` añade la parte ppc64 (SQLite 3.7.12, mismas opciones) a la biblioteca de
+**Arreglado (16-12-2026):** `PowerPC/libsqlite3/` añade la parte ppc64 (SQLite 3.7.12, mismas opciones) a la biblioteca de
 Sorbet sin tocar su parte de 32 bits. Instalada y probada: Cocoa arranca en 64 bits. Las utilidades siguen en 32 bits
 para servir también en G4 y en Sorbet sin el arreglo.
 
-## 5. Pruebas de compilación (`G5/pruebas/hola/`)
+## 5. Pruebas de compilación (`PowerPC/pruebas/hola/`)
 
 `compilar.sh` usa `gcc-4.2` con `-isysroot /Developer/SDKs/MacOSX10.5.sdk -mmacosx-version-min=10.5`:
 

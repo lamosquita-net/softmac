@@ -51,4 +51,21 @@ assert p.main("ejecutar") == 0 and open(f"{t}/web/descargas/B-2.0.dmg", "rb").re
 open(f"{t}/web/descargas/B-2.0.dmg", "wb").write(b"otro")
 open(f"{t}/est/hecho", "w").write("")  # obliga a volver a mirar
 assert p.main("ejecutar") == 1  # nunca sustituye un DMG
+
+# Carpeta: PowerPC/web si existe; si no (main de antes del cambio de nombre), G5/web
+vistas = []
+p.viene_de_pr = lambda c_, r: vistas.append(r) or True
+def sin_powerpc(u):
+    if "/PowerPC/web/" in u:
+        raise p.urllib.error.HTTPError(u, 404, "Not Found", {}, None)
+    return dmg if u.endswith(".dmg") else repo.get(u.rsplit("/", 1)[1], b"i")
+p.bajar = sin_powerpc
+assert p.carpeta_web("a" * 40)[0] == "G5/web/"
+p.bajar = lambda u: dmg if u.endswith(".dmg") else repo.get(u.rsplit("/", 1)[1], b"i")
+assert p.carpeta_web("a" * 40)[0] == "PowerPC/web/"
+os.remove(f"{t}/web/index.html")
+open(f"{t}/web/descargas/B-2.0.dmg", "wb").write(dmg)
+p.bajar = sin_powerpc
+vistas.clear()
+assert p.preparar("a" * 40) and vistas and all(r.startswith("G5/web/") for r in vistas), vistas
 print("TODO BIEN")

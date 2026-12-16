@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publica en ppc.lamosquita.net lo fusionado en main (G5/web) y el DMG de cada línea de VERSION.
+"""Publica en ppc.lamosquita.net lo fusionado en main (PowerPC/web) y el DMG de cada línea de VERSION.
 
 Corre en ns2 como «servidor» (dueño de la web: no usa sudo). Calcado de flyweb-web-auto, sin tocarlo.
 Solo publica si cada fichero cambiado llegó a main por un PR fusionado, la portada enlaza cada DMG con su
@@ -8,7 +8,7 @@ SHA-256 y el DMG bajado de la release de GitHub tiene ese SHA-256. Nunca borra n
     ppc-web-auto ejecutar     lo que lanza el temporizador
 El destinatario de los avisos se lee de la variable PPC_AVISO; sin ella no manda correo.
 """
-import datetime, fcntl, hashlib, json, os, re, subprocess, sys, urllib.request
+import datetime, fcntl, hashlib, json, os, re, subprocess, sys, urllib.error, urllib.request
 
 REPO = "lamosquita-net/softmac"
 WEB = os.environ.get("PPC_WEB", "/var/www/ppc.lamosquita.net")
@@ -16,6 +16,9 @@ EST = os.environ.get("PPC_EST", os.path.expanduser("~/.local/state/ppc-web-auto"
 AVISO = os.environ.get("PPC_AVISO", "")
 FICHEROS = ["icono.png", "favicon.ico", "apple-touch-icon.png", "apple-touch-icon-precomposed.png",
             "robots.txt", "index.html"]  # la portada, la última
+# Carpeta de la web en el repositorio. Se llamaba G5/ y pasa a PowerPC/: se prueban las dos en este orden, para
+# que el cambio de nombre en main no corte la publicación. G5/web se podrá quitar cuando main ya no la tenga.
+CARPETAS = ["PowerPC/web/", "G5/web/"]
 
 
 class Parar(Exception):
@@ -77,11 +80,23 @@ def escribir(ruta, datos):
     os.replace(tmp, ruta)
 
 
+def carpeta_web(commit):
+    """(carpeta, VERSION) de la primera de CARPETAS que exista en ese commit."""
+    for carpeta in CARPETAS:
+        try:
+            return carpeta, bajar(f"https://raw.githubusercontent.com/{REPO}/{commit}/{carpeta}VERSION")
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+    raise Parar("no hay VERSION en " + " ni en ".join(CARPETAS))
+
+
 def preparar(commit):
     """Devuelve [(destino relativo, contenido)] de lo que cambia; no escribe nada."""
-    raw = f"https://raw.githubusercontent.com/{REPO}/{commit}/G5/web/"
+    carpeta, version = carpeta_web(commit)
+    raw = f"https://raw.githubusercontent.com/{REPO}/{commit}/{carpeta}"
     utiles = []
-    for linea in bajar(raw + "VERSION").decode().splitlines():
+    for linea in version.decode().splitlines():
         if not linea.strip():
             continue
         c = linea.split()
@@ -105,8 +120,8 @@ def preparar(commit):
     cambios += [(f, d) for f, d in paginas.items() if leer(os.path.join(WEB, f)) != d]
     if cambios:
         for f in ["VERSION"] + [f for f, _ in cambios if not f.startswith("descargas/")]:
-            if not viene_de_pr(commit, "G5/web/" + f):
-                raise Parar(f"G5/web/{f} no llegó a main por un PR fusionado")
+            if not viene_de_pr(commit, carpeta + f):
+                raise Parar(f"{carpeta}{f} no llegó a main por un PR fusionado")
     return cambios
 
 
