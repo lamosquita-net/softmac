@@ -5,6 +5,7 @@ Software para Macs que Apple ha dejado atrás, en un único repositorio.
 - **Objetivo garantizado:** macOS 10.14 Mojave, Mac Intel de 64 bits (x86_64).
 - **Debería funcionar:** macOS 10.15 a 12 Monterey, sin garantía.
 - **FlyWeb también para Linux:** Ubuntu 22.04 o superior y Debian 12 o superior, PC de 64 bits (amd64).
+- **Utilidades para PowerPC:** Mac OS X 10.5 Leopard y 10.4 Tiger en Power Mac G5 y G4 (carpeta [`G5/`](G5/)).
 
 ## Proyectos
 
@@ -13,6 +14,7 @@ Software para Macs que Apple ha dejado atrás, en un único repositorio.
 | [`FlyWeb/`](FlyWeb/) | Navegador actual para Mojave (y Linux) | [Brave](https://github.com/brave/brave-core) sobre Chromium 156, con el motor web al nivel de Chrome 158 y sin los servicios de Brave | MPL-2.0 (Brave) + BSD-3 y terceros (Chromium) |
 | [`FlyHand/`](FlyHand/) | Plugin de Illustrator para abrir documentos de FreeHand 3 a 11/MX | [libfreehand](https://wiki.documentfoundation.org/DLP/Libraries/libfreehand) | MPL-2.0 |
 | [`BackupDrive/`](BackupDrive/) | Copia de seguridad bidireccional con Google Drive | fork de [rclone](https://rclone.org) v1.67.0 (`bisync`) | MIT |
+| [`G5/`](G5/) | Utilidades nativas para Mac OS X en PowerPC: [Ratón G5](G5/RatonG5/) (rueda, botones y velocidad del ratón; [descarga](https://ppc.lamosquita.net/)). Próximamente, cortafuegos de salida y SMB 2/3 | código propio | MIT |
 
 ## FlyWeb
 
@@ -32,8 +34,8 @@ Funciona en Mojave, que las versiones oficiales de Chrome y Brave ya no soportan
 ## Licencias
 
 **Cada software va con su propia licencia**, la que herede de su proyecto de origen:
-[`FlyWeb/LICENSE`](FlyWeb/LICENSE) (MPL-2.0), [`FlyHand/LICENSE`](FlyHand/LICENSE) (MPL-2.0) y
-[`BackupDrive/LICENSE`](BackupDrive/LICENSE) (MIT). El [`LICENSE`](LICENSE) (MIT) de la raíz cubre solo el código
+[`FlyWeb/LICENSE`](FlyWeb/LICENSE) (MPL-2.0), [`FlyHand/LICENSE`](FlyHand/LICENSE) (MPL-2.0),
+[`BackupDrive/LICENSE`](BackupDrive/LICENSE) (MIT) y [`G5/LICENSE`](G5/LICENSE) (MIT). El [`LICENSE`](LICENSE) (MIT) de la raíz cubre solo el código
 propio del repositorio que no esté en una carpeta con licencia propia (documentación, scripts comunes).
 
 ## Organización del repositorio
