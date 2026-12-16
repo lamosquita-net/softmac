@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publica en ppc.lamosquita.net lo fusionado en main (G5/web) y el DMG de cada línea de VERSION.
+"""Publica en ppc.lamosquita.net lo fusionado en main (PowerPC/web o, si no existe, G5/web) y el DMG de cada línea de VERSION.
 
 Corre en ns2 como «servidor» (dueño de la web: no usa sudo). Calcado de flyweb-web-auto, sin tocarlo.
 Solo publica si cada fichero cambiado llegó a main por un PR fusionado, la portada enlaza cada DMG con su
@@ -8,7 +8,7 @@ SHA-256 y el DMG bajado de la release de GitHub tiene ese SHA-256. Nunca borra n
     ppc-web-auto ejecutar     lo que lanza el temporizador
 El destinatario de los avisos se lee de la variable PPC_AVISO; sin ella no manda correo.
 """
-import datetime, fcntl, hashlib, json, os, re, subprocess, sys, urllib.request
+import datetime, fcntl, hashlib, json, os, re, subprocess, sys, urllib.error, urllib.request
 
 REPO = "lamosquita-net/softmac"
 WEB = os.environ.get("PPC_WEB", "/var/www/ppc.lamosquita.net")
@@ -16,6 +16,8 @@ EST = os.environ.get("PPC_EST", os.path.expanduser("~/.local/state/ppc-web-auto"
 AVISO = os.environ.get("PPC_AVISO", "")
 FICHEROS = ["icono.png", "favicon.ico", "apple-touch-icon.png", "apple-touch-icon-precomposed.png",
             "robots.txt", "index.html"]  # la portada, la última
+
+CARPETAS = ["PowerPC/web/", "G5/web/"]  # la carpeta G5 pasa a llamarse PowerPC
 
 
 class Parar(Exception):
@@ -77,11 +79,23 @@ def escribir(ruta, datos):
     os.replace(tmp, ruta)
 
 
+def carpeta_web(raw):
+    """La primera carpeta que tenga VERSION en este commit, con su contenido. Solo un 404 pasa a la siguiente."""
+    for carpeta in CARPETAS:
+        try:
+            return carpeta, bajar(raw + carpeta + "VERSION")
+        except urllib.error.HTTPError as e:
+            if e.code != 404 or carpeta == CARPETAS[-1]:
+                raise
+
+
 def preparar(commit):
     """Devuelve [(destino relativo, contenido)] de lo que cambia; no escribe nada."""
-    raw = f"https://raw.githubusercontent.com/{REPO}/{commit}/G5/web/"
+    raiz = f"https://raw.githubusercontent.com/{REPO}/{commit}/"
+    carpeta, version_txt = carpeta_web(raiz)
+    raw = raiz + carpeta
     utiles = []
-    for linea in bajar(raw + "VERSION").decode().splitlines():
+    for linea in version_txt.decode().splitlines():
         if not linea.strip():
             continue
         c = linea.split()
@@ -105,8 +119,8 @@ def preparar(commit):
     cambios += [(f, d) for f, d in paginas.items() if leer(os.path.join(WEB, f)) != d]
     if cambios:
         for f in ["VERSION"] + [f for f, _ in cambios if not f.startswith("descargas/")]:
-            if not viene_de_pr(commit, "G5/web/" + f):
-                raise Parar(f"G5/web/{f} no llegó a main por un PR fusionado")
+            if not viene_de_pr(commit, carpeta + f):
+                raise Parar(f"{carpeta}{f} no llegó a main por un PR fusionado")
     return cambios
 
 
