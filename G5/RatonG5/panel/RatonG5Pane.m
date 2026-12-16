@@ -48,6 +48,10 @@
     NSButton *curva;
     NSSlider *cSens, *cAcel, *cUmbral, *cExp, *cTope;
     NSTextField *tSens, *tAcel, *tUmbral, *tExp, *tTope;
+    NSButton *mantener;
+    NSTextField *aviso;
+    NSTimer *cuenta;
+    int quedan;
     BOOL respondio;
     NSPopUpButton *accion[NBOT];
     RG5Grabador *grabador[NBOT];
@@ -57,6 +61,8 @@
 - (void)preguntarAgente;
 - (void)refrescarTextos;
 - (void)cambio:(id)sender;
+- (void)cargarValores;
+- (void)ocultarPrueba;
 @end
 
 @implementation RatonG5Pane
@@ -100,9 +106,9 @@
 }
 
 - (NSView *)loadMainView {
-    NSView *v = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 595, 760)] autorelease];
+    NSView *v = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 595, 800)] autorelease];
     [self setMainView:v];
-    float y = 720;
+    float y = 760;
 
     NSTextField *t = [self etiqueta:@"Rueda" en:NSMakeRect(20, y, 300, 20)];
     [t setFont:[NSFont boldSystemFontOfSize:13]];
@@ -136,14 +142,14 @@
     controlarPuntero = [self casilla:@"Ajustar el puntero desde aquí (si no, manda el panel Teclado y ratón)" en:NSMakeRect(36, y, 540, 20)];
     y -= 30;
     [self etiqueta:@"Velocidad:" en:NSMakeRect(56, y, 130, 20)];
-    velocidad = [self deslizador:NSMakeRect(190, y, 280, 22) min:0 max:6];
+    velocidad = [self deslizador:NSMakeRect(190, y, 280, 22) min:0.2 max:6];
     txtVelocidad = [self etiqueta:@"" en:NSMakeRect(480, y, 100, 20)];
     y -= 26;
     sinAceleracion = [self casilla:@"Sin aceleración (movimiento lineal)" en:NSMakeRect(186, y, 360, 20)];
     y -= 30;
     curva = [self casilla:@"Curva propia (sustituye a la velocidad y la aceleración del sistema)" en:NSMakeRect(36, y, 540, 20)];
     NSString *nomC[5] = { @"Sensibilidad:", @"Aceleración:", @"Umbral:", @"Exponente:", @"Tope:" };
-    double minC[5] = { 0.2, 0, 0, 1, 1 }, maxC[5] = { 4, 2, 10, 3, 20 };
+    double minC[5] = { 0.2, 0, 0, 1, 1 }, maxC[5] = { 4, 2, 10, 3, 10 };
     NSSlider **desl[5] = { &cSens, &cAcel, &cUmbral, &cExp, &cTope };
     NSTextField **txt[5] = { &tSens, &tAcel, &tUmbral, &tExp, &tTope };
     int c;
@@ -191,6 +197,13 @@
         [detalle[b] setFont:[NSFont systemFontOfSize:11]];
     }
 
+    aviso = [self etiqueta:@"" en:NSMakeRect(20, 40, 420, 20)];
+    [aviso setTextColor:[NSColor redColor]]; [aviso setHidden:YES];
+    mantener = [[[NSButton alloc] initWithFrame:NSMakeRect(450, 34, 125, 30)] autorelease];
+    [mantener setBezelStyle:NSRoundedBezelStyle]; [mantener setTitle:@"Mantener"];
+    [mantener setKeyEquivalent:@"\r"]; [mantener setTarget:self]; [mantener setAction:@selector(confirmar:)];
+    [mantener setHidden:YES];
+    [v addSubview:mantener];
     estado = [self etiqueta:@"" en:NSMakeRect(20, 8, 555, 20)];
     [estado setTextColor:[NSColor darkGrayColor]];
     return v;
@@ -277,6 +290,48 @@
 }
 
 - (void)mainViewDidLoad {
+    [self cargarValores];
+    NSDistributedNotificationCenter *dc = [NSDistributedNotificationCenter defaultCenter];
+    [dc addObserver:self selector:@selector(pong:) name:S(RG5_AVISO_PONG) object:nil];
+    [dc addObserver:self selector:@selector(prueba:) name:S(RG5_AVISO_PRUEBA) object:nil];
+    [dc addObserver:self selector:@selector(deshecho:) name:S(RG5_AVISO_DESHECHO) object:nil];
+}
+
+/* ---------- red de seguridad del puntero ---------- */
+
+- (void)tic:(NSTimer *)t {
+    (void)t;
+    if (--quedan <= 0) { [self ocultarPrueba]; return; }
+    [aviso setStringValue:[NSString stringWithFormat:
+        @"¿Mantener los cambios del puntero? Se deshacen en %d s.", quedan]];
+}
+- (void)prueba:(NSNotification *)n {
+    quedan = [[n object] intValue] + 1;
+    [aviso setHidden:NO]; [mantener setHidden:NO];
+    [cuenta invalidate];
+    cuenta = [NSTimer scheduledTimerWithTimeInterval:1.0 target:self selector:@selector(tic:) userInfo:nil repeats:YES];
+    [self tic:nil];
+}
+- (void)ocultarPrueba {
+    [cuenta invalidate]; cuenta = nil;
+    [aviso setHidden:YES]; [mantener setHidden:YES];
+}
+- (void)confirmar:(id)s {
+    (void)s;
+    [[NSDistributedNotificationCenter defaultCenter] postNotificationName:S(RG5_AVISO_CONFIRMAR) object:nil
+                                                                 userInfo:nil deliverImmediately:YES];
+    [self ocultarPrueba];
+    [estado setStringValue:@"Cambios del puntero confirmados."];
+}
+- (void)deshecho:(NSNotification *)n {
+    (void)n;
+    [self ocultarPrueba];
+    CFPreferencesAppSynchronize(CFSTR(RG5_DOMINIO));
+    [self cargarValores];
+    [estado setStringValue:@"Se han deshecho los cambios del puntero."];
+}
+
+- (void)cargarValores {
     [invertirV setState:[self bool:RG5_INVERTIR_V def:NO] ? NSOnState : NSOffState];
     [invertirH setState:[self bool:RG5_INVERTIR_H def:NO] ? NSOnState : NSOffState];
     [modo selectItemAtIndex:(int)[self real:RG5_MODO_RUEDA def:RG5_RUEDA_SUAVE]];
@@ -296,9 +351,6 @@
     for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++)
         [accion[b] selectItemWithTag:(int)[self real:rg5ClaveBoton(k, b, RG5_BOTON_ACCION) def:RG5_ACC_NORMAL]];
     [self refrescarTextos];
-
-    [[NSDistributedNotificationCenter defaultCenter] addObserver:self selector:@selector(pong:)
-                                                            name:S(RG5_AVISO_PONG) object:nil];
 }
 
 - (void)didSelect { [self preguntarAgente]; }
@@ -359,6 +411,7 @@
 }
 
 - (void)dealloc {
+    [cuenta invalidate];
     [[NSDistributedNotificationCenter defaultCenter] removeObserver:self];
     [super dealloc];
 }

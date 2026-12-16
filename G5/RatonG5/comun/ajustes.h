@@ -3,13 +3,19 @@
 #ifndef RATONG5_AJUSTES_H
 #define RATONG5_AJUSTES_H
 
-#define RG5_VERSION            "0.3"
+#define RG5_VERSION            "0.3.1"
 #define RG5_DOMINIO            "net.softmac.ratong5"
 
 /* Avisos entre el panel y el agente (centro de notificaciones distribuido) */
 #define RG5_AVISO_RECARGAR     "net.softmac.ratong5.recargar"
 #define RG5_AVISO_PING         "net.softmac.ratong5.ping"
 #define RG5_AVISO_PONG         "net.softmac.ratong5.pong"
+/* Red de seguridad del puntero (0.3.1): el agente avisa de una prueba pendiente (objeto = segundos),
+ * el panel confirma, y si no llega la confirmación el agente deshace y avisa. */
+#define RG5_AVISO_PRUEBA       "net.softmac.ratong5.prueba"
+#define RG5_AVISO_CONFIRMAR    "net.softmac.ratong5.confirmar"
+#define RG5_AVISO_DESHECHO     "net.softmac.ratong5.deshecho"
+#define RG5_SEGUNDOS_PRUEBA    15
 
 /* Rueda */
 #define RG5_INVERTIR_V         "InvertirVertical"     /* bool, por defecto NO */
@@ -21,7 +27,7 @@
 
 /* Puntero */
 #define RG5_CONTROLAR_PUNTERO  "ControlarPuntero"     /* bool, defecto NO: no tocar lo del sistema */
-#define RG5_VELOCIDAD          "Velocidad"            /* real 0–6 (el panel de Apple llega a 3), defecto 1.5 */
+#define RG5_VELOCIDAD          "Velocidad"            /* real 0.2–6 (el panel de Apple llega a 3), defecto 1.5 */
 #define RG5_SIN_ACELERACION    "SinAceleracion"       /* bool: movimiento lineal (aceleración -1) */
 
 /* Curva propia (0.3): el sistema pasa a lineal y el agente aplica
@@ -32,7 +38,7 @@
 #define RG5_CURVA_ACEL         "CurvaAceleracion"     /* real 0–2, defecto 0.4 */
 #define RG5_CURVA_UMBRAL       "CurvaUmbral"          /* real 0–10, defecto 2 */
 #define RG5_CURVA_EXP          "CurvaExponente"       /* real 1–3, defecto 1.5 */
-#define RG5_CURVA_TOPE         "CurvaTope"            /* real 1–20, defecto 6 */
+#define RG5_CURVA_TOPE         "CurvaTope"            /* real 1–10, defecto 6 */
 
 /* Botones: claves con el número de botón de CoreGraphics (1 derecho, 2 central, 3 y 4 = botones 4 y 5).
  * El izquierdo (0) no se reasigna nunca. Se forman con rg5ClaveBoton(). */

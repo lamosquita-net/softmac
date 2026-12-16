@@ -7,6 +7,8 @@
  *   Exposé, Escritorio, Dashboard, un atajo de teclado o abrir una aplicación. El izquierdo no se toca.
  * - Curva propia (0.3): el sistema pasa a lineal y el agente escala cada movimiento con su curva
  *   y recoloca el puntero (CGWarpMouseCursorPosition).
+ * - Red de seguridad (0.3.1): cada cambio del puntero se prueba 15 s y se deshace si el panel no lo
+ *   confirma; Ctrl+Opción+Cmd+Mayúsculas a la vez devuelve el puntero a los ajustes de Apple.
  *
  * Usa un CGEventTap de sesión (necesita «Permitir acceso para dispositivos de ayuda»).
  * Lo arranca launchd (~/Library/LaunchAgents/net.softmac.ratong5.agent.plist).
@@ -99,6 +101,8 @@ static void aplicarPuntero(void) {
     syslog(LOG_NOTICE, "RatonG5: aceleración del ratón = %.2f (%s)", valor, r == KERN_SUCCESS ? "bien" : "error");
 }
 
+static void vigilarPuntero(void);
+static void alModificadores(CGEventRef e);
 static void leerAjustes(void) {
     CFPreferencesAppSynchronize(CFSTR(RG5_DOMINIO));
     aj.invertirV        = leerBool(RG5_INVERTIR_V, false);
@@ -108,7 +112,7 @@ static void leerAjustes(void) {
     aj.pixeles          = leerReal(RG5_SUAVE_PIXELES, 60, 10, 200);
     aj.duracionMs       = leerReal(RG5_SUAVE_DURACION, 160, 60, 500);
     aj.controlarPuntero = leerBool(RG5_CONTROLAR_PUNTERO, false);
-    aj.velocidad        = leerReal(RG5_VELOCIDAD, 1.5, 0, 6);
+    aj.velocidad        = leerReal(RG5_VELOCIDAD, 1.5, 0.2, 6);
     aj.sinAceleracion   = leerBool(RG5_SIN_ACELERACION, false);
     int b; char k[64];
     for (b = RG5_BOTON_PRIMERO; b <= RG5_BOTON_ULTIMO; b++) {
@@ -130,8 +134,9 @@ static void leerAjustes(void) {
     aj.cAcel   = leerReal(RG5_CURVA_ACEL, 0.4, 0, 2);
     aj.cUmbral = leerReal(RG5_CURVA_UMBRAL, 2, 0, 10);
     aj.cExp    = leerReal(RG5_CURVA_EXP, 1.5, 1, 3);
-    aj.cTope   = leerReal(RG5_CURVA_TOPE, 6, 1, 20);
+    aj.cTope   = leerReal(RG5_CURVA_TOPE, 6, 1, 10);
     pendienteV = pendienteH = restoV = restoH = 0;
+    vigilarPuntero();
     aplicarPuntero();
     syslog(LOG_NOTICE, "RatonG5: ajustes: modo %d, invertir %d/%d, líneas %.1f, suave %.0f px %.0f ms, botones %d/%d/%d/%d, curva %d (%.2f %.2f %.1f %.2f %.1f)",
            aj.modo, aj.invertirV, aj.invertirH, aj.lineas, aj.pixeles, aj.duracionMs,
@@ -375,6 +380,7 @@ static CGEventRef alPasar(CGEventTapProxy proxy, CGEventType tipo, CGEventRef e,
         if (tap) CGEventTapEnable(tap, true);
         return e;
     }
+    if (tipo == kCGEventFlagsChanged) { alModificadores(e); return e; }
     if (CGEventGetIntegerValueField(e, kCGEventSourceUserData) == RG5_MARCA) return e;
     if (tipo == kCGEventMouseMoved || tipo == kCGEventLeftMouseDragged ||
         tipo == kCGEventRightMouseDragged || tipo == kCGEventOtherMouseDragged) {
@@ -421,12 +427,89 @@ static CGEventRef alPasar(CGEventTapProxy proxy, CGEventType tipo, CGEventRef e,
     return NULL;
 }
 
+/* ---------- red de seguridad del puntero ---------- */
+
+typedef struct { Boolean controlar, sinAcel, curva; double vel, s, a, u, x, t; } Puntero;
+static Puntero confirmado;            /* últimos ajustes buenos */
+static Boolean hayConfirmado = false;
+static CFRunLoopTimerRef relojPrueba = NULL;
+
+static Puntero punteroActual(void) {
+    Puntero p = { aj.controlarPuntero, aj.sinAceleracion, aj.curva, aj.velocidad,
+                  aj.cSens, aj.cAcel, aj.cUmbral, aj.cExp, aj.cTope };
+    return p;
+}
+static Boolean iguales(Puntero a, Puntero b) {
+    return a.controlar == b.controlar && a.sinAcel == b.sinAcel && a.curva == b.curva && a.vel == b.vel &&
+           a.s == b.s && a.a == b.a && a.u == b.u && a.x == b.x && a.t == b.t;
+}
+static void avisar(const char *nombre, CFStringRef objeto) {
+    CFStringRef n = CFStringCreateWithCString(NULL, nombre, kCFStringEncodingUTF8);
+    CFNotificationCenterPostNotification(CFNotificationCenterGetDistributedCenter(), n, objeto, NULL, true);
+    CFRelease(n);
+}
+static void ponerNumero(const char *clave, double v) {
+    CFStringRef k = CFStringCreateWithCString(NULL, clave, kCFStringEncodingUTF8);
+    CFNumberRef n = CFNumberCreate(NULL, kCFNumberDoubleType, &v);
+    CFPreferencesSetAppValue(k, n, CFSTR(RG5_DOMINIO));
+    CFRelease(n); CFRelease(k);
+}
+static void ponerBool(const char *clave, Boolean v) {
+    CFStringRef k = CFStringCreateWithCString(NULL, clave, kCFStringEncodingUTF8);
+    CFPreferencesSetAppValue(k, v ? kCFBooleanTrue : kCFBooleanFalse, CFSTR(RG5_DOMINIO));
+    CFRelease(k);
+}
+/* Escribe unos ajustes del puntero en las preferencias, los aplica y avisa al panel */
+static void imponerPuntero(Puntero p, const char *motivo) {
+    ponerBool(RG5_CONTROLAR_PUNTERO, p.controlar); ponerBool(RG5_SIN_ACELERACION, p.sinAcel);
+    ponerBool(RG5_CURVA, p.curva); ponerNumero(RG5_VELOCIDAD, p.vel);
+    ponerNumero(RG5_CURVA_SENS, p.s); ponerNumero(RG5_CURVA_ACEL, p.a); ponerNumero(RG5_CURVA_UMBRAL, p.u);
+    ponerNumero(RG5_CURVA_EXP, p.x); ponerNumero(RG5_CURVA_TOPE, p.t);
+    CFPreferencesAppSynchronize(CFSTR(RG5_DOMINIO));
+    confirmado = p; hayConfirmado = true;
+    if (relojPrueba) CFRunLoopTimerSetNextFireDate(relojPrueba, CFAbsoluteTimeGetCurrent() + 1e9);
+    leerAjustes();
+    syslog(LOG_NOTICE, "RatonG5: puntero restablecido (%s)", motivo);
+    avisar(RG5_AVISO_DESHECHO, NULL);
+}
+static void finPrueba(CFRunLoopTimerRef t, void *info) {
+    (void)t; (void)info;
+    imponerPuntero(confirmado, "la prueba no se confirmó");
+}
+/* Tras leer los ajustes: si el puntero cambió respecto a lo confirmado, empieza (o renueva) la prueba */
+static void vigilarPuntero(void) {
+    Puntero p = punteroActual();
+    if (!hayConfirmado) { confirmado = p; hayConfirmado = true; return; }
+    if (iguales(p, confirmado)) {
+        CFRunLoopTimerSetNextFireDate(relojPrueba, CFAbsoluteTimeGetCurrent() + 1e9);
+        return;
+    }
+    CFRunLoopTimerSetNextFireDate(relojPrueba, CFAbsoluteTimeGetCurrent() + RG5_SEGUNDOS_PRUEBA);
+    CFStringRef seg = CFStringCreateWithFormat(NULL, NULL, CFSTR("%d"), RG5_SEGUNDOS_PRUEBA);
+    avisar(RG5_AVISO_PRUEBA, seg);
+    CFRelease(seg);
+}
+/* Emergencia: las cuatro teclas modificadoras a la vez → ajustes de Apple, sin curva */
+static void alModificadores(CGEventRef e) {
+    const CGEventFlags todas = kCGEventFlagMaskCommand | kCGEventFlagMaskControl |
+                               kCGEventFlagMaskAlternate | kCGEventFlagMaskShift;
+    if ((CGEventGetFlags(e) & todas) != todas) return;
+    if (!aj.controlarPuntero && !aj.curva) return;
+    Puntero p = punteroActual();
+    p.controlar = false; p.curva = false;
+    imponerPuntero(p, "teclas de emergencia");
+}
+
 /* ---------- avisos del panel ---------- */
 
 static void alAviso(CFNotificationCenterRef c, void *obs, CFStringRef nombre, const void *obj, CFDictionaryRef info) {
     (void)obs; (void)obj; (void)info;
     if (CFStringCompare(nombre, CFSTR(RG5_AVISO_RECARGAR), 0) == kCFCompareEqualTo) {
         leerAjustes();
+    } else if (CFStringCompare(nombre, CFSTR(RG5_AVISO_CONFIRMAR), 0) == kCFCompareEqualTo) {
+        confirmado = punteroActual(); hayConfirmado = true;
+        CFRunLoopTimerSetNextFireDate(relojPrueba, CFAbsoluteTimeGetCurrent() + 1e9);
+        syslog(LOG_NOTICE, "RatonG5: ajustes del puntero confirmados");
     } else if (CFStringCompare(nombre, CFSTR(RG5_AVISO_PING), 0) == kCFCompareEqualTo) {
         CFStringRef estado = (tap && CGEventTapIsEnabled(tap)) ? CFSTR("activo " RG5_VERSION) : CFSTR("sin-acceso " RG5_VERSION);
         CFNotificationCenterPostNotification(c, CFSTR(RG5_AVISO_PONG), estado, NULL, true);
@@ -443,7 +526,8 @@ static void intentarTap(CFRunLoopTimerRef t, void *info) {
                            CGEventMaskBit(kCGEventRightMouseDragged) |
                            CGEventMaskBit(kCGEventOtherMouseDown) | CGEventMaskBit(kCGEventOtherMouseUp) |
                            CGEventMaskBit(kCGEventOtherMouseDragged) |
-                           CGEventMaskBit(kCGEventMouseMoved) | CGEventMaskBit(kCGEventLeftMouseDragged), alPasar, NULL);
+                           CGEventMaskBit(kCGEventMouseMoved) | CGEventMaskBit(kCGEventLeftMouseDragged) |
+                           CGEventMaskBit(kCGEventFlagsChanged), alPasar, NULL);
     if (!tap) {
         static int avisado = 0;
         if (!avisado++) syslog(LOG_WARNING, "RatonG5: sin tap; activa «Permitir acceso para dispositivos de ayuda» en Acceso Universal");
@@ -459,11 +543,14 @@ static void intentarTap(CFRunLoopTimerRef t, void *info) {
 int main(void) {
     openlog("RatonG5Agent", LOG_PID, LOG_USER);
     CGSetLocalEventsSuppressionInterval(0.0);   /* que recolocar el puntero no congele el ratón 0,25 s */
+    relojPrueba = CFRunLoopTimerCreate(NULL, CFAbsoluteTimeGetCurrent() + 1e9, 1e9, 0, 0, finPrueba, NULL);
+    CFRunLoopAddTimer(CFRunLoopGetCurrent(), relojPrueba, kCFRunLoopCommonModes);
     leerAjustes();
 
     CFNotificationCenterRef c = CFNotificationCenterGetDistributedCenter();
     CFNotificationCenterAddObserver(c, NULL, alAviso, CFSTR(RG5_AVISO_RECARGAR), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
     CFNotificationCenterAddObserver(c, NULL, alAviso, CFSTR(RG5_AVISO_PING), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    CFNotificationCenterAddObserver(c, NULL, alAviso, CFSTR(RG5_AVISO_CONFIRMAR), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
 
     relojSuave = CFRunLoopTimerCreate(NULL, CFAbsoluteTimeGetCurrent() + 1e9, RG5_TIC, 0, 0, ticSuave, NULL);
     CFRunLoopAddTimer(CFRunLoopGetCurrent(), relojSuave, kCFRunLoopCommonModes);

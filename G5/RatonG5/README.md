@@ -1,4 +1,4 @@
-# Ratón G5 (RatonG5) 0.3
+# Ratón G5 (RatonG5) 0.3.1
 
 Utilidad de ratón para Mac OS X 10.5 en PowerPC (G5 y G4), en sustitución de USB Overdrive. 32 bits (`ppc`).
 
@@ -10,6 +10,10 @@ Utilidad de ratón para Mac OS X 10.5 en PowerPC (G5 y G4), en sustitución de U
 - **Curva propia (0.3):** el sistema pasa a lineal y el agente escala cada movimiento con
   `ganancia = sensibilidad · (1 + aceleración · max(0, v − umbral)^exponente)`, limitada por el tope, y recoloca el
   puntero. Al desactivarla se devuelve la aceleración del panel de Apple.
+- **Red de seguridad (0.3.1):** cada cambio del puntero (velocidad, aceleración o curva) se prueba 15 s: si no se
+  pulsa «Mantener» (o Retorno) en el panel, el agente vuelve solo a lo anterior. **Ctrl + Opción + Cmd + Mayúsculas**
+  a la vez quitan la curva y el control del puntero en cualquier momento, solo con el teclado. Límites: velocidad
+  mínima 0,2 y tope de la curva ×10.
 - **Botones (0.2):** derecho, central y los botones 4 y 5 (el izquierdo nunca) a: clic izquierdo, derecho o central, doble clic;
   atrás/adelante (Cmd-← / Cmd-→, que valen en Safari y en los Firefox de PPC; el Finder de 10.5 usa Cmd-[ y Cmd-]
   y se puede poner como atajo); Exposé (todas o de la app), mostrar el escritorio, Dashboard (pulsando el atajo que
@@ -28,6 +32,10 @@ Utilidad de ratón para Mac OS X 10.5 en PowerPC (G5 y G4), en sustitución de U
 ```
 Requisito: Preferencias del Sistema → Acceso Universal → «Permitir acceso para dispositivos de ayuda».
 Registro: `grep RatonG5 /var/log/system.log`.
+
+Si el ratón queda inservible y tampoco sirve el teclado, desde otro Mac por SSH:
+`defaults write net.softmac.ratong5 ControlarPuntero -bool NO; defaults write net.softmac.ratong5 CurvaPropia -bool NO; killall RatonG5Agent`
+(launchd vuelve a arrancar el agente con esos ajustes).
 
 ## Próximo
 - Llevarlo a Tiger (10.4u) para el G4: cambiar `CGEventCreateScrollWheelEvent` (10.5) por una alternativa de 10.4.
