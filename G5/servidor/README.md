@@ -4,7 +4,7 @@ Estado: **propuesta, nada instalado.** Todo corre en ns2 como el usuario `servid
 No toca `flyweb-web-auto` ni ningún vhost.
 
 ## `ppc-web-auto` (cada 30 min)
-Publica `G5/web` de `main` y el DMG de cada línea de `VERSION`, bajado de la release `<utilidad>-<versión>`.
+Publica `PowerPC/web` (o `G5/web` si no existe) de `main` y el DMG de cada línea de `VERSION`, bajado de la release `<utilidad>-<versión>`.
 Exige PR fusionado, portada con el enlace y el SHA-256, y DMG con ese SHA-256. No borra ni sustituye DMG.
 
 ## `ppc-descargas` (cada día)
