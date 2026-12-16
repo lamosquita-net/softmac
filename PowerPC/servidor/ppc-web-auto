@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Publica en ppc.lamosquita.net lo fusionado en main (PowerPC/web o, si no existe, G5/web) y el DMG de cada línea de VERSION.
+"""Publica en ppc.lamosquita.net lo fusionado en main (PowerPC/web o, si no existe, G5/web) y el fichero (.dmg, .tar.gz o .dylib)
+de cada línea de VERSION.
 
 Corre en ns2 como «servidor» (dueño de la web: no usa sudo). Calcado de flyweb-web-auto, sin tocarlo.
 Solo publica si cada fichero cambiado llegó a main por un PR fusionado, la portada enlaza cada DMG con su
-SHA-256 y el DMG bajado de la release de GitHub tiene ese SHA-256. Nunca borra ni sustituye un DMG.
+SHA-256 y el DMG bajado de la release de GitHub tiene ese SHA-256. Nunca borra ni sustituye una descarga.
     ppc-web-auto comprobar    dice qué haría
     ppc-web-auto ejecutar     lo que lanza el temporizador
 El destinatario de los avisos se lee de la variable PPC_AVISO; sin ella no manda correo.
@@ -89,6 +90,12 @@ def carpeta_web(raw):
                 raise
 
 
+def fichero_valido(fichero, version):
+    """Nombre sin rutas ni rarezas que acaba en -<versión> y una extensión admitida (61 + extensión, como el recuento)."""
+    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.(dmg|tar\.gz|dylib)", fichero)
+                and re.search(f"-{re.escape(version)}\\.(dmg|tar\\.gz|dylib)$", fichero))
+
+
 def preparar(commit):
     """Devuelve [(destino relativo, contenido)] de lo que cambia; no escribe nada."""
     raiz = f"https://raw.githubusercontent.com/{REPO}/{commit}/"
@@ -99,8 +106,9 @@ def preparar(commit):
         if not linea.strip():
             continue
         c = linea.split()
-        if len(c) != 4 or not re.fullmatch(r"[a-z0-9]+", c[0]) or not re.fullmatch(r"[0-9]+(\.[0-9]+){1,3}", c[1]) \
-                or not re.fullmatch(r"[A-Za-z0-9]+-[0-9.]+\.dmg", c[2]) or not re.fullmatch(r"[0-9a-f]{64}", c[3]):
+        if len(c) != 4 or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", c[0]) \
+                or not re.fullmatch(r"[0-9]+(\.[0-9]+){1,3}", c[1]) \
+                or not fichero_valido(c[2], c[1]) or not re.fullmatch(r"[0-9a-f]{64}", c[3]):
             raise Parar(f"línea rara en VERSION: {linea}")
         utiles.append(c)
     paginas = {f: bajar(raw + f) for f in FICHEROS}
