@@ -1,7 +1,7 @@
 # Iconos de Sentinel
 
-Dibujo original de Titín (`sentinel-512.png`): escudo con los ojos rojos de un centinela. Los tamaños grandes del
-`.icns` salen de él; los pequeños están retocados a mano en pixel art y aprobados por él.
+Dibujo original (`sentinel-512.png`): escudo con los ojos rojos de un centinela. Los tamaños grandes del `.icns`
+salen de él; los pequeños están retocados a mano en pixel art.
 
 | Fichero | Uso |
 |---|---|
