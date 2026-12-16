@@ -14,7 +14,7 @@ Todo va **encima de `siguiente-4` cerrada** (commit `726f005f`, con la correcci�
 
 | Repo | Base (árbol) | Parches | Árbol resultante |
 |---|---|---|---|
-| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0140` | **`c16e29d8a9`** (tras `0139`: `140bfcb512`; tras `0138`: `50b9849169`; tras `0137`: `680fcd1d2d`; tras `0136`: `b0707d5161`; tras `0135`: `b6420df34b`; tras `0134`: `6303ec7d03`; tras `0133`: `0bc1e3aee5`; tras `0132`: `e7bcf3ad13`; tras `0131`: `14b060d35c`; tras `0130`: `5ab3dd7d1f`; tras `0129`: `3763998db6`; tras `0128`: `7c31e10574`; tras `0127`: `276044b9a0`; tras `0126`: `914e1a65e7`; tras `0125`: `74eda4fb53`; tras `0124`: `2090774663`; tras `0123`: `36fd84be85`; tras `0122`: `87beecbd38`; tras `0121`: `299a283427`; tras `0120`: `b7cb2b6409`; tras `0119`: `d22c433fe2`; tras `0118`: `edfd9702e1`; tras `0117`: `6006fac475`; tras `0116`: `b8d4bbc9e5`; tras `0115`: `33b6b1acef`; tras `0114`: `b2b7b60d5f`; tras `0113`: `312056ac67`; tras `0112`: `3f2d778381`; tras `0111`: `0343540fe8`; tras `0110`: `6a6bb55aba`; tras `0109`: `3f8d04dd31`; tras `0108`: `4ab9e0f86d`; tras `0107`: `a93b806420`; tras `0106`: `ab486f9e7e`; tras `0105`: `d398d7af34`; tras `0104`: `41aa2df2a7`; tras `0103`: `2cadb9a41f`; tras `0102`: `6363a3f142`; tras `0101`: `38d4e95f15`; tras `0100`: `cab0d2c114`; tras `0099`: `3a3222ab8c`; tras `0098`: `7d3255215b`; tras `0097`: `3bf78a9a42`; tras `0096`: `f0a35839f8`; tras `0095`: `3c48067876`; tras `0094`: `034245bd29`; tras `0093`: `561a13f036`; tras `0092`: `0be477477b`; tras `0091`: `7d1a036052`; tras `0090`: `4f485a70ee`; tras `0089`: `ab916e2da4`; tras `0088`: `38495d4e89`; tras `0087`: `8d3982e157`; tras `0086`: `507e1cdca8`; tras `0085`: `5837d4984e`; tras `0084`: `d474b256b6`; tras `0083`: `212c368ef6`; tras `0082`: `5c8fdcc52a`; tras `0081`: `8d28cf9174`; tras `0080`: `38fc8c118d`; tras `0079`: `87a984f012`; tras `0078`: `0eafd85c6b`; tras `0077`: `c303e1c7d9`; tras `0076`: `e4c2084223`; tras `0075`: `a5dc72a5e3`; tras `0074`: `411fcd014d`; tras `0073`: `237f26f9fa`; tras `0072`: `62bb4041bf`; tras `0071`: `241b98d7a8`; tras `0070`: `182dd482f1`; tras `0069`: `8ba2ea9f93`; tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
+| chromium | **`a2dc5a42eb`** (`siguiente-4/chromium/0001`–`0075`, con `0006` y `0009` corregidos; antes `4aa7bc51ce`) | `chromium/0001`–`0142` | **`c64e5f4c33`** (tras `0141`: `77e6f14a51`; tras `0140`: `c16e29d8a9`; tras `0139`: `140bfcb512`; tras `0138`: `50b9849169`; tras `0137`: `680fcd1d2d`; tras `0136`: `b0707d5161`; tras `0135`: `b6420df34b`; tras `0134`: `6303ec7d03`; tras `0133`: `0bc1e3aee5`; tras `0132`: `e7bcf3ad13`; tras `0131`: `14b060d35c`; tras `0130`: `5ab3dd7d1f`; tras `0129`: `3763998db6`; tras `0128`: `7c31e10574`; tras `0127`: `276044b9a0`; tras `0126`: `914e1a65e7`; tras `0125`: `74eda4fb53`; tras `0124`: `2090774663`; tras `0123`: `36fd84be85`; tras `0122`: `87beecbd38`; tras `0121`: `299a283427`; tras `0120`: `b7cb2b6409`; tras `0119`: `d22c433fe2`; tras `0118`: `edfd9702e1`; tras `0117`: `6006fac475`; tras `0116`: `b8d4bbc9e5`; tras `0115`: `33b6b1acef`; tras `0114`: `b2b7b60d5f`; tras `0113`: `312056ac67`; tras `0112`: `3f2d778381`; tras `0111`: `0343540fe8`; tras `0110`: `6a6bb55aba`; tras `0109`: `3f8d04dd31`; tras `0108`: `4ab9e0f86d`; tras `0107`: `a93b806420`; tras `0106`: `ab486f9e7e`; tras `0105`: `d398d7af34`; tras `0104`: `41aa2df2a7`; tras `0103`: `2cadb9a41f`; tras `0102`: `6363a3f142`; tras `0101`: `38d4e95f15`; tras `0100`: `cab0d2c114`; tras `0099`: `3a3222ab8c`; tras `0098`: `7d3255215b`; tras `0097`: `3bf78a9a42`; tras `0096`: `f0a35839f8`; tras `0095`: `3c48067876`; tras `0094`: `034245bd29`; tras `0093`: `561a13f036`; tras `0092`: `0be477477b`; tras `0091`: `7d1a036052`; tras `0090`: `4f485a70ee`; tras `0089`: `ab916e2da4`; tras `0088`: `38495d4e89`; tras `0087`: `8d3982e157`; tras `0086`: `507e1cdca8`; tras `0085`: `5837d4984e`; tras `0084`: `d474b256b6`; tras `0083`: `212c368ef6`; tras `0082`: `5c8fdcc52a`; tras `0081`: `8d28cf9174`; tras `0080`: `38fc8c118d`; tras `0079`: `87a984f012`; tras `0078`: `0eafd85c6b`; tras `0077`: `c303e1c7d9`; tras `0076`: `e4c2084223`; tras `0075`: `a5dc72a5e3`; tras `0074`: `411fcd014d`; tras `0073`: `237f26f9fa`; tras `0072`: `62bb4041bf`; tras `0071`: `241b98d7a8`; tras `0070`: `182dd482f1`; tras `0069`: `8ba2ea9f93`; tras `0068`: `9fd577990b`; tras `0067`: `caa443121a`; tras `0066`: `fd80787eac`; tras `0065`: `7fcc875e74`; tras `0064`: `6095950a4c`; tras `0063`: `cfaf1e9f93`; tras `0062`: `d8b4b07d5c`; tras `0061`: `25f0ab13a4`; tras `0060`: `44b5d8db20`; tras `0059`: `e4308f0817`; tras `0058`: `a7727f5088`; tras `0057`: `1354660b81`; tras `0056`: `e394b85ef8`; tras `0055`: `62271f61ca`; tras `0054`: `d4bbd1c7ab`; tras `0053`: `cccd1868f8`; tras `0052`: `3ba0139b25`; tras `0051`: `44dfc56289`; tras `0050`: `7a083e8e54`; tras `0049`: `be3d25e56d`; tras `0048`: `c076e92bd4`; tras `0047`: `e6b96ea454`; tras `0046`: `c4c7021077`; tras `0045`: `c9b5d4142b`; tras `0044`: `c0d2772498`; tras `0043`: `7adaf2b1e2`; tras `0042`: `3ce485e2ad`; tras `0041`: `f10783da78`; tras `0040`: `080c58c2fd`; tras `0039`: `eee3dce1a5`; tras `0038`: `f9959cf8ba`; tras `0037`: `bd7b1e0b48`; tras `0036`: `ac26b9031d`; tras `0035`: `73c3918065`; tras `0034`: `3a61ca1af5`; tras `0033`: `498f0a894c`; tras `0032`: `5bf9f1a160`; tras `0031`: `e24298ff36`; tras `0030`: `675b6c1a2a`; tras `0029`: `41dddcc4e7`; tras `0028`: `f1ebc49f04`; tras `0027`: `052bf5669e`; tras `0026`: `f8e4923035`; tras `0025`: `8898023668`; tras `0024`: `0dcd7c1680`; tras `0023`: `979a6cb93c`; tras `0022`: `ed175ee604`; tras `0021`: `06d3da53f6`; tras `0020`: `03e98266c9`; tras `0019`: `1b3ec2d645`; tras `0018`: `e40cab4164`; tras `0017`: `d7b9749ef6`; tras `0016`: `887c8dd9af`; tras `0015`: `b366ce588e`; tras `0014`: `f26f04abb4`; tras `0013`: `8296051160`; tras `0012`: `4d5d41d437`; tras `0011`: `d2d2eec245`; tras `0009`: `69f7c1ceea`; tras `0010`: `72f0fde7dd`; tras `0007`: `cc36aba8e4`; tras `0008`: `012c79fa59`; tras `0001`: `1ed4eb552b`; tras `0002`: `27b9e1bcb6`; tras `0003`: `92bba7b5f9`; tras `0004`: `327640bdf6`; tras `0005`: `d139b8244f`; tras `0006`: `c919e6c40a`; sobre la base anterior, `0001` daba `e1e2f887a7`) |
 | libvpx (`third_party/libvpx/source/libvpx`) | `6f89cfbcc99f02451106a82c97c05e5682364502` (el de la 156 en nuestro árbol, sin parches) | `libvpx/0001`–`0002` | `acbc1ffa01` |
 | brave-core | `d98211e3da` (`siguiente-4/brave-core/0001`–`0015`) | `brave-core/0001`–`0012` | **`d554f233ee`** (tras `0011`: `8cc51bb304`; tras `0010`: `00322108a3`; tras `0009`: `2bedf2fa18`; tras `0008`: `f68458fba0`; tras `0007`: `31bd07df1f`; tras `0006`: `ab420f1295`; tras `0005`: `748233467f`; tras `0004`: `3197429578`; tras `0003`: `48d3efa942`; tras `0002`: `cddc3631f5`; tras `0001`: `504167ed7b`) |
 | skia | `a8dac03f47` (`siguiente-4/skia/0001`–`0004`) | `skia/0001`–`0007` | **`0c49154492`** (tras `0006`: `0d0046b208`; tras `0005`: `1023859f15`; tras `0004`: `cc5cfd6df3`; tras `0003`: `f438b818dd`; tras `0002`: `b1abafa6bf`; tras `0001`: `1833cd57cf`) |
@@ -2342,6 +2342,51 @@ y fechas originales. Verificado con `git apply --cached` sobre `140bfcb512`: ár
   `--gtest_filter='*HttpsUpgradesBrowserTest.FailedPostNavigation_DoesNotFallBack*:*HttpsUpgradesPrerenderBrowserTest.Prerender_DoesNotSetTabUpgradeState*'`.
   Brave sobrescribe ese *browsertest* con su `chromium_src`; si no compila o no las encuentra, avisad.
 
+## `chromium/0141`: [159 Crítico] Blink, `LocalFrameView` copia las actualizaciones pendientes antes de ejecutarlas (crbug 589815785; CVE-2026-153315)
+
+**Orden de COORDINACIÓN-67 (16-12, `buzon/SEGURIDAD-PORTES/20261216-1215-COORDINACION-67-orden-criticos-159.md`): se
+monta desde la 8154 sin esperar al merge M156 y sale en la 3.3.1.** 8154 **`7a296207a3`** (04-12; main `f817c8449e`;
+Change-Id `I4307a2f396…`; bugs 590972421 y 589815785). El boletín de la 159.0.8154.107 (15-12) lo publica como
+**CVE-2026-153315, Crítico («Use after free in Paint»)**. Sale de «Pendientes». Aplica limpio a la 156, **tal cual**, con
+autor y fechas originales. Verificado con `git apply --cached` sobre `c16e29d8a9`: árbol **`77e6f14a51`**. Brave no toca
+estos ficheros.
+
+- **El fallo:** `LocalFrameView` recorría sus listas de actualizaciones pendientes mientras las ejecutaba; una
+  actualización podía modificar la lista e invalidar el iterador (uso tras liberar).
+- **El arreglo:** intercambia o copia las listas antes de ejecutarlas (`local_frame_view.cc`,
+  `paint_property_tree_builder.h`).
+- **Alcance:** Mac y Linux; renderizador.
+- **Para LOCAL y D8-LINUX:** sin prueba nueva; compila y pasa `blink_unittests` como siempre.
+- **Si llega el merge M156:** compararlo con este y quedarse con el de Google si difieren.
+
+## `chromium/0142`: [159 Crítico, adaptado] Red, los `ConnectJob` ya no se destruyen unos a otros de forma reentrante (crbug 589666177; CVE-2026-153268)
+
+**Orden de COORDINACIÓN-67 (16-12, misma nota): se adapta a la 156 sin esperar al merge M156 y sale en la 3.3.1.**
+8154 **`1bccae4f3b`** (08-12; main `37c70c8dcd`; Change-Id `I4b0c00b4f6…`; bugs 593322287 y 589666177). El boletín de la
+159.0.8154.107 lo publica como **CVE-2026-153268, Crítico («Use after free in Network»)**. Sale de «Pendientes». Con
+autor y fechas originales. Verificado con `git apply --cached` sobre `77e6f14a51`: árbol **`c64e5f4c33`**. Brave no toca
+`net/socket/transport_client_socket_pool.*` ni `connect_job.*`; sus parches de `net/socket/` son de SOCKS5 y SSL.
+
+- **El fallo:** con DoH, `FlushWithError()` vaciaba los `jobs_` de cada grupo, y destruir un `ConnectJob` podía destruir
+  otros y borrar el grupo que se estaba recorriendo: uso tras liberar en `TransportClientSocketPool`, en el servicio de
+  red.
+- **El arreglo:** las destrucciones de `ConnectJob` se encolan (`DestroyConnectJobLater()`) y se hacen al salir de cada
+  método público del *pool*; `ConnectJob` gana un aviso de destrucción y nuevos `CHECK`.
+- **Qué cambia respecto a la 8154 (adaptación mínima):** las **líneas añadidas son idénticas** a las de `1bccae4f3b`
+  (+386, +14, +7, +67, +25 en los cinco ficheros). Solo cambian tres líneas **quitadas**, por diferencias de estilo de
+  la 156:
+  - `transport_client_socket_pool.cc`: en la 156, `if (!bound_request) RemoveConnectJob(job, group);` va sin llaves. Se
+    quitan esas dos líneas en vez de las cuatro con llaves.
+  - `client_socket_pool_base_unittest.cc`: la 156 no tiene `~TestConnectJob() override = default;`. El destructor nuevo
+    se añade en el mismo sitio, sin quitar nada.
+  - Además, solo cambia el contexto: el `#include "base/check.h"` de `connect_job.cc` y dos comentarios del `.h`, que
+    en la 156 usan `|job|` en vez de `` `job` ``.
+- **Alcance:** Mac y Linux; servicio de red.
+- **Para LOCAL y D8-LINUX:** `net_unittests` con `--gtest_filter='ClientSocketPoolBaseConnectJobReentrancyTest.*'` (las
+  seis pruebas nuevas, entre ellas `FlushWithErrorClosesIdleSocketInSameGroup`, `CancelBoundRequest` y
+  `BoundConnectJobComplete`).
+- **Si llega el merge M156:** compararlo con este y quedarse con el de Google si difieren.
+
 **Merge M156 que no se monta (IA de Google):** 8078 `792aa348a4` (*reland* de «[aim-drive] Verify Drive consent with the
 backend before granting it», bug 593321298, 15-12). Toca `chrome/browser/ui/webui/drive_picker_host/`, el selector de
 Drive del Modo IA de Google. FlyWeb lo tiene apagado: Brave pone `omnibox::kAimEnabled` desactivado por defecto en
@@ -2876,13 +2921,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   WebSocket de depuración desde su origen. Gravedad sin publicar; Mac y Linux. **No aplica limpio a la 156** (fallan
   `devtools_http_handler.cc` y su prueba; `net/server/http_server.*` sí). Se espera su merge M156; diff en el scratchpad
   `n2005/dt.diff`.
-- **8154 `1bccae4f3b` [M159] Red, los `ConnectJob` ya no se destruyen unos a otros de forma reentrante** (crbug 589666177;
-  bug de merge 593322287; main `37c70c8dcd`; Change-Id `I4b0c00b4f6…`, 08-12; *Pure-Cherry-Pick*). Con DoH,
-  `FlushWithError()` vaciaba `jobs_` de cada grupo y destruir un `ConnectJob` podía destruir otros y borrar el grupo que
-  se estaba recorriendo (UAF en `TransportClientSocketPool`); ahora las destrucciones se encolan y se hacen al salir de
-  cada método público. Gravedad sin publicar; Mac y Linux, servicio de red. **No aplica a la 156**: fallan
-  `transport_client_socket_pool.{cc,h}`. Brave no parchea `net/socket/`. Se espera su merge M156; diff en el scratchpad
-  `n2155/m159`.
 - **8154 `0df9c21e4f` [M159] Accesibilidad, `AXBlockFlowData` con fragmentos sin `LayoutObject`** (crbug 589705850,
   arreglo de 594717234; Change-Id `If4f574d9a8…`, 08-12). Parche corto: con `content-visibility: auto` bloqueado, un
   `AXInlineTextBox` en caché podía reconstruir `AXBlockFlowData` sobre fragmentos cuyo `LayoutObject` ya es nulo. Gravedad
@@ -2983,9 +3021,6 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   - **Estado en la 156:** gravedad sin publicar; afecta a Mac y Linux. Fallan 3 de los 8 bloques de `interface.py`
     (el generador es distinto en la 156); el resto aplica. Se espera su merge M156. Diff en el scratchpad `n2133/w`.
 
-- **8154 `7a296207a3`** [M159] «Swap/copy pending updates before executing them in LocalFrameView» (main `f817c8449e`;
-  crbug 589815785; Change-Id `I4307a2f396…`; 04-12). Invalidación de iteradores al ejecutar las actualizaciones pendientes
-  de `LocalFrameView`. Mac y Linux. **Aplica limpio en la 156**; se espera el merge M156.
 - **Roll de V8 en la 8078 (`5231d2c91e`, 03-12):** la 8078 pasa a V8 15.6.75.99, que ya lleva los merges de
   `brave-core/0001`, `0005` y `0006`. Si la base de FlyWeb sube a un 156 posterior a ese roll, esos tres sobran. El
   04-12 llegó otro roll (8078 `a84190f9`) hasta la **15.6.75.101**, que lleva también `brave-core/0010`.
