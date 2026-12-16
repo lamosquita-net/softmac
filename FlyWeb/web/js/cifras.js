@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!ordenLin.length) tablaLin.insertRow().insertCell().textContent = 'Todavía no hay descargas contadas.'
     for (const dmg of Object.keys(sw).sort()) {
       const tr = tablaSw.insertRow()
-      for (const c of [dmg.replace(/\.dmg$/, '').replace('-', ' '), sw[dmg].sw30, sw[dmg].sw, sw[dmg].gh]) tr.insertCell().textContent = c
+      for (const c of [dmg.replace(/\.dmg$/, '').replace(/-(?=[0-9]+(\.[0-9]+)+($|\.))/, ' '), sw[dmg].sw30, sw[dmg].sw, sw[dmg].gh]) tr.insertCell().textContent = c
     }
     if (!Object.keys(sw).length) tablaSw.insertRow().insertCell().textContent = 'Todavía no hay descargas contadas.'
     const ultima = orden[0]

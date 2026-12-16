@@ -8,13 +8,14 @@ Publica `PowerPC/web` (o `G5/web` si no existe) de `main` y el DMG de cada líne
 Exige PR fusionado, portada con el enlace y el SHA-256, y DMG con ese SHA-256. No borra ni sustituye DMG.
 
 ## `ppc-descargas` (cada día)
-Lee el access log de Apache (sin cookies, sin cambiar el vhost) y apunta cada descarga real de `.dmg`.
+Lee el access log de Apache (sin cookies, sin cambiar el vhost) y apunta cada descarga real de `.dmg`, `.tar.gz` o `.dylib`.
 - Cuenta: GET 200 completo, o 206 de la misma IP, User-Agent y fichero que en el día sumen el fichero.
   No cuentan HEAD, 304, descargas cortadas ni las nuestras desde 127.0.0.1. Los bots van aparte.
 - `descargas-ip-AAAA.tsv`: fecha, fichero, IP, User-Agent, bytes, bot. Un fichero por año; **no se borra nada**
   (decisión de Titín). La IP solo sirve para saber si una misma descarga varias veces: ni perfiles ni cruces.
 - `totales.tsv`: día, fichero, descargas, IP únicas, bots, y «GitHub (sin IP)»: lo que ha subido ese día el
-  `download_count` del DMG en las releases `ratong5-*` (API pública, sin token). Sin IP, se conserva.
+  `download_count` del fichero en las releases cuya etiqueta empieza por `ratong5-`, `libsqlite3-` o `sentinel-`
+  (`PREFIJOS` en el guion; una utilidad nueva se añade ahí) (API pública, sin token). Sin IP, se conserva.
   El primer día recoge todo el acumulado anterior.
 - Límite: en los 206 se suman bytes, no rangos; reintentos solapados podrían contar de más.
 
