@@ -159,3 +159,7 @@ a91f0a38bc79280f9dcae31b1e973999f489b7ee05fd208d07ac940a5d77a66a  chromium/0133-
 0f5938a9ebd4e3ad582753aadca5111e55726b31769ec53738b1ed4d41f5a086  chromium/0135-M156-LevelDB-disable-reuse_logs.patch
 fd2323a8bf16ad2bfd05e55ee7e8a0690b15c89f9452e697bdeb39144e658df1  chromium/0136-M156-BackgroundFetch-Prevent-non-GET-retry-downgrade.patch
 49fb21a82455c3ef8699bf130eb0e8aa00e9cf2f06848df84c8d303a9ac111f3  chromium/0137-M156-Synchronize-file-logging-state-on-all-platforms.patch
+c30ee90f3c0fb0acfa4795c54175fe9b585451b215b944a6556ebd48bd99a8c9  skia/0004-M156-graphite-Ensure-depth-is-reset-for-draws-which-.patch
+6a3cf20cbce71e30d0468068c0841fa277f1af91a70bae85e0d9dc1d4c610cfd  skia/0005-M156-Reland-graphite-Fix-incorrect-subset-elision-fo.patch
+c80dd474bfd77d919e31f4e558b32c2ef712ba1fa6e21fc8cc46ee45e912d694  skia/0006-M156-graphite-Stamp-glyph-atlas-tokens-after-toKey.patch
+9dba51498216598346834940c554bb470c0880999f40a2bad8ddf5ac4763722f  skia/0007-M156-graphite-Keep-scratch-textures-until-last-read.patch
