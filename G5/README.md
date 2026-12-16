@@ -5,7 +5,7 @@ de FlyWeb y aparte del objetivo Mojave/Intel del resto del repo. Las lleva el ag
 
 | Utilidad | Estado |
 |---|---|
-| 1. Ratón: rueda (sentido, suave/por líneas), botones, velocidad y aceleración. Sustituye a USB Overdrive | Diseño pendiente de aprobar |
+| 1. Ratón (`RatonG5/`): rueda (sentido, suave/por líneas), botones, velocidad y aceleración. Sustituye a USB Overdrive | 0.1 en pruebas: rueda y velocidad |
 | 2. Cortafuegos de salida por aplicación, configurable como LuLu (kext con filtro de sockets) | Pendiente |
 | 3. SMB 2/3 para escribir en Sequoia, Google Drive y el NAS | Pendiente |
 

@@ -1,0 +1,28 @@
+# Ratón G5 (RatonG5) 0.1
+
+Utilidad de ratón para Mac OS X 10.5 en PowerPC (G5 y G4), en sustitución de USB Overdrive. 32 bits (`ppc`).
+
+- **Rueda:** sentido invertible (vertical y horizontal) y tres modos: *del sistema*, *por líneas* (1–12 líneas por paso)
+  o *suave* (cada paso se reparte en eventos de píxeles, con distancia y duración ajustables y frenado).
+  Con Cmd, Ctrl, Opción o Mayúsculas pulsadas la rueda solo se invierte, para no romper el zoom de las apps.
+- **Puntero:** velocidad del sistema hasta 6 (el panel de Apple llega a 3) o sin aceleración (lineal).
+  Solo se toca si se marca «Ajustar el puntero desde aquí».
+
+## Piezas
+- `agente/RatonG5Agent.c`: agente en C (CGEventTap de sesión + IOHIDSetAccelerationWithKey). Lo arranca launchd.
+- `panel/RatonG5Pane.m`: panel de Preferencias del Sistema (Cocoa, interfaz en código).
+- `comun/ajustes.h`: claves del dominio `net.softmac.ratong5` y avisos entre panel y agente.
+
+## Compilar e instalar (en el G5, sin sudo)
+```
+./compilar.sh     # gcc-4.2, SDK 10.5 → build/RatonG5.prefPane
+./instalar.sh     # ~/Library/PreferencePanes y ~/Library/LaunchAgents
+./desinstalar.sh  # lo mueve a ~/Cuarentena-RatonG5/<fecha>/ (no borra nada)
+```
+Requisito: Preferencias del Sistema → Acceso Universal → «Permitir acceso para dispositivos de ayuda».
+Registro: `grep RatonG5 /var/log/system.log`.
+
+## Próximo
+- v0.2: asignar botones (central, 4 y 5: clic, atrás/adelante, atajo, Exposé, abrir app).
+- v0.3: curva de aceleración propia (sensibilidad, umbral, exponente, tope).
+- Llevarlo a Tiger (10.4u) para el G4: cambiar `CGEventCreateScrollWheelEvent` (10.5) por una alternativa de 10.4.
