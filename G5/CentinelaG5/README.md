@@ -28,8 +28,8 @@ La kext anota cada conexión saliente (programa, pid, protocolo, destino) y **nu
 se anota una vez por minuto y destino. El lector escribe una línea por conexión:
 
 ```
-18:47:14  TCP  2.18.188.138:443  pid 1085  /Applications/…/Adobe Illustrator
-18:47:41  UDP  [2a01:…::31]:123  pid 36  /usr/sbin/ntpd
+10:15:02  TCP  203.0.113.10:443  pid 412  /Applications/Safari.app/Contents/MacOS/Safari
+10:15:30  UDP  [2001:db8::31]:123  pid 36  /usr/sbin/ntpd
 ```
 
 Compilar en el propio Mac (Xcode 3.1.4, sin sudo): `./compilar.sh`. Usa las opciones de la plantilla de kext de
