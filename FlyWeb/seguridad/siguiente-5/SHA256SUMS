@@ -177,3 +177,4 @@ d9cc1cc876b0b8fd8ca27dad0fb09f24e10771bfd026e88d488f86e36fdc610b  chromium/0146-
 ce3e9e5d4c47043279c7a3b3d4afc18a6752a618113fb1d7cb06dbdf7f61767d  chromium/0147-M156-ContextualTasks-Gate-tab-context-helpers-and-Us.patch
 37e76606c1bb90e643394385538bb248c4caa210c515b0621439368484f599a4  chromium/0148-M156-ContextualTasks-Gate-Composebox-and-PageHandler.patch
 782bdeade2fb77f610f4ba445d773e148fc9de86f2efc277876eb77bd0031917  chromium/0149-M156-ContextualTasks-Deduplicate-AIM-URL-prefix-in-c.patch
+cf6ea5613350216e9f462e5eb97745f3eebfeca73c73171ac8e7927f7895c5e4  chromium/0150-M156-Post-FastShutdown-when-only-non-live-RenderFram.patch
