@@ -172,3 +172,8 @@ cf3ab71c75f8c310d975271912a46adb85df5f0abb9c5bf7c110bc338a70d2f8  chromium/0139-
 973eb4224ae34436952153e7659df0608044d33b76709da1b7eff6e7d1283edd  dawn/0002-Only-encoder-validation-errors-can-be-deferred.patch
 654a0814e88017b9da0fb0e58eed7c5225c69ff1aaa6665d5f7f80642756ad2b  chromium/0143-M156-Prerender-Update-FrameTree-for-proxy-only-Rende.patch
 a39b5a99b401886d528fa8be5308a824c020bcf72658fcbae6330332b487a9d1  chromium/0144-M156-Prerender-Add-kill-switch-for-proxy-only-Render.patch
+e1aa3ea37e16119d0d0d7d2a1b4a2df16ea0914cd1a098a9d8b0870f1a27f9a5  chromium/0145-M156-omnibox-Gate-ContextualSearchboxHandler-tab-loo.patch
+d9cc1cc876b0b8fd8ca27dad0fb09f24e10771bfd026e88d488f86e36fdc610b  chromium/0146-M156-omnibox-Validate-Profile-and-window-in-WebuiOmn.patch
+ce3e9e5d4c47043279c7a3b3d4afc18a6752a618113fb1d7cb06dbdf7f61767d  chromium/0147-M156-ContextualTasks-Gate-tab-context-helpers-and-Us.patch
+37e76606c1bb90e643394385538bb248c4caa210c515b0621439368484f599a4  chromium/0148-M156-ContextualTasks-Gate-Composebox-and-PageHandler.patch
+782bdeade2fb77f610f4ba445d773e148fc9de86f2efc277876eb77bd0031917  chromium/0149-M156-ContextualTasks-Deduplicate-AIM-URL-prefix-in-c.patch

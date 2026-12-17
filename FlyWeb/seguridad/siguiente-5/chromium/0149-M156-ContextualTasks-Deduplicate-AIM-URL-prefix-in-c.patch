@@ -1,0 +1,99 @@
+From 2364af9006026cfc3b261588de373d8d8a31bad0 Mon Sep 17 00:00:00 2001
+From: Josiah Kiehl <kiehl@google.com>
+Date: Thu, 17 Dec 2026 01:02:22 +0000
+Subject: [PATCH] [M156] [ContextualTasks] Deduplicate AIM URL prefix in
+ coordinator tests
+
+Original change's description:
+> [ContextualTasks] Deduplicate AIM URL prefix in coordinator tests
+>
+> Extract a file-local kAimZeroStateUrl constant in
+> contextual_tasks_side_panel_coordinator_unittest.cc and convert
+> existing hardcoded "https://www.google.com/search?udm=50..." URL
+> literals to build on it so future prefix changes only require
+> updating one place.
+>
+> Bug: b:583365959
+> Test: unit_tests --gtest_filter=*SidePanelCoordinator*
+> Change-Id: Iac63b8a5377842186f33af83345034be8b71b5f4
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8912234
+> Commit-Queue: Josiah Kiehl <kiehl@google.com>
+> Reviewed-by: Ananya Seelam <ananyaseelam@google.com>
+> Cr-Commit-Position: refs/heads/main@{#1766427}
+
+(cherry picked from commit ed37f5a2219b042b6a5cc73c0f83b9733784e904)
+
+Bug: 597472256,b:583365959
+Change-Id: Iac63b8a5377842186f33af83345034be8b71b5f4
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8991184
+Commit-Queue: Josiah Kiehl <kiehl@google.com>
+Reviewed-by: Josiah Kiehl <kiehl@google.com>
+Reviewed-by: Orin Jaworski <orinj@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2782}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ ...textual_tasks_side_panel_coordinator_unittest.cc | 13 +++++++++----
+ 1 file changed, 9 insertions(+), 4 deletions(-)
+
+diff --git a/chrome/browser/contextual_tasks/contextual_tasks_side_panel_coordinator_unittest.cc b/chrome/browser/contextual_tasks/contextual_tasks_side_panel_coordinator_unittest.cc
+index 4056992ee5..882b33fac4 100644
+--- a/chrome/browser/contextual_tasks/contextual_tasks_side_panel_coordinator_unittest.cc
++++ b/chrome/browser/contextual_tasks/contextual_tasks_side_panel_coordinator_unittest.cc
+@@ -8,6 +8,7 @@
+ 
+ #include "base/memory/raw_ptr.h"
+ #include "base/metrics/field_trial.h"
++#include "base/strings/strcat.h"
+ #include "base/test/metrics/histogram_tester.h"
+ #include "base/test/metrics/user_action_tester.h"
+ #include "base/test/scoped_feature_list.h"
+@@ -74,6 +75,10 @@ namespace contextual_tasks {
+ 
+ namespace {
+ 
++// The AI Mode URL that the side panel shows in zero state. Thread URLs append
++// query parameters to it.
++constexpr char kAimZeroStateUrl[] = "https://www.google.com/search?udm=50";
++
+ class MockContextualTasksUiService : public ContextualTasksUiService {
+  public:
+   explicit MockContextualTasksUiService(ContextualTasksService* controller)
+@@ -1286,7 +1291,7 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
+   ON_CALL(*mock_controller_, GetContextualTaskForTab(_))
+       .WillByDefault(Return(expected_task));
+ 
+-  GURL initial_url("https://www.google.com/search?udm=50&q=test");
++  GURL initial_url(base::StrCat({kAimZeroStateUrl, "&q=test"}));
+   ON_CALL(*mock_ui_service, GetInitialUrlForTask(expected_task.GetTaskId()))
+       .WillByDefault(Return(initial_url));
+ 
+@@ -1301,7 +1306,7 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       GetWebContentsForTaskForTesting(expected_task.GetTaskId());
+   ASSERT_TRUE(cached_wc);
+   GURL expected_url(
+-      "https://www.google.com/search?udm=50&q=test&cs=0&gsc=2&hl=en");
++      base::StrCat({kAimZeroStateUrl, "&q=test&cs=0&gsc=2&hl=en"}));
+   EXPECT_EQ(cached_wc->GetVisibleURL(), expected_url);
+ }
+ 
+@@ -1321,7 +1326,7 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       .WillRepeatedly(Return(new_task));
+   EXPECT_CALL(*mock_controller_, CreateTask()).WillOnce(Return(new_task));
+ 
+-  GURL default_ai_url("https://www.google.com/search?udm=50&aep=46");
++  GURL default_ai_url(base::StrCat({kAimZeroStateUrl, "&aep=46"}));
+   ON_CALL(*mock_ui_service, GetInitialUrlForTask(new_task.GetTaskId()))
+       .WillByDefault(Return(std::nullopt));
+   ON_CALL(*mock_ui_service, GetDefaultAiPageUrlForTask(new_task.GetTaskId()))
+@@ -1341,7 +1346,7 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       GetWebContentsForTaskForTesting(new_task.GetTaskId());
+   ASSERT_TRUE(cached_wc);
+   GURL expected_url(
+-      "https://www.google.com/search?udm=50&aep=46&cs=0&gsc=2&hl=en");
++      base::StrCat({kAimZeroStateUrl, "&aep=46&cs=0&gsc=2&hl=en"}));
+   EXPECT_EQ(cached_wc->GetVisibleURL(), expected_url);
+ }
+ 
+-- 
+2.43.0
+
