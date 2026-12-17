@@ -2998,6 +2998,7 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   sin publicar; Mac y Linux, renderizador (XSLT). **El código aplica limpio a la 156**; fallan `roll.py`, `DEPS` y
   `xml_document_parser_sim_test.cc` del analizador XML y `TestExpectations` (contexto de los otros arreglos de libxslt
   de esta lista). Brave no toca libxslt. Se espera el merge M156. Diff en el scratchpad `n2115b/0c279735e2.diff`.
+  **El 17-12 Google lo publica en el boletín de la 159.0.8154.112 como CVE-2026-155243, Alto («Use after free in XML»); sin merge M156 todavía.**
 - **8154 `d3d9f3f7e4` [M159] Blink, el estado de `DelayScrollOffsetClampScope` pasa a cada `LocalFrameView`** (main
   `48f0408bfc`; crbugs 593916160, 589094220; 14-12). La lista de áreas por ajustar era estática: ajustar una podía
   maquetar una imagen SVG, que abría su propio ámbito y vaciaba la lista mientras el bucle de fuera la recorría (uso tras
@@ -3205,6 +3206,7 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   sirve (404) y no se puede *fetch* por SHA, así que **no está comprobado** que le falten; por las fechas (noviembre y
   diciembre de 2026), lo previsible es que sí. Gravedad sin publicar. Se espera el merge M156 (un *roll* de FFmpeg en
   la 8078).
+  **El 17-12 Google lo publica en el boletín de la 159.0.8154.112 como CVE-2026-155249, Alto («Buffer overflow in Media»); sin merge M156 todavía.**
 - **8154 `6529b2dc55` [M159] Blink *layout*, `CHECK` de que los hijos de un *break token* siguen enganchados en
   `BlockChildIterator`** (main `3f9507864e`; crbugs 597105075, 591885428; Change-Id `I029671ce45…`, 14-12). Endurecimiento:
   la comprobación del padre en `BlockChildIterator::NextChild()` pasa a `CHECK` de *release* dentro de
@@ -3213,6 +3215,7 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   afecta al *layout* fragmentado (multicolumna, impresión). Aplica a Mac y Linux. Gravedad sin publicar. El diff
   (`block_child_iterator.cc/.h` y su prueba) aplica limpio a la 156; Brave no toca estos ficheros. Se espera el merge
   M156. Diff en el scratchpad `n0405f/bci.diff`.
+  **El 17-12 Google lo publica en el boletín de la 159.0.8154.112 como CVE-2026-155254, Alto («Use after free in Layout»); sin merge M156 todavía.**
 - **8154 `8631f3487c` [M159] Blink *layout*, `CHECK` contra `InlineItem`s obsoletos en floats e `initial-letter`**
   (main `0d7bfd0800`; crbugs 597185487, 590287812; Change-Id `I446dd112c1…`, 15-12). Endurecimiento:
   `CHECK(!NeedsCollectInlines())` tras maquetar o medir floats en `LineBreaker::ShouldPushFloatAfterLine()`,
@@ -3243,3 +3246,4 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   `decode_stashing_image_provider.cc/.h`, con prueba en `paint_op_buffer_unittest.cc`). Gravedad sin publicar; no está
   en el boletín de la 159.0.8154.107. Mac y Linux; proceso que rasteriza (GPU o renderizador). **El diff de la 8154
   aplica limpio a la 156**; Brave no toca `cc/paint/`. Se espera el merge M156. Diff en el scratchpad `n1809/sl.diff`.
+  **El 17-12 Google lo publica en el boletín de la 159.0.8154.112 como CVE-2026-155245, Alto («Use after free in Paint»); sin merge M156 todavía.**
