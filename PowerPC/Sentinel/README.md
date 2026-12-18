@@ -3,8 +3,8 @@
 Para Mac OS X 10.5 Leopard (también Sorbet Leopard) en PowerPC (G4 y G5). Hace lo que LuLu o Little Snitch en
 macOS moderno: saber qué programa se conecta a dónde y permitirlo o denegarlo. Tiger, más adelante.
 
-**Descarga:** `Sentinel-0.4.dmg` en la [release sentinel-0.4](https://github.com/lamosquita-net/softmac/releases/tag/sentinel-0.4).
-Doble clic en «Instalar Sentinel 0.4.pkg» (pide la contraseña de administrador; no hace falta reiniciar). Para
+**Descarga:** `Sentinel-0.4.1.dmg` en la [release sentinel-0.4.1](https://github.com/lamosquita-net/softmac/releases/tag/sentinel-0.4.1).
+Doble clic en «Instalar Sentinel 0.4.1.pkg» (pide la contraseña de administrador; no hace falta reiniciar). Para
 quitarlo, «Desinstalar Sentinel», en el mismo DMG: lleva todo a la Papelera, sin borrar nada.
 
 ## Diseño
@@ -120,6 +120,8 @@ Estado: `sudo sentineld -e`. Dejar pasar todo al momento: `sudo killall sentinel
 - 0.4: mismo Mac, 18-12-2026, instalada con el DMG: bienvenida, ajustes guardados, avisos con «Recordar» marcado
   de entrada, reglas aprobadas, denegadas y cambiadas desde la ventana de reglas; tras reiniciar, la kext, el
   servicio y la app arrancan solos y las reglas se mantienen. Los permisos de las carpetas del sistema, sin cambios.
+- 0.4.1: mismo Mac, 18-12-2026: reinstalar después de desinstalar vuelve a configurar el servicio; el
+  desinstalador también se lleva el registro y el recibo; el icono se ve en Leopard (sin PNG dentro del icns).
 - Tiger: la app y la kext compilan para 10.4; el servicio necesita Leopard (`libproc`). Sin probar.
 
 Licencia MIT (`../LICENSE`).

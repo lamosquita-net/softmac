@@ -16,8 +16,14 @@ plutil -lint "$R/Library/Application Support/Sentinel/net.softmac.sentinel.plist
 # Paquete «de carpeta» (formato de Tiger, que Leopard instala igual): su Info.plist se puede retocar a mano.
 # El formato plano de Leopard, retocado y vuelto a empaquetar con pkgutil, no lo abre el Instalador.
 K="build/dmg/Instalar Sentinel $V.pkg"
+# Un paquete «de carpeta» deja recibo en /Library/Receipts: si ya hay uno, el Instalador lo toma por una
+# actualización y solo ejecuta preupgrade y postupgrade. Los mismos guiones para los dos casos.
+mkdir -p build/obj/guiones
+cp -p instalador/guiones/preinstall instalador/guiones/postinstall build/obj/guiones/
+cp -p instalador/guiones/preinstall build/obj/guiones/preupgrade
+cp -p instalador/guiones/postinstall build/obj/guiones/postupgrade
 /Developer/usr/bin/packagemaker --root $R --id net.softmac.sentinel.pkg --version "$V" --title "Sentinel $V" \
-    --scripts instalador/guiones --target 10.4 --domain system --root-volume-only --discard-forks --out "$K"
+    --scripts build/obj/guiones --target 10.4 --domain system --root-volume-only --discard-forks --out "$K"
 # Sin «relocate»: si no, una Sentinel.app que esté en otra carpeta se actualizaría allí, fuera de /Applications
 I="$K/Contents/Info.plist"
 defaults write "$PWD/${I%.plist}" IFPkgFlagRelocatable -bool NO
