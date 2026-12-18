@@ -15,7 +15,7 @@ REPO = "lamosquita-net/softmac"
 WEB = os.environ.get("PPC_WEB", "/var/www/ppc.lamosquita.net")
 EST = os.environ.get("PPC_EST", os.path.expanduser("~/.local/state/ppc-web-auto"))
 AVISO = os.environ.get("PPC_AVISO", "")
-FICHEROS = ["icono.png", "favicon.ico", "apple-touch-icon.png", "apple-touch-icon-precomposed.png",
+FICHEROS = ["icono.png", "sentinel.png", "libsqlite3.png", "favicon.ico", "apple-touch-icon.png", "apple-touch-icon-precomposed.png",
             "robots.txt", "index.html"]  # la portada, la última
 
 CARPETAS = ["PowerPC/web/", "G5/web/"]  # la carpeta G5 pasa a llamarse PowerPC
