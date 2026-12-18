@@ -13,9 +13,12 @@ killall Sentinel 2>/dev/null
 sleep 1
 kextunload -b net.softmac.sentinel 2>/dev/null
 mkdir -p "$D" || exit 1
-for f in /Applications/Sentinel.app "/Library/Application Support/Sentinel" "$P" /Library/Logs/Sentinel; do
-    [ -e "$f" ] && mv "$f" "$D/"
-done
+# Con nombre propio cada una: las dos carpetas se llaman «Sentinel» y la segunda no cabría al lado de la primera
+m() { [ -e "$1" ] && mv "$1" "$D/$2"; }
+m /Applications/Sentinel.app Sentinel.app
+m "/Library/Application Support/Sentinel" "Sentinel (Application Support)"
+m "$P" net.softmac.sentinel.plist
+m /Library/Logs/Sentinel "Sentinel (registro)"
 pkgutil --forget net.softmac.sentinel.pkg >/dev/null 2>&1
 chown -R "$U" "$D"
 exit 0
