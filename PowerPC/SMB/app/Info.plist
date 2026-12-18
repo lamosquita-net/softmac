@@ -6,6 +6,8 @@
 	<string>Spanish</string>
 	<key>CFBundleExecutable</key>
 	<string>FlyShare PPC</string>
+	<key>CFBundleIconFile</key>
+	<string>FlyShare</string>
 	<key>CFBundleIdentifier</key>
 	<string>net.softmac.flyshareppc</string>
 	<key>CFBundleInfoDictionaryVersion</key>

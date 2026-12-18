@@ -26,4 +26,5 @@ A="$B/FlyShare PPC.app/Contents"
 mkdir -p "$A/MacOS" "$A/Resources"
 gcc-4.2 $OPC $INC -Werror -o "$A/MacOS/FlyShare PPC" app/FlyShareApp.m $B/libsmb2.a -framework Cocoa -framework Security
 cp app/Info.plist "$A/Info.plist"
+cp recursos/FlyShare.icns "$A/Resources/FlyShare.icns"
 echo "Listo: $PWD/$B/libsmb2.a, $PWD/$B/prueba-smb y $PWD/$B/FlyShare PPC.app"
