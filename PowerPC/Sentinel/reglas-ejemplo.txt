@@ -2,15 +2,16 @@
 #   acción:  permitir | denegar
 #   destino: *  |  1.2.3.4[/bits]  |  [2001:db8::1][/bits], con «:puerto» opcional   (*:443 = cualquiera, puerto 443)
 #   ruta:    ruta completa del programa, con espacios y sin comillas; «*» al final = todo lo que empiece así
-# Gana la primera que encaja; si ninguna encaja, se permite.
+# Gana la primera que encaja. Si ninguna encaja, Sentinel.app (la barra de menús) pregunta; sin ella, se permite.
+# Lo que se contesta en el aviso con «Recordar» se añade al final de este fichero.
 # Tras cambiarlas:  sudo killall -HUP sentineld
 # Para saber la ruta de un programa, mira el registro: cada línea la lleva.
 
-# Sistema: siempre (DNS, hora, Bonjour, red)
-permitir /usr/sbin/mDNSResponder
-permitir /usr/sbin/DirectoryService
-permitir /usr/sbin/ntpd
-permitir /usr/sbin/configd
+# Sistema: siempre, sin preguntar (DNS, hora, Bonjour, red, actualizaciones, compartir…)
+permitir /System/*
+permitir /usr/sbin/*
+permitir /usr/libexec/*
+permitir /sbin/*
 
 # Ejemplos (quita el «#» para usarlos)
 # denegar /Applications/Programa.app/Contents/MacOS/Programa
