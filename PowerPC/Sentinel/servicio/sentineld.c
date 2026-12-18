@@ -582,6 +582,7 @@ static void caducar(int s)
     for (i = 0; i < GRUPOS; i++) {
         if (grupos[i].usado && ahora - grupos[i].desde >= CADUCA_SEG) {
             a_la_app("CADUCADA\t%u", grupos[i].id);
+            if (registro) fprintf(registro, "# aviso sin respuesta en %d s: se permite esta vez a %s\n", CADUCA_SEG, grupos[i].ruta);
             soltar_grupo(s, &grupos[i], CEN_PERMITE, 0);
         }
     }
