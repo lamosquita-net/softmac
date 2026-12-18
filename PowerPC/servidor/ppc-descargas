@@ -18,7 +18,8 @@ REG = os.environ.get("PPC_REG", "/var/log/flyweb/ppc-descargas")
 API = "https://api.github.com/repos/lamosquita-net/softmac/releases?per_page=100"
 CABECERA = ["#dia", "fichero", "descargas", "ips_unicas", "bots", "GitHub (sin IP)"]
 # Releases de Soft PowerMac que se cuentan en GitHub, por el principio de su etiqueta. Las de FlyWeb no.
-PREFIJOS = ("ratong5-", "libsqlite3-", "sentinel-")
+PREFIJOS = ("ratong5-", "libsqlite3-", "sentinel-")  # base; se le suman las utilidades de PowerPC/web/VERSION
+VERSION_URL = "https://raw.githubusercontent.com/lamosquita-net/softmac/main/PowerPC/web/VERSION"
 FICHERO = r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.(?:dmg|tar\.gz|dylib)"  # lo mismo admiten flyweb-cifras y flyweb-desplegar
 PROPIAS = {"127.0.0.1", "::1"}  # nuestras comprobaciones desde ns2
 BOT = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|go-http|okhttp|libwww|scan|preview|headless|^-?$", re.I)
@@ -75,6 +76,20 @@ def escribir(nombre, filas):
     os.replace(ruta + ".nuevo", ruta)
 
 
+def prefijos():
+    """PREFIJOS más las utilidades de VERSION (primera columna, y su primera palabra: libsqlite3-ppc64 → libsqlite3-)."""
+    res = set(PREFIJOS)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(VERSION_URL, headers={"User-Agent": "ppc-descargas"}), timeout=30) as r:
+            for linea in r.read().decode().splitlines():
+                util = linea.split()[0] if linea.split() else ""
+                if re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", util):
+                    res.update({util + "-", util.split("-")[0] + "-"})
+    except (OSError, ValueError) as e:
+        print(f"VERSION no disponible, solo los prefijos fijos: {e}", file=sys.stderr)
+    return tuple(sorted(res))
+
+
 def github():
     """{fichero: download_count} de las releases de PREFIJOS; None si GitHub no contesta.
     Solo los ficheros que acaban en -<versión de la etiqueta>.<extensión>: los sueltos sin versión no cuentan."""
@@ -82,8 +97,9 @@ def github():
     try:
         with urllib.request.urlopen(pet, timeout=60) as r:
             res = collections.Counter()
+            pref = prefijos()
             for rel in json.load(r):
-                if rel["tag_name"].startswith(PREFIJOS) and not rel["draft"]:
+                if rel["tag_name"].startswith(pref) and not rel["draft"]:
                     for a in rel["assets"]:
                         version = re.escape(rel["tag_name"].rsplit("-", 1)[1])
                         if re.fullmatch(FICHERO, a["name"]) and re.search(f"-{version}\\.(?:dmg|tar\\.gz|dylib)$", a["name"]):
