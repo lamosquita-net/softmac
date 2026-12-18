@@ -13,17 +13,21 @@ cp -R build/Sentinel.app $R/Applications/
 cp -R build/Sentinel.kext build/sentineld "$R/Library/Application Support/Sentinel/"
 cp reglas-ejemplo.txt instalador/net.softmac.sentinel.plist "$R/Library/Application Support/Sentinel/"
 plutil -lint "$R/Library/Application Support/Sentinel/net.softmac.sentinel.plist"
+# Paquete «de carpeta» (formato de Tiger, que Leopard instala igual): su Info.plist se puede retocar a mano.
+# El formato plano de Leopard, retocado y vuelto a empaquetar con pkgutil, no lo abre el Instalador.
+K="build/dmg/Instalar Sentinel $V.pkg"
 /Developer/usr/bin/packagemaker --root $R --id net.softmac.sentinel.pkg --version "$V" --title "Sentinel $V" \
-    --scripts instalador/guiones --target 10.5 --domain system --root-volume-only --discard-forks \
-    --out build/obj/sentinel.pkg
-# Retoques del Distribution: sin «relocate» (si no, una Sentinel.app que esté en otra carpeta se actualizaría allí,
-# fuera de /Applications) y solo en Leopard o posterior con PowerPC
-X=build/obj/pkg-abierto
-pkgutil --expand build/obj/sentinel.pkg $X
-perl -0pi -e 's#\s*<relocate.*?</relocate>##s; s#\s*<locator>.*?</locator>##s; s#title="paquete"#title="Sentinel"#;
-    s#(<options [^>]*/>)#$1\n    <allowed-os-versions><os-version min="10.5"/></allowed-os-versions>\n    <installation-check script="es_ppc()"/>\n    <script>function es_ppc() { if (system.sysctl("hw.cputype") == 18) return true; my.result.type = "Fatal"; my.result.message = "Sentinel es para Mac con procesador PowerPC (G4 o G5)."; return false; }</script>#' $X/Distribution
-grep -q relocate $X/Distribution && { echo "Distribution: sigue el relocate"; exit 1; }
-pkgutil --flatten $X "build/dmg/Instalar Sentinel $V.pkg"
+    --scripts instalador/guiones --target 10.4 --domain system --root-volume-only --discard-forks --out "$K"
+# Sin «relocate»: si no, una Sentinel.app que esté en otra carpeta se actualizaría allí, fuera de /Applications
+I="$K/Contents/Info.plist"
+defaults write "$PWD/${I%.plist}" IFPkgFlagRelocatable -bool NO
+defaults write "$PWD/${I%.plist}" IFPkgFlagFollowLinks -bool YES
+defaults delete "$PWD/${I%.plist}" IFPkgPathMappings 2>/dev/null || true
+plutil -convert xml1 "$I"
+plutil -lint "$I"
+# Las «fichas» de búsqueda de bundles también sirven para reubicar: fuera (se guardan en build/obj, no se borran)
+[ -f "$K/Contents/Resources/TokenDefinitions.plist" ] && mv "$K/Contents/Resources/TokenDefinitions.plist" build/obj/
+grep -q IFPkgPathMappings "$I" && { echo "Info.plist: siguen las reubicaciones"; exit 1; }
 osacompile -o "build/dmg/Desinstalar Sentinel.app" instalador/Desinstalar.applescript
 cp instalador/desinstalar.sh "build/dmg/Desinstalar Sentinel.app/Contents/Resources/"
 cp recursos/Sentinel.icns "build/dmg/Desinstalar Sentinel.app/Contents/Resources/applet.icns"

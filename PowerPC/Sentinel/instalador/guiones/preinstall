@@ -2,6 +2,8 @@
 # Sentinel: antes de instalar o actualizar, para lo que haya en marcha (si no hay nada, no pasa nada), y apunta
 # los permisos de las carpetas del sistema que toca el paquete, para que postinstall los deje igual.
 stat -f "%Lp %Su:%Sg %N" / /Applications /Library "/Library/Application Support" > /var/run/sentinel-permisos.txt 2>/dev/null
+[ "$(uname -p)" = powerpc ] || { echo "Sentinel es para Mac con procesador PowerPC (G4 o G5)."; exit 1; }
+case "$(sw_vers -productVersion)" in 10.[0-4]|10.[0-4].*) echo "Sentinel necesita Mac OS X 10.5 Leopard."; exit 1;; esac
 P=/Library/LaunchDaemons/net.softmac.sentinel.plist
 [ -f "$P" ] && launchctl unload "$P" 2>/dev/null
 killall sentineld 2>/dev/null
