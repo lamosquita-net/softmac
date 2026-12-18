@@ -19,6 +19,8 @@ m /Applications/Sentinel.app Sentinel.app
 m "/Library/Application Support/Sentinel" "Sentinel (Application Support)"
 m "$P" net.softmac.sentinel.plist
 m /Library/Logs/Sentinel "Sentinel (registro)"
+# El recibo del paquete: si se queda, la próxima instalación se toma por una actualización
+for r in /Library/Receipts/Instalar\ Sentinel*.pkg; do m "$r" "$(basename "$r")"; done
 pkgutil --forget net.softmac.sentinel.pkg >/dev/null 2>&1
 chown -R "$U" "$D"
 exit 0

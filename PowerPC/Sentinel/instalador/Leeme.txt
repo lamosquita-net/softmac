@@ -1,4 +1,4 @@
-Sentinel 0.4: cortafuegos de salida por aplicación para Mac OS X Leopard (10.5) en PowerPC
+Sentinel 0.4.1: cortafuegos de salida por aplicación para Mac OS X Leopard (10.5) en PowerPC
 =========================================================================================
 
 Sentinel vigila las conexiones que salen de tu Mac. Cuando un programa sin regla quiere conectarse, te pregunta
@@ -6,7 +6,7 @@ si lo permites o lo deniegas, una vez o para siempre.
 
 Instalar
 --------
-1. Haz doble clic en «Instalar Sentinel 0.4.pkg». Pide la contraseña de administrador: Sentinel instala una
+1. Haz doble clic en «Instalar Sentinel 0.4.1.pkg». Pide la contraseña de administrador: Sentinel instala una
    extensión del kernel y un servicio que arranca con el Mac.
 2. Al terminar se abre Sentinel (el escudo de la barra de menús) y te pregunta cómo quieres que funcione.
 No hace falta reiniciar. Si actualizas, tus reglas se conservan.
