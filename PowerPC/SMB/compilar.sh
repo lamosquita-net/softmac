@@ -1,5 +1,6 @@
 #!/bin/bash
-# SMB 2/3 para Leopard PowerPC: compila libsmb2 (estática, criptografía propia, sin Kerberos ni OpenSSL) y prueba-smb.
+# FlyShare PPC (SMB 2/3 para Leopard PowerPC): compila libsmb2 (estática, criptografía propia, sin Kerberos ni
+# OpenSSL), prueba-smb y FlyShare PPC.app.
 # Se ejecuta en el Mac PowerPC, sin sudo. Uso: ./compilar.sh <carpeta del código de libsmb2-7.0.0>
 # (https://github.com/sahlberg/libsmb2/releases/tag/libsmb2-7.0.0, LGPL 2.1). No instala nada.
 set -e
@@ -20,4 +21,9 @@ done
 ar rcs $B/libsmb2.a $B/obj/*.o
 ranlib $B/libsmb2.a 2>/dev/null
 gcc-4.2 $OPC $INC -o $B/prueba-smb prueba-smb.c $B/libsmb2.a
-echo "Listo: $PWD/$B/libsmb2.a y $PWD/$B/prueba-smb"
+# La app
+A="$B/FlyShare PPC.app/Contents"
+mkdir -p "$A/MacOS" "$A/Resources"
+gcc-4.2 $OPC $INC -Werror -o "$A/MacOS/FlyShare PPC" app/FlyShareApp.m $B/libsmb2.a -framework Cocoa -framework Security
+cp app/Info.plist "$A/Info.plist"
+echo "Listo: $PWD/$B/libsmb2.a, $PWD/$B/prueba-smb y $PWD/$B/FlyShare PPC.app"
