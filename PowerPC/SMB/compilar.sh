@@ -25,6 +25,13 @@ gcc-4.2 $OPC $INC -o $B/prueba-smb prueba-smb.c $B/libsmb2.a
 A="$B/FlyShare PPC.app/Contents"
 mkdir -p "$A/MacOS" "$A/Resources"
 gcc-4.2 $OPC $INC -Werror -o "$A/MacOS/FlyShare PPC" app/FlyShareApp.m $B/libsmb2.a -framework Cocoa -framework Security
+# El que monta en el Finder: solo si MacFUSE 2.0.3 está instalado (para compilar hace falta su libfuse)
+if [ -f /usr/local/lib/libfuse.dylib ]; then
+	gcc-4.2 $OPC $INC -Werror -I/usr/local/include/fuse -D__FreeBSD__=10 -D_FILE_OFFSET_BITS=64 \
+		-o "$A/MacOS/flyshare-montar" app/flyshare-montar.c $B/libsmb2.a -L/usr/local/lib -lfuse -liconv
+else
+	echo "Aviso: sin MacFUSE no se compila flyshare-montar (la app funciona sin montar en el Finder)"
+fi
 cp app/Info.plist "$A/Info.plist"
 cp recursos/FlyShare.icns "$A/Resources/FlyShare.icns"
 echo "Listo: $PWD/$B/libsmb2.a, $PWD/$B/prueba-smb y $PWD/$B/FlyShare PPC.app"

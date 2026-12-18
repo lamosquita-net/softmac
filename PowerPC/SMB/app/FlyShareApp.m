@@ -256,12 +256,15 @@ static FlyShare *app;
     bAtras = boton(NSMakeRect(12, 400, 40, 28), @"◀", self, @selector(subirNivel:));
     [bAtras setAutoresizingMask:NSViewMinYMargin];
     [v addSubview:bAtras];
-    ruta = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(56, 402, 300, 26) pullsDown:NO] autorelease];
+    ruta = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(56, 402, 200, 26) pullsDown:NO] autorelease];
     [ruta setTarget:self]; [ruta setAction:@selector(irARuta:)];
     [ruta setAutoresizingMask:NSViewMinYMargin];
     [v addSubview:ruta];
     {
         NSButton *b;
+        b = boton(NSMakeRect(264, 400, 100, 28), @"Montar", self, @selector(montar:));
+        [b setToolTip:@"Montar la compartida como disco del Finder (MacFUSE)"];
+        [b setAutoresizingMask:NSViewMinYMargin | NSViewMinXMargin]; [v addSubview:b];
         b = boton(NSMakeRect(364, 400, 90, 28), @"Subir…", self, @selector(subirFicheros:));
         [b setAutoresizingMask:NSViewMinYMargin | NSViewMinXMargin]; [v addSubview:b];
         b = boton(NSMakeRect(454, 400, 90, 28), @"Bajar…", self, @selector(bajarSeleccion:));
@@ -921,9 +924,62 @@ static FlyShare *app;
     [pool release];
 }
 
+/* ----- Montar en el Finder (fase 2, MacFUSE) ----- */
+
+- (void)montar:(id)sender
+{
+    NSString *c = compartida, *ayudante;
+    if (!c) {
+        NSInteger f = [tabla selectedRow];
+        if (f < 0) { [self avisar:@"Elige la compartida que quieres montar en el Finder."]; return; }
+        c = [[entradas objectAtIndex:f] objectForKey:@"nombre"];
+    }
+    if (![[NSFileManager defaultManager] fileExistsAtPath:@"/Library/Filesystems/fusefs.fs"]) {
+        [self avisar:@"Para montar en el Finder hace falta MacFUSE 2.0.3 (el último para Leopard PowerPC). "
+                     @"Instálalo y vuelve a probar; mientras, la ventana de FlyShare funciona sin él."];
+        return;
+    }
+    ayudante = [[NSBundle mainBundle] pathForAuxiliaryExecutable:@"flyshare-montar"];
+    if (!ayudante) { [self avisar:@"Falta flyshare-montar dentro de la app."]; return; }
+    [self lanzar:@selector(hiloMontar:) con:[NSArray arrayWithObjects:c, ayudante, nil]
+          texto:[NSString stringWithFormat:@"Montando «%@» en el Finder…", c] total:0];
+}
+
+- (void)hiloMontar:(NSArray *)arg
+{
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    NSString *c = [arg objectAtIndex:0], *error = nil, *punto, *icono;
+    NSTask *t = [[[NSTask alloc] init] autorelease];
+    NSPipe *entrada = [NSPipe pipe], *salida = [NSPipe pipe], *errores = [NSPipe pipe];
+    NSData *dSalida, *dErrores;
+    icono = [[NSBundle mainBundle] pathForResource:@"FlyShare" ofType:@"icns"];
+    [t setLaunchPath:[arg objectAtIndex:1]];
+    [t setArguments:[NSArray arrayWithObjects:servidor->ip, c, servidor->usuario, servidor->nombre, icono ? icono : nil, nil]];
+    [t setStandardInput:entrada]; [t setStandardOutput:salida]; [t setStandardError:errores];
+    [t launch];
+    /* La contraseña, por la entrada estándar: nunca en los argumentos, que se ven con ps */
+    [[entrada fileHandleForWriting] writeData:[[servidor->clave stringByAppendingString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding]];
+    [[entrada fileHandleForWriting] closeFile];
+    dSalida = [[salida fileHandleForReading] readDataToEndOfFile];
+    dErrores = [[errores fileHandleForReading] readDataToEndOfFile];
+    [t waitUntilExit];
+    punto = [[[[NSString alloc] initWithData:dSalida encoding:NSUTF8StringEncoding] autorelease]
+              stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if ([t terminationStatus] != 0 || ![punto length]) {
+        error = [[[[NSString alloc] initWithData:dErrores encoding:NSUTF8StringEncoding] autorelease]
+                  stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (![error length]) error = @"MacFUSE no ha podido montar la compartida.";
+    } else {
+        [[NSWorkspace sharedWorkspace] performSelectorOnMainThread:@selector(openFile:) withObject:punto waitUntilDone:NO];
+    }
+    [self acabar:error];
+    [pool release];
+}
+
 - (BOOL)validateMenuItem:(NSMenuItem *)m
 {
     SEL a = [m action];
+    if (a == @selector(montar:)) return !ocupado && (compartida != nil || [tabla numberOfSelectedRows] == 1);
     if (a == @selector(nuevaCarpeta:) || a == @selector(subirFicheros:)) return compartida != nil && !ocupado;
     if (a == @selector(eliminar:) || a == @selector(bajarSeleccion:))
         return compartida != nil && !ocupado && [tabla numberOfSelectedRows] > 0;
@@ -968,6 +1024,7 @@ static FlyShare *app;
     m = [[[NSMenu alloc] initWithTitle:@"Archivo"] autorelease];
     [self item:m titulo:@"Conectarse a un servidor…" accion:@selector(mostrarConectar:) tecla:@"k"];
     [self item:m titulo:@"Carpeta nueva" accion:@selector(nuevaCarpeta:) tecla:@"N"];
+    [self item:m titulo:@"Montar en el Finder" accion:@selector(montar:) tecla:@"M"];
     [m addItem:[NSMenuItem separatorItem]];
     [self item:m titulo:@"Subir…" accion:@selector(subirFicheros:) tecla:@"u"];
     [self item:m titulo:@"Bajar…" accion:@selector(bajarSeleccion:) tecla:@"d"];
