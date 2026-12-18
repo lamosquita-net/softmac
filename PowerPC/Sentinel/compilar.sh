@@ -35,7 +35,7 @@ mkdir -p $A/MacOS $A/Resources
 gcc-4.2 -arch ppc -isysroot $SDK $MIN -std=gnu99 -O2 -Wall -Werror -o $A/MacOS/Sentinel app/SentinelApp.m -framework Cocoa
 cp app/Info.plist $A/Info.plist
 plutil -lint $A/Info.plist
-cp recursos/barra-normal.png recursos/barra-bloqueo.png recursos/barra-pausa.png $A/Resources/
+cp recursos/barra-normal.png recursos/barra-bloqueo.png recursos/barra-pausa.png recursos/Sentinel.icns $A/Resources/
 
 # Comprobación: símbolos que la kext pide al kernel; todos deben estar en BSDKernel o Libkern.
 E=/System/Library/Extensions/System.kext/PlugIns

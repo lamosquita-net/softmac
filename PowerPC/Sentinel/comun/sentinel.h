@@ -5,8 +5,8 @@
 #ifndef SENTINEL_H
 #define SENTINEL_H
 
-#define CEN_VERSION        "0.3"
-#define CEN_VERSION_NUM    0x00000300
+#define CEN_VERSION        "0.4"
+#define CEN_VERSION_NUM    0x00000400
 #define CEN_CTL_NOMBRE     "net.softmac.sentinel"   /* control del kernel (PF_SYSTEM) */
 
 /* getsockopt(SYSPROTO_CONTROL, ...) sobre el control */

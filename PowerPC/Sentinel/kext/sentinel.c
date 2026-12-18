@@ -1,5 +1,5 @@
 /*
- * Sentinel 0.3, fase 3: reglas y aviso (la kext es la de la fase 2; solo cambia cuánto puede esperar).
+ * Sentinel 0.4: reglas y aviso (la kext es la de la fase 3; solo cambia el número de versión).
  *
  * Filtro de sockets global (KPI sflt, Tiger y Leopard) para TCP y UDP en IPv4 e IPv6. En cada conexión saliente
  * pregunta al servicio (sentineld, root) por el control del kernel y aplica su respuesta: permitir o denegar.
@@ -487,7 +487,7 @@ kern_return_t Sentinel_start(kmod_info_t *ki, void *d)
         printf(CEN_LOG CEN_VERSION " cargada pero INACTIVA (fallo al registrar filtros); se puede descargar\n");
         return KERN_SUCCESS;
     }
-    printf(CEN_LOG CEN_VERSION " cargada: fase 3, aplica las reglas y el aviso del servicio; sin servicio, permite todo\n");
+    printf(CEN_LOG CEN_VERSION " cargada: aplica las reglas y el aviso del servicio; sin servicio, permite todo\n");
     return KERN_SUCCESS;
 }
 

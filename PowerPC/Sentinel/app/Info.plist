@@ -6,6 +6,8 @@
 	<string>Spanish</string>
 	<key>CFBundleExecutable</key>
 	<string>Sentinel</string>
+	<key>CFBundleIconFile</key>
+	<string>Sentinel</string>
 	<key>CFBundleIdentifier</key>
 	<string>net.softmac.sentinel.app</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -15,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.3</string>
+	<string>0.4</string>
 	<key>CFBundleVersion</key>
-	<string>0.3</string>
+	<string>0.4</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>10.4</string>
 	<key>LSUIElement</key>
