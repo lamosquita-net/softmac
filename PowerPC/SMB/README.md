@@ -41,4 +41,4 @@ build/prueba-smb smb://usuario@servidor/       # prueba en Terminal: compartidas
 montar. `libsmb2/config.h` sustituye al que genera CMake. El icono: `recursos/` (`hacer-icns.py`).
 
 Nuestro código, licencia MIT (`../LICENSE`). libsmb2 va enlazada en estático (LGPL 2.1): su código y este guion
-permiten volver a enlazar la app con otra libsmb2.
+permiten volver a enlazar la app con otra libsmb2. Cada release lleva adjunto el tarball exacto de libsmb2 compilado.
