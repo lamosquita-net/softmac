@@ -4,16 +4,22 @@ Leopard solo habla SMB1 (Samba 3.0.25), que los NAS y servidores actuales ya no 
 ellos por SMB 2.0.2 a 3.1.1, con firma y cifrado, usando [libsmb2](https://github.com/sahlberg/libsmb2) 7.0.0
 (LGPL 2.1), compilada en estático con su propia criptografía: sin Kerberos ni el OpenSSL 0.9.7 del sistema.
 
-Requisitos: Mac OS X 10.5 Leopard (o Sorbet Leopard) en PowerPC. Para montar en el Finder, además,
-[MacFUSE 2.0.3](https://code.google.com/archive/p/macfuse/) (código abierto, el último para Leopard PowerPC).
+Requisitos: Mac OS X 10.5 Leopard (o Sorbet Leopard) en PowerPC. Para montar en el Finder, además, nuestro
+FlyFUSE (`PowerPC/FlyFUSE`) o [MacFUSE 2.0.3](https://code.google.com/archive/p/macfuse/), el último de Google
+para Leopard PowerPC.
 
 ## Qué hace
 
+- **Servidores y discos guardados** (0.2), como los favoritos de «Conectarse al servidor» del Finder: la ventana
+  principal lista cada servidor y cada compartida que has montado, con su usuario; la contraseña va al llavero. Con
+  un clic se navega o se monta sin volver a escribir nada, y la casilla «Al abrir» monta esa compartida al abrir
+  FlyShare. Se pueden tener abiertos varios servidores a la vez. Si la contraseña ha cambiado, sale la hoja de
+  conectar ya rellena, solo para corregirla.
 - **Conectar** por nombre DNS, Bonjour (`nombre.local`), NetBIOS (con `nmblookup`) o dirección; siempre por IPv4.
-  Contraseña en el llavero (opcional) y últimos servidores recordados.
+  También vale `smb://servidor/compartida`.
 - **Navegar** por las compartidas y sus carpetas; **subir** y **bajar** ficheros y carpetas (también arrastrando),
   con progreso y «Cancelar»; carpeta nueva y renombrar.
-- **Montar en el Finder** (con MacFUSE): la compartida aparece como un disco y cualquier programa abre y guarda en
+- **Montar en el Finder** (con FlyFUSE o MacFUSE): la compartida aparece como un disco y cualquier programa abre y guarda en
   ella. Lo sirve `flyshare-montar`, dentro de la app; la contraseña le llega por la entrada estándar, nunca en los
   argumentos. Se expulsa como cualquier disco. Sin ficheros «._» en el servidor.
 - **Nada se borra en el servidor ni se sustituye sin avisar.** Eliminar (y vaciar la papelera del Finder en un disco
@@ -27,7 +33,8 @@ Requisitos: Mac OS X 10.5 Leopard (o Sorbet Leopard) en PowerPC. Para montar en 
 |---|---|---|
 | 0 | libsmb2 en Leopard PowerPC y `prueba-smb` | Probada en el G5 contra Samba con SMB 3.1.1 |
 | 1 | App: conectar, navegar, subir, bajar, renombrar, papelera | Probada en el G5 |
-| 2 | Montar en el Finder con MacFUSE 2.0.3 | Probada en el G5 |
+| 2 | Montar en el Finder con MacFUSE 2.0.3 | Probada en el G5 (también con FlyFUSE) |
+| 3 | 0.2: servidores y discos guardados, varios servidores a la vez, montar al abrir | En prueba en el G5 |
 
 ## Compilar
 
