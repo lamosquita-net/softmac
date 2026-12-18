@@ -1,0 +1,37 @@
+Sentinel 0.4: cortafuegos de salida por aplicación para Mac OS X Leopard (10.5) en PowerPC
+=========================================================================================
+
+Sentinel vigila las conexiones que salen de tu Mac. Cuando un programa sin regla quiere conectarse, te pregunta
+si lo permites o lo deniegas, una vez o para siempre.
+
+Instalar
+--------
+1. Haz doble clic en «Instalar Sentinel 0.4.pkg». Pide la contraseña de administrador: Sentinel instala una
+   extensión del kernel y un servicio que arranca con el Mac.
+2. Al terminar se abre Sentinel (el escudo de la barra de menús) y te pregunta cómo quieres que funcione.
+No hace falta reiniciar. Si actualizas, tus reglas se conservan.
+
+Usar
+----
+- El aviso: Permitir o Denegar; con «Recordar», se guarda como regla (para cualquier destino o solo ese).
+- Menú del escudo: pausar (se permite todo), Reglas… (añadir, editar, eliminar y ordenar), Ajustes… y el registro.
+- Gana la primera regla que encaja.
+
+Si algo va mal
+--------------
+Sentinel deja pasar todo si su servicio no está o no contesta: nunca deja el Mac sin red por un fallo suyo.
+Para pararlo del todo, «Desinstalar Sentinel».
+
+Desinstalar
+-----------
+Abre «Desinstalar Sentinel». Lo instalado (con tus reglas y el registro) va a la Papelera; no se borra nada.
+
+Dónde está
+----------
+/Applications/Sentinel.app
+/Library/Application Support/Sentinel/   (extensión, servicio, reglas.txt y ajustes.txt)
+/Library/LaunchDaemons/net.softmac.sentinel.plist
+/Library/Logs/Sentinel/conexiones.txt    (el registro; a 1 MB pasa a conexiones.txt.1)
+
+Requisitos: Mac OS X 10.5 Leopard (o Sorbet Leopard) en PowerPC G4 o G5. Tiger aún no.
+Código y licencia MIT: https://github.com/lamosquita-net/softmac/tree/main/PowerPC/Sentinel

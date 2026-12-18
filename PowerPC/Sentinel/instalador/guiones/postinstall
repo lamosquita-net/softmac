@@ -1,0 +1,29 @@
+#!/bin/sh
+# Sentinel: deja los permisos que exige el sistema, conserva las reglas si ya había, arranca el servicio y abre la app.
+S="/Library/Application Support/Sentinel"
+P=/Library/LaunchDaemons/net.softmac.sentinel.plist
+# Las carpetas del sistema, con los permisos que tenían antes de instalar
+if [ -f /var/run/sentinel-permisos.txt ]; then
+    while read -r modo duenos ruta; do
+        case "$modo" in ''|*[!0-7]*) continue;; esac
+        case "$duenos" in *[!A-Za-z0-9_:.-]*) continue;; esac
+        case "$ruta" in /|/Applications|/Library|"/Library/Application Support") chmod "$modo" "$ruta"; chown "$duenos" "$ruta";; esac
+    done < /var/run/sentinel-permisos.txt
+    mv /var/run/sentinel-permisos.txt /var/run/sentinel-permisos-usados.txt
+fi
+install -o root -g wheel -m 644 "$S/net.softmac.sentinel.plist" "$P"
+mkdir -p /Library/Logs/Sentinel
+[ -f "$S/reglas.txt" ] || cp "$S/reglas-ejemplo.txt" "$S/reglas.txt"
+chown -R root:wheel "$S" /Library/Logs/Sentinel
+chmod -R go-w "$S" /Library/Logs/Sentinel
+chmod 644 "$P" "$S/reglas.txt"
+chown -R root:admin /Applications/Sentinel.app
+chmod -R go-w /Applications/Sentinel.app
+launchctl load -w "$P"
+# La app, en la sesión de quien está delante (no como root)
+U=$(stat -f %Su /dev/console)
+L=$(ps -axo pid=,comm= | awk '$2 ~ /loginwindow$/ {print $1; exit}')
+if [ -n "$U" ] && [ "$U" != root ] && [ -n "$L" ]; then
+    launchctl bsexec "$L" sudo -u "$U" /usr/bin/open /Applications/Sentinel.app 2>/dev/null
+fi
+exit 0

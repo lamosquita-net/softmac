@@ -4,7 +4,9 @@
  * en la sesión de quien está delante) está conectada, se lo pregunta a la persona; si no contesta en 55 s, o no hay
  * app, se permite una vez.
  *
- *   sudo sentineld -r reglas.txt [-o registro.txt]   aplica las reglas
+ *   sudo sentineld -r reglas.txt [-a ajustes.txt] [-k Sentinel.kext] [-o registro.txt]
+ *                                                     aplica las reglas (-k: carga antes la kext si no lo está;
+ *                                                     -a: ajustes que se cambian desde la app; el registro se rota a 1 MB)
  *   sudo sentineld [-o registro.txt]                  solo observa (la kext lo permite todo, como en la fase 1)
  *   sudo sentineld -e                                 estado de la kext
  *   sentineld -p reglas.txt                           comprueba el fichero de reglas y sale (no hace falta root)
@@ -18,6 +20,8 @@
  *   destino: *  |  1.2.3.4[/bits]  |  [2001:db8::1][/bits], cada uno con «:puerto» opcional (*:443 = cualquiera, puerto 443)
  *   ruta:    ruta completa del ejecutable, con espacios y sin comillas; «*» al final = todo lo que empiece así
  * Gana la primera regla que encaja. Si ninguna encaja: se pregunta (con la app) o se permite (sin ella), sin caché.
+ * Desde la app se pueden añadir, cambiar, borrar y reordenar reglas: el servicio reescribe el fichero conservando los
+ * comentarios, y cambia los ajustes (qué hacer si nadie contesta a un aviso).
  */
 #include <stdio.h>
 #include <stdarg.h>
@@ -38,6 +42,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <fcntl.h>
 #include <libproc.h>
 #include "../comun/sentinel.h"
@@ -114,47 +119,53 @@ static int leer_destino(char *t, struct regla *r)
     return 1;
 }
 
+/* Una línea del fichero. 1 = regla (en *r), 0 = vacía o comentario, -1 = error (en *error). Modifica la línea. */
+static int leer_regla(char *p, struct regla *r, const char **error)
+{
+    char *accion, *t;
+    size_t l = strlen(p);
+
+    while (l && (p[l - 1] == '\n' || p[l - 1] == '\r' || p[l - 1] == ' ' || p[l - 1] == '\t')) p[--l] = 0;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p == 0 || *p == '#') return 0;
+    memset(r, 0, sizeof(*r));
+    accion = p;
+    while (*p && *p != ' ' && *p != '\t') p++;
+    if (*p) *p++ = 0;
+    while (*p == ' ' || *p == '\t') p++;
+    if (strcmp(accion, "permitir") == 0) r->deniega = 0;
+    else if (strcmp(accion, "denegar") == 0) r->deniega = 1;
+    else { *error = "acción desconocida (permitir o denegar)"; return -1; }
+    if (*p && *p != '/') {
+        t = p;
+        while (*p && *p != ' ' && *p != '\t') p++;
+        if (*p) *p++ = 0;
+        while (*p == ' ' || *p == '\t') p++;
+        if (!leer_destino(t, r)) { *error = "destino no válido"; return -1; }
+    }
+    if (*p != '/') { *error = "falta la ruta completa del programa"; return -1; }
+    l = strlen(p);
+    if (l >= sizeof(r->ruta)) { *error = "ruta demasiado larga"; return -1; }
+    if (p[l - 1] == '*') { r->prefijo = 1; p[--l] = 0; }
+    memcpy(r->ruta, p, l + 1);
+    return 1;
+}
+
 /* Devuelve el número de reglas, o -1 si el fichero falta o tiene errores (entonces no cambia las reglas en uso). */
 static int cargar_reglas(const char *fichero, FILE *errores_a)
 {
     FILE *f = fopen(fichero, "r");
     char linea[2048];
-    int n = 0, cap = 0, cuantas = 0, errores = 0;
-    struct regla *nuevas = NULL;
+    int n = 0, cap = 0, cuantas = 0, errores = 0, k;
+    struct regla *nuevas = NULL, r;
+    const char *error = "";
 
     if (!f) { fprintf(errores_a, "# %s: %s\n", fichero, strerror(errno)); return -1; }
     while (fgets(linea, sizeof(linea), f)) {
-        char *p = linea, *accion, *t;
-        struct regla r;
-        size_t l;
-
         n++;
-        l = strlen(p);
-        while (l && (p[l - 1] == '\n' || p[l - 1] == '\r' || p[l - 1] == ' ' || p[l - 1] == '\t')) p[--l] = 0;
-        while (*p == ' ' || *p == '\t') p++;
-        if (*p == 0 || *p == '#') continue;
-
-        memset(&r, 0, sizeof(r));
+        if ((k = leer_regla(linea, &r, &error)) == 0) continue;
+        if (k < 0) { fprintf(errores_a, "# %s:%d: %s\n", fichero, n, error); errores++; continue; }
         r.linea = n;
-        accion = p;
-        while (*p && *p != ' ' && *p != '\t') p++;
-        if (*p) *p++ = 0;
-        while (*p == ' ' || *p == '\t') p++;
-        if (strcmp(accion, "permitir") == 0) r.deniega = 0;
-        else if (strcmp(accion, "denegar") == 0) r.deniega = 1;
-        else { fprintf(errores_a, "# %s:%d: acción «%s» desconocida (permitir o denegar)\n", fichero, n, accion); errores++; continue; }
-        if (*p && *p != '/') {
-            t = p;
-            while (*p && *p != ' ' && *p != '\t') p++;
-            if (*p) *p++ = 0;
-            while (*p == ' ' || *p == '\t') p++;
-            if (!leer_destino(t, &r)) { fprintf(errores_a, "# %s:%d: destino no válido\n", fichero, n); errores++; continue; }
-        }
-        if (*p != '/') { fprintf(errores_a, "# %s:%d: falta la ruta completa del programa\n", fichero, n); errores++; continue; }
-        l = strlen(p);
-        if (l >= sizeof(r.ruta)) { fprintf(errores_a, "# %s:%d: ruta demasiado larga\n", fichero, n); errores++; continue; }
-        if (p[l - 1] == '*') { r.prefijo = 1; p[--l] = 0; }
-        memcpy(r.ruta, p, l + 1);
         if (cuantas == cap) {
             struct regla *m = realloc(nuevas, sizeof(*nuevas) * (size_t)(cap = cap ? cap * 2 : 32));
             if (!m) { fprintf(errores_a, "# sin memoria\n"); errores++; break; }
@@ -254,6 +265,27 @@ static int conectar(void)
     return s;
 }
 
+/* ¿Está cargada la kext? */
+static int hay_kext(void)
+{
+    struct ctl_info info;
+    int s = socket(PF_SYSTEM, SOCK_DGRAM, SYSPROTO_CONTROL), ok;
+    if (s < 0) return 0;
+    memset(&info, 0, sizeof(info));
+    strncpy(info.ctl_name, CEN_CTL_NOMBRE, sizeof(info.ctl_name));
+    ok = ioctl(s, CTLIOCGINFO, &info) == 0;
+    close(s);
+    return ok;
+}
+
+static void cargar_kext(const char *kext)
+{
+    int st;
+    pid_t p = fork();
+    if (p == 0) { execl("/sbin/kextload", "kextload", kext, (char *)NULL); _exit(127); }
+    if (p > 0) waitpid(p, &st, 0);
+}
+
 static int estado(int s, struct cen_estado *e)
 {
     socklen_t n = sizeof(*e);
@@ -315,7 +347,13 @@ static void responder(int s, uint32_t id, uint8_t veredicto, uint8_t para_todo)
  * Socket local SOCK_APP, una línea de texto por mensaje (UTF-8; la ruta va siempre al final de la línea).
  *   servicio → app (campos separados por tabuladores):  HOLA <versión> <registro> <reglas>      PREGUNTA <id> <pid> <TCP|UDP> <dirección> <puerto> <ruta>
  *                    CADUCADA <id>      DENEGADA <ruta>      PAUSA <segundos que quedan; 0 = hasta reactivar>    ACTIVO
+ *                    AJUSTES <configurado si|no> <sin respuesta: permitir|denegar>
+ *                    REGLAS_INICIO, REGLA <texto> (una por regla, en orden), REGLAS_FIN      ERROR <texto para la persona>
  *   app → servicio:  RESPUESTA <id> permitir|denegar no|todo|destino      PAUSA <segundos; 0 = hasta reactivar>    REANUDAR
+ *                    REGLAS      AJUSTE <clave> <valor>      con tabuladores, i = número de regla desde 0:
+ *                    BORRAR i <texto>   CAMBIAR i <texto> <nuevo>   ANADIR i <nuevo> (i fuera de rango = al final)
+ *                    MOVER i <texto> arriba|abajo        (<texto> es la regla tal como la ve la app: si no coincide, no se toca;
+ *                    tras sus cambios, la app pide REGLAS para ver cómo han quedado)
  * Solo se acepta a root o al dueño de la consola (quien está delante), y una app a la vez (la última que llega). */
 #define SOCK_APP        "/var/run/sentinel.sock"
 #define ESPERA_APP_MS   60000   /* lo que la kext espera con la app conectada */
@@ -324,10 +362,11 @@ static void responder(int s, uint32_t id, uint8_t veredicto, uint8_t para_todo)
 #define POR_GRUPO       24      /* conexiones de un programa esperando la misma respuesta */
 
 static int escucha = -1, app = -1;
-static char app_buf[4096];
+static char app_buf[8192];
 static size_t app_len;
-static const char *fichero_reglas, *salida;
+static const char *fichero_reglas, *fichero_ajustes, *salida;
 static FILE *registro;
+static int deniega_sin_respuesta, configurado;   /* ajustes: qué hacer si nadie contesta; ¿ya pasó la bienvenida? */
 static int en_pausa;
 static time_t fin_pausa;             /* 0 = hasta reactivar */
 static uint32_t ultimo_grupo;
@@ -471,6 +510,211 @@ static void guardar_regla(int s, const struct grupo *g, int deniega, int con_des
     if (registro) fprintf(registro, "# regla nueva desde el aviso: %s %s%s\n", deniega ? "denegar" : "permitir", dest, g->ruta);
 }
 
+/* ---------- cambios desde la app: reglas y ajustes ---------- */
+
+static int ruta_limpia(const char *r);
+
+/* Escribe un fichero entero de forma atómica (uno nuevo al lado y rename), con los permisos de siempre (root, 0644). */
+static int escribir_atomico(const char *fichero, char **ls, int n)
+{
+    char tmp[1100];
+    FILE *f;
+    int i, ok = 1;
+    if (snprintf(tmp, sizeof(tmp), "%s.nuevo", fichero) >= (int)sizeof(tmp)) return 0;
+    if (!(f = fopen(tmp, "w"))) return 0;
+    for (i = 0; i < n; i++) if (fprintf(f, "%s\n", ls[i]) < 0) ok = 0;
+    if (fflush(f) != 0 || fsync(fileno(f)) != 0) ok = 0;
+    fchmod(fileno(f), 0644);
+    if (fclose(f) != 0) ok = 0;
+    return ok && rename(tmp, fichero) == 0;
+}
+
+/* El fichero de reglas como líneas sin el salto final. Devuelve cuántas, o -1. */
+static int leer_lineas(const char *fichero, char ***ls)
+{
+    FILE *f = fopen(fichero, "r");
+    char l[2048];
+    int n = 0, cap = 0;
+    *ls = NULL;
+    if (!f) return -1;
+    while (fgets(l, sizeof(l), f)) {
+        size_t k = strlen(l);
+        while (k && (l[k - 1] == '\n' || l[k - 1] == '\r')) l[--k] = 0;
+        if (n == cap) {
+            char **m = realloc(*ls, sizeof(char *) * (size_t)(cap = cap ? cap * 2 : 64));
+            if (!m) break;
+            *ls = m;
+        }
+        (*ls)[n++] = strdup(l);
+    }
+    fclose(f);
+    return n;
+}
+
+static void liberar_lineas(char **ls, int n)
+{
+    int i;
+    for (i = 0; i < n; i++) free(ls[i]);
+    free(ls);
+}
+
+/* El texto de una línea sin espacios al principio ni al final: así se enseña y así se compara */
+static void recortar(const char *l, char *buf, size_t n)
+{
+    size_t k;
+    while (*l == ' ' || *l == '\t') l++;
+    strlcpy(buf, l, n);
+    k = strlen(buf);
+    while (k && (buf[k - 1] == ' ' || buf[k - 1] == '\t' || buf[k - 1] == '\r')) buf[--k] = 0;
+}
+
+static int es_regla(const char *l)
+{
+    char b[2048];
+    struct regla r;
+    const char *e;
+    strlcpy(b, l, sizeof(b));
+    return leer_regla(b, &r, &e) == 1;
+}
+
+/* Línea del fichero que corresponde a la regla número i (contando desde 0), o -1 */
+static int linea_de(char **ls, int n, int i)
+{
+    int k;
+    for (k = 0; k < n; k++) if (es_regla(ls[k]) && i-- == 0) return k;
+    return -1;
+}
+
+static void enviar_reglas(void)
+{
+    char **ls, b[2048], limpia[2048];
+    int n = fichero_reglas ? leer_lineas(fichero_reglas, &ls) : -1, k;
+    if (n < 0) { a_la_app("ERROR\tNo puedo leer el fichero de reglas."); return; }
+    a_la_app("REGLAS_INICIO");
+    for (k = 0; k < n && app >= 0; k++) {
+        if (!es_regla(ls[k])) continue;
+        recortar(ls[k], b, sizeof(b));
+        sin_control(b, limpia, sizeof(limpia));
+        a_la_app("REGLA\t%s", limpia);
+    }
+    a_la_app("REGLAS_FIN");
+    liberar_lineas(ls, n);
+}
+
+/* Comprueba el texto de una regla que llega de la app. NULL si vale, o el motivo. */
+static const char *regla_valida(const char *texto)
+{
+    char b[2048];
+    struct regla r;
+    const char *e = "";
+    int k;
+    if (!ruta_limpia(texto)) return "la regla tiene caracteres de control";
+    if (strlen(texto) >= sizeof(b)) return "la regla es demasiado larga";
+    strlcpy(b, texto, sizeof(b));
+    k = leer_regla(b, &r, &e);
+    return k == 1 ? NULL : k == 0 ? "la regla está vacía" : e;
+}
+
+/* BORRAR i viejo | CAMBIAR i viejo nuevo | ANADIR i nuevo | MOVER i viejo arriba|abajo   (campos con tabuladores) */
+static void cambiar_reglas(int s, char *op)
+{
+    char *campo[5], **ls, actual[2048], *p = op;
+    const char *error = NULL;
+    int nc = 0, n, i, k = -1, k2;
+
+    while (nc < 5 && p) { campo[nc++] = p; if ((p = strchr(p, '\t')) != NULL) *p++ = 0; }
+    if (!fichero_reglas || (n = leer_lineas(fichero_reglas, &ls)) < 0) { a_la_app("ERROR\tNo puedo leer el fichero de reglas."); return; }
+    i = nc > 1 ? atoi(campo[1]) : -1;
+    if (strcmp(campo[0], "ANADIR") != 0) {
+        if (nc < 3 || (k = linea_de(ls, n, i)) < 0) error = "esa regla ya no está";
+        else {
+            recortar(ls[k], actual, sizeof(actual));
+            if (strcmp(actual, campo[2]) != 0) error = "las reglas han cambiado mientras tanto";
+        }
+    }
+    if (!error && strcmp(campo[0], "BORRAR") == 0) {
+        if (registro) fprintf(registro, "# regla borrada desde la app: %s\n", ls[k]);
+        free(ls[k]);
+        memmove(ls + k, ls + k + 1, sizeof(char *) * (size_t)(n - k - 1));
+        n--;
+    } else if (!error && strcmp(campo[0], "CAMBIAR") == 0) {
+        if (nc < 4) error = "falta la regla nueva";
+        else if ((error = regla_valida(campo[3])) == NULL) {
+            if (registro) fprintf(registro, "# regla cambiada desde la app: %s → %s\n", ls[k], campo[3]);
+            free(ls[k]);
+            ls[k] = strdup(campo[3]);
+        }
+    } else if (!error && strcmp(campo[0], "ANADIR") == 0) {
+        char **m;
+        if (nc < 3) error = "falta la regla nueva";
+        else if ((error = regla_valida(campo[2])) == NULL) {
+            if ((k = linea_de(ls, n, i)) < 0) k = n;                  /* después de la última */
+            if ((m = realloc(ls, sizeof(char *) * (size_t)(n + 1))) == NULL) error = "sin memoria";
+            else {
+                ls = m;
+                memmove(ls + k + 1, ls + k, sizeof(char *) * (size_t)(n - k));
+                ls[k] = strdup(campo[2]);
+                n++;
+                if (registro) fprintf(registro, "# regla añadida desde la app: %s\n", campo[2]);
+            }
+        }
+    } else if (!error && strcmp(campo[0], "MOVER") == 0) {
+        int arriba = nc > 3 && strcmp(campo[3], "arriba") == 0;
+        if ((k2 = linea_de(ls, n, arriba ? i - 1 : i + 1)) < 0 || i - (arriba ? 1 : 0) < 0) error = "ya está en el extremo";
+        else { char *t = ls[k]; ls[k] = ls[k2]; ls[k2] = t; }
+    } else if (!error) {
+        error = "orden desconocida";
+    }
+    if (!error && !escribir_atomico(fichero_reglas, ls, n)) error = "no puedo escribir el fichero de reglas";
+    liberar_lineas(ls, n);
+    if (error) a_la_app("ERROR\tNo se ha cambiado: %s.", error);
+    else if (cargar_reglas(fichero_reglas, registro ? registro : stderr) >= 0) setsockopt(s, SYSPROTO_CONTROL, CEN_OPT_OLVIDAR, NULL, 0);
+    if (registro) fflush(registro);
+    /* La lista no se manda sola: la app la pide (REGLAS) al acabar sus cambios, que pueden ser muchos seguidos */
+}
+
+static void leer_ajustes(void)
+{
+    FILE *f;
+    char l[256], clave[64], valor[64];
+    deniega_sin_respuesta = 0;
+    configurado = 0;
+    if (!fichero_ajustes || !(f = fopen(fichero_ajustes, "r"))) return;
+    while (fgets(l, sizeof(l), f)) {
+        if (sscanf(l, "%63s %63s", clave, valor) != 2 || clave[0] == '#') continue;
+        if (strcmp(clave, "sin_respuesta") == 0) deniega_sin_respuesta = strcmp(valor, "denegar") == 0;
+        else if (strcmp(clave, "configurado") == 0) configurado = strcmp(valor, "si") == 0;
+    }
+    fclose(f);
+}
+
+static void enviar_ajustes(void)
+{
+    a_la_app("AJUSTES\t%s\t%s", configurado ? "si" : "no", deniega_sin_respuesta ? "denegar" : "permitir");
+}
+
+/* AJUSTE clave valor */
+static void cambiar_ajuste(char *op)
+{
+    char *clave = strchr(op, '\t'), *valor;
+    char l1[64], l2[64], *ls[3];
+    if (!clave || !(valor = strchr(++clave, '\t'))) return;
+    *valor++ = 0;
+    if (strcmp(clave, "sin_respuesta") == 0 && (strcmp(valor, "permitir") == 0 || strcmp(valor, "denegar") == 0))
+        deniega_sin_respuesta = valor[0] == 'd';
+    else if (strcmp(clave, "configurado") == 0 && strcmp(valor, "si") == 0)
+        configurado = 1;
+    else { a_la_app("ERROR\tAjuste desconocido."); return; }
+    snprintf(l1, sizeof(l1), "sin_respuesta %s", deniega_sin_respuesta ? "denegar" : "permitir");
+    snprintf(l2, sizeof(l2), "configurado %s", configurado ? "si" : "no");
+    ls[0] = "# Sentinel: ajustes (los cambia Sentinel.app)";
+    ls[1] = l1;
+    ls[2] = l2;
+    if (!fichero_ajustes || !escribir_atomico(fichero_ajustes, ls, 3)) a_la_app("ERROR\tNo puedo guardar los ajustes.");
+    if (registro) { fprintf(registro, "# ajuste desde la app: %s %s\n", clave, valor); fflush(registro); }
+    enviar_ajustes();
+}
+
 static void pausar(int s, long seg)
 {
     en_pausa = 1;
@@ -510,6 +754,12 @@ static void linea_de_la_app(int s, char *l)
         pausar(s, seg);
     } else if (strcmp(l, "REANUDAR") == 0) {
         if (en_pausa) reanudar(s);
+    } else if (strcmp(l, "REGLAS") == 0) {
+        enviar_reglas();
+    } else if (strncmp(l, "AJUSTE\t", 7) == 0) {
+        cambiar_ajuste(l);
+    } else if (!strncmp(l, "BORRAR\t", 7) || !strncmp(l, "CAMBIAR\t", 8) || !strncmp(l, "ANADIR\t", 7) || !strncmp(l, "MOVER\t", 6)) {
+        cambiar_reglas(s, l);
     }
 }
 
@@ -530,8 +780,13 @@ static void aceptar_app(int s)
     if (app >= 0) cerrar_app(s, "llega otra");
     app = c;
     app_len = 0;
+    {
+        int b = 256 * 1024;     /* la lista de reglas va de golpe: que quepa sin bloquear */
+        setsockopt(c, SOL_SOCKET, SO_SNDBUF, &b, sizeof(b));
+    }
     setsockopt(s, SYSPROTO_CONTROL, CEN_OPT_ESPERA, &ms, sizeof(ms));
     a_la_app("HOLA\t%s\t%s\t%s", CEN_VERSION, salida ? salida : "-", fichero_reglas ? fichero_reglas : "-");
+    enviar_ajustes();
     if (en_pausa) a_la_app("PAUSA\t%ld", fin_pausa ? (long)(fin_pausa - time(NULL)) : 0L);
     if (registro) { fprintf(registro, "# app de la barra de menús conectada (uid %d)\n", (int)uid); fflush(registro); }
 }
@@ -582,8 +837,9 @@ static void caducar(int s)
     for (i = 0; i < GRUPOS; i++) {
         if (grupos[i].usado && ahora - grupos[i].desde >= CADUCA_SEG) {
             a_la_app("CADUCADA\t%u", grupos[i].id);
-            if (registro) fprintf(registro, "# aviso sin respuesta en %d s: se permite esta vez a %s\n", CADUCA_SEG, grupos[i].ruta);
-            soltar_grupo(s, &grupos[i], CEN_PERMITE, 0);
+            if (registro) fprintf(registro, "# aviso sin respuesta en %d s: se %s esta vez a %s\n", CADUCA_SEG,
+                                  deniega_sin_respuesta ? "deniega" : "permite", grupos[i].ruta);
+            soltar_grupo(s, &grupos[i], deniega_sin_respuesta ? CEN_DENIEGA : CEN_PERMITE, 0);
         }
     }
     if (en_pausa && fin_pausa && ahora >= fin_pausa) reanudar(s);
@@ -591,19 +847,21 @@ static void caducar(int s)
 
 int main(int argc, char **argv)
 {
-    const char *probar = NULL;
+    const char *probar = NULL, *kext = NULL;
     int solo_estado = 0, o, s, n, maxfd;
     FILE *f = stdout;
     struct cen_estado e;
     uint32_t perdidas_vistas;
     static struct cen_conexion buf[64];
 
-    while ((o = getopt(argc, argv, "o:r:p:eh")) != -1) {
+    while ((o = getopt(argc, argv, "o:r:a:k:p:eh")) != -1) {
         if (o == 'o') salida = optarg;
+        else if (o == 'a') fichero_ajustes = optarg;
+        else if (o == 'k') kext = optarg;
         else if (o == 'r') fichero_reglas = optarg;
         else if (o == 'p') probar = optarg;
         else if (o == 'e') solo_estado = 1;
-        else { fprintf(stderr, "Uso: sudo %s [-r reglas] [-o registro] | -e | -p reglas\n", argv[0]); return 2; }
+        else { fprintf(stderr, "Uso: sudo %s [-r reglas] [-a ajustes] [-k kext] [-o registro] | -e | -p reglas\n", argv[0]); return 2; }
     }
     if (probar) {
         int i;
@@ -624,6 +882,8 @@ int main(int argc, char **argv)
         return 0;
     }
     if (fichero_reglas && cargar_reglas(fichero_reglas, stderr) < 0) return 1;
+    leer_ajustes();
+    if (kext && !hay_kext()) cargar_kext(kext);
     if ((s = conectar()) < 0) return 1;
     if (!estado(s, &e)) { fprintf(stderr, "La kext no contesta al estado.\n"); return 1; }
     if (solo_estado) {
@@ -655,7 +915,8 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN);
     fprintf(f, "# Sentinel servicio %s (pid %d): empieza; %s\n", CEN_VERSION, (int)getpid(),
             fichero_reglas ? "aplica las reglas" : "solo observa");
-    if (fichero_reglas) fprintf(f, "# %d reglas de %s\n", nreglas, fichero_reglas);
+    if (fichero_reglas) fprintf(f, "# %d reglas de %s; sin respuesta a un aviso: %s\n", nreglas, fichero_reglas,
+                                deniega_sin_respuesta ? "se deniega" : "se permite");
     fflush(f);
     perdidas_vistas = e.perdidas;
 
@@ -721,6 +982,17 @@ int main(int argc, char **argv)
             perdidas_vistas = e.perdidas;
         }
         fflush(f);
+        /* Rotación: a 1 MB, el registro pasa a «.1» (sustituye al anterior) y se empieza otro */
+        if (salida && ftell(f) > 1024 * 1024) {
+            char viejo[1100];
+            FILE *nuevo;
+            snprintf(viejo, sizeof(viejo), "%s.1", salida);
+            if (rename(salida, viejo) == 0 && (nuevo = fopen(salida, "a")) != NULL) {
+                fclose(f);
+                f = registro = nuevo;
+                fprintf(f, "# registro anterior en %s\n", viejo);
+            }
+        }
     }
     soltar_todos(s);
     if (app >= 0) close(app);

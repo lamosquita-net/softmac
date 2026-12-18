@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>net.softmac.sentinel</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Library/Application Support/Sentinel/sentineld</string>
+		<string>-k</string>
+		<string>/Library/Application Support/Sentinel/Sentinel.kext</string>
+		<string>-r</string>
+		<string>/Library/Application Support/Sentinel/reglas.txt</string>
+		<string>-a</string>
+		<string>/Library/Application Support/Sentinel/ajustes.txt</string>
+		<string>-o</string>
+		<string>/Library/Logs/Sentinel/conexiones.txt</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+	<key>StandardErrorPath</key>
+	<string>/Library/Logs/Sentinel/errores.txt</string>
+</dict>
+</plist>

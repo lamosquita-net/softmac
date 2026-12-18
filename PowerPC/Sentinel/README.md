@@ -1,7 +1,11 @@
 # Sentinel: cortafuegos de salida por aplicación
 
-Para Mac OS X 10.5 Leopard (también Sorbet Leopard) y 10.4 Tiger en PowerPC. Hace lo que LuLu o Little Snitch en
-macOS moderno: saber qué programa se conecta a dónde y permitirlo o denegarlo.
+Para Mac OS X 10.5 Leopard (también Sorbet Leopard) en PowerPC (G4 y G5). Hace lo que LuLu o Little Snitch en
+macOS moderno: saber qué programa se conecta a dónde y permitirlo o denegarlo. Tiger, más adelante.
+
+**Descarga:** `Sentinel-0.4.dmg` en la [release sentinel-0.4](https://github.com/lamosquita-net/softmac/releases/tag/sentinel-0.4).
+Doble clic en «Instalar Sentinel 0.4.pkg» (pide la contraseña de administrador; no hace falta reiniciar). Para
+quitarlo, «Desinstalar Sentinel», en el mismo DMG: lleva todo a la Papelera, sin borrar nada.
 
 ## Diseño
 
@@ -9,8 +13,8 @@ macOS moderno: saber qué programa se conecta a dónde y permitirlo o denegarlo.
 |---|---|
 | `kext/` | Filtro de sockets global (KPI `sflt`, desde Tiger) para TCP y UDP en IPv4 e IPv6. Pregunta al servicio y aplica su respuesta: el mínimo código posible dentro del kernel |
 | `servicio/` (`sentineld`) | Programa de root: contesta según el fichero de reglas y escribe el registro de conexiones |
-| `app/` (`Sentinel.app`) | Barra de menús y aviso «Permitir / Denegar», en la sesión de quien está delante, sin root |
-| (fase 4) panel | Panel de preferencias, instalador (DMG) y carga al arrancar |
+| `app/` (`Sentinel.app`) | Barra de menús, aviso «Permitir / Denegar», ventana de reglas y ajustes, en la sesión de quien está delante, sin root |
+| `instalador/` | Arranque con launchd, guiones del paquete, desinstalador y Léeme del DMG (`hacer-dmg.sh` lo monta) |
 
 **Seguridad de la kext:**
 - **Falla dejando pasar:** sin servicio, si no contesta a tiempo (2 s; con la app, hasta 60 s), si hay más de 32 preguntas a la vez o si no se le puede
@@ -19,8 +23,8 @@ macOS moderno: saber qué programa se conecta a dónde y permitirlo o denegarlo.
 - La pregunta se envía fuera del cerrojo; el registro lo recoge el servicio cuando quiere.
 - Si falla un filtro al cargar, queda inactiva pero cargada, para descargarse con seguridad.
 - Se niega a descargarse mientras el servicio esté conectado o el kernel no haya confirmado la baja de cada filtro.
-- Mientras se prueba **no se instala en `/System/Library/Extensions`**: no se carga sola al arrancar, así que
-  reiniciar siempre deja el Mac limpio. En modo seguro (Mayúsculas al arrancar) tampoco se cargaría.
+- **No se instala en `/System/Library/Extensions`**: la carga el servicio al arrancar (`sentineld -k`). En modo
+  seguro (Mayúsculas al arrancar) no se carga.
 
 ## 0.2 (fase 2): reglas
 
@@ -65,6 +69,21 @@ Con `Sentinel.app` abierta, si ninguna regla cubre un programa, sale un aviso co
 - La app habla con el servicio por `/var/run/sentinel.sock`; el servicio solo acepta a root o a quien está delante
   (el dueño de la consola). Una ruta con caracteres de control nunca se guarda como regla.
 
+## 0.4: instalador, reglas y ajustes
+
+- **Instalado:** `/Applications/Sentinel.app`; en `/Library/Application Support/Sentinel/` la kext, `sentineld`,
+  `reglas.txt` y `ajustes.txt`; `/Library/LaunchDaemons/net.softmac.sentinel.plist` arranca el servicio con el Mac
+  (y lo vuelve a arrancar si se cae); el registro, en `/Library/Logs/Sentinel/conexiones.txt` (a 1 MB pasa a `.1`).
+  El paquete solo escribe ahí; deja como estaban los permisos de `/`, `/Applications` y `/Library`, y al actualizar
+  conserva las reglas.
+- **Reglas…:** tabla con icono, acción, programa, destino y ruta; añadir, editar (acción, programa, todo lo que haya
+  dentro, dirección o red y puerto), eliminar, subir y bajar. El servicio reescribe el fichero de forma atómica,
+  conservando los comentarios, y solo si la regla que ve la app sigue igual.
+- **Bienvenida** la primera vez, y después **Ajustes…**: si no se contesta un aviso, permitir o denegar esa vez;
+  «Recordar» marcado de entrada y su alcance; reglas del sistema de Apple; permitir las aplicaciones ya instaladas
+  (solo en la bienvenida); abrir Sentinel al iniciar la sesión.
+- Denegar sin respuesta solo vale con la app abierta: sin app o sin servicio, Sentinel sigue dejando pasar.
+
 ## Compilar y probar
 
 Compilar en el propio Mac (Xcode 3.1.4, sin sudo): `./compilar.sh`. Usa las opciones de la plantilla de kext de
@@ -72,7 +91,9 @@ Xcode y comprueba que todos los símbolos que pide la kext existen en el kernel.
 marcha sin cargarla: `kextload -n -z -s build/simbolos -k /mach_kernel -a net.softmac.sentinel@0x40000000
 build/Sentinel.kext`.
 
-Probar (con sudo; guardar antes el trabajo abierto):
+Montar el DMG: `./hacer-dmg.sh` (paquete de instalación, desinstalador y Léeme en `build/Sentinel-<versión>.dmg`).
+
+Probar sin instalar (con sudo; guardar antes el trabajo abierto):
 ```
 sudo mkdir -p /Users/Shared/Sentinel-prueba
 sudo cp -R build/Sentinel.kext build/sentineld build/Sentinel.app /Users/Shared/Sentinel-prueba/
@@ -96,6 +117,9 @@ Estado: `sudo sentineld -e`. Dejar pasar todo al momento: `sudo killall sentinel
 - 0.3 (fase 3): mismo Mac, 18-12-2026. Avisos de aplicaciones gráficas y herramientas de Terminal, contestados con
   permitir y denegar, con y sin «Recordar»; las reglas guardadas se aplican sin volver a preguntar; un aviso sin
   contestar se cierra a los 55 s y la conexión pasa esa vez; una regla del fichero sigue denegando sin preguntar.
-- Tiger: compila para 10.4, sin probar.
+- 0.4: mismo Mac, 18-12-2026, instalada con el DMG: bienvenida, ajustes guardados, avisos con «Recordar» marcado
+  de entrada, reglas aprobadas, denegadas y cambiadas desde la ventana de reglas; tras reiniciar, la kext, el
+  servicio y la app arrancan solos y las reglas se mantienen. Los permisos de las carpetas del sistema, sin cambios.
+- Tiger: la app y la kext compilan para 10.4; el servicio necesita Leopard (`libproc`). Sin probar.
 
 Licencia MIT (`../LICENSE`).
