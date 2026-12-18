@@ -5,8 +5,8 @@
 #ifndef SENTINEL_H
 #define SENTINEL_H
 
-#define CEN_VERSION        "0.2"
-#define CEN_VERSION_NUM    0x00000200
+#define CEN_VERSION        "0.3"
+#define CEN_VERSION_NUM    0x00000300
 #define CEN_CTL_NOMBRE     "net.softmac.sentinel"   /* control del kernel (PF_SYSTEM) */
 
 /* getsockopt(SYSPROTO_CONTROL, ...) sobre el control */
@@ -16,9 +16,12 @@
 #define CEN_OPT_SERVICIO   3   /* sin datos: esta conexión es el servicio que decide (solo una a la vez) */
 #define CEN_OPT_RESPUESTA  4   /* struct cen_respuesta */
 #define CEN_OPT_OLVIDAR    5   /* sin datos: vacía la caché de veredictos (al cambiar las reglas) */
+#define CEN_OPT_ESPERA     6   /* uint32_t: milisegundos que la kext espera cada respuesta (CEN_ESPERA_MIN..MAX) */
 
 #define CEN_ANILLO         512 /* conexiones que guarda la kext hasta que el servicio las recoge */
-#define CEN_ESPERA_MS      2000 /* lo que espera la kext una respuesta; después, permite */
+#define CEN_ESPERA_MS      2000 /* lo que espera la kext una respuesta si el servicio no dice otra cosa; después, permite */
+#define CEN_ESPERA_MIN     500
+#define CEN_ESPERA_MAX     60000 /* con el aviso en pantalla, el servicio pide hasta 60 s para que conteste la persona */
 
 /* veredicto */
 #define CEN_PERMITE        1
@@ -67,7 +70,7 @@ struct cen_estado {
     uint32_t denegadas;   /* conexiones denegadas desde la carga */
     uint32_t sin_respuesta; /* preguntas que agotaron la espera */
     uint32_t servicio;    /* pid del servicio conectado, 0 si no hay */
-    uint32_t relleno;
+    uint32_t espera_ms;   /* espera actual por pregunta */
 };
 
 #endif

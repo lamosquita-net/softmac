@@ -1,11 +1,11 @@
 /*
- * Sentinel 0.2, fase 2: reglas.
+ * Sentinel 0.3, fase 3: reglas y aviso (la kext es la de la fase 2; solo cambia cuánto puede esperar).
  *
  * Filtro de sockets global (KPI sflt, Tiger y Leopard) para TCP y UDP en IPv4 e IPv6. En cada conexión saliente
  * pregunta al servicio (sentineld, root) por el control del kernel y aplica su respuesta: permitir o denegar.
  * Anota cada conexión, con su veredicto, en un anillo de memoria fija que el servicio recoge.
  *
- * FALLA DEJANDO PASAR: si no hay servicio, si no contesta en CEN_ESPERA_MS, si hay demasiadas preguntas a la vez o
+ * FALLA DEJANDO PASAR: si no hay servicio, si no contesta a tiempo (2 s, o lo que pida el servicio, hasta 60 s), si hay demasiadas preguntas a la vez o
  * si no se le puede enviar la pregunta, la conexión se permite. El kernel (pid 0) y el propio servicio no preguntan.
  * El servicio puede marcar una respuesta como válida para todo el proceso: se guarda en caché (pid + nombre, 10 min)
  * y ya no se pregunta.
@@ -53,9 +53,10 @@ static volatile SInt32 cen_sockets;
 static int cen_hay_servicio;
 static u_int32_t cen_unidad;
 static int32_t cen_pid_servicio;
+static uint32_t cen_espera_ms = CEN_ESPERA_MS;   /* lo cambia el servicio con CEN_OPT_ESPERA */
 
 /* Preguntas en curso: el hilo que conecta duerme en su casilla hasta la respuesta o el tiempo límite */
-#define CEN_PREGUNTAS 32
+#define CEN_PREGUNTAS 64
 enum { P_LIBRE, P_ESPERA, P_RESPONDIDA };
 static struct {
     uint32_t id;
@@ -159,7 +160,7 @@ static void guardar_cache(const struct cen_conexion *c, uint8_t veredicto)
     cen_cache[i].segundos = c->segundos;
 }
 
-/* Decide una conexión saliente. Devuelve 0 (permitir) o EPERM (denegar). Puede dormir hasta CEN_ESPERA_MS. */
+/* Decide una conexión saliente. Devuelve 0 (permitir) o EPERM (denegar). Puede dormir hasta cen_espera_ms. */
 static errno_t decidir(const struct sockaddr *to, uint8_t proto, int quitar_repetidas)
 {
     struct cen_conexion c;
@@ -212,8 +213,8 @@ static errno_t decidir(const struct sockaddr *to, uint8_t proto, int quitar_repe
             } else {
                 lck_mtx_lock(cen_cerrojo);
                 if (cen_preg[casilla].estado == P_ESPERA) {
-                    espera.tv_sec = CEN_ESPERA_MS / 1000;
-                    espera.tv_nsec = (CEN_ESPERA_MS % 1000) * 1000000;
+                    espera.tv_sec = cen_espera_ms / 1000;
+                    espera.tv_nsec = (cen_espera_ms % 1000) * 1000000;
                     msleep(&cen_preg[casilla], cen_cerrojo, PSOCK, "sentinel", &espera);
                 }
                 if (cen_preg[casilla].estado == P_RESPONDIDA) {
@@ -301,6 +302,7 @@ static errno_t cen_ctl_disconnect(kern_ctl_ref r, u_int32_t unit, void *unitinfo
     if (cen_hay_servicio && unit == cen_unidad) {
         cen_hay_servicio = 0;
         cen_pid_servicio = 0;
+        cen_espera_ms = CEN_ESPERA_MS;
         soltar_preguntas();
         printf(CEN_LOG "el servicio se ha desconectado: se permite todo\n");
     }
@@ -327,6 +329,15 @@ static errno_t cen_ctl_setopt(kern_ctl_ref r, u_int32_t unit, void *unitinfo, in
     } else if (opt == CEN_OPT_OLVIDAR) {
         if (!cen_hay_servicio || unit != cen_unidad) e = EPERM;
         else bzero(cen_cache, sizeof(cen_cache));
+    } else if (opt == CEN_OPT_ESPERA) {
+        if (!cen_hay_servicio || unit != cen_unidad) e = EPERM;
+        else if (data == NULL || len < sizeof(uint32_t)) e = EINVAL;
+        else {
+            uint32_t ms = *(const uint32_t *)data;
+            if (ms < CEN_ESPERA_MIN) ms = CEN_ESPERA_MIN;
+            if (ms > CEN_ESPERA_MAX) ms = CEN_ESPERA_MAX;
+            cen_espera_ms = ms;
+        }
     } else if (opt == CEN_OPT_RESPUESTA) {
         const struct cen_respuesta *rp = (const struct cen_respuesta *)data;
         if (!cen_hay_servicio || unit != cen_unidad) e = EPERM;
@@ -366,6 +377,7 @@ static errno_t cen_ctl_getopt(kern_ctl_ref r, u_int32_t unit, void *unitinfo, in
         e.denegadas = cen_denegadas;
         e.sin_respuesta = cen_sin_respuesta;
         e.servicio = cen_hay_servicio ? (uint32_t)cen_pid_servicio : 0;
+        e.espera_ms = cen_espera_ms;
         lck_mtx_unlock(cen_cerrojo);
         e.sockets = (uint32_t)cen_sockets;
         bcopy(&e, data, sizeof(e));
@@ -475,7 +487,7 @@ kern_return_t Sentinel_start(kmod_info_t *ki, void *d)
         printf(CEN_LOG CEN_VERSION " cargada pero INACTIVA (fallo al registrar filtros); se puede descargar\n");
         return KERN_SUCCESS;
     }
-    printf(CEN_LOG CEN_VERSION " cargada: fase 2, aplica las reglas del servicio; sin servicio, permite todo\n");
+    printf(CEN_LOG CEN_VERSION " cargada: fase 3, aplica las reglas y el aviso del servicio; sin servicio, permite todo\n");
     return KERN_SUCCESS;
 }
 

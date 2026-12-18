@@ -1,12 +1,15 @@
 /*
  * Sentinel: servicio (root). Contesta a la kext permitir o denegar según un fichero de reglas, y escribe una
- * línea por conexión saliente con su veredicto.
+ * línea por conexión saliente con su veredicto. Si ninguna regla encaja y la app de la barra de menús (Sentinel.app,
+ * en la sesión de quien está delante) está conectada, se lo pregunta a la persona; si no contesta en 55 s, o no hay
+ * app, se permite una vez.
  *
  *   sudo sentineld -r reglas.txt [-o registro.txt]   aplica las reglas
  *   sudo sentineld [-o registro.txt]                  solo observa (la kext lo permite todo, como en la fase 1)
  *   sudo sentineld -e                                 estado de la kext
  *   sentineld -p reglas.txt                           comprueba el fichero de reglas y sale (no hace falta root)
  *   sudo kill -HUP <pid>                               vuelve a leer las reglas (si tienen errores, sigue con las de antes)
+ * Con -r abre además el socket SOCK_APP para la app de la barra de menús (ver más abajo).
  * Si el servicio se cierra o se cuelga, la kext lo permite todo.
  *
  * Reglas, una por línea («#» comenta):
@@ -14,9 +17,10 @@
  *   acción:  permitir | denegar
  *   destino: *  |  1.2.3.4[/bits]  |  [2001:db8::1][/bits], cada uno con «:puerto» opcional (*:443 = cualquiera, puerto 443)
  *   ruta:    ruta completa del ejecutable, con espacios y sin comillas; «*» al final = todo lo que empiece así
- * Gana la primera regla que encaja. Si ninguna encaja: se permite.
+ * Gana la primera regla que encaja. Si ninguna encaja: se pregunta (con la app) o se permite (sin ella), sin caché.
  */
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -33,6 +37,8 @@
 #include <sys/stat.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <sys/un.h>
+#include <fcntl.h>
 #include <libproc.h>
 #include "../comun/sentinel.h"
 
@@ -186,10 +192,11 @@ static int casa_ruta(const struct regla *r, const char *ruta)
 
 /* Veredicto para una conexión. *para_todo = 1 si vale para cualquier destino de ese proceso (ninguna regla con
    destino afecta a su ruta), y entonces la kext lo guarda y no vuelve a preguntar. */
-static uint8_t decidir(const struct cen_conexion *c, const char *ruta, uint8_t *para_todo)
+static uint8_t decidir(const struct cen_conexion *c, const char *ruta, uint8_t *para_todo, int *casada)
 {
     int i;
     *para_todo = 1;
+    *casada = 1;
     if (ruta == NULL) { *para_todo = 0; return CEN_PERMITE; }   /* proceso ya cerrado: se permite */
     for (i = 0; i < nreglas; i++) {
         const struct regla *r = &reglas[i];
@@ -200,7 +207,17 @@ static uint8_t decidir(const struct cen_conexion *c, const char *ruta, uint8_t *
         }
         return r->deniega ? CEN_DENIEGA : CEN_PERMITE;
     }
+    *casada = 0;          /* ninguna regla: se pregunta a la app si está; si no, se permite (sin guardar en caché) */
+    *para_todo = 0;
     return CEN_PERMITE;
+}
+
+/* ¿Hay alguna regla con destino para esta ruta? Entonces una respuesta no puede valer para todo el proceso. */
+static int hay_reglas_con_destino(const char *ruta)
+{
+    int i;
+    for (i = 0; i < nreglas; i++) if (reglas[i].con_destino && casa_ruta(&reglas[i], ruta)) return 1;
+    return 0;
 }
 
 /* ---------- kext ---------- */
@@ -284,20 +301,297 @@ static void escribir(FILE *f, const struct cen_conexion *c)
             (unsigned)c->puerto, (int)c->pid, ruta, c->motivo < 6 ? motivos[c->motivo] : "");
 }
 
-static void contestar(int s, const struct cen_pregunta *p)
+static void responder(int s, uint32_t id, uint8_t veredicto, uint8_t para_todo)
 {
     struct cen_respuesta r;
-    char ruta[PROC_PIDPATHINFO_MAXSIZE];
     memset(&r, 0, sizeof(r));
-    r.id = p->id;
-    r.veredicto = decidir(&p->c, ruta_de(p->c.pid, ruta, sizeof(ruta)), &r.para_todo);
+    r.id = id;
+    r.veredicto = veredicto;
+    r.para_todo = para_todo;
     setsockopt(s, SYSPROTO_CONTROL, CEN_OPT_RESPUESTA, &r, sizeof(r));   /* si llega tarde, la kext ya permitió */
+}
+
+/* ---------- la app de la barra de menús ----------
+ * Socket local SOCK_APP, una línea de texto por mensaje (UTF-8; la ruta va siempre al final de la línea).
+ *   servicio → app (campos separados por tabuladores):  HOLA <versión> <registro> <reglas>      PREGUNTA <id> <pid> <TCP|UDP> <dirección> <puerto> <ruta>
+ *                    CADUCADA <id>      DENEGADA <ruta>      PAUSA <segundos que quedan; 0 = hasta reactivar>    ACTIVO
+ *   app → servicio:  RESPUESTA <id> permitir|denegar no|todo|destino      PAUSA <segundos; 0 = hasta reactivar>    REANUDAR
+ * Solo se acepta a root o al dueño de la consola (quien está delante), y una app a la vez (la última que llega). */
+#define SOCK_APP        "/var/run/sentinel.sock"
+#define ESPERA_APP_MS   60000   /* lo que la kext espera con la app conectada */
+#define CADUCA_SEG      55      /* antes de que se acabe la espera de la kext, el servicio permite una vez */
+#define GRUPOS          16      /* programas con el aviso abierto a la vez */
+#define POR_GRUPO       24      /* conexiones de un programa esperando la misma respuesta */
+
+static int escucha = -1, app = -1;
+static char app_buf[4096];
+static size_t app_len;
+static const char *fichero_reglas, *salida;
+static FILE *registro;
+static int en_pausa;
+static time_t fin_pausa;             /* 0 = hasta reactivar */
+static uint32_t ultimo_grupo;
+
+static struct grupo {
+    int usado;
+    uint32_t id;
+    time_t desde;
+    struct cen_conexion c;            /* la primera conexión, la que se enseña */
+    char ruta[PROC_PIDPATHINFO_MAXSIZE];
+    uint32_t pregunta[POR_GRUPO];      /* ids de la kext */
+    int n;
+} grupos[GRUPOS];
+
+static void a_la_app(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void cerrar_app(int s, const char *por_que);
+
+static void a_la_app(const char *fmt, ...)
+{
+    char l[PROC_PIDPATHINFO_MAXSIZE + 256];
+    va_list ap;
+    int n;
+    if (app < 0) return;
+    va_start(ap, fmt);
+    n = vsnprintf(l, sizeof(l) - 1, fmt, ap);
+    va_end(ap);
+    if (n < 0 || n >= (int)sizeof(l) - 1) return;
+    l[n++] = '\n';
+    if (send(app, l, (size_t)n, MSG_DONTWAIT) != n) cerrar_app(-1, "no recibe");  /* colgada: se suelta */
+}
+
+static void soltar_grupo(int s, struct grupo *g, uint8_t veredicto, uint8_t para_todo)
+{
+    int i;
+    for (i = 0; i < g->n; i++) if (s >= 0) responder(s, g->pregunta[i], veredicto, para_todo);
+    g->usado = 0;
+}
+
+static void soltar_todos(int s)
+{
+    int i;
+    for (i = 0; i < GRUPOS; i++) if (grupos[i].usado) soltar_grupo(s, &grupos[i], CEN_PERMITE, 0);
+}
+
+static int kext_s = -1;   /* el socket de control, para poder contestar desde cerrar_app */
+
+static void cerrar_app(int s, const char *por_que)
+{
+    uint32_t ms = CEN_ESPERA_MS;
+    if (app < 0) return;
+    close(app);
+    app = -1;
+    app_len = 0;
+    if (s < 0) s = kext_s;
+    soltar_todos(s);                                   /* lo pendiente se permite una vez */
+    setsockopt(s, SYSPROTO_CONTROL, CEN_OPT_ESPERA, &ms, sizeof(ms));
+    if (registro) { fprintf(registro, "# app de la barra de menús desconectada (%s)\n", por_que); fflush(registro); }
+}
+
+/* Una ruta con caracteres de control (un salto de línea, por ejemplo) podría colar líneas falsas en el protocolo o
+   en el fichero de reglas: a la app va con «?» en su lugar, y nunca se guarda como regla. */
+static int ruta_limpia(const char *r)
+{
+    for (; *r; r++) if ((unsigned char)*r < 0x20 || *r == 0x7f) return 0;
+    return 1;
+}
+
+static void sin_control(const char *r, char *buf, size_t n)
+{
+    size_t i;
+    for (i = 0; r[i] && i + 1 < n; i++) buf[i] = ((unsigned char)r[i] < 0x20 || r[i] == 0x7f) ? '?' : r[i];
+    buf[i] = 0;
+}
+
+static void destino_texto(const struct cen_conexion *c, char *buf, size_t n)
+{
+    if (!inet_ntop(c->familia, c->dir, buf, (socklen_t)n)) strlcpy(buf, "?", n);
+}
+
+/* La encola para preguntar a la persona. 0 si no se puede (y entonces se contesta como siempre). */
+static int encolar(const struct cen_pregunta *p, const char *ruta)
+{
+    int i, libre = -1;
+    char dir[INET6_ADDRSTRLEN];
+    if (app < 0 || en_pausa) return 0;
+    for (i = 0; i < GRUPOS; i++) {
+        if (grupos[i].usado && strcmp(grupos[i].ruta, ruta) == 0) {
+            if (grupos[i].n == POR_GRUPO) return 0;
+            grupos[i].pregunta[grupos[i].n++] = p->id;
+            return 1;
+        }
+        if (!grupos[i].usado && libre < 0) libre = i;
+    }
+    if (libre < 0) return 0;
+    grupos[libre].usado = 1;
+    grupos[libre].id = ++ultimo_grupo;
+    grupos[libre].desde = time(NULL);
+    grupos[libre].c = p->c;
+    strlcpy(grupos[libre].ruta, ruta, sizeof(grupos[libre].ruta));
+    grupos[libre].pregunta[0] = p->id;
+    grupos[libre].n = 1;
+    destino_texto(&p->c, dir, sizeof(dir));
+    {
+        char limpia[PROC_PIDPATHINFO_MAXSIZE];
+        sin_control(ruta, limpia, sizeof(limpia));
+        a_la_app("PREGUNTA\t%u\t%d\t%s\t%s\t%u\t%s", grupos[libre].id, (int)p->c.pid, p->c.proto == IPPROTO_TCP ? "TCP" : "UDP",
+                 dir, (unsigned)p->c.puerto, limpia);
+    }
+    if (app < 0) return 1;   /* la app se cayó al enviarla: cerrar_app ya lo soltó todo */
+    return 1;
+}
+
+static void contestar(int s, const struct cen_pregunta *p)
+{
+    char ruta[PROC_PIDPATHINFO_MAXSIZE];
+    const char *r = ruta_de(p->c.pid, ruta, sizeof(ruta));
+    uint8_t v, para_todo;
+    int casada;
+    if (en_pausa) { responder(s, p->id, CEN_PERMITE, 0); return; }
+    v = decidir(&p->c, r, &para_todo, &casada);
+    if (!casada && r && encolar(p, r)) return;
+    responder(s, p->id, v, para_todo);
+}
+
+/* Añade al fichero la regla que pidió la persona y lo vuelve a leer. */
+static void guardar_regla(int s, const struct grupo *g, int deniega, int con_destino)
+{
+    FILE *f;
+    char dir[INET6_ADDRSTRLEN], dest[INET6_ADDRSTRLEN + 16] = "";
+    int ult;
+    if (!fichero_reglas || !ruta_limpia(g->ruta) || !(f = fopen(fichero_reglas, "a+"))) return;
+    if (fseek(f, -1, SEEK_END) == 0 && (ult = fgetc(f)) != EOF && ult != '\n') fputc('\n', f);
+    if (con_destino) {
+        destino_texto(&g->c, dir, sizeof(dir));
+        snprintf(dest, sizeof(dest), g->c.familia == AF_INET6 ? "[%s]:%u " : "%s:%u ", dir, (unsigned)g->c.puerto);
+    }
+    fprintf(f, "%s %s%s\n", deniega ? "denegar" : "permitir", dest, g->ruta);
+    fclose(f);
+    if (cargar_reglas(fichero_reglas, registro ? registro : stderr) >= 0)
+        setsockopt(s, SYSPROTO_CONTROL, CEN_OPT_OLVIDAR, NULL, 0);
+    if (registro) fprintf(registro, "# regla nueva desde el aviso: %s %s%s\n", deniega ? "denegar" : "permitir", dest, g->ruta);
+}
+
+static void pausar(int s, long seg)
+{
+    en_pausa = 1;
+    fin_pausa = seg > 0 ? time(NULL) + seg : 0;
+    soltar_todos(s);
+    setsockopt(s, SYSPROTO_CONTROL, CEN_OPT_OLVIDAR, NULL, 0);   /* fuera denegaciones guardadas en la kext */
+    a_la_app("PAUSA\t%ld", seg > 0 ? seg : 0L);
+    if (registro) fprintf(registro, "# en pausa %s: se permite todo\n", seg > 0 ? "un rato" : "hasta reactivar");
+}
+
+static void reanudar(int s)
+{
+    en_pausa = 0;
+    setsockopt(s, SYSPROTO_CONTROL, CEN_OPT_OLVIDAR, NULL, 0);
+    a_la_app("ACTIVO");
+    if (registro) fprintf(registro, "# se reanuda: se aplican las reglas\n");
+}
+
+static void linea_de_la_app(int s, char *l)
+{
+    unsigned id;
+    char accion[16], recordar[16];
+    long seg;
+    int i;
+    if (sscanf(l, "RESPUESTA %u %15s %15s", &id, accion, recordar) == 3) {
+        int deniega = strcmp(accion, "denegar") == 0;
+        for (i = 0; i < GRUPOS; i++) {
+            struct grupo *g = &grupos[i];
+            if (!g->usado || g->id != id) continue;
+            if (strcmp(recordar, "todo") == 0) guardar_regla(s, g, deniega, 0);
+            else if (strcmp(recordar, "destino") == 0) guardar_regla(s, g, deniega, 1);
+            soltar_grupo(s, g, deniega ? CEN_DENIEGA : CEN_PERMITE,
+                         strcmp(recordar, "todo") == 0 && !hay_reglas_con_destino(g->ruta));
+            break;
+        }
+    } else if (sscanf(l, "PAUSA %ld", &seg) == 1) {
+        pausar(s, seg);
+    } else if (strcmp(l, "REANUDAR") == 0) {
+        if (en_pausa) reanudar(s);
+    }
+}
+
+static uid_t dueno_consola(void)
+{
+    struct stat st;
+    return stat("/dev/console", &st) == 0 ? st.st_uid : 0;
+}
+
+static void aceptar_app(int s)
+{
+    int c = accept(escucha, NULL, NULL);
+    uid_t uid;
+    gid_t gid;
+    uint32_t ms = ESPERA_APP_MS;
+    if (c < 0) return;
+    if (getpeereid(c, &uid, &gid) != 0 || (uid != 0 && uid != dueno_consola())) { close(c); return; }
+    if (app >= 0) cerrar_app(s, "llega otra");
+    app = c;
+    app_len = 0;
+    setsockopt(s, SYSPROTO_CONTROL, CEN_OPT_ESPERA, &ms, sizeof(ms));
+    a_la_app("HOLA\t%s\t%s\t%s", CEN_VERSION, salida ? salida : "-", fichero_reglas ? fichero_reglas : "-");
+    if (en_pausa) a_la_app("PAUSA\t%ld", fin_pausa ? (long)(fin_pausa - time(NULL)) : 0L);
+    if (registro) { fprintf(registro, "# app de la barra de menús conectada (uid %d)\n", (int)uid); fflush(registro); }
+}
+
+static void leer_app(int s)
+{
+    ssize_t n = recv(app, app_buf + app_len, sizeof(app_buf) - 1 - app_len, 0);
+    char *ini, *fin;
+    if (n <= 0) { cerrar_app(s, "se ha cerrado"); return; }
+    app_len += (size_t)n;
+    app_buf[app_len] = 0;
+    ini = app_buf;
+    while ((fin = strchr(ini, '\n')) != NULL) {
+        *fin = 0;
+        linea_de_la_app(s, ini);
+        if (app < 0) return;
+        ini = fin + 1;
+    }
+    app_len -= (size_t)(ini - app_buf);
+    memmove(app_buf, ini, app_len);
+    if (app_len == sizeof(app_buf) - 1) cerrar_app(s, "línea demasiado larga");
+}
+
+static int abrir_escucha(void)
+{
+    struct sockaddr_un a;
+    struct stat st;
+    int e = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (e < 0) return -1;
+    memset(&a, 0, sizeof(a));
+    a.sun_family = AF_UNIX;
+    strlcpy(a.sun_path, SOCK_APP, sizeof(a.sun_path));
+    /* Un socket que dejó un servicio anterior (solo si es un socket de root) se sustituye */
+    if (lstat(SOCK_APP, &st) == 0 && S_ISSOCK(st.st_mode) && st.st_uid == 0) unlink(SOCK_APP);
+    if (bind(e, (struct sockaddr *)&a, (socklen_t)SUN_LEN(&a)) != 0 || chmod(SOCK_APP, 0666) != 0 || listen(e, 4) != 0) {
+        close(e);
+        return -1;
+    }
+    fcntl(e, F_SETFL, O_NONBLOCK);
+    return e;
+}
+
+/* Lo que caduca: avisos sin respuesta y el final de una pausa */
+static void caducar(int s)
+{
+    time_t ahora = time(NULL);
+    int i;
+    for (i = 0; i < GRUPOS; i++) {
+        if (grupos[i].usado && ahora - grupos[i].desde >= CADUCA_SEG) {
+            a_la_app("CADUCADA\t%u", grupos[i].id);
+            soltar_grupo(s, &grupos[i], CEN_PERMITE, 0);
+        }
+    }
+    if (en_pausa && fin_pausa && ahora >= fin_pausa) reanudar(s);
 }
 
 int main(int argc, char **argv)
 {
-    const char *salida = NULL, *fichero_reglas = NULL, *probar = NULL;
-    int solo_estado = 0, o, s, n;
+    const char *probar = NULL;
+    int solo_estado = 0, o, s, n, maxfd;
     FILE *f = stdout;
     struct cen_estado e;
     uint32_t perdidas_vistas;
@@ -333,8 +627,8 @@ int main(int argc, char **argv)
     if (!estado(s, &e)) { fprintf(stderr, "La kext no contesta al estado.\n"); return 1; }
     if (solo_estado) {
         printf("Sentinel kext %u.%u: %u conexiones anotadas, %u denegadas, %u sin respuesta, %u perdidas, "
-               "%u sockets vigilados, servicio %s\n", (e.version >> 8) & 0xff, e.version & 0xff, e.anotadas,
-               e.denegadas, e.sin_respuesta, e.perdidas, e.sockets, e.servicio ? "conectado" : "no conectado");
+               "%u sockets vigilados, servicio %s, espera %u ms\n", (e.version >> 8) & 0xff, e.version & 0xff, e.anotadas,
+               e.denegadas, e.sin_respuesta, e.perdidas, e.sockets, e.servicio ? "conectado" : "no conectado", e.espera_ms);
         return 0;
     }
     if (fichero_reglas && e.version < CEN_VERSION_NUM) {
@@ -350,6 +644,10 @@ int main(int argc, char **argv)
         umask(022);
         if (!(f = fopen(salida, "a"))) { perror(salida); return 1; }
     }
+    registro = f;
+    kext_s = s;
+    if (fichero_reglas && (escucha = abrir_escucha()) < 0)
+        fprintf(f, "# no puedo abrir %s (%s): sin avisos, se permite lo que no tenga regla\n", SOCK_APP, strerror(errno));
     signal(SIGINT, parar);
     signal(SIGTERM, parar);
     signal(SIGHUP, fichero_reglas ? releer : parar);
@@ -378,14 +676,22 @@ int main(int argc, char **argv)
 
         FD_ZERO(&lect);
         FD_SET(s, &lect);
-        n = select(s + 1, &lect, NULL, NULL, &tv);
+        maxfd = s;
+        if (escucha >= 0) { FD_SET(escucha, &lect); if (escucha > maxfd) maxfd = escucha; }
+        if (app >= 0) { FD_SET(app, &lect); if (app > maxfd) maxfd = app; }
+        n = select(maxfd + 1, &lect, NULL, NULL, &tv);
         if (n < 0 && errno != EINTR) { fprintf(f, "# select: %s; termino\n", strerror(errno)); break; }
         if (n > 0) {
             struct cen_pregunta p;
             ssize_t r;
-            while ((r = recv(s, &p, sizeof(p), MSG_DONTWAIT)) == (ssize_t)sizeof(p)) contestar(s, &p);
-            if (r == 0) { fprintf(f, "# la kext ha cerrado la conexión; termino\n"); break; }
+            if (FD_ISSET(s, &lect)) {
+                while ((r = recv(s, &p, sizeof(p), MSG_DONTWAIT)) == (ssize_t)sizeof(p)) contestar(s, &p);
+                if (r == 0) { fprintf(f, "# la kext ha cerrado la conexión; termino\n"); break; }
+            }
+            if (escucha >= 0 && FD_ISSET(escucha, &lect)) aceptar_app(s);
+            if (app >= 0 && FD_ISSET(app, &lect)) leer_app(s);
         }
+        caducar(s);
 
         /* Registro: recoger todo lo anotado */
         do {
@@ -397,7 +703,17 @@ int main(int argc, char **argv)
                 break;
             }
             k = len / sizeof(buf[0]);
-            for (i = 0; i < k; i++) escribir(f, &buf[i]);
+            for (i = 0; i < k; i++) {
+                escribir(f, &buf[i]);
+                if (buf[i].veredicto == CEN_DENIEGA && app >= 0) {
+                    char ruta[PROC_PIDPATHINFO_MAXSIZE], nombre[sizeof(buf[i].nombre) + 1];
+                    memcpy(nombre, buf[i].nombre, sizeof(buf[i].nombre));
+                    nombre[sizeof(buf[i].nombre)] = 0;
+                    char limpia[PROC_PIDPATHINFO_MAXSIZE];
+                    sin_control(ruta_de(buf[i].pid, ruta, sizeof(ruta)) ? ruta : nombre, limpia, sizeof(limpia));
+                    a_la_app("DENEGADA\t%s", limpia);
+                }
+            }
         } while (k == sizeof(buf) / sizeof(buf[0]));
         if (estado(s, &e) && e.perdidas != perdidas_vistas) {
             fprintf(f, "# se perdieron %u anotaciones (el anillo se llenó)\n", e.perdidas - perdidas_vistas);
@@ -405,6 +721,9 @@ int main(int argc, char **argv)
         }
         fflush(f);
     }
+    soltar_todos(s);
+    if (app >= 0) close(app);
+    if (escucha >= 0) close(escucha);     /* el fichero del socket se queda; el próximo servicio lo sustituye */
     fprintf(f, "# servicio cerrado: la kext vuelve a permitirlo todo\n");
     fclose(f);
     close(s);
