@@ -111,7 +111,11 @@ def preparar(commit):
                 or not fichero_valido(c[2], c[1]) or not re.fullmatch(r"[0-9a-f]{64}", c[3]):
             raise Parar(f"línea rara en VERSION: {linea}")
         utiles.append(c)
-    paginas = {f: bajar(raw + f) for f in FICHEROS}
+    portada = bajar(raw + "index.html")
+    # iconos que enlaza la portada (solo nombres simples .png/.ico): se publican sin tocar la lista fija
+    enlazados = sorted(set(re.findall(r'(?:src|href)="([a-z0-9][a-z0-9-]*\.(?:png|ico))"', portada.decode("utf-8", "replace"))))
+    nombres = [f for f in FICHEROS if f != "index.html"] + [f for f in enlazados if f not in FICHEROS] + ["index.html"]
+    paginas = {f: (portada if f == "index.html" else bajar(raw + f)) for f in nombres}
     cambios = []
     for nombre, version, dmg, suma in utiles:
         if f"descargas/{dmg}".encode() not in paginas["index.html"] or suma.encode() not in paginas["index.html"]:
