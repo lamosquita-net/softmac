@@ -50,7 +50,7 @@ fuse_filehandle_xlate_from_mmap(int fflags)
     } else if (fflags & (PROT_READ | PROT_EXEC)) {
         return FUFH_RDONLY;
     } else {
-        IOLog("MacFUSE: mmap being attempted with no region accessibility\n");
+        IOLog("FlyFUSE: mmap being attempted with no region accessibility\n");
         return FUFH_INVALID;
     }
 }
@@ -78,7 +78,7 @@ fuse_filehandle_xlate_from_fflags(int fflags)
         if (fflags == 0) {
             return FUFH_RDONLY;
         } else {
-            panic("MacFUSE: What kind of a flag is this (%x)?", fflags);
+            panic("FlyFUSE: What kind of a flag is this (%x)?", fflags);
         }
     }
 

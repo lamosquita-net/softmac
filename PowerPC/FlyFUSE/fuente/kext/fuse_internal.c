@@ -157,7 +157,7 @@ fuse_internal_access(vnode_t                   vp,
         vname = vnode_getname(vp);
 #endif /* M_MACFUSE_ENABLE_UNSUPPORTED */
 
-        IOLog("MacFUSE: disappearing vnode %p (name=%s type=%d action=%x)\n",
+        IOLog("FlyFUSE: disappearing vnode %p (name=%s type=%d action=%x)\n",
               vp, (vname) ? vname : "?", vnode_vtype(vp), action);
 
 #if M_MACFUSE_ENABLE_UNSUPPORTED
@@ -292,7 +292,7 @@ fuse_internal_fsync_callback(struct fuse_ticket *ftick, __unused uio_t uio)
         } else if (fticket_opcode(ftick) == FUSE_FSYNCDIR) {
             fuse_clear_implemented(ftick->tk_data, FSESS_NOIMPLBIT(FSYNCDIR));
         } else {
-            IOLog("MacFUSE: unexpected opcode in sync handling\n");
+            IOLog("FlyFUSE: unexpected opcode in sync handling\n");
         }
     }
 
@@ -888,7 +888,7 @@ fuse_internal_remove(vnode_t               dvp,
                           (void *)&target_nlink);
             vfs_unbusy(mp);
         } else {
-            IOLog("MacFUSE: skipping link count fixup upon remove\n");
+            IOLog("FlyFUSE: skipping link count fixup upon remove\n");
         }
     }
 
@@ -1060,11 +1060,11 @@ fuse_internal_strategy(vnode_t vp, buf_t bp)
              return EIO;
          }
 
-         IOLog("MacFUSE: strategy failed to get fh "
+         IOLog("FlyFUSE: strategy failed to get fh "
                "(vtype=%d, fufh_type=%d, err=%d)\n", vtype, fufh_type, err);
 
          if (!vfs_issynchronous(mp)) {
-             IOLog("MacFUSE: asynchronous write failed!\n");
+             IOLog("FlyFUSE: asynchronous write failed!\n");
          }
 
          buf_seterror(bp, EIO);
@@ -1073,7 +1073,7 @@ fuse_internal_strategy(vnode_t vp, buf_t bp)
     }
 
     if (!fufh) {
-        panic("MacFUSE: tried everything but still no fufh");
+        panic("FlyFUSE: tried everything but still no fufh");
         /* NOTREACHED */
     }
 
@@ -1081,11 +1081,11 @@ fuse_internal_strategy(vnode_t vp, buf_t bp)
 #define B_ERROR 0x00080000 /* I/O error occurred. */
 
     if (bflags & B_INVAL) {
-        IOLog("MacFUSE: buffer does not contain valid information\n");
+        IOLog("FlyFUSE: buffer does not contain valid information\n");
     } 
 
     if (bflags & B_ERROR) {
-        IOLog("MacFUSE: an I/O error has occured\n");
+        IOLog("FlyFUSE: an I/O error has occured\n");
     }
 
     if (buf_count(bp) == 0) {
@@ -1118,7 +1118,7 @@ fuse_internal_strategy(vnode_t vp, buf_t bp)
         }
 
         if (buf_map(bp, &bufdat)) {
-            IOLog("MacFUSE: failed to map buffer in strategy\n");
+            IOLog("FlyFUSE: failed to map buffer in strategy\n");
             return EFAULT;
         } else {
             mapped = TRUE;
@@ -1190,7 +1190,7 @@ fuse_internal_strategy(vnode_t vp, buf_t bp)
         off_t diff;
 
         if (buf_map(bp, &bufdat)) {
-            IOLog("MacFUSE: failed to map buffer in strategy\n");
+            IOLog("FlyFUSE: failed to map buffer in strategy\n");
             return EFAULT;
         } else {
             mapped = TRUE;
@@ -1283,7 +1283,7 @@ fuse_internal_strategy_buf(struct vnop_strategy_args *ap)
     struct fuse_data *data;
 
     if (!vp || vtype == VCHR || vtype == VBLK) {
-        panic("MacFUSE: buf_strategy: b_vp == NULL || vtype == VCHR | VBLK\n");
+        panic("FlyFUSE: buf_strategy: b_vp == NULL || vtype == VCHR | VBLK\n");
     }
 
     bflags = buf_flags(bp);
@@ -1501,12 +1501,12 @@ fuse_internal_vnode_disappear(vnode_t vp, vfs_context_t context, int how)
     if (how != REVOKE_NONE) {
         err = fuse_internal_revoke(vp, REVOKEALL, context, how);
         if (err) {
-            IOLog("MacFUSE: disappearing act: revoke failed (%d)\n", err);
+            IOLog("FlyFUSE: disappearing act: revoke failed (%d)\n", err);
         }
 
         err = vnode_recycle(vp);
         if (err) {
-            IOLog("MacFUSE: disappearing act: recycle failed (%d)\n", err);
+            IOLog("FlyFUSE: disappearing act: recycle failed (%d)\n", err);
         }
     }
 }
@@ -1529,7 +1529,7 @@ fuse_internal_init_synchronous(struct fuse_ticket *ftick)
 
     if ((fiio->major < MACFUSE_MIN_USER_VERSION_MAJOR) ||
         (fiio->minor < MACFUSE_MIN_USER_VERSION_MINOR)){
-        IOLog("MacFUSE: user-space library has too low a version\n");
+        IOLog("FlyFUSE: user-space library has too low a version\n");
         err = EPROTONOSUPPORT;
         goto out;
     }
@@ -1596,13 +1596,13 @@ fuse_internal_send_init(struct fuse_data *data, vfs_context_t context)
 
     err = fdisp_wait_answ(&fdi);
     if (err) {
-        IOLog("MacFUSE: user-space initialization failed (%d)\n", err);
+        IOLog("FlyFUSE: user-space initialization failed (%d)\n", err);
         return err;
     }
 
     err = fuse_internal_init_synchronous(fdi.tick);
     if (err) {
-        IOLog("MacFUSE: in-kernel initialization failed (%d)\n", err);
+        IOLog("FlyFUSE: in-kernel initialization failed (%d)\n", err);
         return err;
     }
 
@@ -1622,16 +1622,16 @@ fuse_internal_print_vnodes_callback(vnode_t vp, __unused void *cargs)
 #endif /* M_MACFUSE_ENABLE_UNSUPPORTED */
 
     if (vname) {
-        IOLog("MacFUSE: vp=%p ino=%lld parent=%lld inuse=%d %s\n",
+        IOLog("FlyFUSE: vp=%p ino=%lld parent=%lld inuse=%d %s\n",
               vp, fvdat->nodeid, fvdat->parent_nodeid,
               vnode_isinuse(vp, 0), vname);
     } else {
         if (fvdat->nodeid == FUSE_ROOT_ID) {
-            IOLog("MacFUSE: vp=%p ino=%lld parent=%lld inuse=%d /\n",
+            IOLog("FlyFUSE: vp=%p ino=%lld parent=%lld inuse=%d /\n",
                   vp, fvdat->nodeid, fvdat->parent_nodeid,
                   vnode_isinuse(vp, 0));
         } else {
-            IOLog("MacFUSE: vp=%p ino=%lld parent=%lld inuse=%d\n",
+            IOLog("FlyFUSE: vp=%p ino=%lld parent=%lld inuse=%d\n",
                   vp, fvdat->nodeid, fvdat->parent_nodeid,
                   vnode_isinuse(vp, 0));
         }
@@ -1668,11 +1668,11 @@ fuse_preflight_log(vnode_t vp, fufh_type_t fufh_type, int err, char *message)
 #endif /* M_MACFUSE_ENABLE_UNSUPPORTED */
 
     if (vname) {
-        IOLog("MacFUSE: file handle preflight "
+        IOLog("FlyFUSE: file handle preflight "
               "(caller=%s, type=%d, err=%d, name=%s)\n",
               message, fufh_type, err, vname);
     } else {
-        IOLog("MacFUSE: file handle preflight "
+        IOLog("FlyFUSE: file handle preflight "
               "(caller=%s, type=%d, err=%d)\n", message, fufh_type, err);
     }
 

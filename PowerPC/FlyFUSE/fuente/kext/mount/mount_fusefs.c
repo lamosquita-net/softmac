@@ -680,14 +680,14 @@ main(int argc, char **argv)
     }
 
     if (!fdnam) {
-        errx(EX_USAGE, "missing MacFUSE device file descriptor");
+        errx(EX_USAGE, "missing FlyFUSE device file descriptor");
     }
 
     errno = 0;
     fd = (int)strtol(fdnam, NULL, 10);
     if ((errno == EINVAL) || (errno == ERANGE)) {
         errx(EX_USAGE,
-             "invalid name (%s) for MacFUSE device file descriptor", fdnam);
+             "invalid name (%s) for FlyFUSE device file descriptor", fdnam);
     }
 
     signal_fd = fd;
@@ -698,7 +698,7 @@ main(int argc, char **argv)
         struct stat sb;
 
         if (fstat(fd, &sb) == -1) {
-            err(EX_OSERR, "fstat failed for MacFUSE device file descriptor");
+            err(EX_OSERR, "fstat failed for FlyFUSE device file descriptor");
         }
         args.rdev = sb.st_rdev;
         (void)strlcpy(ndev, _PATH_DEV, sizeof(ndev));
@@ -716,7 +716,7 @@ main(int argc, char **argv)
                              NULL, 10);
         if ((errno == EINVAL) || (errno == ERANGE) ||
             (dindex < 0) || (dindex > MACFUSE_NDEVICES)) {
-            errx(EX_USAGE, "invalid MacFUSE device unit (#%d)\n", dindex);
+            errx(EX_USAGE, "invalid FlyFUSE device unit (#%d)\n", dindex);
         }
     }
 
@@ -732,17 +732,17 @@ main(int argc, char **argv)
         break;
 
     case ESRCH:
-        errx(EX_UNAVAILABLE, "the MacFUSE kernel extension is not loaded");
+        errx(EX_UNAVAILABLE, "the FlyFUSE kernel extension is not loaded");
         break;
 
     case EINVAL:
         errx(EX_UNAVAILABLE,
-             "the loaded MacFUSE kernel extension has a mismatched version");
+             "the loaded FlyFUSE kernel extension has a mismatched version");
         break;
 
     default:
         errx(EX_UNAVAILABLE,
-             "failed to query the loaded MacFUSE kernel extension (%d)",
+             "failed to query the loaded FlyFUSE kernel extension (%d)",
              result);
         break;
     }
@@ -770,13 +770,13 @@ main(int argc, char **argv)
         (strcmp(statfsb.f_fstypename, MACFUSE_FS_TYPE) == 0)) {
         if (!(altflags & FUSE_MOPT_ALLOW_RECURSION)) {
             errx(EX_USAGE,
-                 "mount point %s is itself on a MacFUSE volume", mntpath);
+                 "mount point %s is itself on a FlyFUSE volume", mntpath);
         }
     } if (strncmp(statfsb.f_fstypename, FUSE_FSTYPENAME_PREFIX,
                   strlen(FUSE_FSTYPENAME_PREFIX)) == 0) {
         if (!(altflags & FUSE_MOPT_ALLOW_RECURSION)) {
             errx(EX_USAGE,
-                 "mount point %s is itself on a MacFUSE volume", mntpath);
+                 "mount point %s is itself on a FlyFUSE volume", mntpath);
         }
     }
 
@@ -884,10 +884,10 @@ main(int argc, char **argv)
 
     if (!volname) {
         if (daemon_name) {
-            snprintf(args.volname, MAXPATHLEN, "MacFUSE Volume %d (%s)",
+            snprintf(args.volname, MAXPATHLEN, "FlyFUSE Volume %d (%s)",
                      dindex, daemon_name);
         } else {
-            snprintf(args.volname, MAXPATHLEN, "MacFUSE Volume %d", dindex);
+            snprintf(args.volname, MAXPATHLEN, "FlyFUSE Volume %d", dindex);
         }
     } else {
         snprintf(args.volname, MAXPATHLEN, "%s", volname);
@@ -916,13 +916,13 @@ showhelp()
 {
     if (!getenv("MOUNT_FUSEFS_CALL_BY_LIB")) {
         showversion(0);
-        fprintf(stderr, "\nThis program is not meant to be called directly. The MacFUSE library calls it.\n");
+        fprintf(stderr, "\nThis program is not meant to be called directly. The FlyFUSE library calls it.\n");
     }
     fprintf(stderr, "\nAvailable mount options:\n");
     fprintf(stderr,
       "    -o allow_other         allow access to others besides the user who mounted\n"
       "                           the file system\n"
-      "    -o allow_recursion     allow a mount point that itself resides on a MacFUSE\n"
+      "    -o allow_recursion     allow a mount point that itself resides on a FlyFUSE\n"
       "                           volume (by default, such mounting is disallowed)\n"
       "    -o allow_root          allow access to root (can't be used with allow_other)\n"
       "    -o auto_xattr          handle extended attributes entirely through ._ files\n"
@@ -945,7 +945,7 @@ showhelp()
       "    -o sparse              enable support for sparse files\n"
       "    -o volname=<name>      set the file system's volume name\n"      
       "\nAvailable negative mount options:\n"
-      "    -o noalerts            disable all graphical alerts (if any) in MacFUSE Core\n"
+      "    -o noalerts            disable all graphical alerts (if any) in FlyFUSE Core\n"
       "    -o noappledouble       ignore Apple Double (._) and .DS_Store files entirely\n"
       "    -o noapplexattr        ignore all \"com.apple.*\" extended attributes\n"
       "    -o nobrowse            mark the volume as non-browsable by the Finder\n"
@@ -962,7 +962,7 @@ showhelp()
 void
 showversion(int doexit)
 {
-    fprintf(stderr, "MacFUSE mount version %s\n", MACFUSE_VERSION);
+    fprintf(stderr, "FlyFUSE mount version %s\n", MACFUSE_VERSION);
     if (doexit) {
         exit(EX_USAGE);
     }

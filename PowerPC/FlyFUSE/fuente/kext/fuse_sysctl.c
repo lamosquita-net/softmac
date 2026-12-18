@@ -42,17 +42,17 @@ int32_t  fuse_vnodes_current         = 0;                                  // r
 
 SYSCTL_DECL(_macfuse);
 SYSCTL_NODE(, OID_AUTO, macfuse, CTLFLAG_RW, 0,
-            "MacFUSE Sysctl Interface");
+            "FlyFUSE Sysctl Interface");
 SYSCTL_NODE(_macfuse, OID_AUTO, control, CTLFLAG_RW, 0,
-            "MacFUSE Controls");
+            "FlyFUSE Controls");
 SYSCTL_NODE(_macfuse, OID_AUTO, counters, CTLFLAG_RW, 0,
-            "MacFUSE Monotonic Counters");
+            "FlyFUSE Monotonic Counters");
 SYSCTL_NODE(_macfuse, OID_AUTO, resourceusage, CTLFLAG_RW, 0,
-            "MacFUSE Resource Usage");
+            "FlyFUSE Resource Usage");
 SYSCTL_NODE(_macfuse, OID_AUTO, tunables, CTLFLAG_RW, 0,
-            "MacFUSE Tunables");
+            "FlyFUSE Tunables");
 SYSCTL_NODE(_macfuse, OID_AUTO, version, CTLFLAG_RW, 0,
-            "MacFUSE Version Information");
+            "FlyFUSE Version Information");
 
 /* fuse.control */
 
@@ -168,7 +168,7 @@ SYSCTL_PROC(_macfuse_control, // our parent
             sysctl_macfuse_control_kill_handler,
 
             "I",              // our data type (integer)
-            "MacFUSE Controls: Kill the Given File System");
+            "FlyFUSE Controls: Kill the Given File System");
 
 SYSCTL_PROC(_macfuse_control,   // our parent
             OID_AUTO,           // automatically assign object ID
@@ -184,7 +184,7 @@ SYSCTL_PROC(_macfuse_control,   // our parent
             sysctl_macfuse_control_print_vnodes_handler,
 
             "I",                // our data type (integer)
-            "MacFUSE Controls: Print Vnodes for the Given File System");
+            "FlyFUSE Controls: Print Vnodes for the Given File System");
 
 /* fuse.counters */
 SYSCTL_INT(_macfuse_counters, OID_AUTO, filehandle_reuse, CTLFLAG_RD,
@@ -237,7 +237,7 @@ SYSCTL_PROC(_macfuse_tunables,          // our parent
             0,                          // argument passed to our handler
             sysctl_macfuse_tunables_userkernel_bufsize_handler,    
             "I",                        // our data type (integer)
-            "MacFUSE Tunables");        // our description
+            "FlyFUSE Tunables");        // our description
 
 /* fuse.version */
 SYSCTL_INT(_macfuse_version, OID_AUTO, api_major, CTLFLAG_RD,
