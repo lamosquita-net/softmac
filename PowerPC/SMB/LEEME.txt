@@ -14,4 +14,6 @@ Seguridad de tus datos: FlyShare no borra nada en el servidor ni sustituye fiche
 compartida; desde el servidor la vacías cuando quieras.
 
 Código y licencias: https://github.com/lamosquita-net/softmac (carpeta PowerPC/SMB). FlyShare PPC: MIT.
-libsmb2: LGPL 2.1 (ver «Licencia libsmb2»).
+libsmb2: LGPL 2.1 (ver «Licencia libsmb2»), enlazada en estático. Su código fuente exacto (libsmb2-7.0.0.tar.gz)
+va adjunto a la misma release que este DMG; nuestro código, config.h y compilar.sh están en el repositorio, y con
+ellos se puede volver a enlazar FlyShare PPC con otra libsmb2.
