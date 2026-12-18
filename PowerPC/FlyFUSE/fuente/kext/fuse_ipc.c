@@ -47,7 +47,7 @@ fiov_init(struct fuse_iov *fiov, size_t size)
 
     fiov->base = FUSE_OSMalloc(msize, fuse_malloc_tag);
     if (!fiov->base) {
-        panic("MacFUSE: OSMalloc failed in fiov_init");
+        panic("FlyFUSE: OSMalloc failed in fiov_init");
     }
 
     FUSE_OSAddAtomic(1, (SInt32 *)&fuse_iov_current);
@@ -78,7 +78,7 @@ fiov_adjust(struct fuse_iov *fiov, size_t size)
         fiov->base = FUSE_OSRealloc_nocopy(fiov->base, fiov->allocated_size,
                                            FU_AT_LEAST(size));
         if (!fiov->base) {
-            panic("MacFUSE: realloc failed");
+            panic("FlyFUSE: realloc failed");
         }
 
         fiov->allocated_size = FU_AT_LEAST(size);
@@ -130,7 +130,7 @@ fticket_alloc(struct fuse_data *data)
     ftick = (struct fuse_ticket *)FUSE_OSMalloc(sizeof(struct fuse_ticket),
                                                 fuse_malloc_tag);
     if (!ftick) {
-        panic("MacFUSE: OSMalloc failed in fticket_alloc");
+        panic("FlyFUSE: OSMalloc failed in fticket_alloc");
     }
 
     FUSE_OSAddAtomic(1, (SInt32 *)&fuse_tickets_current);
@@ -239,7 +239,7 @@ again:
             break; /* NOTREACHED */
 
         default:
-            IOLog("MacFUSE: invalid timeout status (%d)\n",
+            IOLog("FlyFUSE: invalid timeout status (%d)\n",
                   data->timeout_status);
             fuse_lck_mtx_unlock(data->timeout_mtx);
             goto again;
@@ -269,7 +269,7 @@ again:
 
         if (kr != KERN_SUCCESS) {
             /* force ejection if we couldn't show the dialog */
-            IOLog("MacFUSE: force ejecting (no response from user space %d)\n",
+            IOLog("FlyFUSE: force ejecting (no response from user space %d)\n",
                   kr);
             rf = kKUNCOtherResponse;
         }
@@ -293,7 +293,7 @@ again:
             break; /* NOTREACHED */
 
         default:
-            IOLog("MacFUSE: unknown response from alert panel (kr=%d, rf=%d)\n",
+            IOLog("FlyFUSE: unknown response from alert panel (kr=%d, rf=%d)\n",
                   kr, rf);
             data->timeout_status = FUSE_DAEMON_TIMEOUT_DEAD;
             fuse_lck_mtx_unlock(data->timeout_mtx);
@@ -323,7 +323,7 @@ out:
     fuse_lck_mtx_unlock(ftick->tk_aw_mtx);
 
     if (!(err || fticket_answered(ftick))) {
-        IOLog("MacFUSE: requester was woken up but still no answer");
+        IOLog("FlyFUSE: requester was woken up but still no answer");
         err = ENXIO;
     }
 
@@ -343,12 +343,12 @@ fticket_aw_pull_uio(struct fuse_ticket *ftick, uio_t uio)
             err = fiov_adjust_canfail(fticket_resp(ftick), len);
             if (err) {
                 fticket_set_killl(ftick);
-                IOLog("MacFUSE: failed to pull uio (error=%d)\n", err);
+                IOLog("FlyFUSE: failed to pull uio (error=%d)\n", err);
                 break;
             }
             err = uiomove(fticket_resp(ftick)->base, (int)len, uio);
             if (err) {
-                IOLog("MacFUSE: FT_A_FIOV error is %d (%p, %ld, %p)\n",
+                IOLog("FlyFUSE: FT_A_FIOV error is %d (%p, %ld, %p)\n",
                       err, fticket_resp(ftick)->base, len, uio);
             }
             break;
@@ -357,13 +357,13 @@ fticket_aw_pull_uio(struct fuse_ticket *ftick, uio_t uio)
             ftick->tk_aw_bufsize = len;
             err = uiomove(ftick->tk_aw_bufdata, (int)len, uio);
             if (err) {
-                IOLog("MacFUSE: FT_A_BUF error is %d (%p, %ld, %p)\n",
+                IOLog("FlyFUSE: FT_A_BUF error is %d (%p, %ld, %p)\n",
                       err, ftick->tk_aw_bufdata, len, uio);
             }
             break;
 
         default:
-            panic("MacFUSE: unknown answer type for ticket %p", ftick);
+            panic("FlyFUSE: unknown answer type for ticket %p", ftick);
         }
     }
 
@@ -395,7 +395,7 @@ fdata_alloc(struct proc *p)
     data = (struct fuse_data *)FUSE_OSMalloc(sizeof(struct fuse_data),
                                              fuse_malloc_tag);
     if (!data) {
-        panic("MacFUSE: OSMalloc failed in fdata_alloc");
+        panic("FlyFUSE: OSMalloc failed in fdata_alloc");
     }
 
     bzero(data, sizeof(struct fuse_data));
@@ -517,7 +517,7 @@ fuse_pop_freeticks(struct fuse_data *data)
 
     if (STAILQ_EMPTY(&data->freetickets_head) &&
         (data->freeticket_counter != 0)) {
-        panic("MacFUSE: ticket count mismatch!");
+        panic("FlyFUSE: ticket count mismatch!");
     }
 
     return ftick;
@@ -563,7 +563,7 @@ fuse_ticket_fetch(struct fuse_data *data)
         fuse_lck_mtx_unlock(data->ticket_mtx);
         ftick = fticket_alloc(data);
         if (!ftick) {
-            panic("MacFUSE: ticket allocation failed");
+            panic("FlyFUSE: ticket allocation failed");
         }
         fuse_lck_mtx_lock(data->ticket_mtx);
         fuse_push_allticks(ftick);
@@ -571,7 +571,7 @@ fuse_ticket_fetch(struct fuse_data *data)
         /* locked here */
         ftick = fuse_pop_freeticks(data);
         if (!ftick) {
-            panic("MacFUSE: no free ticket despite the counter's value");
+            panic("FlyFUSE: no free ticket despite the counter's value");
         }
     }
 
@@ -657,7 +657,7 @@ void
 fuse_insert_message(struct fuse_ticket *ftick)
 {
     if (ftick->tk_flag & FT_DIRTY) {
-        panic("MacFUSE: ticket reused without being refreshed");
+        panic("FlyFUSE: ticket reused without being refreshed");
     }
 
     ftick->tk_flag |= FT_DIRTY;
@@ -679,7 +679,7 @@ void
 fuse_insert_message_head(struct fuse_ticket *ftick)
 {
     if (ftick->tk_flag & FT_DIRTY) {
-        panic("MacFUSE: ticket reused without being refreshed");
+        panic("FlyFUSE: ticket reused without being refreshed");
     }
 
     ftick->tk_flag |= FT_DIRTY;
@@ -715,7 +715,7 @@ fuse_body_audit(struct fuse_ticket *ftick, size_t blen)
         break;
 
     case FUSE_FORGET:
-        panic("MacFUSE: a handler has been intalled for FUSE_FORGET");
+        panic("FlyFUSE: a handler has been intalled for FUSE_FORGET");
         break;
 
     case FUSE_GETATTR:
@@ -841,15 +841,15 @@ fuse_body_audit(struct fuse_ticket *ftick, size_t blen)
         break;
 
     case FUSE_GETLK:
-        panic("MacFUSE: no response body format check for FUSE_GETLK");
+        panic("FlyFUSE: no response body format check for FUSE_GETLK");
         break;
 
     case FUSE_SETLK:
-        panic("MacFUSE: no response body format check for FUSE_SETLK");
+        panic("FlyFUSE: no response body format check for FUSE_SETLK");
         break;
 
     case FUSE_SETLKW:
-        panic("MacFUSE: no response body format check for FUSE_SETLKW");
+        panic("FlyFUSE: no response body format check for FUSE_SETLKW");
         break;
 
     case FUSE_ACCESS:
@@ -882,8 +882,8 @@ fuse_body_audit(struct fuse_ticket *ftick, size_t blen)
         break;
 
     default:
-        IOLog("MacFUSE: opcodes out of sync (%d)\n", opcode);
-        panic("MacFUSE: opcodes out of sync (%d)", opcode);
+        IOLog("FlyFUSE: opcodes out of sync (%d)\n", opcode);
+        panic("FlyFUSE: opcodes out of sync (%d)", opcode);
     }
 
     return err;
@@ -957,7 +957,7 @@ fdisp_make(struct fuse_dispatcher *fdip,
     }
 
     if (fdip->tick == 0) {
-        panic("MacFUSE: fuse_ticket_fetch() failed");
+        panic("FlyFUSE: fuse_ticket_fetch() failed");
     }
 
     FUSE_DIMALLOC(&fdip->tick->tk_ms_fiov, fdip->finh,
@@ -985,7 +985,7 @@ fdisp_make_canfail(struct fuse_dispatcher *fdip,
     }
 
     if (fdip->tick == 0) {
-        panic("MacFUSE: fuse_ticket_fetch() failed");
+        panic("FlyFUSE: fuse_ticket_fetch() failed");
     }
 
     fiov = &fdip->tick->tk_ms_fiov;

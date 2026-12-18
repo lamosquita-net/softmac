@@ -39,7 +39,7 @@ fuse_filehandle_get(vnode_t       vp,
     fufh = &(fvdat->fufh[fufh_type]);
 
     if (FUFH_IS_VALID(fufh)) {
-        panic("MacFUSE: filehandle_get called despite valid fufh (type=%d)",
+        panic("FlyFUSE: filehandle_get called despite valid fufh (type=%d)",
               fufh_type);
         /* NOTREACHED */
     }
@@ -54,7 +54,7 @@ fuse_filehandle_get(vnode_t       vp,
         isdir = 1;
         op = FUSE_OPENDIR;
         if (fufh_type != FUFH_RDONLY) {
-            IOLog("MacFUSE: non-rdonly fufh requested for directory\n");
+            IOLog("FlyFUSE: non-rdonly fufh requested for directory\n");
             fufh_type = FUFH_RDONLY;
         }
     }
@@ -81,7 +81,7 @@ fuse_filehandle_get(vnode_t       vp,
             cache_purge(vp);
         }
 #if M_MACFUSE_ENABLE_UNSUPPORTED
-        IOLog("MacFUSE: filehandle_get: failed for %s "
+        IOLog("FlyFUSE: filehandle_get: failed for %s "
               "(type=%d, err=%d, caller=%p)\n",
               (vname) ? vname : "?", fufh_type, err,
                __builtin_return_address(0));
@@ -128,7 +128,7 @@ fuse_filehandle_put(vnode_t vp, vfs_context_t context, fufh_type_t fufh_type,
     fufh = &(fvdat->fufh[fufh_type]);
 
     if (FUFH_IS_VALID(fufh)) {
-        panic("MacFUSE: filehandle_put called on a valid fufh (type=%d)",
+        panic("FlyFUSE: filehandle_put called on a valid fufh (type=%d)",
               fufh_type);
         /* NOTREACHED */
     }

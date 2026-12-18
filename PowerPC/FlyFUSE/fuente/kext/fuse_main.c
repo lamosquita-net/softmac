@@ -125,7 +125,7 @@ fusefs_start(__unused kmod_info_t *ki, __unused void *d)
 
     fuse_sysctl_start();
 
-    IOLog("MacFUSE: starting (version %s, %s)\n",
+    IOLog("FlyFUSE: starting (version %s, %s)\n",
           MACFUSE_VERSION, MACFUSE_TIMESTAMP);
 
     return KERN_SUCCESS;
@@ -160,7 +160,7 @@ fusefs_stop(__unused kmod_info_t *ki, __unused void *d)
 
     fuse_sysctl_stop();
 
-    IOLog("MacFUSE: stopping (version %s, %s)\n",
+    IOLog("FlyFUSE: stopping (version %s, %s)\n",
           MACFUSE_VERSION, MACFUSE_TIMESTAMP);
 
     return KERN_SUCCESS;

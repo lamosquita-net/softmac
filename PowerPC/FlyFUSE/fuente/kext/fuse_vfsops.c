@@ -221,7 +221,7 @@ fuse_vfsop_mount(mount_t mp, __unused vnode_t devvp, user_addr_t udata,
                                      &is_member) == 0) && is_member) {
             mntopts |= FSESS_ALLOW_ROOT;
         } else {
-            IOLog("MacFUSE: caller not a member of MacFUSE admin group (%d)\n",
+            IOLog("FlyFUSE: caller not a member of FlyFUSE admin group (%d)\n",
                   fuse_admin_group);
             return EPERM;
         }
@@ -370,7 +370,7 @@ fuse_vfsop_mount(mount_t mp, __unused vnode_t devvp, user_addr_t udata,
     drandom = fuse_device_get_random(fdev);
     if (fusefs_args.random != drandom) {
         fuse_device_unlock(fdev);
-        IOLog("MacFUSE: failing mount because of mismatched random\n");
+        IOLog("FlyFUSE: failing mount because of mismatched random\n");
         return EINVAL; 
     }
 
@@ -403,7 +403,7 @@ fuse_vfsop_mount(mount_t mp, __unused vnode_t devvp, user_addr_t udata,
     }
 
     if (!data->daemoncred) {
-        panic("MacFUSE: daemon found but identity unknown");
+        panic("FlyFUSE: daemon found but identity unknown");
     }
 
     if (fuse_vfs_context_issuser(context) &&
@@ -557,7 +557,7 @@ fuse_vfsop_unmount(mount_t mp, int mntflags, vfs_context_t context)
 
     data = fuse_get_mpdata(mp);
     if (!data) {
-        panic("MacFUSE: no mount private data in vfs_unmount");
+        panic("FlyFUSE: no mount private data in vfs_unmount");
     }
 
     fdev = data->fdev;
@@ -580,12 +580,12 @@ fuse_vfsop_unmount(mount_t mp, int mntflags, vfs_context_t context)
          * quite pure to do that though.
          *
          *    flags |= FORCECLOSE;
-         *    IOLog("MacFUSE: forcing unmount on a dead file system\n");
+         *    IOLog("FlyFUSE: forcing unmount on a dead file system\n");
          */
 
     } else if (!(data->dataflags & FSESS_INITED)) {
         flags |= FORCECLOSE;
-        IOLog("MacFUSE: forcing unmount on not-yet-alive file system\n");
+        IOLog("FlyFUSE: forcing unmount on not-yet-alive file system\n");
         fdata_set_dead(data);
     }
 
@@ -693,7 +693,7 @@ handle_capabilities_and_attributes(mount_t mp, struct vfs_attr *attr)
 
     struct fuse_data *data = fuse_get_mpdata(mp);
     if (!data) {
-        panic("MacFUSE: no private data for mount point?");
+        panic("FlyFUSE: no private data for mount point?");
     }
 
     attr->f_capabilities.capabilities[VOL_CAPABILITIES_FORMAT] = 0
@@ -918,7 +918,7 @@ fuse_vfsop_getattr(mount_t mp, struct vfs_attr *attr, vfs_context_t context)
 
     data = fuse_get_mpdata(mp);
     if (!data) {
-        panic("MacFUSE: no private data for mount point?");
+        panic("FlyFUSE: no private data for mount point?");
     }
 
     if (!(data->dataflags & FSESS_INITED)) {

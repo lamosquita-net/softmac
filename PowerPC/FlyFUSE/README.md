@@ -21,9 +21,16 @@ Los cambios nuestros irán en commits aparte, sobre esta base, para que se vea s
 primero las correcciones de OSXFUSE 2.x que sirvan en Leopard PowerPC, después el cambio de nombre
 interno y el instalador.
 
-Por ahora se conserva el tipo de sistema de archivos `fusefs` y las rutas de MacFUSE
-(`/Library/Filesystems/fusefs.fs`, `/usr/local/lib/libfuse.2.dylib`), para que funcionen los programas
-hechos para MacFUSE 2.
+Cambios hechos hasta ahora sobre la base:
+
+- **Nombre e identificador propios**: la extensión del núcleo y el paquete `fusefs.fs` se identifican
+  como `net.softmac.flyfuse` (antes `com.google.filesystems.fusefs`) y los textos que ve el usuario dicen
+  FlyFUSE. Los avisos de libfuse usan `net.softmac.flyfuse.libfuse.*`.
+
+Se conservan, para que funcionen los programas hechos para MacFUSE 2: el tipo de sistema de archivos
+`fusefs`, los dispositivos `/dev/fuse*`, los ajustes del núcleo `macfuse.*` y las rutas
+(`/Library/Filesystems/fusefs.fs`, `/usr/local/lib/libfuse.2.dylib`). Por eso FlyFUSE **sustituye** a
+MacFUSE: no pueden estar cargados los dos a la vez.
 
 ## Compilar
 

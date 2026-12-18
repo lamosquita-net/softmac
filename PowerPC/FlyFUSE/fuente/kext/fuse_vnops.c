@@ -251,7 +251,7 @@ fuse_vnop_close(struct vnop_close_args *ap)
     fufh = &(fvdat->fufh[fufh_type]);
 
     if (!FUFH_IS_VALID(fufh)) {
-        IOLog("MacFUSE: fufh invalid in close [type=%d oc=%d vtype=%d cf=%d]\n",
+        IOLog("FlyFUSE: fufh invalid in close [type=%d oc=%d vtype=%d cf=%d]\n",
               fufh_type, fufh->open_count, vnode_vtype(vp), fflag);
         return 0;
     }
@@ -351,7 +351,7 @@ fuse_vnop_create(struct vnop_create_args *ap)
     fuse_trace_printf_vnop_novp();
 
     if (fuse_isdeadfs_fs(dvp)) {
-        panic("MacFUSE: fuse_vnop_create(): called on a dead file system");
+        panic("FlyFUSE: fuse_vnop_create(): called on a dead file system");
     }
 
     CHECK_BLANKET_DENIAL(dvp, context, EPERM);
@@ -528,7 +528,7 @@ fuse_vnop_exchange(struct vnop_exchange_args *ap)
     }
 
     if (fuse_isdeadfs_fs(fvp)) {
-        panic("MacFUSE: fuse_vnop_exchange(): called on a dead file system");
+        panic("FlyFUSE: fuse_vnop_exchange(): called on a dead file system");
     }
 
     fname = vnode_getname(fvp);
@@ -1148,7 +1148,7 @@ fuse_vnop_link(struct vnop_link_args *ap)
     fuse_trace_printf_vnop();
 
     if (fuse_isdeadfs_fs(vp)) {
-        panic("MacFUSE: fuse_vnop_link(): called on a dead file system");
+        panic("FlyFUSE: fuse_vnop_link(): called on a dead file system");
     }
 
     if (vnode_mount(tdvp) != vnode_mount(vp)) {
@@ -1611,7 +1611,7 @@ fuse_vnop_mkdir(struct vnop_mkdir_args *ap)
     fuse_trace_printf_vnop_novp();
 
     if (fuse_isdeadfs_fs(dvp)) {
-        panic("MacFUSE: fuse_vnop_mkdir(): called on a dead file system");
+        panic("FlyFUSE: fuse_vnop_mkdir(): called on a dead file system");
     }
 
     CHECK_BLANKET_DENIAL(dvp, context, EPERM);
@@ -1656,7 +1656,7 @@ fuse_vnop_mknod(struct vnop_mknod_args *ap)
     fuse_trace_printf_vnop_novp();
 
     if (fuse_isdeadfs_fs(dvp)) {
-        panic("MacFUSE: fuse_vnop_mknod(): called on a dead file system");
+        panic("FlyFUSE: fuse_vnop_mknod(): called on a dead file system");
     }
 
     CHECK_BLANKET_DENIAL(dvp, context, EPERM);
@@ -1702,7 +1702,7 @@ fuse_vnop_mmap(struct vnop_mmap_args *ap)
     fuse_trace_printf_vnop();
 
     if (fuse_isdeadfs_fs(vp)) {
-        panic("MacFUSE: fuse_vnop_mmap(): called on a dead file system");
+        panic("FlyFUSE: fuse_vnop_mmap(): called on a dead file system");
     }
 
     if (fuse_isdirectio(vp)) {
@@ -1756,13 +1756,13 @@ retry:
          */
         if (!retried && (err == EACCES) &&
             ((fufh_type == FUFH_RDWR) || (fufh_type == FUFH_WRONLY))) {
-            IOLog("MacFUSE: filehandle_get retrying (type=%d, err=%d)\n",
+            IOLog("FlyFUSE: filehandle_get retrying (type=%d, err=%d)\n",
                   fufh_type, err);
             fufh_type = FUFH_RDONLY;
             retried = 1;
             goto retry;
         } else {
-            IOLog("MacFUSE: filehandle_get failed in mmap (type=%d, err=%d)\n",
+            IOLog("FlyFUSE: filehandle_get failed in mmap (type=%d, err=%d)\n",
                   fufh_type, err);
         }
         return EPERM;
@@ -1987,7 +1987,7 @@ fuse_vnop_open(struct vnop_open_args *ap)
 
     error = fuse_filehandle_get(vp, context, fufh_type, mode);
     if (error) {
-        IOLog("MacFUSE: filehandle_get failed in open (type=%d, err=%d)\n",
+        IOLog("FlyFUSE: filehandle_get failed in open (type=%d, err=%d)\n",
               fufh_type, error);
         if (error == ENOENT) {
             cache_purge(vp);
@@ -2441,7 +2441,7 @@ fuse_vnop_readdir(struct vnop_readdir_args *ap)
     if (!FUFH_IS_VALID(fufh)) {
         err = fuse_filehandle_get(vp, context, FUFH_RDONLY, 0 /* mode */);
         if (err) {
-            IOLog("MacFUSE: filehandle_get failed in readdir (err=%d)\n", err);
+            IOLog("FlyFUSE: filehandle_get failed in readdir (err=%d)\n", err);
             return err;
         }
         freefufh = 1;
@@ -2543,7 +2543,7 @@ fuse_vnop_reclaim(struct vnop_reclaim_args *ap)
     fuse_trace_printf_vnop();
 
     if (!fvdat) {
-        panic("MacFUSE: no vnode data during recycling");
+        panic("FlyFUSE: no vnode data during recycling");
     }
 
     /*
@@ -2595,7 +2595,7 @@ fuse_vnop_reclaim(struct vnop_reclaim_args *ap)
                     if (open_count != aux_count) {
 #if M_MACFUSE_ENABLE_UNSUPPORTED
                         const char *vname = vnode_getname(vp);
-                        IOLog("MacFUSE: vnode reclaimed with valid fufh "
+                        IOLog("FlyFUSE: vnode reclaimed with valid fufh "
                               "(%s type=%d, vtype=%d, open_count=%d, busy=%d, "
                               "aux_count=%d)\n",
                               (vname) ? vname : "?", type, vnode_vtype(vp),
@@ -2604,7 +2604,7 @@ fuse_vnop_reclaim(struct vnop_reclaim_args *ap)
                             vnode_putname(vname);
                         }
 #else
-                        IOLog("MacFUSE: vnode reclaimed with valid fufh "
+                        IOLog("FlyFUSE: vnode reclaimed with valid fufh "
                               "(type=%d, vtype=%d, open_count=%d, busy=%d, "
                               "aux_count=%d)\n",
                               type, vnode_vtype(vp), open_count,
@@ -2665,7 +2665,7 @@ fuse_vnop_remove(struct vnop_remove_args *ap)
     fuse_trace_printf_vnop();
 
     if (fuse_isdeadfs_fs(vp)) {
-        panic("MacFUSE: fuse_vnop_remove(): called on a dead file system");
+        panic("FlyFUSE: fuse_vnop_remove(): called on a dead file system");
     }
 
     CHECK_BLANKET_DENIAL(vp, context, ENOENT);
@@ -2806,7 +2806,7 @@ fuse_vnop_rename(struct vnop_rename_args *ap)
     fuse_trace_printf_vnop_novp();
 
     if (fuse_isdeadfs_fs(fdvp)) {
-        panic("MacFUSE: fuse_vnop_rename(): called on a dead file system");
+        panic("FlyFUSE: fuse_vnop_rename(): called on a dead file system");
     }
 
     CHECK_BLANKET_DENIAL(fdvp, context, ENOENT);
@@ -2905,7 +2905,7 @@ fuse_vnop_rmdir(struct vnop_rmdir_args *ap)
     fuse_trace_printf_vnop();
 
     if (fuse_isdeadfs_fs(vp)) {
-        panic("MacFUSE: fuse_vnop_rmdir(): called on a dead file system");
+        panic("FlyFUSE: fuse_vnop_rmdir(): called on a dead file system");
     }
 
     CHECK_BLANKET_DENIAL(vp, context, ENOENT);
@@ -3159,7 +3159,7 @@ fuse_vnop_setxattr(struct vnop_setxattr_args *ap)
     fdisp_init(&fdi, sizeof(*fsxi) + namelen + 1 + attrsize);
     err = fdisp_make_vp_canfail(&fdi, FUSE_SETXATTR, vp, ap->a_context);
     if (err) {
-        IOLog("MacFUSE: setxattr failed for too large attribute (%lu)\n",
+        IOLog("FlyFUSE: setxattr failed for too large attribute (%lu)\n",
               attrsize);
         return ERANGE;
     }
@@ -3270,7 +3270,7 @@ fuse_vnop_symlink(struct vnop_symlink_args *ap)
     fuse_trace_printf_vnop_novp();
 
     if (fuse_isdeadfs_fs(dvp)) {
-        panic("MacFUSE: fuse_vnop_symlink(): called on a dead file system");
+        panic("FlyFUSE: fuse_vnop_symlink(): called on a dead file system");
     }
             
     CHECK_BLANKET_DENIAL(dvp, context, EPERM);

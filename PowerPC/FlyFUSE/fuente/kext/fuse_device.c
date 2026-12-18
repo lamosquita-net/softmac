@@ -164,7 +164,7 @@ fuse_device_open(dev_t dev, __unused int flags, __unused int devtype,
     fdev = FUSE_DEVICE_FROM_UNIT_FAST(unit);
     if (!fdev) {
         FUSE_DEVICE_GLOBAL_UNLOCK();
-        IOLog("MacFUSE: device found with no softc\n");
+        IOLog("FlyFUSE: device found with no softc\n");
         return ENXIO;
     }
 
@@ -237,7 +237,7 @@ fuse_device_close(dev_t dev, __unused int flags, __unused int devtype,
 
     data = fdev->data;
     if (!data) {
-        panic("MacFUSE: no device private data in device_close");
+        panic("FlyFUSE: no device private data in device_close");
     }
 
     fdata_set_dead(data);
@@ -368,7 +368,7 @@ again:
         break;
 
     default:
-        panic("MacFUSE: unknown message type for ticket %p", ftick);
+        panic("FlyFUSE: unknown message type for ticket %p", ftick);
     }
 
     for (i = 0; buf[i]; i++) {
@@ -434,12 +434,12 @@ fuse_device_write(dev_t dev, uio_t uio, __unused int ioflag)
     /* begin audit */
 
     if (uio_resid(uio) + sizeof(struct fuse_out_header) != ohead.len) {
-        IOLog("MacFUSE: message body size does not match that in the header\n");
+        IOLog("FlyFUSE: message body size does not match that in the header\n");
         return EINVAL; 
     }   
 
     if (uio_resid(uio) && ohead.error) {
-        IOLog("MacFUSE: non-zero error for a message with a body\n");
+        IOLog("FlyFUSE: non-zero error for a message with a body\n");
         return EINVAL;
     }
 
@@ -555,7 +555,7 @@ fuse_devices_stop(void)
             fuse_interface_available = TRUE;
             FUSE_DEVICE_GLOBAL_UNLOCK();
             proc_name(fuse_device_table[i].pid, p_comm, MAXCOMLEN + 1);
-            IOLog("MacFUSE: /dev/fuse%d is still active (pid=%d %s)\n",
+            IOLog("FlyFUSE: /dev/fuse%d is still active (pid=%d %s)\n",
                   i, fuse_device_table[i].pid, p_comm);
             return KERN_FAILURE;
         }
@@ -565,7 +565,7 @@ fuse_devices_stop(void)
             FUSE_DEVICE_GLOBAL_UNLOCK();
             proc_name(fuse_device_table[i].pid, p_comm, MAXCOMLEN + 1);
             /* The pid can't possibly be active here. */
-            IOLog("MacFUSE: /dev/fuse%d has a lingering mount (pid=%d, %s)\n",
+            IOLog("FlyFUSE: /dev/fuse%d has a lingering mount (pid=%d, %s)\n",
                   i, fuse_device_table[i].pid, p_comm);
             return KERN_FAILURE;
         }
@@ -585,7 +585,7 @@ fuse_devices_stop(void)
 
     ret = cdevsw_remove(fuse_cdev_major, &fuse_device_cdevsw);
     if (ret != fuse_cdev_major) {
-        IOLog("MacFUSE: fuse_cdev_major != return from cdevsw_remove()\n");
+        IOLog("FlyFUSE: fuse_cdev_major != return from cdevsw_remove()\n");
     }
 
     fuse_cdev_major = -1;
@@ -715,7 +715,7 @@ fuse_device_select(dev_t dev, int events, void *wql, struct proc *p)
 
     data = fdev->data;
     if (!data) {
-        panic("MacFUSE: no device private data in device_select");
+        panic("FlyFUSE: no device private data in device_select");
     }
 
     if (events & (POLLIN | POLLRDNORM)) {

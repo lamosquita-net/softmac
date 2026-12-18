@@ -65,7 +65,7 @@ typedef fuse_sem_t sem_t;
 
 /* Notifications */
 
-#define LIBFUSE_BUNDLE_IDENTIFIER "com.google.filesystems.libfuse"
+#define LIBFUSE_BUNDLE_IDENTIFIER "net.softmac.flyfuse.libfuse"
 
 #define LIBFUSE_UNOTIFICATIONS_OBJECT                 \
     LIBFUSE_BUNDLE_IDENTIFIER ".unotifications"
