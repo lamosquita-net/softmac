@@ -3263,6 +3263,13 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   `layout_box_hot.cc`; con dos WPT). Mac y Linux, renderizador. **No aplica limpio a la 156** (fallan
   `box_fragment_builder.cc` y `column_layout_algorithm.cc`); Brave no toca estos ficheros. Se espera el merge M156.
   Diff en el scratchpad `n2317/lay.diff`.
+- **8154 `4ffe6eb933` [M159] Blink *File API*, `FileReaderLoader::Start()` ya no falla de forma síncrona** (main
+  `0a61c4ebe8`; crbugs 598286648, 589815791; Change-Id `I25f5e8b63b…`, 18-12). Si `ExecutePendingRead()` fallaba en el
+  acto, `RemoveReader()` corría antes de que el lector entrara en `running_readers_` y este quedaba dentro con un
+  puntero colgante en `FileReader::ThrottlingController`. Ahora el fallo de la tubería Mojo se publica como tarea (salvo en
+  lectura síncrona) y la inserción lleva `CHECK` (`file_reader.cc`, `file_reader_loader.cc/.h`). Mac y Linux,
+  renderizador. Gravedad sin publicar. **Aplica limpio a la 156**; Brave no toca estos ficheros. Se espera el merge M156.
+  Diff en el scratchpad `n2209/fr.diff`.
 - **8154 `8631f3487c` [M159] Blink *layout*, `CHECK` contra `InlineItem`s obsoletos en floats e `initial-letter`**
   (main `0d7bfd0800`; crbugs 597185487, 590287812; Change-Id `I446dd112c1…`, 15-12). Endurecimiento:
   `CHECK(!NeedsCollectInlines())` tras maquetar o medir floats en `LineBreaker::ShouldPushFloatAfterLine()`,
