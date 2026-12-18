@@ -1,0 +1,17 @@
+FlyShare PPC
+============
+
+Conecta un Mac PowerPC con Mac OS X 10.5 Leopard a servidores y NAS actuales por SMB 2 y 3 (hasta 3.1.1), que el
+propio Leopard no sabe usar.
+
+Instalar: arrastra «FlyShare PPC» a Aplicaciones. No instala nada en el sistema.
+
+Montar en el Finder (opcional): hace falta MacFUSE 2.0.3, el último para Leopard PowerPC. Sin él, la ventana de
+FlyShare funciona igual: navegar, subir, bajar, renombrar.
+
+Seguridad de tus datos: FlyShare no borra nada en el servidor ni sustituye ficheros sin avisar. Lo que eliminas
+(también vaciando la papelera del Finder en un disco montado) va a la carpeta «Papelera de FlyShare» de la
+compartida; desde el servidor la vacías cuando quieras.
+
+Código y licencias: https://github.com/lamosquita-net/softmac (carpeta PowerPC/SMB). FlyShare PPC: MIT.
+libsmb2: LGPL 2.1 (ver «Licencia libsmb2»).
