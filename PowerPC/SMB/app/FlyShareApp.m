@@ -10,6 +10,7 @@
 #import <Security/Security.h>
 #include <stdint.h>
 #include <fcntl.h>
+#include <unistd.h>
 #include <netdb.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -50,7 +51,57 @@ static BOOL ipv4_de(const char *n, char *buf, size_t tam)
 
 /* Nombre → IPv4: DNS; si no, Bonjour (nombre.local); si no, NetBIOS con nmblookup (el Samba de Leopard).
  * Siempre IPv4: con la IPv6 de enlace local de Bonjour, el servidor cortaba la conexión. */
+static NSString *direccion_sin_puerto(NSString *nombre);
+
+/* Los errores de libsmb2 llegan en inglés técnico: los más corrientes, en castellano */
+static NSString *traducir(NSString *e)
+{
+    struct { const char *clave, *texto; } t[] = {
+        { "STATUS_LOGON_FAILURE",   "Usuario o contraseña incorrectos." },
+        { "STATUS_ACCESS_DENIED",   "El servidor no te deja entrar ahí con este usuario." },
+        { "STATUS_ACCOUNT_DISABLED","La cuenta de ese usuario está desactivada en el servidor." },
+        { "STATUS_PASSWORD_EXPIRED","La contraseña ha caducado en el servidor." },
+        { "STATUS_BAD_NETWORK_NAME","Esa compartida no existe en el servidor." },
+        { "STATUS_OBJECT_NAME_NOT_FOUND", "No existe ese fichero o carpeta." },
+        { "STATUS_OBJECT_PATH_NOT_FOUND", "No existe esa ruta." },
+        { "STATUS_NO_SUCH_FILE",    "No existe ese fichero o carpeta." },
+        { "STATUS_DISK_FULL",       "El disco del servidor está lleno." },
+        { "STATUS_SHARING_VIOLATION", "Otro programa tiene abierto ese fichero en el servidor." },
+        { "failed with 61",         "El servidor no acepta la conexión (¿está apagado o sin compartir archivos?)." },
+        { "failed with 60",         "El servidor no responde: tiempo agotado." },
+        { "failed with 65",         "No hay camino de red hasta el servidor." },
+        { "failed with 64",         "El servidor está apagado o fuera de la red." },
+        { "Operation not permitted","Algo ha bloqueado la conexión (¿un cortafuegos como Sentinel?)." },
+        { "timed out",              "El servidor no responde: tiempo agotado." },
+    };
+    unsigned i;
+    for (i = 0; i < sizeof t / sizeof t[0]; i++)
+        if ([e rangeOfString:[NSString stringWithUTF8String:t[i].clave]].location != NSNotFound)
+            return [NSString stringWithFormat:@"%@\n(%@)", [NSString stringWithUTF8String:t[i].texto], e];
+    return e;
+}
+
+static NSString *error_smb(struct smb2_context *s)
+{
+    return traducir([NSString stringWithUTF8String:smb2_get_error(s)]);
+}
+
+/* «nombre:puerto» (NAS con otro puerto que el 445): se resuelve el nombre y se le vuelve a poner el puerto,
+ * que libsmb2 entiende como «ip:puerto» */
 static NSString *direccion(NSString *nombre)
+{
+    NSRange r = [nombre rangeOfString:@":" options:NSBackwardsSearch];
+    NSString *puerto, *ip;
+    if (r.location == NSNotFound) return direccion_sin_puerto(nombre);
+    puerto = [nombre substringFromIndex:r.location + 1];
+    if (![puerto length] || [puerto intValue] <= 0 || [puerto intValue] > 65535 ||
+        [puerto rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location != NSNotFound)
+        return nil;
+    ip = direccion_sin_puerto([nombre substringToIndex:r.location]);
+    return ip ? [NSString stringWithFormat:@"%@:%@", ip, puerto] : nil;
+}
+
+static NSString *direccion_sin_puerto(NSString *nombre)
 {
     char buf[256], orden[300], linea[300];
     const char *n = [nombre UTF8String];
@@ -159,11 +210,18 @@ static NSString *montar_en_finder(NSString *servidor, NSString *ip, NSString *co
     [t waitUntilExit];
     *punto = [[[[NSString alloc] initWithData:dSalida encoding:NSUTF8StringEncoding] autorelease]
                stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if ([t terminationStatus] == 0 && [*punto length]) return nil;
-    *punto = nil;
     error = [[[[NSString alloc] initWithData:dErrores encoding:NSUTF8StringEncoding] autorelease]
               stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    return [error length] ? error : @"No se ha podido montar la compartida.";
+    if ([t terminationStatus] == 0 && [*punto length]) {
+        /* flyshare-montar sale bien antes de que el sistema termine de montar: se comprueba que esté montado */
+        int i;
+        for (i = 0; i < 50; i++) {
+            if (punto_montado(servidor, compartida)) return nil;
+            usleep(100000);
+        }
+    }
+    *punto = nil;
+    return [error length] ? traducir(error) : @"No se ha podido montar la compartida.";
 }
 
 static NSButton *boton(NSRect r, NSString *t, id destino, SEL accion)
@@ -215,7 +273,7 @@ static NSTextField *etiqueta(NSRect r, NSString *t)
     smb2_set_user(s, [usuario UTF8String]);
     smb2_set_password(s, [clave UTF8String]);
     if (smb2_connect_share(s, [ip UTF8String], [compartida UTF8String], [usuario UTF8String]) < 0) {
-        *error = [NSString stringWithUTF8String:smb2_get_error(s)];
+        *error = error_smb(s);
         smb2_destroy_context(s);
         return NULL;
     }
@@ -482,7 +540,7 @@ static FlyShare *app;
             if (s) {
                 struct smb2_share_enum_reply *r = smb2_share_enum_sync(s, SMB2_SHARE_INFO_1);
                 uint32_t i;
-                if (!r) error = [NSString stringWithUTF8String:smb2_get_error(s)];
+                if (!r) error = error_smb(s);
                 else {
                     for (i = 0; i < r->entries_read; i++) {
                         if ((r->share_info.info_1[i].type & 3) != SMB2_SHARE_TYPE_DISKTREE) continue;
@@ -501,7 +559,7 @@ static FlyShare *app;
             struct smb2_context *s = [servidor contexto:c error:&error];
             struct smb2dir *d = s ? smb2_opendir(s, [p UTF8String]) : NULL;
             struct smb2dirent *e;
-            if (s && !d) { error = [NSString stringWithUTF8String:smb2_get_error(s)]; [servidor olvidar:c]; }
+            if (s && !d) { error = error_smb(s); [servidor olvidar:c]; }
             if (d) {
                 while ((e = smb2_readdir(s, d)) != NULL) {
                     NSString *n = [NSString stringWithUTF8String:e->name];
@@ -733,7 +791,7 @@ static FlyShare *app;
     struct smb2_stat_64 st;
     NSFileManager *fm = [NSFileManager defaultManager];
     if (cancelar) return @"Cancelado.";
-    if (smb2_stat(s, [r UTF8String], &st) < 0) return [NSString stringWithUTF8String:smb2_get_error(s)];
+    if (smb2_stat(s, [r UTF8String], &st) < 0) return error_smb(s);
     if (st.smb2_type == SMB2_TYPE_DIRECTORY) {
         struct smb2dir *d;
         struct smb2dirent *e;
@@ -741,7 +799,7 @@ static FlyShare *app;
         NSString *err = nil;
         if (![fm fileExistsAtPath:local] && ![fm createDirectoryAtPath:local attributes:nil])
             return [NSString stringWithFormat:@"No puedo crear la carpeta %@", local];
-        if ((d = smb2_opendir(s, [r UTF8String])) == NULL) return [NSString stringWithUTF8String:smb2_get_error(s)];
+        if ((d = smb2_opendir(s, [r UTF8String])) == NULL) return error_smb(s);
         while ((e = smb2_readdir(s, d)) != NULL)
             if (strcmp(e->name, ".") && strcmp(e->name, "..")) [hijos addObject:[NSString stringWithUTF8String:e->name]];
         smb2_closedir(s, d);
@@ -755,7 +813,7 @@ static FlyShare *app;
         uint8_t *buf;
         int fd, n = 0;
         NSString *err = nil;
-        if (!fh) return [NSString stringWithUTF8String:smb2_get_error(s)];
+        if (!fh) return error_smb(s);
         if (trozo == 0 || trozo > TROZO_MAX) trozo = TROZO_MAX;
         if ((fd = open([temporal fileSystemRepresentation], O_WRONLY | O_CREAT | O_TRUNC, 0644)) < 0) {
             smb2_close(s, fh);
@@ -766,7 +824,7 @@ static FlyShare *app;
             if (write(fd, buf, n) != n) { err = [NSString stringWithFormat:@"No puedo escribir %@ (¿disco lleno?)", local]; break; }
             [self avance:n de:[r lastPathComponent]];
         }
-        if (!err && n < 0) err = [NSString stringWithUTF8String:smb2_get_error(s)];
+        if (!err && n < 0) err = error_smb(s);
         if (!err && cancelar) err = @"Cancelado.";
         free(buf);
         close(fd);
@@ -860,7 +918,7 @@ static FlyShare *app;
     [fm fileExistsAtPath:local isDirectory:&dir];
     if (dir) {
         if (smb2_stat(s, [r UTF8String], &st) < 0 && smb2_mkdir(s, [r UTF8String]) < 0)
-            return [NSString stringWithUTF8String:smb2_get_error(s)];
+            return error_smb(s);
         for (NSString *h in [fm directoryContentsAtPath:local]) {
             NSString *err = [self subir:s local:[local stringByAppendingPathComponent:h] a:unir(r, h)];
             if (err) return err;
@@ -877,7 +935,7 @@ static FlyShare *app;
         if ((fd = open([local fileSystemRepresentation], O_RDONLY)) < 0) return [NSString stringWithFormat:@"No puedo leer %@", local];
         if ((fh = smb2_open(s, [r UTF8String], O_WRONLY | O_CREAT | O_EXCL)) == NULL) {
             close(fd);
-            return [NSString stringWithUTF8String:smb2_get_error(s)];
+            return error_smb(s);
         }
         if (trozo == 0 || trozo > TROZO_MAX) trozo = TROZO_MAX;
         buf = malloc(trozo);
@@ -885,7 +943,7 @@ static FlyShare *app;
             int hecho = 0;
             while (hecho < n_) {
                 int w = smb2_write(s, fh, buf + hecho, n_ - hecho);
-                if (w <= 0) { err = [NSString stringWithUTF8String:smb2_get_error(s)]; break; }
+                if (w <= 0) { err = error_smb(s); break; }
                 hecho += w;
             }
             if (err) break;
@@ -935,7 +993,7 @@ static FlyShare *app;
     NSString *error = nil;
     @synchronized(servidor) {
         struct smb2_context *s = [servidor contexto:compartida error:&error];
-        if (s && smb2_mkdir(s, [r UTF8String]) < 0) error = [NSString stringWithUTF8String:smb2_get_error(s)];
+        if (s && smb2_mkdir(s, [r UTF8String]) < 0) error = error_smb(s);
     }
     [self acabar:error];
     [pool release];
@@ -948,7 +1006,7 @@ static FlyShare *app;
     @synchronized(servidor) {
         struct smb2_context *s = [servidor contexto:compartida error:&error];
         if (s && smb2_rename(s, [[arg objectAtIndex:0] UTF8String], [[arg objectAtIndex:1] UTF8String]) < 0)
-            error = [NSString stringWithUTF8String:smb2_get_error(s)];
+            error = error_smb(s);
     }
     [self acabar:error];
     [pool release];
@@ -983,14 +1041,14 @@ static FlyShare *app;
         struct smb2_context *s = [servidor contexto:compartida error:&error];
         struct smb2_stat_64 st;
         if (s && smb2_stat(s, [PAPELERA UTF8String], &st) < 0 && smb2_mkdir(s, [PAPELERA UTF8String]) < 0)
-            error = [NSString stringWithUTF8String:smb2_get_error(s)];
+            error = error_smb(s);
         if (s && !error)
             for (NSString *n in [arg objectAtIndex:0]) {
                 NSString *destino = unir(PAPELERA, n);
                 if (smb2_stat(s, [destino UTF8String], &st) == 0)
                     destino = unir(PAPELERA, [NSString stringWithFormat:@"%@ (%@)", n, sello]);
                 if (smb2_rename(s, [unir(p, n) UTF8String], [destino UTF8String]) < 0) {
-                    error = [NSString stringWithUTF8String:smb2_get_error(s)];
+                    error = error_smb(s);
                     break;
                 }
             }

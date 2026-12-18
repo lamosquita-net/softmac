@@ -9,6 +9,7 @@ Instalar: arrastra «FlyShare PPC» a Aplicaciones. No instala nada en el sistem
 Uso: la ventana principal guarda tus servidores y los discos que montas, con su usuario; la contraseña va al
 llavero. Con un clic se navega o se monta sin volver a escribir nada, y la casilla «Al abrir» monta ese disco
 cada vez que abres FlyShare. «Nuevo…» (Cmd-K) añade otro servidor; puedes tener varios abiertos a la vez.
+Si tu NAS usa otro puerto que el 445, escribe «servidor:puerto».
 
 Montar en el Finder (opcional): hace falta FlyFUSE (o MacFUSE 2.0.3, el último para Leopard PowerPC). Sin él, la
 ventana de FlyShare funciona igual: navegar, subir, bajar, renombrar.

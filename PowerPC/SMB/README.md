@@ -16,7 +16,9 @@ para Leopard PowerPC.
   FlyShare. Se pueden tener abiertos varios servidores a la vez. Si la contraseña ha cambiado, sale la hoja de
   conectar ya rellena, solo para corregirla.
 - **Conectar** por nombre DNS, Bonjour (`nombre.local`), NetBIOS (con `nmblookup`) o dirección; siempre por IPv4.
-  También vale `smb://servidor/compartida`.
+  También vale `smb://servidor/compartida`, y `servidor:puerto` para un NAS que no use el 445.
+- Los errores más corrientes (contraseña mala, servidor apagado, compartida que no existe) salen explicados en
+  castellano, con el mensaje técnico debajo.
 - **Navegar** por las compartidas y sus carpetas; **subir** y **bajar** ficheros y carpetas (también arrastrando),
   con progreso y «Cancelar»; carpeta nueva y renombrar.
 - **Montar en el Finder** (con FlyFUSE o MacFUSE): la compartida aparece como un disco y cualquier programa abre y guarda en
@@ -34,7 +36,7 @@ para Leopard PowerPC.
 | 0 | libsmb2 en Leopard PowerPC y `prueba-smb` | Probada en el G5 contra Samba con SMB 3.1.1 |
 | 1 | App: conectar, navegar, subir, bajar, renombrar, papelera | Probada en el G5 |
 | 2 | Montar en el Finder con MacFUSE 2.0.3 | Probada en el G5 (también con FlyFUSE) |
-| 3 | 0.2: servidores y discos guardados, varios servidores a la vez, montar al abrir | En prueba en el G5 |
+| 3 | 0.2: servidores y discos guardados, varios servidores a la vez, montar al abrir, `servidor:puerto`, errores en castellano; monta servidores que no dan el espacio libre | Probado en el G5 contra un servidor SMB 2 de pruebas; falta la prueba con NAS reales |
 
 ## Compilar
 

@@ -31,6 +31,7 @@
 static struct smb2_context *smb2;
 static char *g_ip, *g_compartida, *g_usuario, g_clave[256];
 static uint32_t g_trozo_l, g_trozo_e;
+static int g_sin_espacio;   /* el servidor no da el espacio libre */
 
 static int conectar(void)
 {
@@ -100,7 +101,9 @@ static int fs_getattr(const char *p, struct stat *st)
     struct smb2_stat_64 s;
     int rc;
     if ((rc = listo()) < 0) return rc;
-    if ((rc = smb2_stat(smb2, r(p), &s)) < 0) return rc;
+    rc = smb2_stat(smb2, r(p), &s);
+    if (getenv("FLYSHARE_DEPURAR")) fprintf(stderr, "getattr «%s»: %d %s\n", p, rc, rc < 0 ? smb2_get_error(smb2) : "");
+    if (rc < 0) return rc;
     a_stat(&s, st);
     return 0;
 }
@@ -246,8 +249,18 @@ static int fs_statfs(const char *p, struct statvfs *v)
     struct smb2_statvfs s;
     int rc;
     if ((rc = listo()) < 0) return rc;
-    if ((rc = smb2_statvfs(smb2, r(p), &s)) < 0) return rc;
     memset(v, 0, sizeof *v);
+    if (g_sin_espacio || smb2_statvfs(smb2, r(p), &s) < 0) {
+        /* Hay servidores que no dan el espacio libre. Si statfs falla al montar, el núcleo rechaza todo el
+         * montaje (EPERM), así que se dan valores de relleno: 1 TB libre en bloques de 4 KB. Además, tras esa
+         * respuesta libsmb2 puede quedar desacompasada con el servidor: se reconecta y no se vuelve a preguntar */
+        if (!g_sin_espacio) { g_sin_espacio = 1; conectar(); }
+        v->f_bsize = v->f_frsize = 4096;
+        v->f_blocks = v->f_bfree = v->f_bavail = 268435456;
+        v->f_files = v->f_ffree = v->f_favail = 1000000;
+        v->f_namemax = 255;
+        return 0;
+    }
     v->f_bsize = s.f_bsize; v->f_frsize = s.f_frsize ? s.f_frsize : s.f_bsize;
     v->f_blocks = s.f_blocks; v->f_bfree = s.f_bfree; v->f_bavail = s.f_bavail;
     v->f_files = s.f_files; v->f_ffree = s.f_ffree; v->f_favail = s.f_favail;
@@ -296,7 +309,9 @@ int main(int argc, char **argv)
     /* noappledouble: sin ficheros «._» en el servidor; -s: un solo hilo (libsmb2 no es seguro entre hilos) */
     snprintf(opciones, sizeof opciones, "volname=%s,fsname=flyshare@%s/%s,noappledouble,daemon_timeout=120%s%s",
              g_compartida, argv[4], g_compartida, argc > 5 ? ",volicon=" : "", argc > 5 ? argv[5] : "");
-    a[n++] = argv[0]; a[n++] = punto; a[n++] = "-s"; a[n++] = "-o"; a[n++] = opciones; a[n] = NULL;
+    a[n++] = argv[0]; a[n++] = punto; a[n++] = "-s"; a[n++] = "-o"; a[n++] = opciones;
+    if (getenv("FLYSHARE_DEPURAR")) a[n++] = "-d";   /* depuración: en primer plano y con trazas de FUSE */
+    a[n] = NULL;
     printf("%s\n", punto);
     fflush(stdout);
     rc = fuse_main(n, a, &ops, NULL);
