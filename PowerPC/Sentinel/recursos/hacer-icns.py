@@ -1,5 +1,6 @@
-# Sentinel.icns: 16 y 32 hechos a mano (aprobados), 48, 128 y 256 reducidos del dibujo de 512, y el 512.
-# Tipos clásicos (is32, il32, ih32, it32 con sus máscaras) para Tiger y PNG (ic08, ic09) para Leopard.
+# Sentinel.icns: 16 y 32 hechos a mano (aprobados), 48 y 128 reducidos del dibujo de 512.
+# Solo tipos clásicos (is32, il32, ih32, it32 con sus máscaras): Leopard no entiende PNG dentro del icns (eso llega con
+# 10.7) y entonces rechaza el fichero entero; sus 256 y 512 serían JPEG 2000, que no sabemos escribir aquí.
 import zlib, struct, sys
 def leer_png(f):
     d=open(f,'rb').read(); assert d[:8]==b'\x89PNG\r\n\x1a\n'
@@ -44,9 +45,8 @@ def clasico(f,tipo,mask,ceros=False):
     rgb=b''.join(rle(bytes(p[k] for p in px)) for k in range(3))
     return bloque(tipo,(b'\0\0\0\0' if ceros else b'')+rgb)+bloque(mask,bytes(p[3] for p in px))
 
-R=sys.argv[1]   # uso: python3 hacer-icns.py <carpeta recursos>, con s48.png, s128.png y s256.png reducidos del 512
+R=sys.argv[1]   # uso: python3 hacer-icns.py <carpeta recursos>, con s48.png y s128.png reducidos del 512
 partes=[clasico(R+'/sentinel-16.png',b'is32',b's8mk'), clasico(R+'/sentinel-32.png',b'il32',b'l8mk'),
-        clasico('s48.png',b'ih32',b'h8mk'), clasico('s128.png',b'it32',b't8mk',True),
-        bloque(b'ic08',open('s256.png','rb').read()), bloque(b'ic09',open(R+'/sentinel-512.png','rb').read())]
+        clasico('s48.png',b'ih32',b'h8mk'), clasico('s128.png',b'it32',b't8mk',True)]
 cuerpo=b''.join(partes)
 open(R+'/Sentinel.icns','wb').write(b'icns'+struct.pack('>I',len(cuerpo)+8)+cuerpo)
