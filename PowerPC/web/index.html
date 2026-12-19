@@ -93,19 +93,23 @@ Para desinstalar, usa «Desinstalar Sentinel», en el mismo DMG: todo va a la Pa
 <p>Leopard solo sabe SMB1, que los NAS y servidores actuales (también macOS y Windows modernos) ya no aceptan.
 FlyShare PPC conecta con ellos por SMB 2 y 3, hasta 3.1.1, con firma y cifrado: navega por sus carpetas, sube y baja
 ficheros (también arrastrando) y, con MacFUSE, monta cada carpeta compartida como un disco del Finder.</p>
+<p>La 0.2 recuerda tus servidores y los discos que montas (la contraseña va al llavero), deja tener varios servidores
+abiertos a la vez y puede montar tus discos solos al abrirse. Acepta <code>servidor:puerto</code> y explica los errores en
+castellano.</p>
 <p>Para Mac OS X 10.5 Leopard y Sorbet Leopard en PowerPC. Probado en un Power Mac G5 con Sorbet Leopard 10.5.9 contra
-un servidor Samba con SMB 3.1.1.</p>
-<p><a class="boton" href="descargas/FlyShare-PPC-0.1.dmg">Descargar FlyShare PPC 0.1 (279 KB)</a></p>
+un servidor Samba con SMB 3.1.1 y con NAS reales.</p>
+<p><a class="boton" href="descargas/FlyShare-PPC-0.2.dmg">Descargar FlyShare PPC 0.2 (286 KB)</a></p>
 <p class="dato">También en
-<a href="https://github.com/lamosquita-net/softmac/releases/tag/flyshareppc-0.1">GitHub</a>, con el código fuente de
+<a href="https://github.com/lamosquita-net/softmac/releases/tag/flyshareppc-0.2">GitHub</a>, con el código fuente de
 libsmb2 (LGPL 2.1), que va dentro. Licencia MIT.<br>
-SHA-256: <code>e6f5b2bf7290601322a0cbd7c498c9acc5f47fb28e9c610064a7c7f4c5e4d3b3</code></p>
+SHA-256: <code>b76503d04ef85813781a7de3d670bd473500fec0ffd8fc8762909919b0369068</code></p>
 
 <h3>Cómo instalarlo</h3>
 <ol>
-<li>Abre el archivo <code>FlyShare-PPC-0.1.dmg</code> y arrastra «FlyShare PPC» a Aplicaciones. No instala nada en el
-sistema.</li>
-<li>Ábrelo, escribe el nombre o la dirección del servidor, tu usuario y tu contraseña, y pulsa «Conectar».</li>
+<li>Abre el archivo <code>FlyShare-PPC-0.2.dmg</code> y arrastra «FlyShare PPC» a Aplicaciones. No instala nada en el
+sistema. Si tenías la 0.1, la sustituye y conserva tus servidores.</li>
+<li>Ábrelo, pulsa «Nuevo…», escribe el nombre o la dirección del servidor, tu usuario y tu contraseña, y pulsa
+«Conectar». La próxima vez estará en la lista.</li>
 <li>Para montar en el Finder (opcional), instala antes
 <a href="https://code.google.com/archive/p/macfuse/">MacFUSE 2.0.3</a>, el último para Leopard PowerPC, y usa el botón
 «Montar».</li>
@@ -117,7 +121,7 @@ disco montado, va a la carpeta «Papelera de FlyShare» de la compartida, y desd
 <div class="tarjeta">
 <h2>Próximamente</h2>
 <ul>
-<li>Leer y escribir discos exFAT y, si es posible, NTFS y ext4.</li>
+<li>FlyFUSE: nuestro sustituto de MacFUSE, en un solo instalador, con exFAT (lectura y escritura) y, después, NTFS y ext4.</li>
 </ul>
 </div>
 
