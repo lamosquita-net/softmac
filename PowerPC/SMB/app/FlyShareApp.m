@@ -10,17 +10,22 @@
 #import <Security/Security.h>
 #include <stdint.h>
 #include <fcntl.h>
+#include <unistd.h>
 #include <netdb.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <sys/param.h>
+#include <sys/ucred.h>
+#include <sys/mount.h>
 #include "smb2.h"
 #include "libsmb2.h"
 #include "libsmb2-raw.h"
 #include "libsmb2-share-enum.h"
 
 #define PAPELERA     @"Papelera de FlyShare"
-#define PREF_RECIENTES @"ServidoresRecientes"
+#define PREF_RECIENTES @"ServidoresRecientes"   /* 0.1: solo para importar */
+#define PREF_GUARDADOS @"Guardados"
 #define TROZO_MAX    (1024 * 1024)
 
 /* ---------- Utilidades ---------- */
@@ -46,7 +51,57 @@ static BOOL ipv4_de(const char *n, char *buf, size_t tam)
 
 /* Nombre → IPv4: DNS; si no, Bonjour (nombre.local); si no, NetBIOS con nmblookup (el Samba de Leopard).
  * Siempre IPv4: con la IPv6 de enlace local de Bonjour, el servidor cortaba la conexión. */
+static NSString *direccion_sin_puerto(NSString *nombre);
+
+/* Los errores de libsmb2 llegan en inglés técnico: los más corrientes, en castellano */
+static NSString *traducir(NSString *e)
+{
+    struct { const char *clave, *texto; } t[] = {
+        { "STATUS_LOGON_FAILURE",   "Usuario o contraseña incorrectos." },
+        { "STATUS_ACCESS_DENIED",   "El servidor no te deja entrar ahí con este usuario." },
+        { "STATUS_ACCOUNT_DISABLED","La cuenta de ese usuario está desactivada en el servidor." },
+        { "STATUS_PASSWORD_EXPIRED","La contraseña ha caducado en el servidor." },
+        { "STATUS_BAD_NETWORK_NAME","Esa compartida no existe en el servidor." },
+        { "STATUS_OBJECT_NAME_NOT_FOUND", "No existe ese fichero o carpeta." },
+        { "STATUS_OBJECT_PATH_NOT_FOUND", "No existe esa ruta." },
+        { "STATUS_NO_SUCH_FILE",    "No existe ese fichero o carpeta." },
+        { "STATUS_DISK_FULL",       "El disco del servidor está lleno." },
+        { "STATUS_SHARING_VIOLATION", "Otro programa tiene abierto ese fichero en el servidor." },
+        { "failed with 61",         "El servidor no acepta la conexión (¿está apagado o sin compartir archivos?)." },
+        { "failed with 60",         "El servidor no responde: tiempo agotado." },
+        { "failed with 65",         "No hay camino de red hasta el servidor." },
+        { "failed with 64",         "El servidor está apagado o fuera de la red." },
+        { "Operation not permitted","Algo ha bloqueado la conexión (¿un cortafuegos como Sentinel?)." },
+        { "timed out",              "El servidor no responde: tiempo agotado." },
+    };
+    unsigned i;
+    for (i = 0; i < sizeof t / sizeof t[0]; i++)
+        if ([e rangeOfString:[NSString stringWithUTF8String:t[i].clave]].location != NSNotFound)
+            return [NSString stringWithFormat:@"%@\n(%@)", [NSString stringWithUTF8String:t[i].texto], e];
+    return e;
+}
+
+static NSString *error_smb(struct smb2_context *s)
+{
+    return traducir([NSString stringWithUTF8String:smb2_get_error(s)]);
+}
+
+/* «nombre:puerto» (NAS con otro puerto que el 445): se resuelve el nombre y se le vuelve a poner el puerto,
+ * que libsmb2 entiende como «ip:puerto» */
 static NSString *direccion(NSString *nombre)
+{
+    NSRange r = [nombre rangeOfString:@":" options:NSBackwardsSearch];
+    NSString *puerto, *ip;
+    if (r.location == NSNotFound) return direccion_sin_puerto(nombre);
+    puerto = [nombre substringFromIndex:r.location + 1];
+    if (![puerto length] || [puerto intValue] <= 0 || [puerto intValue] > 65535 ||
+        [puerto rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location != NSNotFound)
+        return nil;
+    ip = direccion_sin_puerto([nombre substringToIndex:r.location]);
+    return ip ? [NSString stringWithFormat:@"%@:%@", ip, puerto] : nil;
+}
+
+static NSString *direccion_sin_puerto(NSString *nombre)
 {
     char buf[256], orden[300], linea[300];
     const char *n = [nombre UTF8String];
@@ -109,6 +164,66 @@ static void guardar_en_llavero(NSString *servidor, NSString *usuario, NSString *
     }
 }
 
+/* ---------- Montar en el Finder con flyshare-montar (FlyFUSE o MacFUSE 2) ---------- */
+
+/* Si servidor/compartida ya está montada por FlyShare, su punto de montaje; si no, nil */
+static NSString *punto_montado(NSString *servidor, NSString *compartida)
+{
+    struct statfs *m;
+    int i, n = getmntinfo(&m, MNT_NOWAIT);
+    const char *busco = [[NSString stringWithFormat:@"flyshare@%@/%@", servidor, compartida] UTF8String];
+    for (i = 0; i < n; i++)
+        if (strcasecmp(m[i].f_mntfromname, busco) == 0) return [NSString stringWithUTF8String:m[i].f_mntonname];
+    return nil;
+}
+
+static NSString *falta_fuse(void)
+{
+    if ([[NSFileManager defaultManager] fileExistsAtPath:@"/Library/Filesystems/fusefs.fs"]) return nil;
+    return @"Para montar en el Finder hace falta FlyFUSE (o MacFUSE 2.0.3). "
+           @"Instálalo y vuelve a probar; mientras, la ventana de FlyShare funciona sin él.";
+}
+
+/* Monta y devuelve el error (nil si ha ido bien); en *punto, dónde ha quedado. Se llama fuera del hilo principal. */
+static NSString *montar_en_finder(NSString *servidor, NSString *ip, NSString *compartida, NSString *usuario,
+                                  NSString *clave, NSString **punto)
+{
+    NSString *ayudante = [[NSBundle mainBundle] pathForAuxiliaryExecutable:@"flyshare-montar"], *error, *icono;
+    NSTask *t;
+    NSPipe *entrada, *salida, *errores;
+    NSData *dSalida, *dErrores;
+    if ((*punto = punto_montado(servidor, compartida))) return nil;
+    if ((error = falta_fuse())) return error;
+    if (!ayudante) return @"Falta flyshare-montar dentro de la app.";
+    icono = [[NSBundle mainBundle] pathForResource:@"FlyShare" ofType:@"icns"];
+    t = [[[NSTask alloc] init] autorelease];
+    entrada = [NSPipe pipe]; salida = [NSPipe pipe]; errores = [NSPipe pipe];
+    [t setLaunchPath:ayudante];
+    [t setArguments:[NSArray arrayWithObjects:ip, compartida, usuario, servidor, icono, nil]];
+    [t setStandardInput:entrada]; [t setStandardOutput:salida]; [t setStandardError:errores];
+    [t launch];
+    /* La contraseña, por la entrada estándar: nunca en los argumentos, que se ven con ps */
+    [[entrada fileHandleForWriting] writeData:[[clave stringByAppendingString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding]];
+    [[entrada fileHandleForWriting] closeFile];
+    dSalida = [[salida fileHandleForReading] readDataToEndOfFile];
+    dErrores = [[errores fileHandleForReading] readDataToEndOfFile];
+    [t waitUntilExit];
+    *punto = [[[[NSString alloc] initWithData:dSalida encoding:NSUTF8StringEncoding] autorelease]
+               stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    error = [[[[NSString alloc] initWithData:dErrores encoding:NSUTF8StringEncoding] autorelease]
+              stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if ([t terminationStatus] == 0 && [*punto length]) {
+        /* flyshare-montar sale bien antes de que el sistema termine de montar: se comprueba que esté montado */
+        int i;
+        for (i = 0; i < 50; i++) {
+            if (punto_montado(servidor, compartida)) return nil;
+            usleep(100000);
+        }
+    }
+    *punto = nil;
+    return [error length] ? traducir(error) : @"No se ha podido montar la compartida.";
+}
+
 static NSButton *boton(NSRect r, NSString *t, id destino, SEL accion)
 {
     NSButton *b = [[[NSButton alloc] initWithFrame:r] autorelease];
@@ -158,7 +273,7 @@ static NSTextField *etiqueta(NSRect r, NSString *t)
     smb2_set_user(s, [usuario UTF8String]);
     smb2_set_password(s, [clave UTF8String]);
     if (smb2_connect_share(s, [ip UTF8String], [compartida UTF8String], [usuario UTF8String]) < 0) {
-        *error = [NSString stringWithUTF8String:smb2_get_error(s)];
+        *error = error_smb(s);
         smb2_destroy_context(s);
         return NULL;
     }
@@ -210,6 +325,7 @@ static NSTextField *etiqueta(NSRect r, NSString *t)
 }
 - (id)initConServidor:(Servidor *)s;
 - (void)mostrar;
+- (void)mostrarEn:(NSString *)c;
 - (void)irA:(NSString *)c carpeta:(NSString *)p;
 - (void)bajarSeleccion:(id)sender;
 - (void)bajar:(NSArray *)nombres a:(NSString *)destino;
@@ -218,16 +334,30 @@ static NSTextField *etiqueta(NSRect r, NSString *t)
 @end
 
 @interface FlyShare : NSObject {
-    NSWindow *conectar;
-    NSComboBox *cServidor;
-    NSTextField *cUsuario;
+    /* Ventana principal: servidores y compartidas guardados */
+    NSWindow *principal;
+    NSTableView *lista;
+    NSMutableArray *guardados;         /* NSMutableDictionary: servidor, usuario, compartida (opcional), alAbrir */
+    NSButton *bMontar, *bNavegar, *bQuitar;
+    NSTextField *pEstado;
+    NSProgressIndicator *pGira;
+    int trabajando;
+    /* Hoja «Conectarse a un servidor» */
+    NSPanel *conectar;
+    NSTextField *cServidor, *cUsuario, *cAviso;
     NSSecureTextField *cClave;
     NSButton *cLlavero, *cBoton;
     NSProgressIndicator *cGira;
+    NSString *pendCompartida, *pendAccion;   /* qué hacer al conectar: «navegar» o «montar», y en qué compartida */
     NSMutableArray *navegadores;
 }
 - (void)cerrado:(Navegador *)n;
-- (void)rellenarDe:(NSDictionary *)r;
+- (void)guardar:(NSDictionary *)d;
+- (void)tableViewSelectionDidChange:(NSNotification *)n;
+- (void)pedirClaveDe:(NSDictionary *)d accion:(NSString *)accion aviso:(NSString *)aviso;
+- (void)montarGuardado:(id)sender;
+- (void)navegar:(id)sender;
+- (NSString *)conectar:(NSDictionary *)d clave:(NSString *)clave montar:(BOOL)montar servidor:(Servidor **)s;
 @end
 
 static FlyShare *app;
@@ -307,11 +437,14 @@ static FlyShare *app;
     return self;
 }
 
-- (void)mostrar
+- (void)mostrar { [self mostrarEn:nil]; }
+
+/* c = compartida en la que entrar al abrir (nil: la lista de compartidas) */
+- (void)mostrarEn:(NSString *)c
 {
     [ventana center];
     [ventana makeKeyAndOrderFront:nil];
-    [self irA:nil carpeta:@""];
+    [self irA:c carpeta:@""];
 }
 
 - (void)dealloc
@@ -407,7 +540,7 @@ static FlyShare *app;
             if (s) {
                 struct smb2_share_enum_reply *r = smb2_share_enum_sync(s, SMB2_SHARE_INFO_1);
                 uint32_t i;
-                if (!r) error = [NSString stringWithUTF8String:smb2_get_error(s)];
+                if (!r) error = error_smb(s);
                 else {
                     for (i = 0; i < r->entries_read; i++) {
                         if ((r->share_info.info_1[i].type & 3) != SMB2_SHARE_TYPE_DISKTREE) continue;
@@ -426,7 +559,7 @@ static FlyShare *app;
             struct smb2_context *s = [servidor contexto:c error:&error];
             struct smb2dir *d = s ? smb2_opendir(s, [p UTF8String]) : NULL;
             struct smb2dirent *e;
-            if (s && !d) { error = [NSString stringWithUTF8String:smb2_get_error(s)]; [servidor olvidar:c]; }
+            if (s && !d) { error = error_smb(s); [servidor olvidar:c]; }
             if (d) {
                 while ((e = smb2_readdir(s, d)) != NULL) {
                     NSString *n = [NSString stringWithUTF8String:e->name];
@@ -658,7 +791,7 @@ static FlyShare *app;
     struct smb2_stat_64 st;
     NSFileManager *fm = [NSFileManager defaultManager];
     if (cancelar) return @"Cancelado.";
-    if (smb2_stat(s, [r UTF8String], &st) < 0) return [NSString stringWithUTF8String:smb2_get_error(s)];
+    if (smb2_stat(s, [r UTF8String], &st) < 0) return error_smb(s);
     if (st.smb2_type == SMB2_TYPE_DIRECTORY) {
         struct smb2dir *d;
         struct smb2dirent *e;
@@ -666,7 +799,7 @@ static FlyShare *app;
         NSString *err = nil;
         if (![fm fileExistsAtPath:local] && ![fm createDirectoryAtPath:local attributes:nil])
             return [NSString stringWithFormat:@"No puedo crear la carpeta %@", local];
-        if ((d = smb2_opendir(s, [r UTF8String])) == NULL) return [NSString stringWithUTF8String:smb2_get_error(s)];
+        if ((d = smb2_opendir(s, [r UTF8String])) == NULL) return error_smb(s);
         while ((e = smb2_readdir(s, d)) != NULL)
             if (strcmp(e->name, ".") && strcmp(e->name, "..")) [hijos addObject:[NSString stringWithUTF8String:e->name]];
         smb2_closedir(s, d);
@@ -680,7 +813,7 @@ static FlyShare *app;
         uint8_t *buf;
         int fd, n = 0;
         NSString *err = nil;
-        if (!fh) return [NSString stringWithUTF8String:smb2_get_error(s)];
+        if (!fh) return error_smb(s);
         if (trozo == 0 || trozo > TROZO_MAX) trozo = TROZO_MAX;
         if ((fd = open([temporal fileSystemRepresentation], O_WRONLY | O_CREAT | O_TRUNC, 0644)) < 0) {
             smb2_close(s, fh);
@@ -691,7 +824,7 @@ static FlyShare *app;
             if (write(fd, buf, n) != n) { err = [NSString stringWithFormat:@"No puedo escribir %@ (¿disco lleno?)", local]; break; }
             [self avance:n de:[r lastPathComponent]];
         }
-        if (!err && n < 0) err = [NSString stringWithUTF8String:smb2_get_error(s)];
+        if (!err && n < 0) err = error_smb(s);
         if (!err && cancelar) err = @"Cancelado.";
         free(buf);
         close(fd);
@@ -785,7 +918,7 @@ static FlyShare *app;
     [fm fileExistsAtPath:local isDirectory:&dir];
     if (dir) {
         if (smb2_stat(s, [r UTF8String], &st) < 0 && smb2_mkdir(s, [r UTF8String]) < 0)
-            return [NSString stringWithUTF8String:smb2_get_error(s)];
+            return error_smb(s);
         for (NSString *h in [fm directoryContentsAtPath:local]) {
             NSString *err = [self subir:s local:[local stringByAppendingPathComponent:h] a:unir(r, h)];
             if (err) return err;
@@ -802,7 +935,7 @@ static FlyShare *app;
         if ((fd = open([local fileSystemRepresentation], O_RDONLY)) < 0) return [NSString stringWithFormat:@"No puedo leer %@", local];
         if ((fh = smb2_open(s, [r UTF8String], O_WRONLY | O_CREAT | O_EXCL)) == NULL) {
             close(fd);
-            return [NSString stringWithUTF8String:smb2_get_error(s)];
+            return error_smb(s);
         }
         if (trozo == 0 || trozo > TROZO_MAX) trozo = TROZO_MAX;
         buf = malloc(trozo);
@@ -810,7 +943,7 @@ static FlyShare *app;
             int hecho = 0;
             while (hecho < n_) {
                 int w = smb2_write(s, fh, buf + hecho, n_ - hecho);
-                if (w <= 0) { err = [NSString stringWithUTF8String:smb2_get_error(s)]; break; }
+                if (w <= 0) { err = error_smb(s); break; }
                 hecho += w;
             }
             if (err) break;
@@ -860,7 +993,7 @@ static FlyShare *app;
     NSString *error = nil;
     @synchronized(servidor) {
         struct smb2_context *s = [servidor contexto:compartida error:&error];
-        if (s && smb2_mkdir(s, [r UTF8String]) < 0) error = [NSString stringWithUTF8String:smb2_get_error(s)];
+        if (s && smb2_mkdir(s, [r UTF8String]) < 0) error = error_smb(s);
     }
     [self acabar:error];
     [pool release];
@@ -873,7 +1006,7 @@ static FlyShare *app;
     @synchronized(servidor) {
         struct smb2_context *s = [servidor contexto:compartida error:&error];
         if (s && smb2_rename(s, [[arg objectAtIndex:0] UTF8String], [[arg objectAtIndex:1] UTF8String]) < 0)
-            error = [NSString stringWithUTF8String:smb2_get_error(s)];
+            error = error_smb(s);
     }
     [self acabar:error];
     [pool release];
@@ -908,14 +1041,14 @@ static FlyShare *app;
         struct smb2_context *s = [servidor contexto:compartida error:&error];
         struct smb2_stat_64 st;
         if (s && smb2_stat(s, [PAPELERA UTF8String], &st) < 0 && smb2_mkdir(s, [PAPELERA UTF8String]) < 0)
-            error = [NSString stringWithUTF8String:smb2_get_error(s)];
+            error = error_smb(s);
         if (s && !error)
             for (NSString *n in [arg objectAtIndex:0]) {
                 NSString *destino = unir(PAPELERA, n);
                 if (smb2_stat(s, [destino UTF8String], &st) == 0)
                     destino = unir(PAPELERA, [NSString stringWithFormat:@"%@ (%@)", n, sello]);
                 if (smb2_rename(s, [unir(p, n) UTF8String], [destino UTF8String]) < 0) {
-                    error = [NSString stringWithUTF8String:smb2_get_error(s)];
+                    error = error_smb(s);
                     break;
                 }
             }
@@ -924,52 +1057,30 @@ static FlyShare *app;
     [pool release];
 }
 
-/* ----- Montar en el Finder (fase 2, MacFUSE) ----- */
+/* ----- Montar en el Finder (FlyFUSE) ----- */
 
 - (void)montar:(id)sender
 {
-    NSString *c = compartida, *ayudante;
+    NSString *c = compartida, *error;
     if (!c) {
         NSInteger f = [tabla selectedRow];
         if (f < 0) { [self avisar:@"Elige la compartida que quieres montar en el Finder."]; return; }
         c = [[entradas objectAtIndex:f] objectForKey:@"nombre"];
     }
-    if (![[NSFileManager defaultManager] fileExistsAtPath:@"/Library/Filesystems/fusefs.fs"]) {
-        [self avisar:@"Para montar en el Finder hace falta MacFUSE 2.0.3 (el último para Leopard PowerPC). "
-                     @"Instálalo y vuelve a probar; mientras, la ventana de FlyShare funciona sin él."];
-        return;
-    }
-    ayudante = [[NSBundle mainBundle] pathForAuxiliaryExecutable:@"flyshare-montar"];
-    if (!ayudante) { [self avisar:@"Falta flyshare-montar dentro de la app."]; return; }
-    [self lanzar:@selector(hiloMontar:) con:[NSArray arrayWithObjects:c, ayudante, nil]
+    if ((error = falta_fuse())) { [self avisar:error]; return; }
+    [self lanzar:@selector(hiloMontar:) con:c
           texto:[NSString stringWithFormat:@"Montando «%@» en el Finder…", c] total:0];
 }
 
-- (void)hiloMontar:(NSArray *)arg
+- (void)hiloMontar:(NSString *)c
 {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-    NSString *c = [arg objectAtIndex:0], *error = nil, *punto, *icono;
-    NSTask *t = [[[NSTask alloc] init] autorelease];
-    NSPipe *entrada = [NSPipe pipe], *salida = [NSPipe pipe], *errores = [NSPipe pipe];
-    NSData *dSalida, *dErrores;
-    icono = [[NSBundle mainBundle] pathForResource:@"FlyShare" ofType:@"icns"];
-    [t setLaunchPath:[arg objectAtIndex:1]];
-    [t setArguments:[NSArray arrayWithObjects:servidor->ip, c, servidor->usuario, servidor->nombre, icono ? icono : nil, nil]];
-    [t setStandardInput:entrada]; [t setStandardOutput:salida]; [t setStandardError:errores];
-    [t launch];
-    /* La contraseña, por la entrada estándar: nunca en los argumentos, que se ven con ps */
-    [[entrada fileHandleForWriting] writeData:[[servidor->clave stringByAppendingString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding]];
-    [[entrada fileHandleForWriting] closeFile];
-    dSalida = [[salida fileHandleForReading] readDataToEndOfFile];
-    dErrores = [[errores fileHandleForReading] readDataToEndOfFile];
-    [t waitUntilExit];
-    punto = [[[[NSString alloc] initWithData:dSalida encoding:NSUTF8StringEncoding] autorelease]
-              stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if ([t terminationStatus] != 0 || ![punto length]) {
-        error = [[[[NSString alloc] initWithData:dErrores encoding:NSUTF8StringEncoding] autorelease]
-                  stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        if (![error length]) error = @"MacFUSE no ha podido montar la compartida.";
-    } else {
+    NSString *punto = nil;
+    NSString *error = montar_en_finder(servidor->nombre, servidor->ip, c, servidor->usuario, servidor->clave, &punto);
+    if (!error) {
+        /* Lo montado queda guardado en la ventana principal, para volver a montarlo con un clic */
+        [app performSelectorOnMainThread:@selector(guardar:) withObject:[NSDictionary dictionaryWithObjectsAndKeys:
+            servidor->nombre, @"servidor", servidor->usuario, @"usuario", c, @"compartida", nil] waitUntilDone:NO];
         [[NSWorkspace sharedWorkspace] performSelectorOnMainThread:@selector(openFile:) withObject:punto waitUntilDone:NO];
     }
     [self acabar:error];
@@ -997,7 +1108,7 @@ static FlyShare *app;
 }
 @end
 
-/* ---------- La app: ventana «Conectar» y menús ---------- */
+/* ---------- La app: ventana principal con lo guardado, hoja «Conectarse» y menús ---------- */
 
 @implementation FlyShare
 
@@ -1022,7 +1133,7 @@ static FlyShare *app;
     [NSApp performSelector:@selector(setAppleMenu:) withObject:m];
     /* Archivo */
     m = [[[NSMenu alloc] initWithTitle:@"Archivo"] autorelease];
-    [self item:m titulo:@"Conectarse a un servidor…" accion:@selector(mostrarConectar:) tecla:@"k"];
+    [self item:m titulo:@"Conectarse a un servidor…" accion:@selector(nuevo:) tecla:@"k"];
     [self item:m titulo:@"Carpeta nueva" accion:@selector(nuevaCarpeta:) tecla:@"N"];
     [self item:m titulo:@"Montar en el Finder" accion:@selector(montar:) tecla:@"M"];
     [m addItem:[NSMenuItem separatorItem]];
@@ -1043,150 +1154,451 @@ static FlyShare *app;
     /* Ventana */
     m = [[[NSMenu alloc] initWithTitle:@"Ventana"] autorelease];
     [self item:m titulo:@"Minimizar" accion:@selector(performMiniaturize:) tecla:@"m"];
+    [m addItem:[NSMenuItem separatorItem]];
+    [self item:m titulo:@"Servidores guardados" accion:@selector(mostrarPrincipal:) tecla:@"0"];
     i = [barra addItemWithTitle:@"Ventana" action:NULL keyEquivalent:@""]; [i setSubmenu:m];
     [NSApp setWindowsMenu:m];
     [NSApp setMainMenu:barra];
 }
 
-- (void)crearConectar
+/* ----- Lo guardado: NSUserDefaults (sin contraseñas: esas van al llavero) ----- */
+
+- (void)escribir
+{
+    [[NSUserDefaults standardUserDefaults] setObject:guardados forKey:PREF_GUARDADOS];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
+- (void)leer
+{
+    NSArray *a = [[NSUserDefaults standardUserDefaults] arrayForKey:PREF_GUARDADOS];
+    guardados = [[NSMutableArray alloc] init];
+    if (!a) {
+        /* Primera vez con la 0.2: se importan los servidores recientes de la 0.1 */
+        NSMutableArray *v = [NSMutableArray array];
+        for (NSDictionary *r in [[NSUserDefaults standardUserDefaults] arrayForKey:PREF_RECIENTES])
+            if ([r objectForKey:@"servidor"] && [r objectForKey:@"usuario"])
+                [v addObject:[NSDictionary dictionaryWithObjectsAndKeys:[r objectForKey:@"servidor"], @"servidor",
+                              [r objectForKey:@"usuario"], @"usuario", nil]];
+        a = v;
+    }
+    for (NSDictionary *d in a) [guardados addObject:[[d mutableCopy] autorelease]];
+    [self escribir];
+}
+
+/* Por servidor; dentro, primero la entrada sin compartida y luego las compartidas por nombre */
+static NSInteger orden_guardados(id a, id b, void *nada)
+{
+    NSString *ca = [a objectForKey:@"compartida"], *cb = [b objectForKey:@"compartida"];
+    NSComparisonResult r = [[a objectForKey:@"servidor"] caseInsensitiveCompare:[b objectForKey:@"servidor"]];
+    if (r != NSOrderedSame) return r;
+    return [(ca ? ca : @"") caseInsensitiveCompare:(cb ? cb : @"")];
+}
+
+static BOOL mismo(NSDictionary *a, NSDictionary *b)
+{
+    NSString *ca = [a objectForKey:@"compartida"], *cb = [b objectForKey:@"compartida"];
+    return [[a objectForKey:@"servidor"] caseInsensitiveCompare:[b objectForKey:@"servidor"]] == NSOrderedSame
+        && [[a objectForKey:@"usuario"] isEqualToString:[b objectForKey:@"usuario"]]
+        && [(ca ? ca : @"") caseInsensitiveCompare:(cb ? cb : @"")] == NSOrderedSame;
+}
+
+/* Añade servidor (+ usuario, + compartida si la hay) si no estaba; lo que ya estaba conserva sus ajustes */
+- (void)guardar:(NSDictionary *)d
+{
+    for (NSDictionary *g in guardados) if (mismo(g, d)) return;
+    [guardados addObject:[[d mutableCopy] autorelease]];
+    [guardados sortUsingFunction:orden_guardados context:NULL];
+    [self escribir];
+    [lista reloadData];
+    [self tableViewSelectionDidChange:nil];
+}
+
+/* ----- Ventana principal ----- */
+
+- (void)crearPrincipal
 {
     NSView *v;
-    NSArray *recientes = [[NSUserDefaults standardUserDefaults] arrayForKey:PREF_RECIENTES];
-    conectar = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 420, 214)
-        styleMask:NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask backing:NSBackingStoreBuffered defer:NO];
-    [conectar setTitle:@"Conectarse a un servidor"];
-    [conectar setReleasedWhenClosed:NO];
-    v = [conectar contentView];
-    [v addSubview:etiqueta(NSMakeRect(20, 172, 380, 20), @"Servidor o NAS con SMB 2 o 3 (nombre o dirección):")];
-    cServidor = [[[NSComboBox alloc] initWithFrame:NSMakeRect(20, 144, 380, 26)] autorelease];
-    for (NSDictionary *r in recientes) [cServidor addItemWithObjectValue:[r objectForKey:@"servidor"]];
-    [cServidor setTarget:self]; [cServidor setAction:@selector(elegirReciente:)];
-    [cServidor setDelegate:self];
-    [v addSubview:cServidor];
-    [v addSubview:etiqueta(NSMakeRect(20, 116, 80, 20), @"Usuario:")];
-    cUsuario = [[[NSTextField alloc] initWithFrame:NSMakeRect(110, 114, 290, 22)] autorelease];
-    [cUsuario setStringValue:NSUserName()];
-    [v addSubview:cUsuario];
-    [v addSubview:etiqueta(NSMakeRect(20, 86, 80, 20), @"Contraseña:")];
-    cClave = [[[NSSecureTextField alloc] initWithFrame:NSMakeRect(110, 84, 290, 22)] autorelease];
-    [v addSubview:cClave];
-    cLlavero = [[[NSButton alloc] initWithFrame:NSMakeRect(108, 58, 290, 20)] autorelease];
-    [cLlavero setButtonType:NSSwitchButton]; [cLlavero setTitle:@"Recordar la contraseña en el llavero"];
-    [cLlavero setState:NSOnState];
-    [v addSubview:cLlavero];
-    cGira = [[[NSProgressIndicator alloc] initWithFrame:NSMakeRect(20, 20, 16, 16)] autorelease];
-    [cGira setStyle:NSProgressIndicatorSpinningStyle]; [cGira setDisplayedWhenStopped:NO];
-    [v addSubview:cGira];
-    cBoton = boton(NSMakeRect(296, 12, 110, 32), @"Conectar", self, @selector(conectar:));
-    [cBoton setKeyEquivalent:@"\r"];
-    [v addSubview:cBoton];
-    if ([recientes count]) {
-        NSDictionary *r = [recientes objectAtIndex:0];
-        [cServidor setStringValue:[r objectForKey:@"servidor"]];
-        [self rellenarDe:r];
+    NSScrollView *sv;
+    NSTableColumn *c;
+    NSButtonCell *casilla;
+    principal = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 560, 320)
+        styleMask:NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask | NSResizableWindowMask
+        backing:NSBackingStoreBuffered defer:NO];
+    [principal setTitle:@"FlyShare PPC"];
+    [principal setReleasedWhenClosed:NO];
+    [principal setMinSize:NSMakeSize(480, 240)];
+    [principal setFrameAutosaveName:@"Principal"];
+    v = [principal contentView];
+    {
+        NSTextField *e = etiqueta(NSMakeRect(16, 288, 528, 20),
+            @"Servidores y discos guardados. Lo que montas en el Finder se guarda aquí solo.");
+        [e setAutoresizingMask:NSViewMinYMargin | NSViewWidthSizable];
+        [v addSubview:e];
     }
-    [conectar setInitialFirstResponder:cServidor];
-    [conectar center];
+    sv = [[[NSScrollView alloc] initWithFrame:NSMakeRect(16, 82, 528, 200)] autorelease];
+    [sv setHasVerticalScroller:YES]; [sv setBorderType:NSBezelBorder];
+    [sv setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+    lista = [[[NSTableView alloc] initWithFrame:[[sv contentView] bounds]] autorelease];
+    c = [[[NSTableColumn alloc] initWithIdentifier:@"alAbrir"] autorelease];
+    casilla = [[[NSButtonCell alloc] init] autorelease];
+    [casilla setButtonType:NSSwitchButton]; [casilla setTitle:@""];
+    [c setDataCell:casilla]; [c setWidth:60]; [[c headerCell] setStringValue:@"Al abrir"];
+    [lista addTableColumn:c];
+    c = [[[NSTableColumn alloc] initWithIdentifier:@"servidor"] autorelease];
+    [[c headerCell] setStringValue:@"Servidor"]; [c setWidth:170]; [c setEditable:NO];
+    [lista addTableColumn:c];
+    c = [[[NSTableColumn alloc] initWithIdentifier:@"compartida"] autorelease];
+    [[c headerCell] setStringValue:@"Compartida"]; [c setWidth:170]; [c setEditable:NO];
+    [lista addTableColumn:c];
+    c = [[[NSTableColumn alloc] initWithIdentifier:@"usuario"] autorelease];
+    [[c headerCell] setStringValue:@"Usuario"]; [c setWidth:100]; [c setEditable:NO];
+    [lista addTableColumn:c];
+    [lista setDataSource:self]; [lista setDelegate:self];
+    [lista setUsesAlternatingRowBackgroundColors:YES];
+    [lista setTarget:self]; [lista setDoubleAction:@selector(dobleClic:)];
+    [sv setDocumentView:lista];
+    [v addSubview:sv];
+
+    [v addSubview:boton(NSMakeRect(10, 42, 110, 32), @"Nuevo…", self, @selector(nuevo:))];
+    bQuitar = boton(NSMakeRect(120, 42, 100, 32), @"Quitar", self, @selector(quitar:));
+    [v addSubview:bQuitar];
+    bNavegar = boton(NSMakeRect(330, 42, 110, 32), @"Navegar", self, @selector(navegar:));
+    [bNavegar setAutoresizingMask:NSViewMinXMargin]; [v addSubview:bNavegar];
+    bMontar = boton(NSMakeRect(440, 42, 110, 32), @"Montar", self, @selector(montarGuardado:));
+    [bMontar setAutoresizingMask:NSViewMinXMargin]; [bMontar setKeyEquivalent:@"\r"];
+    [v addSubview:bMontar];
+    pGira = [[[NSProgressIndicator alloc] initWithFrame:NSMakeRect(16, 14, 16, 16)] autorelease];
+    [pGira setStyle:NSProgressIndicatorSpinningStyle]; [pGira setDisplayedWhenStopped:NO];
+    [v addSubview:pGira];
+    pEstado = etiqueta(NSMakeRect(38, 12, 506, 18), @"");
+    [pEstado setFont:[NSFont systemFontOfSize:11]];
+    [pEstado setAutoresizingMask:NSViewWidthSizable];
+    [v addSubview:pEstado];
+    [self tableViewSelectionDidChange:nil];
+    [principal center];
 }
 
-- (void)rellenarDe:(NSDictionary *)r
+- (void)mostrarPrincipal:(id)sender { [principal makeKeyAndOrderFront:nil]; }
+
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)t { return [guardados count]; }
+
+- (id)tableView:(NSTableView *)t objectValueForTableColumn:(NSTableColumn *)col row:(NSInteger)f
 {
-    NSString *u = [r objectForKey:@"usuario"], *c;
-    if (u) [cUsuario setStringValue:u];
-    c = clave_del_llavero([r objectForKey:@"servidor"], [cUsuario stringValue]);
-    [cClave setStringValue:c ? c : @""];
+    NSDictionary *d = [guardados objectAtIndex:f];
+    NSString *k = [col identifier];
+    if ([k isEqualToString:@"alAbrir"]) return [d objectForKey:@"compartida"] ? [NSNumber numberWithBool:[[d objectForKey:@"alAbrir"] boolValue]] : nil;
+    if ([k isEqualToString:@"compartida"]) return [d objectForKey:@"compartida"] ? [d objectForKey:@"compartida"] : @"— todas (navegar) —";
+    return [d objectForKey:k];
 }
 
-- (void)elegirReciente:(id)sender
+- (void)tableView:(NSTableView *)t willDisplayCell:(id)celda forTableColumn:(NSTableColumn *)col row:(NSInteger)f
 {
-    for (NSDictionary *r in [[NSUserDefaults standardUserDefaults] arrayForKey:PREF_RECIENTES])
-        if ([[r objectForKey:@"servidor"] isEqualToString:[cServidor stringValue]]) { [self rellenarDe:r]; return; }
+    if ([[col identifier] isEqualToString:@"alAbrir"])
+        [celda setEnabled:[[guardados objectAtIndex:f] objectForKey:@"compartida"] != nil];
 }
 
-- (void)comboBoxSelectionDidChange:(NSNotification *)n
+- (BOOL)tableView:(NSTableView *)t shouldEditTableColumn:(NSTableColumn *)col row:(NSInteger)f { return NO; }
+
+- (void)tableView:(NSTableView *)t setObjectValue:(id)v forTableColumn:(NSTableColumn *)col row:(NSInteger)f
 {
-    [self performSelector:@selector(elegirReciente:) withObject:nil afterDelay:0];
+    NSMutableDictionary *d = [guardados objectAtIndex:f];
+    if (![[col identifier] isEqualToString:@"alAbrir"] || ![d objectForKey:@"compartida"]) return;
+    [d setObject:[NSNumber numberWithBool:[v boolValue]] forKey:@"alAbrir"];
+    [self escribir];
 }
 
-- (void)mostrarConectar:(id)sender { [conectar makeKeyAndOrderFront:nil]; }
-
-- (void)conectar:(id)sender
+- (void)tableViewSelectionDidChange:(NSNotification *)n
 {
-    NSString *s = [[cServidor stringValue] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-    if ([s hasPrefix:@"smb://"]) s = [s substringFromIndex:6];
-    while ([s hasSuffix:@"/"]) s = [s substringToIndex:[s length] - 1];
-    if (![s length] || ![[cUsuario stringValue] length]) { NSBeep(); return; }
-    [cBoton setEnabled:NO];
-    [cGira startAnimation:nil];
-    [NSThread detachNewThreadSelector:@selector(hiloConectar:) toTarget:self
-        withObject:[NSArray arrayWithObjects:s, [cUsuario stringValue], [cClave stringValue], nil]];
+    NSInteger f = [lista selectedRow];
+    [bQuitar setEnabled:f >= 0];
+    [bNavegar setEnabled:f >= 0 && !trabajando];
+    [bMontar setEnabled:f >= 0 && !trabajando && [[guardados objectAtIndex:f] objectForKey:@"compartida"] != nil];
 }
 
-- (void)hiloConectar:(NSArray *)arg
+- (void)ocupar:(int)n texto:(NSString *)t
+{
+    trabajando += n;
+    if (trabajando) [pGira startAnimation:nil]; else [pGira stopAnimation:nil];
+    if (t) [pEstado setStringValue:t];
+    [self tableViewSelectionDidChange:nil];
+}
+
+- (void)quitar:(id)sender
+{
+    NSInteger f = [lista selectedRow];
+    if (f < 0) return;
+    /* Solo sale de la lista: la contraseña sigue en el llavero y no se desmonta nada */
+    [guardados removeObjectAtIndex:f];
+    [self escribir];
+    [lista reloadData];
+    [self tableViewSelectionDidChange:nil];
+}
+
+- (void)dobleClic:(id)sender
+{
+    NSInteger f = [lista clickedRow];
+    if (f < 0) return;
+    if ([[guardados objectAtIndex:f] objectForKey:@"compartida"]) [self montarGuardado:nil]; else [self navegar:nil];
+}
+
+/* ----- Abrir lo guardado con la contraseña del llavero, sin preguntar ----- */
+
+- (void)abrir:(NSDictionary *)d accion:(NSString *)accion
+{
+    NSString *clave = clave_del_llavero([d objectForKey:@"servidor"], [d objectForKey:@"usuario"]);
+    if (!clave) { [self pedirClaveDe:d accion:accion aviso:@"La contraseña no está en el llavero."]; return; }
+    [self ocupar:1 texto:[NSString stringWithFormat:@"Conectando con %@…", [d objectForKey:@"servidor"]]];
+    [NSThread detachNewThreadSelector:@selector(hiloAbrir:) toTarget:self
+        withObject:[NSArray arrayWithObjects:d, accion, clave, nil]];
+}
+
+- (void)navegar:(id)sender
+{
+    NSInteger f = [lista selectedRow];
+    if (f >= 0) [self abrir:[guardados objectAtIndex:f] accion:@"navegar"];
+}
+
+- (void)montarGuardado:(id)sender
+{
+    NSInteger f = [lista selectedRow];
+    if (f >= 0 && [[guardados objectAtIndex:f] objectForKey:@"compartida"]) [self abrir:[guardados objectAtIndex:f] accion:@"montar"];
+}
+
+/* Conecta (y monta si toca). Devuelve el error, o nil; en *s el servidor conectado. Fuera del hilo principal. */
+- (NSString *)conectar:(NSDictionary *)d clave:(NSString *)clave montar:(BOOL)montar servidor:(Servidor **)s
+{
+    NSString *nombre = [d objectForKey:@"servidor"], *c = [d objectForKey:@"compartida"], *error = nil, *ip, *punto = nil;
+    *s = nil;
+    if (montar && (punto = punto_montado(nombre, c))) {
+        [[NSWorkspace sharedWorkspace] performSelectorOnMainThread:@selector(openFile:) withObject:punto waitUntilDone:NO];
+        return nil;
+    }
+    if (!(ip = direccion(nombre)))
+        return [NSString stringWithFormat:@"No encuentro «%@» en la red (ni por DNS, ni por Bonjour, ni por NetBIOS).", nombre];
+    *s = [[[Servidor alloc] initConNombre:nombre ip:ip usuario:[d objectForKey:@"usuario"] clave:clave] autorelease];
+    @synchronized(*s) {
+        if ([*s contexto:@"IPC$" error:&error]) [*s olvidar:@"IPC$"];
+    }
+    if (error) { *s = nil; return error; }
+    if (montar) {
+        error = montar_en_finder(nombre, ip, c, [d objectForKey:@"usuario"], clave, &punto);
+        if (!error) [[NSWorkspace sharedWorkspace] performSelectorOnMainThread:@selector(openFile:) withObject:punto waitUntilDone:NO];
+    }
+    return error;
+}
+
+- (void)hiloAbrir:(NSArray *)arg
 {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-    NSString *nombre = [arg objectAtIndex:0], *error = nil, *ip = direccion(nombre);
+    NSDictionary *d = [arg objectAtIndex:0];
+    NSString *accion = [arg objectAtIndex:1];
     Servidor *s = nil;
-    if (!ip) error = [NSString stringWithFormat:@"No encuentro «%@» en la red (ni por DNS, ni por Bonjour, ni por NetBIOS).", nombre];
-    else {
-        s = [[[Servidor alloc] initConNombre:nombre ip:ip usuario:[arg objectAtIndex:1] clave:[arg objectAtIndex:2]] autorelease];
-        @synchronized(s) {
-            if ([s contexto:@"IPC$" error:&error]) [s olvidar:@"IPC$"];
-        }
-    }
-    [self performSelectorOnMainThread:@selector(conectado:)
-        withObject:[NSArray arrayWithObjects:error ? error : @"", s ? (id)s : (id)[NSNull null], nil] waitUntilDone:NO];
+    NSString *error = [self conectar:d clave:[arg objectAtIndex:2] montar:[accion isEqualToString:@"montar"] servidor:&s];
+    [self performSelectorOnMainThread:@selector(abierto:) withObject:[NSArray arrayWithObjects:d, accion,
+        error ? error : @"", s ? (id)s : (id)[NSNull null], nil] waitUntilDone:NO];
     [pool release];
 }
 
-- (void)conectado:(NSArray *)r
+- (void)abrirNavegador:(Servidor *)s en:(NSString *)c
 {
-    NSString *error = [r objectAtIndex:0];
-    Servidor *s;
-    Navegador *n;
-    NSMutableArray *recientes;
-    NSDictionary *este;
-    [cGira stopAnimation:nil];
-    [cBoton setEnabled:YES];
+    Navegador *n = [[[Navegador alloc] initConServidor:s] autorelease];
+    [navegadores addObject:n];
+    [n mostrarEn:c];
+}
+
+- (void)abierto:(NSArray *)r
+{
+    NSDictionary *d = [r objectAtIndex:0];
+    NSString *accion = [r objectAtIndex:1], *error = [r objectAtIndex:2];
+    id s = [r objectAtIndex:3];
+    [self ocupar:-1 texto:@""];
     if ([error length]) {
-        NSBeginAlertSheet(@"No se ha podido conectar", @"Aceptar", nil, nil, conectar, nil, NULL, NULL, NULL, @"%@", error);
+        /* Si falla, la hoja de conectar con todo relleno: basta con corregir la contraseña */
+        [self pedirClaveDe:d accion:accion aviso:error];
         return;
     }
-    s = [r objectAtIndex:1];
-    if ([cLlavero state] == NSOnState) guardar_en_llavero(s->nombre, s->usuario, s->clave);
-    recientes = [NSMutableArray arrayWithArray:[[NSUserDefaults standardUserDefaults] arrayForKey:PREF_RECIENTES]];
-    este = [NSDictionary dictionaryWithObjectsAndKeys:s->nombre, @"servidor", s->usuario, @"usuario", nil];
-    for (NSDictionary *d in [[recientes copy] autorelease])
-        if ([[d objectForKey:@"servidor"] isEqualToString:s->nombre]) [recientes removeObject:d];
-    [recientes insertObject:este atIndex:0];
-    while ([recientes count] > 10) [recientes removeLastObject];
-    [[NSUserDefaults standardUserDefaults] setObject:recientes forKey:PREF_RECIENTES];
-    if ([cServidor indexOfItemWithObjectValue:s->nombre] == NSNotFound) [cServidor insertItemWithObjectValue:s->nombre atIndex:0];
+    if ([accion isEqualToString:@"navegar"] && s != [NSNull null]) [self abrirNavegador:s en:[d objectForKey:@"compartida"]];
+    else [pEstado setStringValue:[NSString stringWithFormat:@"«%@» montada en el Finder.", [d objectForKey:@"compartida"]]];
+}
+
+/* ----- Montar al abrir FlyShare lo marcado ----- */
+
+- (void)hiloAlAbrir:(NSArray *)marcados
+{
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    NSMutableArray *fallos = [NSMutableArray array];
+    for (NSDictionary *d in marcados) {
+        NSAutoreleasePool *p2 = [[NSAutoreleasePool alloc] init];
+        NSString *clave = clave_del_llavero([d objectForKey:@"servidor"], [d objectForKey:@"usuario"]), *error;
+        Servidor *s;
+        if (!clave) error = @"sin contraseña en el llavero";
+        else error = [self conectar:d clave:clave montar:YES servidor:&s];
+        if (error) [fallos addObject:[NSString stringWithFormat:@"%@/%@ (%@)", [d objectForKey:@"servidor"], [d objectForKey:@"compartida"], error]];
+        [p2 release];
+    }
+    [self performSelectorOnMainThread:@selector(alAbrirHecho:) withObject:fallos waitUntilDone:NO];
+    [pool release];
+}
+
+- (void)alAbrirHecho:(NSArray *)fallos
+{
+    [self ocupar:-1 texto:[fallos count] ? [@"No se ha podido montar: " stringByAppendingString:[fallos componentsJoinedByString:@"; "]] : @""];
+}
+
+/* ----- Hoja «Conectarse a un servidor» ----- */
+
+- (void)crearConectar
+{
+    NSView *v;
+    conectar = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 420, 236) styleMask:NSTitledWindowMask
+        backing:NSBackingStoreBuffered defer:NO];
+    v = [conectar contentView];
+    [v addSubview:etiqueta(NSMakeRect(20, 196, 380, 20), @"Servidor o NAS con SMB 2 o 3 (nombre o dirección):")];
+    cServidor = [[[NSTextField alloc] initWithFrame:NSMakeRect(20, 170, 380, 22)] autorelease];
+    [v addSubview:cServidor];
+    [v addSubview:etiqueta(NSMakeRect(20, 140, 80, 20), @"Usuario:")];
+    cUsuario = [[[NSTextField alloc] initWithFrame:NSMakeRect(110, 138, 290, 22)] autorelease];
+    [v addSubview:cUsuario];
+    [v addSubview:etiqueta(NSMakeRect(20, 110, 80, 20), @"Contraseña:")];
+    cClave = [[[NSSecureTextField alloc] initWithFrame:NSMakeRect(110, 108, 290, 22)] autorelease];
+    [v addSubview:cClave];
+    cLlavero = [[[NSButton alloc] initWithFrame:NSMakeRect(108, 82, 290, 20)] autorelease];
+    [cLlavero setButtonType:NSSwitchButton]; [cLlavero setTitle:@"Recordar la contraseña en el llavero"];
+    [cLlavero setState:NSOnState];
+    [v addSubview:cLlavero];
+    cAviso = etiqueta(NSMakeRect(20, 50, 380, 28), @"");
+    [cAviso setFont:[NSFont systemFontOfSize:11]]; [cAviso setTextColor:[NSColor redColor]];
+    [v addSubview:cAviso];
+    cGira = [[[NSProgressIndicator alloc] initWithFrame:NSMakeRect(20, 20, 16, 16)] autorelease];
+    [cGira setStyle:NSProgressIndicatorSpinningStyle]; [cGira setDisplayedWhenStopped:NO];
+    [v addSubview:cGira];
+    {
+        NSButton *b = boton(NSMakeRect(186, 12, 110, 32), @"Cancelar", self, @selector(cancelarConectar:));
+        [b setKeyEquivalent:@"\033"];
+        [v addSubview:b];
+    }
+    cBoton = boton(NSMakeRect(296, 12, 110, 32), @"Conectar", self, @selector(conectarHoja:));
+    [cBoton setKeyEquivalent:@"\r"];
+    [v addSubview:cBoton];
+}
+
+- (void)abrirHoja
+{
+    [principal makeKeyAndOrderFront:nil];
+    if ([principal attachedSheet]) return;
+    [cGira stopAnimation:nil];
+    [cBoton setEnabled:YES];
+    [NSApp beginSheet:conectar modalForWindow:principal modalDelegate:nil didEndSelector:NULL contextInfo:NULL];
+}
+
+- (void)nuevo:(id)sender
+{
+    [pendCompartida release]; pendCompartida = nil;
+    [pendAccion release]; pendAccion = [@"navegar" retain];
+    [cServidor setStringValue:@""]; [cServidor setEditable:YES];
+    [cUsuario setStringValue:NSUserName()]; [cClave setStringValue:@""]; [cAviso setStringValue:@""];
+    [conectar setInitialFirstResponder:cServidor];
+    [self abrirHoja];
+    [conectar makeFirstResponder:cServidor];
+}
+
+- (void)pedirClaveDe:(NSDictionary *)d accion:(NSString *)accion aviso:(NSString *)aviso
+{
+    NSString *c = clave_del_llavero([d objectForKey:@"servidor"], [d objectForKey:@"usuario"]);
+    [pendCompartida release]; pendCompartida = [[d objectForKey:@"compartida"] copy];
+    [pendAccion release]; pendAccion = [accion copy];
+    [cServidor setStringValue:[d objectForKey:@"servidor"]];
+    [cUsuario setStringValue:[d objectForKey:@"usuario"]];
+    [cClave setStringValue:c ? c : @""];
+    [cAviso setStringValue:aviso ? aviso : @""];
+    [self abrirHoja];
+    [conectar makeFirstResponder:cClave];
+}
+
+- (void)cancelarConectar:(id)sender
+{
+    [NSApp endSheet:conectar];
     [conectar orderOut:nil];
-    n = [[[Navegador alloc] initConServidor:s] autorelease];
-    [navegadores addObject:n];
-    [n mostrar];
+}
+
+- (void)conectarHoja:(id)sender
+{
+    NSString *s = [[cServidor stringValue] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    NSMutableDictionary *d;
+    if ([s hasPrefix:@"smb://"]) s = [s substringFromIndex:6];
+    while ([s hasSuffix:@"/"]) s = [s substringToIndex:[s length] - 1];
+    /* smb://servidor/compartida: se guarda también la compartida */
+    if ([s rangeOfString:@"/"].location != NSNotFound) {
+        [pendCompartida release]; pendCompartida = [[s substringFromIndex:[s rangeOfString:@"/"].location + 1] copy];
+        s = [s substringToIndex:[s rangeOfString:@"/"].location];
+    }
+    if (![s length] || ![[cUsuario stringValue] length]) { NSBeep(); return; }
+    d = [NSMutableDictionary dictionaryWithObjectsAndKeys:s, @"servidor", [cUsuario stringValue], @"usuario", nil];
+    if ([pendCompartida length]) [d setObject:pendCompartida forKey:@"compartida"];
+    [cBoton setEnabled:NO];
+    [cGira startAnimation:nil];
+    [cAviso setStringValue:@""];
+    [NSThread detachNewThreadSelector:@selector(hiloHoja:) toTarget:self
+        withObject:[NSArray arrayWithObjects:d, pendAccion, [cClave stringValue], nil]];
+}
+
+- (void)hiloHoja:(NSArray *)arg
+{
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    NSDictionary *d = [arg objectAtIndex:0];
+    Servidor *s = nil;
+    NSString *error = [self conectar:d clave:[arg objectAtIndex:2]
+                              montar:[[arg objectAtIndex:1] isEqualToString:@"montar"] && [d objectForKey:@"compartida"] servidor:&s];
+    [self performSelectorOnMainThread:@selector(hojaHecha:) withObject:[NSArray arrayWithObjects:d, [arg objectAtIndex:1],
+        error ? error : @"", s ? (id)s : (id)[NSNull null], [arg objectAtIndex:2], nil] waitUntilDone:NO];
+    [pool release];
+}
+
+- (void)hojaHecha:(NSArray *)r
+{
+    NSDictionary *d = [r objectAtIndex:0];
+    NSString *accion = [r objectAtIndex:1], *error = [r objectAtIndex:2];
+    id s = [r objectAtIndex:3];
+    [cGira stopAnimation:nil];
+    [cBoton setEnabled:YES];
+    if ([error length]) { [cAviso setStringValue:error]; return; }
+    if ([cLlavero state] == NSOnState) guardar_en_llavero([d objectForKey:@"servidor"], [d objectForKey:@"usuario"], [r objectAtIndex:4]);
+    [self cancelarConectar:nil];
+    [self guardar:d];
+    if ([accion isEqualToString:@"montar"] && [d objectForKey:@"compartida"])
+        [pEstado setStringValue:[NSString stringWithFormat:@"«%@» montada en el Finder.", [d objectForKey:@"compartida"]]];
+    else if (s != [NSNull null]) [self abrirNavegador:s en:[d objectForKey:@"compartida"]];
 }
 
 - (void)cerrado:(Navegador *)n
 {
     [[n retain] autorelease];
     [navegadores removeObject:n];
-    if (![navegadores count]) [conectar makeKeyAndOrderFront:nil];
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n
 {
+    NSMutableArray *marcados = [NSMutableArray array];
     navegadores = [[NSMutableArray alloc] init];
     [self menus];
+    [self leer];
+    [self crearPrincipal];
     [self crearConectar];
-    [conectar makeKeyAndOrderFront:nil];
+    [principal makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+    for (NSDictionary *d in guardados)
+        if ([[d objectForKey:@"alAbrir"] boolValue] && [d objectForKey:@"compartida"]) [marcados addObject:d];
+    if ([marcados count]) {
+        [self ocupar:1 texto:@"Montando lo marcado «Al abrir»…"];
+        [NSThread detachNewThreadSelector:@selector(hiloAlAbrir:) toTarget:self withObject:marcados];
+    }
+    if (![guardados count]) [self nuevo:nil];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)a hasVisibleWindows:(BOOL)v
 {
-    if (!v) [conectar makeKeyAndOrderFront:nil];
+    if (!v) [principal makeKeyAndOrderFront:nil];
     return YES;
 }
 @end
