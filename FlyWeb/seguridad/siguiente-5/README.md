@@ -3270,6 +3270,16 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   lectura síncrona) y la inserción lleva `CHECK` (`file_reader.cc`, `file_reader_loader.cc/.h`). Mac y Linux,
   renderizador. Gravedad sin publicar. **Aplica limpio a la 156**; Brave no toca estos ficheros. Se espera el merge M156.
   Diff en el scratchpad `n2209/fr.diff`.
+- **8154 `3d2192d0ec` [M159] Blink *shadow DOM*, invariante `assigned_nodes_` ↔ `assigned_slot_` [1/3]** (main
+  `5d4e7d5d59`; Change-Id `I34a91687ca…`, 19-12; arregla los crbugs 591026414, 582922560, 582921929, 590484051,
+  586370038, 583608877 y 581359201). Primera de tres partes: al quitar, mover (también con `moveBefore()`) o adoptar un
+  `<slot>`, o al sacar un hijo del anfitrión, se limpia el puntero `assigned_slot_` de los nodos
+  (`html_slot_element.cc`, `container_node.cc`); `AssignedSlotWithoutRecalc()` valida la raíz *shadow* y
+  `FlatTreeParentForChildDirty()` delega en él (`node.cc`); `ShadowRoot::DetachLayoutTree()` separa los hijos que aún
+  tengan `LayoutObject` (`shadow_root.cc`); con pruebas y dos WPT de *crash*. Mac y Linux, renderizador. Gravedad sin
+  publicar. **No aplica limpio a la 156** (fallan `node.cc`, que ya lleva el arreglo puntual de `chromium/0154` para
+  586370038, y `html_canvas_element_test.cc`); Brave no toca estos ficheros. Se espera el merge M156 de la serie
+  (y las partes 2/3 y 3/3). Diff en el scratchpad `n0219/sl.diff`.
 - **8154 `8631f3487c` [M159] Blink *layout*, `CHECK` contra `InlineItem`s obsoletos en floats e `initial-letter`**
   (main `0d7bfd0800`; crbugs 597185487, 590287812; Change-Id `I446dd112c1…`, 15-12). Endurecimiento:
   `CHECK(!NeedsCollectInlines())` tras maquetar o medir floats en `LineBreaker::ShouldPushFloatAfterLine()`,
