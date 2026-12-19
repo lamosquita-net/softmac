@@ -1,0 +1,179 @@
+From 1e689714d620444dd22b1207f88913871e3be07a Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 13:35:54 +0000
+Subject: [PATCH] v8: preserve control input on lowered closure and array calls
+ (561d8a30db, crbug 592453632)
+
+Official V8 15.6 merge 561d8a30db (15.6.75.103; main 15a524cbb8), applied as
+is on top of the FlyWeb V8 patches, with its mjsunit test.
+---
+ patches/v8/FLYWEB-SECURITY.md                 | 17 ++++++
+ .../src-compiler-js-generic-lowering.cc.patch | 57 +++++++++++++++++++
+ .../src-compiler-js-generic-lowering.h.patch  | 13 +++++
+ ...jsunit-compiler-regress-592453632.js.patch | 45 +++++++++++++++
+ 4 files changed, 132 insertions(+)
+ create mode 100644 patches/v8/src-compiler-js-generic-lowering.cc.patch
+ create mode 100644 patches/v8/src-compiler-js-generic-lowering.h.patch
+ create mode 100644 patches/v8/test-mjsunit-compiler-regress-592453632.js.patch
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index f19af4fb..c8ff1fe8 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,20 @@
++# FlyWeb (softmac `seguridad/siguiente-5`, version not decided yet), V8 15.6 merge 561d8a30db (crbug 592453632)
++
++SEGURIDAD-PORTES-33, 07-12-2026 (softmac `FlyWeb/seguridad/siguiente-5/brave-core/0002`). Official merge to 15.6
++561d8a30db (15.6.75.103; main 15a524cbb8; bugs 593676832 and 592453632). Severity not published. Applies as is on 15.6
++with `siguiente-4/brave-core/0001`–`0015` and `siguiente-5/brave-core/0001`, with its test. The 15.6 merge differs from
++the 15.9 one (`6e078c7e91`): it also adds a `ReplaceWithRuntimeCall()` overload with explicit operator properties.
++
++- **The bug:** `LowerJSCreateClosure` and `LowerJSCreateEmptyLiteralArray` removed the control input of the lowered
++  builtin calls, so they could float above a resumable loop's `SwitchOnGeneratorState` (generators and async functions).
++- **The fix:** the control input is kept; the calls are marked `kNoDeopt | kNoThrow`. Test: mjsunit
++  `compiler/regress-592453632.js`.
++
++**Cache epoch:** it changes optimized code. Same note as `siguiente-5/brave-core/0001`: covered by the 41 -> 42 bump
++only if it ships in 3.3.0; in a later version, the epoch has to go up again with that version.
++
++To check (D8-LINUX): `d8`, mjsunit `compiler/regress-592453632` and `compiler/*`.
++
+ # FlyWeb (softmac `seguridad/siguiente-5`, version not decided yet), V8 15.6 merge 80febacd77 (crbug 592434809)
+ 
+ SEGURIDAD-PORTES-33, 07-12-2026 (softmac `FlyWeb/seguridad/siguiente-5/brave-core/0001`). Official merge to 15.6
+diff --git a/patches/v8/src-compiler-js-generic-lowering.cc.patch b/patches/v8/src-compiler-js-generic-lowering.cc.patch
+new file mode 100644
+index 00000000..e3ca6b21
+--- /dev/null
++++ b/patches/v8/src-compiler-js-generic-lowering.cc.patch
+@@ -0,0 +1,57 @@
++diff --git a/src/compiler/js-generic-lowering.cc b/src/compiler/js-generic-lowering.cc
++index d32bb061c04a6d373d743491922431c322bd2816..259c649db6dc2155c26fb17008e5213d3190a25f 100644
++--- a/src/compiler/js-generic-lowering.cc
+++++ b/src/compiler/js-generic-lowering.cc
++@@ -119,8 +119,14 @@ void JSGenericLowering::ReplaceWithBuiltinCall(
++ void JSGenericLowering::ReplaceWithRuntimeCall(Node* node,
++                                                Runtime::FunctionId f,
++                                                int nargs_override) {
+++  ReplaceWithRuntimeCall(node, f, node->op()->properties(), nargs_override);
+++}
+++
+++void JSGenericLowering::ReplaceWithRuntimeCall(Node* node,
+++                                               Runtime::FunctionId f,
+++                                               Operator::Properties properties,
+++                                               int nargs_override) {
++   CallDescriptor::Flags flags = FrameStateFlagForCall(node);
++-  Operator::Properties properties = node->op()->properties();
++   const Runtime::Function* fun = Runtime::FunctionForId(f);
++   int nargs = (nargs_override < 0) ? fun->nargs : nargs_override;
++   auto call_descriptor =
++@@ -677,13 +683,18 @@ void JSGenericLowering::LowerJSCreateClosure(Node* node) {
++   static_assert(n.FeedbackCellIndex() == 0);
++   node->InsertInput(zone(), 0,
++                     jsgraph()->ConstantNoHole(shared_info, broker()));
++-  node->RemoveInput(4);  // control
++ 
+++  // Preserve the control input so the call cannot float above a resumable
+++  // loop's SwitchOnGeneratorState where its context input may be undefined.
++   // Use the FastNewClosure builtin only for functions allocated in new space.
++   if (p.allocation() == AllocationType::kYoung) {
++-    ReplaceWithBuiltinCall(node, Builtin::kFastNewClosure);
+++    Callable callable =
+++        Builtins::CallableFor(isolate(), Builtin::kFastNewClosure);
+++    ReplaceWithBuiltinCall(node, callable, FrameStateFlagForCall(node),
+++                           Operator::kNoDeopt | Operator::kNoThrow);
++   } else {
++-    ReplaceWithRuntimeCall(node, Runtime::kNewClosure_Tenured);
+++    ReplaceWithRuntimeCall(node, Runtime::kNewClosure_Tenured,
+++                           Operator::kNoDeopt | Operator::kNoThrow);
++   }
++ }
++ 
++@@ -775,8 +786,12 @@ void JSGenericLowering::LowerJSCreateEmptyLiteralArray(Node* node) {
++   static_assert(n.FeedbackVectorIndex() == 0);
++   node->InsertInput(zone(), 1,
++                     jsgraph()->TaggedIndexConstant(p.feedback().index()));
++-  node->RemoveInput(4);  // control
++-  ReplaceWithBuiltinCall(node, Builtin::kCreateEmptyArrayLiteral);
+++  // Preserve the control input so the call cannot float above a resumable
+++  // loop's SwitchOnGeneratorState.
+++  Callable callable =
+++      Builtins::CallableFor(isolate(), Builtin::kCreateEmptyArrayLiteral);
+++  ReplaceWithBuiltinCall(node, callable, FrameStateFlagForCall(node),
+++                         Operator::kNoDeopt | Operator::kNoThrow);
++ }
++ 
++ void JSGenericLowering::LowerJSCreateArrayFromIterable(Node* node) {
+diff --git a/patches/v8/src-compiler-js-generic-lowering.h.patch b/patches/v8/src-compiler-js-generic-lowering.h.patch
+new file mode 100644
+index 00000000..990f6f0b
+--- /dev/null
++++ b/patches/v8/src-compiler-js-generic-lowering.h.patch
+@@ -0,0 +1,13 @@
++diff --git a/src/compiler/js-generic-lowering.h b/src/compiler/js-generic-lowering.h
++index 10cc7af118bd1315fd2d0719b1fa1ed7b35cf98a..1143e03494157cd479600cd50127048b9e826363 100644
++--- a/src/compiler/js-generic-lowering.h
+++++ b/src/compiler/js-generic-lowering.h
++@@ -44,6 +44,8 @@ class JSGenericLowering final : public AdvancedReducer {
++                               CallDescriptor::Flags flags,
++                               Operator::Properties properties);
++   void ReplaceWithRuntimeCall(Node* node, Runtime::FunctionId f, int args = -1);
+++  void ReplaceWithRuntimeCall(Node* node, Runtime::FunctionId f,
+++                              Operator::Properties properties, int args = -1);
++ 
++   void ReplaceUnaryOpWithBuiltinCall(Node* node, Builtin builtin);
++   void ReplaceBinaryOpWithBuiltinCall(Node* node,
+diff --git a/patches/v8/test-mjsunit-compiler-regress-592453632.js.patch b/patches/v8/test-mjsunit-compiler-regress-592453632.js.patch
+new file mode 100644
+index 00000000..83379f32
+--- /dev/null
++++ b/patches/v8/test-mjsunit-compiler-regress-592453632.js.patch
+@@ -0,0 +1,45 @@
++diff --git a/test/mjsunit/compiler/regress-592453632.js b/test/mjsunit/compiler/regress-592453632.js
++new file mode 100644
++index 0000000000000000000000000000000000000000..70b708e9a4f6637657f571cd534ab0e4a21424aa
++--- /dev/null
+++++ b/test/mjsunit/compiler/regress-592453632.js
++@@ -0,0 +1,39 @@
+++// Copyright 2026 the V8 project authors. All rights reserved.
+++// Use of this source code is governed by a BSD-style license that can be
+++// found in the LICENSE file.
+++
+++// Flags: --allow-natives-syntax
+++
+++function* genClosure(flag, cond, cond0) {
+++  let r;
+++  {
+++    let x = 1;
+++    () => x;
+++    outer: while (true) {
+++      if (cond0) {
+++        r = 'a';
+++        break outer;
+++      }
+++      do {
+++        if (flag) {
+++          yield x;
+++          return 'c';
+++        }
+++        if (cond) {
+++          r = 'b';
+++          break outer;
+++        }
+++      } while (1 + 1 === 3);
+++    }
+++  }
+++  let g = function() { return 1; };
+++  return r;
+++}
+++
+++%PrepareFunctionForOptimization(genClosure);
+++assertEquals({value: 'a', done: true}, genClosure(false, false, true).next());
+++
+++%OptimizeFunctionOnNextCall(genClosure);
+++const it1 = genClosure(true, false, false);
+++assertEquals({value: 1, done: false}, it1.next());
+++assertEquals({value: 'done', done: true}, it1.return('done'));
+-- 
+2.43.0
+

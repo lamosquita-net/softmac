@@ -1,0 +1,199 @@
+From 2110616dad6111f72cb71f95d767df609b895d05 Mon Sep 17 00:00:00 2001
+From: Mike Jackson <mjackson@microsoft.com>
+Date: Mon, 7 Dec 2026 22:21:01 +0000
+Subject: [PATCH] [M156] Prevent WebContents destruction while creating the
+ RenderWidgetHostView
+
+Original change's description:
+> Prevent WebContents destruction while creating the RenderWidgetHostView
+>
+> WebContentsViewAura::CreateViewForWidget() creates a
+> RenderWidgetHostViewAura, calls InitAsChild() on it, and then keeps
+> using the pointer it created. On Windows, InitAsChild() ends in
+> ui::tsf_inputscope::SetInputScope(), which potentially starts a
+> synchronous TSF lock session and pumps a nested message loop. Work
+> running there can tear the tab down: RenderWidgetHostViewAura::Destroy()
+> deletes the aura::Window, whose destructor deletes the view via
+> OnWindowDestroyed(), leaving the raw view pointer dangling.
+>
+> The view being deleted is indicative of the WebContents being destroyed.
+> If the nested loop tears the tab down, WebContentsViewAura and the
+> RenderWidgetHost are likely destroyed too. Anything done after
+> InitAsChild() returns, such as calling GetRenderWidgetHostViewParent()
+> or passing this to SetDragDropDelegate(), would result in a UAF.
+>
+> To prevent the UAF, we hold prevent_destruction_ with a
+> base::AutoReset<bool> for the duration of view creation, so a re-entrant
+> WebContents destruction fails a CHECK in ~WebContentsImpl. This is the
+> same mechanism WebContentsImpl::CreateRenderViewForRenderManager()
+> already uses.
+>
+> Moving SetInputScope out of InitAsChild() would remove the nested
+> message loop, but that should be a follow-up change. SetInputScope is
+> run to mark incognito windows as IS_PRIVATE for TSF. The original change
+> did this when the view was shown, but that caused regressions, so the
+> reland moved the code into InitAsChild(). See
+> https://source.chromium.org/chromium/chromium/src/+/e6b29ca11cf7f1ab7a22b700d6f05162a6b6c46f
+>
+> Bug: 557288875
+> Change-Id: Ib60d24c31c864f4de2d714477deba7d11755b916
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8527720
+> Commit-Queue: Mike Jackson <mjackson@microsoft.com>
+> Reviewed-by: Rakina Zata Amni <rakina@chromium.org>
+> Reviewed-by: Jonathan Ross <jonross@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1722052}
+
+(cherry picked from commit 6850c05d18cce01decfece85e94e1f11c369c3b5)
+
+Bug: 594197636,557288875
+Change-Id: Ib60d24c31c864f4de2d714477deba7d11755b916
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8914225
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Commit-Queue: Jonathan Ross <jonross@chromium.org>
+Reviewed-by: Mike Jackson <mjackson@microsoft.com>
+Reviewed-by: Jonathan Ross <jonross@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2630}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../browser/web_contents/web_contents_impl.cc |  4 +
+ .../web_contents_view_aura_browsertest.cc     | 94 +++++++++++++++++++
+ 2 files changed, 98 insertions(+)
+
+diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
+index 7bd13d6d9d..4265e8e1d9 100644
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -11745,6 +11745,10 @@ void WebContentsImpl::CreateRenderWidgetHostViewForRenderManager(
+       "content", "WebContentsImpl::CreateRenderWidgetHostViewForRenderManager",
+       "render_view_host", render_view_host);
+ 
++  // Creating the view can run a nested message loop, and callers keep using
++  // `this` and the new view afterwards, so `this` must not be destroyed here.
++  base::AutoReset<bool> scope(&prevent_destruction_, true);
++
+   bool is_inner_frame_tree = [&]() {
+     FrameTree* frame_tree =
+         static_cast<RenderViewHostImpl*>(render_view_host)->frame_tree();
+diff --git a/content/browser/web_contents/web_contents_view_aura_browsertest.cc b/content/browser/web_contents/web_contents_view_aura_browsertest.cc
+index a045ef2928..bd2ec13cc5 100644
+--- a/content/browser/web_contents/web_contents_view_aura_browsertest.cc
++++ b/content/browser/web_contents/web_contents_view_aura_browsertest.cc
+@@ -20,12 +20,14 @@
+ #include "base/strings/string_util.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/task/single_thread_task_runner.h"
++#include "base/test/gtest_util.h"
+ #include "base/test/test_timeouts.h"
+ #include "base/values.h"
+ #include "build/build_config.h"
+ #include "content/browser/renderer_host/navigation_controller_impl.h"
+ #include "content/browser/renderer_host/navigation_entry_impl.h"
+ #include "content/browser/renderer_host/overscroll_controller.h"
++#include "content/browser/renderer_host/render_frame_host_impl.h"
+ #include "content/browser/renderer_host/render_widget_host_view_aura.h"
+ #include "content/browser/web_contents/web_contents_impl.h"
+ #include "content/browser/web_contents/web_contents_view.h"
+@@ -114,8 +116,100 @@ class TestWebContentsViewDelegate : public WebContentsViewDelegate {
+   base::OnceClosure drop_callback_;
+ };
+ 
++// If set, the next view created closes this Shell from within InitAsChild().
++Shell* g_shell_to_close_during_init = nullptr;
++
++// A view that simulates a nested message loop running during InitAsChild() (as
++// can happen on Windows when a synchronous TSF lock session is started) in
++// which the tab is closed.
++class SelfDestructingRenderWidgetHostViewAura
++    : public RenderWidgetHostViewAura {
++ public:
++  explicit SelfDestructingRenderWidgetHostViewAura(RenderWidgetHost* host)
++      : RenderWidgetHostViewAura(host) {}
++  ~SelfDestructingRenderWidgetHostViewAura() override = default;
++
++  void InitAsChild(gfx::NativeView parent_view) override {
++    RenderWidgetHostViewAura::InitAsChild(parent_view);
++    if (!g_shell_to_close_during_init) {
++      return;
++    }
++    Shell* shell_to_close = g_shell_to_close_during_init;
++    g_shell_to_close_during_init = nullptr;
++
++    base::RunLoop run_loop(base::RunLoop::Type::kNestableTasksAllowed);
++    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
++        FROM_HERE, base::BindOnce(
++                       [](Shell* shell, base::OnceClosure quit) {
++                         shell->Close();
++                         std::move(quit).Run();
++                       },
++                       shell_to_close, run_loop.QuitClosure()));
++    run_loop.Run();
++  }
++};
++
++void InstallSelfDestructingRenderWidgetHostViewCreateHook() {
++  WebContentsViewAura::InstallCreateHookForTests(
++      [](RenderWidgetHost* host) -> RenderWidgetHostViewAura* {
++        return new SelfDestructingRenderWidgetHostViewAura(host);
++      });
++}
++
+ }  // namespace
+ 
++class WebContentsViewAuraReentrantDestructionTest : public ContentBrowserTest {
++ public:
++  void SetUpInProcessBrowserTestFixture() override {
++    InstallSelfDestructingRenderWidgetHostViewCreateHook();
++    ContentBrowserTest::SetUpInProcessBrowserTestFixture();
++  }
++
++  void SetUpOnMainThread() override {
++    host_resolver()->AddRule("*", "127.0.0.1");
++    ASSERT_TRUE(embedded_test_server()->Start());
++  }
++};
++
++// WebContentsViewAura::CreateViewForWidget() runs InitAsChild(), which can pump
++// a nested message loop, and then keeps using the view and the
++// WebContentsViewAura. Closing the tab inside that loop destroys both, so this
++// verifies that destroying the WebContents re-entrantly there fails a CHECK
++// instead of using freed memory.
++IN_PROC_BROWSER_TEST_F(WebContentsViewAuraReentrantDestructionTest,
++                       WebContentsDestroyedDuringInitAsChild) {
++  Shell* tab = CreateBrowser();
++
++  // The embedded b.com subframe gives this tab a live RenderViewHost for b.com
++  // that has no view yet. A same-BrowsingInstance main-frame navigation to
++  // b.com reuses it and creates its view during the navigation, rather than
++  // when a new RenderViewHost is created.
++  const GURL initial_url = embedded_test_server()->GetURL(
++      "a.com", "/cross_site_iframe_factory.html?a(b)");
++  ASSERT_TRUE(NavigateToURL(tab, initial_url));
++
++  // Stay in the same BrowsingInstance so the navigation reuses that
++  // RenderViewHost.
++  static_cast<WebContentsImpl*>(tab->web_contents())
++      ->GetPrimaryMainFrame()
++      ->DisableProactiveBrowsingInstanceSwapForTesting();
++
++  const GURL target_url =
++      embedded_test_server()->GetURL("b.com", "/title1.html");
++
++  // Destroying the WebContents while its view is being created is not
++  // supported, so it must fail a CHECK rather than touch freed memory.
++  EXPECT_CHECK_DEATH_WITH(
++      {
++        g_shell_to_close_during_init = tab;
++        // Not NavigateToURL(), which would use the Shell after it is
++        // destroyed.
++        tab->web_contents()->GetController().LoadURLWithParams(
++            NavigationController::LoadURLParams(target_url));
++      },
++      "prevent_destruction_");
++}
++
+ class WebContentsViewAuraTest : public ContentBrowserTest {
+  public:
+   WebContentsViewAuraTest() = default;
+-- 
+2.43.0
+

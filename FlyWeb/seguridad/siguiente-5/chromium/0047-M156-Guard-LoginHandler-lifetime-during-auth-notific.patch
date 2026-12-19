@@ -1,0 +1,1420 @@
+From 6cc3a0a7c75a4ec2f3e26bea1f77d2af5f0f35b6 Mon Sep 17 00:00:00 2001
+From: Carlos IL <carlosil@chromium.org>
+Date: Tue, 8 Dec 2026 14:03:29 -0800
+Subject: [PATCH] [M156] Guard LoginHandler lifetime during auth notification
+ and teardown
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Original change's description:
+> Guard LoginHandler lifetime during auth notification and teardown
+>
+> LoginHandler::SetAuth() and LoginHandler::CancelAuth() synchronously
+> notify sibling handlers and close their dialog before invoking
+> auth_required_callback_. When notifying another handler triggers
+> synchronous navigation or WebContents changes—such as PopunderPreventer
+> activating a discarded popup WebContents and causing LoginTabHelper to
+> reset its handler—the active LoginHandler and its WebContents can be
+> destroyed while those frames remain on the stack.
+>
+> Update SetAuth() and CancelAuth() to check weak_factory_.GetWeakPtr()
+> after NotifyAuthSupplied(), NotifyAuthCancelled(), and CloseContents(),
+> returning early if the handler is destroyed instead of continuing or
+> running auth_required_callback_. Also reset logger before notifying
+> sibling handlers, pass the stack-owned strings from credentials to
+> NotifyAuthSupplied(), pass a WeakPtr to NotifyOtherHandlers(), and
+> consolidate destructor cleanup into PrepareForDestruction(), which
+> LoginHandlerViews and LoginHandlerAndroid now call before closing their
+> dialog in their destructors.
+>
+> Behavior change: if the handler is destroyed during notification or
+> while closing its dialog, the pending auth callback is now dropped
+> without being run, where it previously ran after the handler was gone.
+> This matches the documented contract of LoginHandler::Create(), under
+> which destroying the handler aborts the login request without calling
+> the callback, so whoever destroyed the handler remains responsible for
+> the request. For LoginTabHelper this avoids re-entering
+> HandleCredentials() for a handler it has already reset.
+>
+> Sibling notification no longer depends on the source surviving: the
+> remaining matching handlers are still notified if the source handler or
+> its WebContents is destroyed part-way through, so their prompts are not
+> left open.
+>
+> Bug: 591012090
+> Change-Id: Ia675172adf61d1f512b954106523ce68ae42a3de
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8883639
+> Reviewed-by: Andrew Grieve <agrieve@chromium.org>
+> Commit-Queue: Carlos IL <carlosil@chromium.org>
+> Reviewed-by: Mike Wasserman <msw@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1763224}
+
+(cherry picked from commit b6d6d1af5b25169ec996465ca3652845a3a86da6)
+
+Bug: 593678185,591012090
+Change-Id: Ia675172adf61d1f512b954106523ce68ae42a3de
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8915336
+Reviewed-by: Andrew Grieve <agrieve@chromium.org>
+Reviewed-by: Mike Wasserman <msw@chromium.org>
+Commit-Queue: Carlos IL <carlosil@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2660}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../ui/android/login_handler_android.cc       |   4 +
+ chrome/browser/ui/login/BUILD.gn              |   2 +
+ chrome/browser/ui/login/login_handler.cc      | 143 +++--
+ chrome/browser/ui/login/login_handler.h       |  39 +-
+ .../ui/login/login_handler_browsertest.cc     | 133 ++++
+ .../ui/login/login_handler_unittest.cc        | 581 +++++++++++++++++-
+ chrome/browser/ui/login/login_tab_helper.cc   |  28 +-
+ .../browser/ui/views/login_handler_views.cc   |  52 +-
+ 8 files changed, 894 insertions(+), 88 deletions(-)
+
+diff --git a/chrome/browser/ui/android/login_handler_android.cc b/chrome/browser/ui/android/login_handler_android.cc
+index d336fa81a3..8ea46e1303 100644
+--- a/chrome/browser/ui/android/login_handler_android.cc
++++ b/chrome/browser/ui/android/login_handler_android.cc
+@@ -38,6 +38,10 @@ class LoginHandlerAndroid : public LoginHandler {
+                      std::move(auth_required_callback)) {}
+ 
+   ~LoginHandlerAndroid() override {
++    // Unregister and invalidate weak pointers before closing the dialog so
++    // re-entrant callbacks cannot observe this handler while it is being
++    // destroyed.
++    PrepareForDestruction();
+     // LoginHandler cannot call CloseDialog because the subclass will already
+     // have been destructed.
+     CloseDialog();
+diff --git a/chrome/browser/ui/login/BUILD.gn b/chrome/browser/ui/login/BUILD.gn
+index 00d74b100d..535f3b2422 100644
+--- a/chrome/browser/ui/login/BUILD.gn
++++ b/chrome/browser/ui/login/BUILD.gn
+@@ -101,6 +101,7 @@ if (!is_android) {
+       "//net:test_support",
+       "//services/network/public/cpp",
+       "//services/network/public/mojom",
++      "//ui/base",
+       "//url",
+     ]
+   }
+@@ -111,6 +112,7 @@ source_set("unit_tests") {
+   sources = [ "login_handler_unittest.cc" ]
+   deps = [
+     ":login",
++    "//base/test:test_support",
+     "//chrome/test:test_support",
+     "//chrome/test/base:chrome_render_view_host_test_harness",
+     "//content/test:test_support",
+diff --git a/chrome/browser/ui/login/login_handler.cc b/chrome/browser/ui/login/login_handler.cc
+index 814dd8b10a..a51dc0c42c 100644
+--- a/chrome/browser/ui/login/login_handler.cc
++++ b/chrome/browser/ui/login/login_handler.cc
+@@ -74,23 +74,13 @@ LoginHandler::LoginModelData::LoginModelData(
+ }
+ 
+ LoginHandler::~LoginHandler() {
+-  auto& login_handlers = GetAllLoginHandlers();
+-  for (auto it = login_handlers.begin(); it != login_handlers.end(); ++it) {
+-    if (it->get() == this) {
+-      login_handlers.erase(it);
+-      break;
+-    }
+-  }
++  PrepareForDestruction();
+ 
+   password_manager::HttpAuthManager* http_auth_manager =
+       GetHttpAuthManagerForLogin();
+   if (http_auth_manager) {
+     http_auth_manager->OnPasswordFormDismissed();
+   }
+-
+-  if (!WasAuthHandled()) {
+-    auth_required_callback_.Reset();
+-  }
+ }
+ 
+ // static
+@@ -150,6 +140,11 @@ void LoginHandler::SetAuth(std::u16string_view username,
+     }
+   }
+ 
++  // Release `logger` before notifying other handlers or closing the dialog, as
++  // either may synchronously destroy `web_contents_` and its `LogManager`.
++  logger.reset();
++
++  base::WeakPtr<LoginHandler> weak_this = weak_factory_.GetWeakPtr();
+   content::LoginDelegate::LoginAuthRequiredCallback callback =
+       std::move(auth_required_callback_);
+ 
+@@ -158,25 +153,39 @@ void LoginHandler::SetAuth(std::u16string_view username,
+   // they were created avoids races where remaining dialogs in the same tab may
+   // be briefly displayed to the user before they are removed.
+   if (web_contents_) {
+-    NotifyAuthSupplied(username, password);
++    NotifyAuthSupplied(credentials.username(), credentials.password());
++    if (!weak_this) {
++      return;
++    }
+   }
+   CloseContents();
++  if (!weak_this) {
++    return;
++  }
+   std::move(callback).Run(std::move(credentials));
+ }
+ 
+ void LoginHandler::CancelAuth(bool notify_others) {
++  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
+   if (WasAuthHandled()) {
+     return;
+   }
+ 
++  base::WeakPtr<LoginHandler> weak_this = weak_factory_.GetWeakPtr();
+   content::LoginDelegate::LoginAuthRequiredCallback callback =
+       std::move(auth_required_callback_);
+ 
+   if (notify_others) {
+     NotifyAuthCancelled();
++    if (!weak_this) {
++      return;
++    }
+   }
+ 
+   CloseContents();
++  if (!weak_this) {
++    return;
++  }
+   std::move(callback).Run(std::nullopt);
+ }
+ 
+@@ -199,54 +208,101 @@ void LoginHandler::NotifyAuthSupplied(std::u16string_view username,
+   DCHECK_CURRENTLY_ON(BrowserThread::UI);
+   DCHECK(WasAuthHandled());
+ 
+-  // Intentionally make a copy to avoid issues with iterator invalidation.
+-  LoginHandlerVector vec = GetAllLoginHandlers();
+-  for (auto& weak_login_handler : vec) {
+-    if (weak_login_handler && weak_login_handler.get() != this) {
+-      weak_login_handler->OtherHandlerFinished(/*supplied=*/true, this,
+-                                               username, password);
+-    }
+-  }
++  NotifyOtherHandlers(/*supplied=*/true, weak_factory_.GetWeakPtr(),
++                      web_contents_, auth_info_, username, password);
+ }
+ 
+ void LoginHandler::NotifyAuthCancelled() {
+   DCHECK_CURRENTLY_ON(BrowserThread::UI);
+   DCHECK(WasAuthHandled());
+ 
++  NotifyOtherHandlers(/*supplied=*/false, weak_factory_.GetWeakPtr(),
++                      web_contents_, auth_info_, /*username=*/{},
++                      /*password=*/{});
++}
++
++void LoginHandler::PrepareForDestruction() {
++  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
++  std::erase_if(GetAllLoginHandlers(),
++                [this](const base::WeakPtr<LoginHandler>& handler) {
++                  return !handler || handler.get() == this;
++                });
++  weak_factory_.InvalidateWeakPtrs();
++  auth_required_callback_.Reset();
++}
++
++// static
++void LoginHandler::NotifyOtherHandlers(
++    bool supplied,
++    base::WeakPtr<LoginHandler> source_handler,
++    base::WeakPtr<content::WebContents> source_web_contents,
++    const net::AuthChallengeInfo& source_auth_info,
++    std::u16string_view username,
++    std::u16string_view password) {
++  if (!source_web_contents) {
++    return;
++  }
++  const LoginHandlerVector& all_handlers = GetAllLoginHandlers();
++  if (all_handlers.empty() ||
++      (all_handlers.size() == 1 &&
++       all_handlers.front().get() == source_handler.get())) {
++    return;
++  }
++
++  content::RenderFrameHost* source_main_frame =
++      source_web_contents->GetPrimaryMainFrame();
++  content::StoragePartition* source_partition =
++      source_main_frame ? source_main_frame->GetStoragePartition() : nullptr;
++  if (!source_partition) {
++    return;
++  }
++  content::BrowserContext* source_browser_context =
++      source_web_contents->GetBrowserContext();
++
++  // Snapshot source metadata, credentials, and the handler list onto the stack
++  // before notifying peers, since peer teardown may synchronously destroy
++  // `source_handler`, `source_web_contents`, or the view backing `username` and
++  // `password`. Keep notifying the remaining handlers even if that happens, so
++  // that matching prompts in other tabs are not left open.
++  // `source_browser_context` and `source_partition` are only compared by
++  // identity in OtherHandlerFinished() and are never dereferenced.
++  const net::AuthChallengeInfo auth_info_copy = source_auth_info;
++  const std::u16string username_copy(username);
++  const std::u16string password_copy(password);
+   // Intentionally make a copy to avoid issues with iterator invalidation.
+-  LoginHandlerVector vec = GetAllLoginHandlers();
++  LoginHandlerVector vec = all_handlers;
+   for (auto& weak_login_handler : vec) {
+-    if (weak_login_handler && weak_login_handler.get() != this) {
+-      weak_login_handler->OtherHandlerFinished(/*supplied=*/false, this,
+-                                               /*username=*/{},
+-                                               /*password=*/{});
++    if (weak_login_handler &&
++        weak_login_handler.get() != source_handler.get()) {
++      weak_login_handler->OtherHandlerFinished(supplied, source_browser_context,
++                                               source_partition, auth_info_copy,
++                                               username_copy, password_copy);
+     }
+   }
+ }
+ 
+-void LoginHandler::OtherHandlerFinished(bool supplied,
+-                                        LoginHandler* other_handler,
+-                                        std::u16string_view username,
+-                                        std::u16string_view password) {
++void LoginHandler::OtherHandlerFinished(
++    bool supplied,
++    content::BrowserContext* source_browser_context,
++    content::StoragePartition* source_partition,
++    const net::AuthChallengeInfo& source_auth_info,
++    std::u16string_view username,
++    std::u16string_view password) {
+   // Break out early if we aren't interested in the notification.
+-  if (!web_contents_ || WasAuthHandled()) {
++  if (!web_contents_ || !source_browser_context || !source_partition ||
++      WasAuthHandled()) {
+     return;
+   }
+ 
+   // Only listen to notifications within a single BrowserContext.
+-  if (other_handler->web_contents() &&
+-      other_handler->web_contents()->GetBrowserContext() !=
+-          web_contents_->GetBrowserContext()) {
++  if (source_browser_context != web_contents_->GetBrowserContext()) {
+     return;
+   }
+ 
+-  // We should never dispatch to self.
+-  DCHECK(other_handler != this);
+-
+   // Only handle notification for the identical auth info. When comparing
+   // AuthChallengeInfos, ignore path because the same credentials can be used
+   // for different paths.
+-  if (!auth_info().MatchesExceptPath(other_handler->auth_info())) {
++  if (!auth_info().MatchesExceptPath(source_auth_info)) {
+     return;
+   }
+ 
+@@ -254,19 +310,14 @@ void LoginHandler::OtherHandlerFinished(bool supplied,
+   // TODO(crbug.com/40202416): Getting the StoragePartition from the WebContents
+   // is fine for now, but we'll need to plumb frame information to LoginHandler
+   // as part of removing the multi-WebContents architecture.
+-  content::StoragePartition* source_partition =
+-      other_handler->web_contents() ? other_handler->web_contents()
+-                                          ->GetPrimaryMainFrame()
+-                                          ->GetStoragePartition()
+-                                    : nullptr;
++  content::RenderFrameHost* main_frame = web_contents_->GetPrimaryMainFrame();
+   content::StoragePartition* partition =
+-      web_contents()->GetPrimaryMainFrame()->GetStoragePartition();
+-  if (!source_partition || source_partition != partition) {
++      main_frame ? main_frame->GetStoragePartition() : nullptr;
++  if (source_partition != partition) {
+     return;
+   }
+ 
+-  // Set or cancel the auth in this handler. Defer an event loop iteration to
+-  // avoid potential reentrancy issues.
++  // Set or cancel the auth in this handler.
+   if (supplied) {
+     SetAuth(username, password);
+   } else {
+diff --git a/chrome/browser/ui/login/login_handler.h b/chrome/browser/ui/login/login_handler.h
+index a34687bf97..5e4e4bf851 100644
+--- a/chrome/browser/ui/login/login_handler.h
++++ b/chrome/browser/ui/login/login_handler.h
+@@ -27,6 +27,11 @@
+ 
+ class GURL;
+ 
++namespace content {
++class BrowserContext;
++class StoragePartition;
++}  // namespace content
++
+ // This is the base implementation for the OS-specific classes that prompt for
+ // authentication information.
+ class LoginHandler : public content::LoginDelegate {
+@@ -64,12 +69,12 @@ class LoginHandler : public content::LoginDelegate {
+   static std::vector<LoginHandler*> GetAllLoginHandlersForTest();
+ 
+   // Resend the request with authentication credentials.
+-  // This function can be called from either thread.
++  // Must be called on the UI thread.
+   void SetAuth(std::u16string_view username, std::u16string_view password);
+ 
+   // Display the error page without asking for credentials again. Setting
+   // `notify_others` to `true` will close all other login handlers as well.
+-  // This function can be called from either thread.
++  // Must be called on the UI thread.
+   void CancelAuth(bool notify_others);
+ 
+   // Who/where/what asked for the authentication.
+@@ -92,19 +97,27 @@ class LoginHandler : public content::LoginDelegate {
+                              const std::u16string& explanation,
+                              LoginModelData* login_model_data) = 0;
+ 
+-  // Closes the native dialog.
++  // Closes the native dialog. May synchronously destroy `this`.
+   virtual void CloseDialog() = 0;
+ 
+   // Notify observers that authentication is needed.
+   virtual void NotifyAuthNeeded();
+ 
+-  // Notify observers that authentication is supplied.
++  // Notify observers that authentication is supplied. May synchronously destroy
++  // `this`.
+   virtual void NotifyAuthSupplied(std::u16string_view username,
+                                   std::u16string_view password);
+ 
+-  // Notify observers that authentication is cancelled.
++  // Notify observers that authentication is cancelled. May synchronously
++  // destroy `this`.
+   virtual void NotifyAuthCancelled();
+ 
++  // Unregisters this handler from the global handler list, invalidates weak
++  // pointers, and resets any pending auth callback. Subclasses that close
++  // native UI in their destructors should call this first to avoid re-entrancy
++  // while partially destroyed.
++  void PrepareForDestruction();
++
+   base::WeakPtr<LoginHandler> GetWeakPtr() {
+     return weak_factory_.GetWeakPtr();
+   }
+@@ -113,12 +126,26 @@ class LoginHandler : public content::LoginDelegate {
+   FRIEND_TEST_ALL_PREFIXES(LoginHandlerTest, DialogStringsAndRealm);
+   FRIEND_TEST_ALL_PREFIXES(LoginHandlerTest, MakeInputForPasswordManager);
+ 
++  // Notifies all other active handlers that a handler finished, snapshotting
++  // source state before iteration so traversal remains safe, and reaches every
++  // remaining handler, if `source_handler` or `source_web_contents` is
++  // synchronously destroyed.
++  static void NotifyOtherHandlers(
++      bool supplied,
++      base::WeakPtr<LoginHandler> source_handler,
++      base::WeakPtr<content::WebContents> source_web_contents,
++      const net::AuthChallengeInfo& source_auth_info,
++      std::u16string_view username,
++      std::u16string_view password);
++
+   // When any handler finishes, called on every other handler. |username| and
+   // |password| are only valid if |supplied| is true. If |supplied| is false
+   // then the handler was cancelled. This gives |this| handler the opportunity
+   // to dismiss itself if it was waiting for the same authentication.
+   void OtherHandlerFinished(bool supplied,
+-                            LoginHandler* other_handler,
++                            content::BrowserContext* source_browser_context,
++                            content::StoragePartition* source_partition,
++                            const net::AuthChallengeInfo& source_auth_info,
+                             std::u16string_view username,
+                             std::u16string_view password);
+ 
+diff --git a/chrome/browser/ui/login/login_handler_browsertest.cc b/chrome/browser/ui/login/login_handler_browsertest.cc
+index 2b85d9add6..1e8d4e01fb 100644
+--- a/chrome/browser/ui/login/login_handler_browsertest.cc
++++ b/chrome/browser/ui/login/login_handler_browsertest.cc
+@@ -11,7 +11,9 @@
+ 
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
++#include "base/functional/callback_helpers.h"
+ #include "base/location.h"
++#include "base/memory/raw_ptr.h"
+ #include "base/metrics/field_trial.h"
+ #include "base/path_service.h"
+ #include "base/strings/string_number_conversions.h"
+@@ -51,6 +53,7 @@
+ #include "content/public/browser/navigation_entry.h"
+ #include "content/public/browser/network_service_util.h"
+ #include "content/public/browser/storage_partition.h"
++#include "content/public/browser/visibility.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/common/content_client.h"
+ #include "content/public/common/content_features.h"
+@@ -73,6 +76,8 @@
+ #include "services/network/public/cpp/features.h"
+ #include "services/network/public/mojom/clear_data_filter.mojom.h"
+ #include "services/network/public/mojom/network_context.mojom.h"
++#include "ui/base/base_window.h"
++#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
+ #include "ui/base/page_transition_types.h"
+ #include "ui/base/window_open_disposition.h"
+ #include "url/gurl.h"
+@@ -2942,4 +2947,132 @@ IN_PROC_BROWSER_TEST_P(
+   ASSERT_EQ(rfh_different_site_with_ccns.get(),
+             contents_different_site_with_ccns->GetPrimaryMainFrame());
+ }
++
++// Tests real LoginHandlerViews + PopunderPreventer interaction when a popup
++// tab with an active login prompt is hidden and discarded.
++class LoginHandlerViewsDiscardBrowserTest : public InProcessBrowserTest {
++ public:
++  LoginHandlerViewsDiscardBrowserTest() {
++    scoped_feature_list_.InitAndEnableFeature(features::kWebContentsDiscard);
++  }
++
++  LoginHandlerViewsDiscardBrowserTest(
++      const LoginHandlerViewsDiscardBrowserTest&) = delete;
++  LoginHandlerViewsDiscardBrowserTest& operator=(
++      const LoginHandlerViewsDiscardBrowserTest&) = delete;
++
++ protected:
++  struct DiscardedPopupSetup {
++    raw_ptr<content::WebContents> opener_contents = nullptr;
++    raw_ptr<content::WebContents> popup_contents = nullptr;
++    raw_ptr<LoginHandler> popup_handler = nullptr;
++  };
++
++  void SetUpDiscardedPopupWithAuthPrompts(DiscardedPopupSetup* out) {
++    ASSERT_TRUE(embedded_test_server()->Start());
++
++    content::WebContents* opener_contents =
++        browser()->GetTabStripModel()->GetActiveWebContents();
++    ASSERT_TRUE(ui_test_utils::NavigateToURL(
++        browser(), embedded_test_server()->GetURL("/simple.html")));
++
++    ui_test_utils::BrowserCreatedObserver browser_created_observer;
++    ASSERT_TRUE(content::ExecJs(
++        opener_contents,
++        "window.open('/auth-basic/1', '', 'popup,width=400,height=300');"));
++    BrowserWindowInterface* popup_browser = browser_created_observer.Wait();
++    ASSERT_TRUE(popup_browser);
++    ASSERT_EQ(BrowserWindowInterface::Type::TYPE_POPUP,
++              popup_browser->GetType());
++    content::WebContents* popup_contents =
++        popup_browser->GetTabStripModel()->GetActiveWebContents();
++    ASSERT_TRUE(popup_contents);
++
++    // Wait for the popup's HTTP auth prompt to appear.
++    ASSERT_TRUE(base::test::RunUntil([]() {
++      return LoginHandler::GetAllLoginHandlersForTest().size() == 1u;
++    }));
++    ASSERT_EQ(opener_contents,
++              popup_contents->GetFirstWebContentsInLiveOriginalOpenerChain());
++
++    // Ensure the popup is the last active browser so the opener's
++    // LoginHandlerViews PopunderPreventer tracks it.
++    popup_browser->GetWindow()->Activate();
++    ui_test_utils::WaitForBrowserSetLastActive(popup_browser);
++
++    // Trigger a matching HTTP auth prompt in the opener window via a
++    // subresource request so the opener chain stays intact.
++    content::ExecuteScriptAsync(opener_contents, "fetch('/auth-basic/2');");
++    ASSERT_TRUE(base::test::RunUntil([]() {
++      return LoginHandler::GetAllLoginHandlersForTest().size() == 2u;
++    }));
++
++    // Background and discard the popup tab so PopunderPreventer's
++    // ActivateContents() switches back to it via TabStripModel::ActivateTabAt()
++    // and triggers a synchronous reload on all desktop platforms.
++    popup_browser->GetTabStripModel()->AppendWebContents(
++        content::WebContents::Create(
++            content::WebContents::CreateParams(browser()->GetProfile())),
++        /*foreground=*/true);
++    ASSERT_TRUE(base::test::RunUntil([&]() {
++      return popup_contents->GetVisibility() == content::Visibility::HIDDEN;
++    }));
++    popup_contents->Discard(base::DoNothing());
++    ASSERT_TRUE(popup_contents->WasDiscarded());
++    ASSERT_EQ(2u, LoginHandler::GetAllLoginHandlersForTest().size());
++
++    const std::vector<LoginHandler*> handlers =
++        LoginHandler::GetAllLoginHandlersForTest();
++    auto it = std::ranges::find(handlers, popup_contents,
++                                &LoginHandler::web_contents);
++    ASSERT_NE(handlers.end(), it);
++
++    out->opener_contents = opener_contents;
++    out->popup_contents = popup_contents;
++    out->popup_handler = *it;
++  }
++
++ private:
++  base::test::ScopedFeatureList scoped_feature_list_;
++};
++
++IN_PROC_BROWSER_TEST_F(LoginHandlerViewsDiscardBrowserTest,
++                       CancelAuthOnDiscardedPopupWithPopunderPreventer) {
++  DiscardedPopupSetup setup;
++  ASSERT_NO_FATAL_FAILURE(SetUpDiscardedPopupWithAuthPrompts(&setup));
++
++  LoginHandler* popup_handler = setup.popup_handler;
++  setup.popup_handler = nullptr;
++  popup_handler->CancelAuth(/*notify_others=*/true);
++
++  EXPECT_FALSE(
++      LoginTabHelper::FromWebContents(setup.popup_contents)->IsShowingPrompt());
++  EXPECT_TRUE(setup.popup_contents->IsLoading());
++  EXPECT_TRUE(base::test::RunUntil([&]() {
++    return std::ranges::none_of(
++        LoginHandler::GetAllLoginHandlersForTest(), [&](LoginHandler* handler) {
++          return handler->web_contents() == setup.opener_contents;
++        });
++  }));
++}
++
++IN_PROC_BROWSER_TEST_F(LoginHandlerViewsDiscardBrowserTest,
++                       SetAuthOnDiscardedPopupWithPopunderPreventer) {
++  DiscardedPopupSetup setup;
++  ASSERT_NO_FATAL_FAILURE(SetUpDiscardedPopupWithAuthPrompts(&setup));
++
++  LoginHandler* popup_handler = setup.popup_handler;
++  setup.popup_handler = nullptr;
++  popup_handler->SetAuth(u"basicuser", u"secret");
++
++  EXPECT_FALSE(
++      LoginTabHelper::FromWebContents(setup.popup_contents)->IsShowingPrompt());
++  EXPECT_TRUE(setup.popup_contents->IsLoading());
++  EXPECT_TRUE(base::test::RunUntil([&]() {
++    return std::ranges::none_of(
++        LoginHandler::GetAllLoginHandlersForTest(), [&](LoginHandler* handler) {
++          return handler->web_contents() == setup.opener_contents;
++        });
++  }));
++}
+ }  // namespace
+diff --git a/chrome/browser/ui/login/login_handler_unittest.cc b/chrome/browser/ui/login/login_handler_unittest.cc
+index 604d30daac..4fc0d86210 100644
+--- a/chrome/browser/ui/login/login_handler_unittest.cc
++++ b/chrome/browser/ui/login/login_handler_unittest.cc
+@@ -7,10 +7,14 @@
+ #include <stddef.h>
+ 
+ #include <memory>
++#include <optional>
+ #include <string>
++#include <string_view>
+ #include <utility>
+ 
++#include "base/functional/callback.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "base/test/bind.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/ui/login/login_tab_helper.h"
+ #include "chrome/test/base/chrome_render_view_host_test_harness.h"
+@@ -136,16 +140,23 @@ class LoginHandlerWithWebContentsTest : public ChromeRenderViewHostTestHarness {
+   ~LoginHandlerWithWebContentsTest() override = default;
+ };
+ 
+-// A LoginHandler that does not build any UI.
++// A LoginHandler that does not build any UI and optionally invokes callbacks
++// during dialog lifecycle hooks.
+ class TestLoginHandler : public LoginHandler {
+  public:
+   TestLoginHandler(
+       const net::AuthChallengeInfo& auth_info,
+       content::WebContents* web_contents,
+-      content::LoginDelegate::LoginAuthRequiredCallback auth_required_callback)
++      content::LoginDelegate::LoginAuthRequiredCallback auth_required_callback,
++      base::RepeatingClosure on_close_dialog = base::RepeatingClosure(),
++      base::RepeatingClosure on_build_view = base::RepeatingClosure(),
++      bool propagate_notifications = true)
+       : LoginHandler(auth_info,
+                      web_contents,
+-                     std::move(auth_required_callback)) {}
++                     std::move(auth_required_callback)),
++        on_close_dialog_(std::move(on_close_dialog)),
++        on_build_view_(std::move(on_build_view)),
++        propagate_notifications_(propagate_notifications) {}
+   ~TestLoginHandler() override = default;
+ 
+  protected:
+@@ -153,16 +164,42 @@ class TestLoginHandler : public LoginHandler {
+   bool BuildViewImpl(const std::u16string& authority,
+                      const std::u16string& explanation,
+                      LoginModelData* login_model_data) override {
++    if (on_build_view_) {
++      on_build_view_.Run();
++    }
+     return true;
+   }
+-  void CloseDialog() override {}
++  void CloseDialog() override {
++    if (on_close_dialog_) {
++      on_close_dialog_.Run();
++    }
++  }
++  void NotifyAuthSupplied(std::u16string_view username,
++                          std::u16string_view password) override {
++    if (propagate_notifications_) {
++      LoginHandler::NotifyAuthSupplied(username, password);
++    }
++  }
++  void NotifyAuthCancelled() override {
++    if (propagate_notifications_) {
++      LoginHandler::NotifyAuthCancelled();
++    }
++  }
++
++ private:
++  base::RepeatingClosure on_close_dialog_;
++  base::RepeatingClosure on_build_view_;
++  bool propagate_notifications_;
+ };
+ 
+ // A LoginTabHelper that creates TestLoginHandlers and counts them.
+ class TestLoginTabHelper : public LoginTabHelper {
+  public:
+-  explicit TestLoginTabHelper(content::WebContents* web_contents)
+-      : LoginTabHelper(web_contents) {}
++  explicit TestLoginTabHelper(
++      content::WebContents* web_contents,
++      base::RepeatingClosure on_build_view = base::RepeatingClosure())
++      : LoginTabHelper(web_contents),
++        on_build_view_(std::move(on_build_view)) {}
+   ~TestLoginTabHelper() override = default;
+ 
+   int handlers_created() const { return handlers_created_; }
+@@ -176,23 +213,31 @@ class TestLoginTabHelper : public LoginTabHelper {
+       override {
+     ++handlers_created_;
+     return std::make_unique<TestLoginHandler>(
+-        auth_info, web_contents, std::move(auth_required_callback));
++        auth_info, web_contents, std::move(auth_required_callback),
++        /*on_close_dialog=*/base::RepeatingClosure(), on_build_view_);
+   }
+ 
+  private:
+   int handlers_created_ = 0;
++  base::RepeatingClosure on_build_view_;
+ };
+ 
++net::AuthChallengeInfo MakeAuthChallenge(const GURL& url,
++                                         std::string_view realm = kFooRealm,
++                                         bool is_proxy = false) {
++  net::AuthChallengeInfo challenge;
++  challenge.is_proxy = is_proxy;
++  challenge.challenger = url::SchemeHostPort(url);
++  challenge.scheme = kBasicAuthScheme;
++  challenge.realm = std::string(realm);
++  return challenge;
++}
++
+ // Sets up `handle` as a navigation to `url` that received an HTTP 401 response
+ // with an auth challenge from the server at `url`.
+ void SetUpUnauthorizedResponse(content::MockNavigationHandle& handle,
+                                const GURL& url) {
+-  net::AuthChallengeInfo challenge;
+-  challenge.is_proxy = false;
+-  challenge.challenger = url::SchemeHostPort(url);
+-  challenge.scheme = kBasicAuthScheme;
+-  challenge.realm = kFooRealm;
+-  handle.SetAuthChallengeInfo(challenge);
++  handle.SetAuthChallengeInfo(MakeAuthChallenge(url));
+   handle.set_response_headers(net::HttpResponseHeaders::TryToCreate(
+       "HTTP/1.1 401 Unauthorized\r\n\r\n"));
+ }
+@@ -355,3 +400,513 @@ TEST(LoginHandlerTest, MakeInputForPasswordManager) {
+   EXPECT_EQ(form.url, GURL("https://requested.test"));
+   EXPECT_EQ(form.scheme, password_manager::PasswordForm::Scheme::kBasic);
+ }
++
++TEST_F(LoginHandlerWithWebContentsTest,
++       CancelAuthWhenSiblingCloseDestroysHandler) {
++  const GURL url("https://requested.test/page");
++  const net::AuthChallengeInfo matching_challenge = MakeAuthChallenge(url);
++  const net::AuthChallengeInfo other_challenge =
++      MakeAuthChallenge(url, "OtherRealm");
++
++  std::unique_ptr<content::WebContents> web_contents_2 =
++      CreateTestWebContents();
++  std::unique_ptr<content::WebContents> web_contents_3 =
++      CreateTestWebContents();
++  std::unique_ptr<content::WebContents> web_contents_other =
++      CreateTestWebContents();
++
++  int handler_1_close_count = 0;
++  bool handler_1_callback_called = false;
++  int handler_2_close_count = 0;
++  bool handler_2_callback_called = false;
++  int handler_3_close_count = 0;
++  bool handler_3_callback_called = false;
++  int handler_other_close_count = 0;
++  bool handler_other_callback_called = false;
++  std::optional<net::AuthCredentials> handler_2_credentials;
++  std::optional<net::AuthCredentials> handler_3_credentials;
++
++  std::unique_ptr<TestLoginHandler> handler_1;
++  handler_1 = std::make_unique<TestLoginHandler>(
++      matching_challenge, web_contents(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>&) {
++            handler_1_callback_called = true;
++          }),
++      base::BindLambdaForTesting([&]() { ++handler_1_close_count; }));
++  // Disable recursive propagation on `handler_2` so `handler_3` is notified by
++  // `handler_1`'s resumed loop after `handler_1` has been destroyed.
++  auto handler_2 = std::make_unique<TestLoginHandler>(
++      matching_challenge, web_contents_2.get(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>& credentials) {
++            handler_2_callback_called = true;
++            handler_2_credentials = credentials;
++          }),
++      base::BindLambdaForTesting([&]() {
++        ++handler_2_close_count;
++        EXPECT_FALSE(handler_3_callback_called);
++        handler_1.reset();
++      }),
++      /*on_build_view=*/base::RepeatingClosure(),
++      /*propagate_notifications=*/false);
++  auto handler_3 = std::make_unique<TestLoginHandler>(
++      matching_challenge, web_contents_3.get(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>& credentials) {
++            handler_3_callback_called = true;
++            handler_3_credentials = credentials;
++          }),
++      base::BindLambdaForTesting([&]() { ++handler_3_close_count; }));
++  auto handler_other = std::make_unique<TestLoginHandler>(
++      other_challenge, web_contents_other.get(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>&) {
++            handler_other_callback_called = true;
++          }),
++      base::BindLambdaForTesting([&]() { ++handler_other_close_count; }));
++
++  handler_1->CancelAuth(/*notify_others=*/true);
++
++  EXPECT_FALSE(handler_1);
++  EXPECT_EQ(0, handler_1_close_count);
++  EXPECT_FALSE(handler_1_callback_called);
++  EXPECT_EQ(1, handler_2_close_count);
++  EXPECT_TRUE(handler_2_callback_called);
++  EXPECT_EQ(std::nullopt, handler_2_credentials);
++  EXPECT_EQ(1, handler_3_close_count);
++  EXPECT_TRUE(handler_3_callback_called);
++  EXPECT_EQ(std::nullopt, handler_3_credentials);
++  EXPECT_EQ(0, handler_other_close_count);
++  EXPECT_FALSE(handler_other_callback_called);
++}
++
++TEST_F(LoginHandlerWithWebContentsTest,
++       SetAuthWhenSiblingCloseDestroysHandlerAndBuffers) {
++  const GURL url("https://requested.test/page");
++  const net::AuthChallengeInfo matching_challenge = MakeAuthChallenge(url);
++  const net::AuthChallengeInfo other_challenge =
++      MakeAuthChallenge(url, "OtherRealm");
++
++  std::unique_ptr<content::WebContents> web_contents_2 =
++      CreateTestWebContents();
++  std::unique_ptr<content::WebContents> web_contents_3 =
++      CreateTestWebContents();
++  std::unique_ptr<content::WebContents> web_contents_other =
++      CreateTestWebContents();
++
++  // Use strings longer than small-string optimization capacity so freeing the
++  // backing heap buffers would invalidate raw string_views.
++  const std::u16string kExpectedUser(64, u'u');
++  const std::u16string kExpectedPass(64, u'p');
++  auto username = std::make_unique<std::u16string>(kExpectedUser);
++  auto password = std::make_unique<std::u16string>(kExpectedPass);
++
++  int handler_1_close_count = 0;
++  bool handler_1_callback_called = false;
++  int handler_2_close_count = 0;
++  int handler_3_close_count = 0;
++  int handler_other_close_count = 0;
++  bool handler_other_callback_called = false;
++  std::optional<net::AuthCredentials> handler_2_credentials;
++  std::optional<net::AuthCredentials> handler_3_credentials;
++
++  std::unique_ptr<TestLoginHandler> handler_1;
++  handler_1 = std::make_unique<TestLoginHandler>(
++      matching_challenge, web_contents(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>&) {
++            handler_1_callback_called = true;
++          }),
++      base::BindLambdaForTesting([&]() { ++handler_1_close_count; }));
++  // Disable recursive propagation on `handler_2` so `handler_3` is notified by
++  // `handler_1`'s resumed loop after `handler_1` and the caller's credential
++  // string buffers have been destroyed.
++  auto handler_2 = std::make_unique<TestLoginHandler>(
++      matching_challenge, web_contents_2.get(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>& credentials) {
++            handler_2_credentials = credentials;
++          }),
++      base::BindLambdaForTesting([&]() {
++        ++handler_2_close_count;
++        EXPECT_FALSE(handler_3_credentials.has_value());
++        handler_1.reset();
++        username->assign(64, u'x');
++        password->assign(64, u'y');
++        username.reset();
++        password.reset();
++      }),
++      /*on_build_view=*/base::RepeatingClosure(),
++      /*propagate_notifications=*/false);
++  auto handler_3 = std::make_unique<TestLoginHandler>(
++      matching_challenge, web_contents_3.get(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>& credentials) {
++            handler_3_credentials = credentials;
++          }),
++      base::BindLambdaForTesting([&]() { ++handler_3_close_count; }));
++  auto handler_other = std::make_unique<TestLoginHandler>(
++      other_challenge, web_contents_other.get(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>&) {
++            handler_other_callback_called = true;
++          }),
++      base::BindLambdaForTesting([&]() { ++handler_other_close_count; }));
++
++  handler_1->SetAuth(*username, *password);
++
++  EXPECT_FALSE(handler_1);
++  EXPECT_EQ(0, handler_1_close_count);
++  EXPECT_FALSE(handler_1_callback_called);
++  EXPECT_EQ(1, handler_2_close_count);
++  ASSERT_TRUE(handler_2_credentials.has_value());
++  EXPECT_EQ(kExpectedUser, handler_2_credentials->username());
++  EXPECT_EQ(kExpectedPass, handler_2_credentials->password());
++  EXPECT_EQ(1, handler_3_close_count);
++  ASSERT_TRUE(handler_3_credentials.has_value());
++  EXPECT_EQ(kExpectedUser, handler_3_credentials->username());
++  EXPECT_EQ(kExpectedPass, handler_3_credentials->password());
++  EXPECT_EQ(0, handler_other_close_count);
++  EXPECT_FALSE(handler_other_callback_called);
++}
++
++TEST_F(LoginHandlerWithWebContentsTest,
++       AuthCallbacksNotRunWhenOwnCloseDialogDestroysHandler) {
++  const net::AuthChallengeInfo challenge =
++      MakeAuthChallenge(GURL("https://requested.test/page"));
++
++  {
++    int close_count = 0;
++    bool callback_called = false;
++    std::unique_ptr<TestLoginHandler> handler;
++    handler = std::make_unique<TestLoginHandler>(
++        challenge, web_contents(),
++        base::BindLambdaForTesting(
++            [&](const std::optional<net::AuthCredentials>&) {
++              callback_called = true;
++            }),
++        base::BindLambdaForTesting([&]() {
++          ++close_count;
++          handler.reset();
++        }));
++    handler->CancelAuth(/*notify_others=*/false);
++    EXPECT_FALSE(handler);
++    EXPECT_EQ(1, close_count);
++    EXPECT_FALSE(callback_called);
++  }
++
++  {
++    int close_count = 0;
++    bool callback_called = false;
++    std::unique_ptr<TestLoginHandler> handler;
++    handler = std::make_unique<TestLoginHandler>(
++        challenge, web_contents(),
++        base::BindLambdaForTesting(
++            [&](const std::optional<net::AuthCredentials>&) {
++              callback_called = true;
++            }),
++        base::BindLambdaForTesting([&]() {
++          ++close_count;
++          handler.reset();
++        }));
++    handler->SetAuth(u"sample_user", u"sample_pass");
++    EXPECT_FALSE(handler);
++    EXPECT_EQ(1, close_count);
++    EXPECT_FALSE(callback_called);
++  }
++}
++
++TEST_F(LoginHandlerWithWebContentsTest,
++       LoginTabHelperDidStartNavigationDuringCancelAuth) {
++  TestLoginTabHelper helper(web_contents());
++  const GURL url("https://requested.test/page");
++
++  testing::NiceMock<content::MockNavigationHandle> finish_handle(url,
++                                                                 main_rfh());
++  SetUpUnauthorizedResponse(finish_handle, url);
++  finish_handle.set_has_committed(true);
++  helper.DidFinishNavigation(&finish_handle);
++  ASSERT_TRUE(helper.IsShowingPrompt());
++  ASSERT_EQ(1u, LoginHandler::GetAllLoginHandlersForTest().size());
++  LoginHandler* helper_handler =
++      LoginHandler::GetAllLoginHandlersForTest().front();
++
++  int other_callback_count = 0;
++  auto other_handler = std::make_unique<TestLoginHandler>(
++      MakeAuthChallenge(url), web_contents(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>& creds) {
++            EXPECT_FALSE(creds.has_value());
++            ++other_callback_count;
++          }),
++      base::BindLambdaForTesting([&]() {
++        testing::NiceMock<content::MockNavigationHandle> start_handle(
++            url, main_rfh());
++        start_handle.set_is_same_document(false);
++        helper.DidStartNavigation(&start_handle);
++      }));
++
++  helper_handler->CancelAuth(/*notify_others=*/true);
++
++  EXPECT_FALSE(helper.IsShowingPrompt());
++  EXPECT_EQ(1, other_callback_count);
++}
++
++TEST_F(LoginHandlerWithWebContentsTest,
++       ShowLoginPromptDestroyingWebContentsDoesNotCrash) {
++  const GURL url("https://requested.test/page");
++  const GURL proxy_url("http://proxy.test:8080");
++
++  bool build_view_ran = false;
++  auto owned_helper = std::make_unique<TestLoginTabHelper>(
++      web_contents(), base::BindLambdaForTesting([&]() {
++        build_view_ran = true;
++        DeleteContents();
++      }));
++  TestLoginTabHelper* helper = owned_helper.get();
++  web_contents()->SetUserData(LoginTabHelper::UserDataKey(),
++                              std::move(owned_helper));
++
++  testing::NiceMock<content::MockNavigationHandle> handle(url, main_rfh());
++  handle.SetAuthChallengeInfo(
++      MakeAuthChallenge(proxy_url, kFooRealm, /*is_proxy=*/true));
++  handle.set_response_headers(net::HttpResponseHeaders::TryToCreate(
++      "HTTP/1.1 407 Proxy Authentication Required\r\n\r\n"));
++  handle.set_has_committed(true);
++
++  helper->DidFinishNavigation(&handle);
++
++  EXPECT_TRUE(build_view_ran);
++  EXPECT_EQ(nullptr, web_contents());
++  EXPECT_TRUE(LoginHandler::GetAllLoginHandlersForTest().empty());
++}
++
++TEST_F(LoginHandlerWithWebContentsTest,
++       NotifyOtherHandlersContinuesWhenSourceWebContentsDestroyed) {
++  const net::AuthChallengeInfo challenge =
++      MakeAuthChallenge(GURL("https://requested.test/page"));
++
++  std::unique_ptr<content::WebContents> web_contents_1 =
++      CreateTestWebContents();
++  std::unique_ptr<content::WebContents> web_contents_2 =
++      CreateTestWebContents();
++  std::unique_ptr<content::WebContents> web_contents_3 =
++      CreateTestWebContents();
++
++  bool handler_1_callback_called = false;
++  bool handler_2_callback_called = false;
++  bool handler_3_callback_called = false;
++
++  std::unique_ptr<TestLoginHandler> handler_1;
++  handler_1 = std::make_unique<TestLoginHandler>(
++      challenge, web_contents_1.get(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>&) {
++            handler_1_callback_called = true;
++          }));
++  auto handler_2 = std::make_unique<TestLoginHandler>(
++      challenge, web_contents_2.get(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>&) {
++            handler_2_callback_called = true;
++          }),
++      base::BindLambdaForTesting([&]() {
++        EXPECT_FALSE(handler_3_callback_called);
++        handler_1.reset();
++        web_contents_1.reset();
++      }),
++      /*on_build_view=*/base::RepeatingClosure(),
++      /*propagate_notifications=*/false);
++  auto handler_3 = std::make_unique<TestLoginHandler>(
++      challenge, web_contents_3.get(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>&) {
++            handler_3_callback_called = true;
++          }));
++
++  handler_1->CancelAuth(/*notify_others=*/true);
++
++  EXPECT_FALSE(handler_1);
++  EXPECT_FALSE(web_contents_1);
++  EXPECT_FALSE(handler_1_callback_called);
++  EXPECT_TRUE(handler_2_callback_called);
++  // `handler_3` is still notified even though the source handler and its
++  // WebContents were destroyed while `handler_2` was being notified.
++  EXPECT_TRUE(handler_3_callback_called);
++}
++
++TEST_F(LoginHandlerWithWebContentsTest,
++       PrepareForDestructionPreventsReentrancyDuringDestructor) {
++  class DestructorClosingLoginHandler final : public TestLoginHandler {
++   public:
++    using TestLoginHandler::TestLoginHandler;
++    ~DestructorClosingLoginHandler() override {
++      PrepareForDestruction();
++      CloseDialog();
++    }
++  };
++
++  const net::AuthChallengeInfo challenge =
++      MakeAuthChallenge(GURL("https://requested.test/page"));
++  std::unique_ptr<content::WebContents> web_contents_2 =
++      CreateTestWebContents();
++
++  int handler_1_close_count = 0;
++  bool handler_1_callback_called = false;
++  int handler_2_close_count = 0;
++  bool handler_2_callback_called = false;
++
++  auto handler_2 = std::make_unique<TestLoginHandler>(
++      challenge, web_contents_2.get(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>& creds) {
++            EXPECT_FALSE(creds.has_value());
++            handler_2_callback_called = true;
++          }),
++      base::BindLambdaForTesting([&]() { ++handler_2_close_count; }));
++  auto handler_1 = std::make_unique<DestructorClosingLoginHandler>(
++      challenge, web_contents(),
++      base::BindLambdaForTesting(
++          [&](const std::optional<net::AuthCredentials>&) {
++            handler_1_callback_called = true;
++          }),
++      base::BindLambdaForTesting([&]() {
++        ++handler_1_close_count;
++        handler_2->CancelAuth(/*notify_others=*/true);
++      }));
++
++  handler_1.reset();
++
++  EXPECT_EQ(1, handler_1_close_count);
++  EXPECT_FALSE(handler_1_callback_called);
++  EXPECT_EQ(1, handler_2_close_count);
++  EXPECT_TRUE(handler_2_callback_called);
++}
++
++TEST_F(LoginHandlerWithWebContentsTest,
++       NormalSetAuthAndCancelAuthNotifyMatchingHandlers) {
++  const GURL url("https://requested.test/page");
++  const net::AuthChallengeInfo matching_challenge = MakeAuthChallenge(url);
++  const net::AuthChallengeInfo other_challenge =
++      MakeAuthChallenge(url, "OtherRealm");
++
++  // Positive path for SetAuth().
++  {
++    int h1_close_count = 0;
++    int h2_close_count = 0;
++    int unrelated_close_count = 0;
++    std::optional<net::AuthCredentials> h1_creds;
++    std::optional<net::AuthCredentials> h2_creds;
++    bool unrelated_callback_called = false;
++
++    auto h1 = std::make_unique<TestLoginHandler>(
++        matching_challenge, web_contents(),
++        base::BindLambdaForTesting(
++            [&](const std::optional<net::AuthCredentials>& creds) {
++              h1_creds = creds;
++            }),
++        base::BindLambdaForTesting([&]() { ++h1_close_count; }));
++    auto h2 = std::make_unique<TestLoginHandler>(
++        matching_challenge, web_contents(),
++        base::BindLambdaForTesting(
++            [&](const std::optional<net::AuthCredentials>& creds) {
++              h2_creds = creds;
++            }),
++        base::BindLambdaForTesting([&]() { ++h2_close_count; }));
++    auto unrelated = std::make_unique<TestLoginHandler>(
++        other_challenge, web_contents(),
++        base::BindLambdaForTesting(
++            [&](const std::optional<net::AuthCredentials>&) {
++              unrelated_callback_called = true;
++            }),
++        base::BindLambdaForTesting([&]() { ++unrelated_close_count; }));
++
++    h1->SetAuth(u"sample_user", u"sample_pass");
++
++    EXPECT_EQ(1, h1_close_count);
++    EXPECT_EQ(1, h2_close_count);
++    EXPECT_EQ(0, unrelated_close_count);
++    EXPECT_FALSE(unrelated_callback_called);
++    ASSERT_TRUE(h1_creds.has_value());
++    EXPECT_EQ(u"sample_user", h1_creds->username());
++    EXPECT_EQ(u"sample_pass", h1_creds->password());
++    ASSERT_TRUE(h2_creds.has_value());
++    EXPECT_EQ(u"sample_user", h2_creds->username());
++    EXPECT_EQ(u"sample_pass", h2_creds->password());
++  }
++
++  // Positive path for CancelAuth(/*notify_others=*/true).
++  {
++    int h1_close_count = 0;
++    int h2_close_count = 0;
++    int unrelated_close_count = 0;
++    bool h1_callback_called = false;
++    bool h2_callback_called = false;
++    bool unrelated_callback_called = false;
++
++    auto h1 = std::make_unique<TestLoginHandler>(
++        matching_challenge, web_contents(),
++        base::BindLambdaForTesting(
++            [&](const std::optional<net::AuthCredentials>& creds) {
++              EXPECT_FALSE(creds.has_value());
++              h1_callback_called = true;
++            }),
++        base::BindLambdaForTesting([&]() { ++h1_close_count; }));
++    auto h2 = std::make_unique<TestLoginHandler>(
++        matching_challenge, web_contents(),
++        base::BindLambdaForTesting(
++            [&](const std::optional<net::AuthCredentials>& creds) {
++              EXPECT_FALSE(creds.has_value());
++              h2_callback_called = true;
++            }),
++        base::BindLambdaForTesting([&]() { ++h2_close_count; }));
++    auto unrelated = std::make_unique<TestLoginHandler>(
++        other_challenge, web_contents(),
++        base::BindLambdaForTesting(
++            [&](const std::optional<net::AuthCredentials>&) {
++              unrelated_callback_called = true;
++            }),
++        base::BindLambdaForTesting([&]() { ++unrelated_close_count; }));
++
++    h1->CancelAuth(/*notify_others=*/true);
++
++    EXPECT_EQ(1, h1_close_count);
++    EXPECT_EQ(1, h2_close_count);
++    EXPECT_TRUE(h1_callback_called);
++    EXPECT_TRUE(h2_callback_called);
++    EXPECT_EQ(0, unrelated_close_count);
++    EXPECT_FALSE(unrelated_callback_called);
++  }
++
++  // Positive path for CancelAuth(/*notify_others=*/false).
++  {
++    int h1_close_count = 0;
++    int h2_close_count = 0;
++    bool h1_callback_called = false;
++    bool h2_callback_called = false;
++
++    auto h1 = std::make_unique<TestLoginHandler>(
++        matching_challenge, web_contents(),
++        base::BindLambdaForTesting(
++            [&](const std::optional<net::AuthCredentials>& creds) {
++              EXPECT_FALSE(creds.has_value());
++              h1_callback_called = true;
++            }),
++        base::BindLambdaForTesting([&]() { ++h1_close_count; }));
++    auto h2 = std::make_unique<TestLoginHandler>(
++        matching_challenge, web_contents(),
++        base::BindLambdaForTesting(
++            [&](const std::optional<net::AuthCredentials>&) {
++              h2_callback_called = true;
++            }),
++        base::BindLambdaForTesting([&]() { ++h2_close_count; }));
++
++    h1->CancelAuth(/*notify_others=*/false);
++
++    EXPECT_EQ(1, h1_close_count);
++    EXPECT_TRUE(h1_callback_called);
++    EXPECT_EQ(0, h2_close_count);
++    EXPECT_FALSE(h2_callback_called);
++  }
++}
+diff --git a/chrome/browser/ui/login/login_tab_helper.cc b/chrome/browser/ui/login/login_tab_helper.cc
+index ee8c0418de..0965b7f6eb 100644
+--- a/chrome/browser/ui/login/login_tab_helper.cc
++++ b/chrome/browser/ui/login/login_tab_helper.cc
+@@ -115,23 +115,27 @@ void LoginTabHelper::DidFinishNavigation(
+   challenge_ = navigation_handle->GetAuthChallengeInfo().value();
+   network_anonymization_key_ =
+       navigation_handle->GetIsolationInfo().network_anonymization_key();
++  const GURL url = navigation_handle->GetURL();
++
++  base::WeakPtr<LoginTabHelper> weak_this = weak_ptr_factory_.GetWeakPtr();
++  login_handler_.reset();
++  if (!weak_this) {
++    return;
++  }
+ 
+   login_handler_ = CreateLoginHandler(
+-      navigation_handle->GetAuthChallengeInfo().value(),
+-      navigation_handle->GetWebContents(),
+-      base::BindOnce(
+-          &LoginTabHelper::HandleCredentials,
+-          // Since the LoginTabHelper owns the |login_handler_| that calls this
+-          // callback, it's safe to use base::Unretained here; the
+-          // |login_handler_| cannot outlive its owning LoginTabHelper.
+-          base::Unretained(this)));
+-  login_handler_->ShowLoginPrompt(navigation_handle->GetURL());
++      challenge_, web_contents(),
++      base::BindOnce(&LoginTabHelper::HandleCredentials, weak_this));
++  login_handler_->ShowLoginPrompt(url);
++  if (!weak_this) {
++    return;
++  }
+ 
+   // If the challenge comes from a proxy, the URL should be hidden in the
+   // omnibox to avoid origin confusion. Call DidChangeVisibleSecurityState() to
+   // trigger the omnibox to update, picking up the result of ShouldDisplayURL().
+   if (challenge_.is_proxy) {
+-    navigation_handle->GetWebContents()->DidChangeVisibleSecurityState();
++    web_contents()->DidChangeVisibleSecurityState();
+   }
+ }
+ 
+@@ -226,7 +230,11 @@ std::unique_ptr<LoginHandler> LoginTabHelper::CreateLoginHandler(
+ 
+ void LoginTabHelper::HandleCredentials(
+     const std::optional<net::AuthCredentials>& credentials) {
++  base::WeakPtr<LoginTabHelper> weak_this = weak_ptr_factory_.GetWeakPtr();
+   login_handler_.reset();
++  if (!weak_this) {
++    return;
++  }
+ 
+   if (credentials.has_value()) {
+     content::StoragePartition* storage_partition =
+diff --git a/chrome/browser/ui/views/login_handler_views.cc b/chrome/browser/ui/views/login_handler_views.cc
+index 14a99f40f3..9e476d0819 100644
+--- a/chrome/browser/ui/views/login_handler_views.cc
++++ b/chrome/browser/ui/views/login_handler_views.cc
+@@ -2,9 +2,12 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include <memory>
+ #include <string>
++#include <utility>
+ 
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "chrome/browser/ui/blocked_content/popunder_preventer.h"
+ #include "chrome/browser/ui/dialogs/browser_dialogs.h"
+@@ -28,7 +31,7 @@ namespace {
+ 
+ // This class prompts the user for credentials and returns the result to
+ // `auth_required_callback`.
+-class LoginHandlerViews : public LoginHandler {
++class LoginHandlerViews final : public LoginHandler {
+  public:
+   LoginHandlerViews(
+       const net::AuthChallengeInfo& auth_info,
+@@ -66,13 +69,13 @@ class LoginHandlerViewsDialog : public views::DialogDelegate {
+   // one of these methods is called, whichever comes first, each object must
+   // release pointers to the other.
+   LoginHandlerViewsDialog(LoginHandlerViews* handler,
+-                          content::WebContents* web_contents,
+                           const std::u16string& authority,
+                           const std::u16string& explanation,
+                           LoginHandler::LoginModelData* login_model_data);
+   LoginHandlerViewsDialog(const LoginHandlerViewsDialog&) = delete;
+   LoginHandlerViewsDialog& operator=(const LoginHandlerViewsDialog&) = delete;
+ 
++  void Show(content::WebContents* web_contents);
+   void CloseDialog();
+ 
+   // views::DialogDelegate:
+@@ -103,6 +106,10 @@ LoginHandlerViews::LoginHandlerViews(
+       popunder_preventer_(std::make_unique<PopunderPreventer>(web_contents)) {}
+ 
+ LoginHandlerViews::~LoginHandlerViews() {
++  // Unregister and invalidate weak pointers before closing the dialog so
++  // re-entrant callbacks cannot observe this handler while it is being
++  // destroyed.
++  PrepareForDestruction();
+   // LoginHandler cannot call CloseDialog because the subclass will already have
+   // been destructed.
+   CloseDialog();
+@@ -127,25 +134,30 @@ bool LoginHandlerViews::BuildViewImpl(const std::u16string& authority,
+   if (!manager || !manager->delegate()) {
+     return false;
+   }
+-  dialog_ = new LoginHandlerViewsDialog(this, web_contents(), authority,
+-                                        explanation, login_model_data);
+-  return true;
++  base::WeakPtr<LoginHandler> weak_this = GetWeakPtr();
++  dialog_ = new LoginHandlerViewsDialog(this, authority, explanation,
++                                        login_model_data);
++  dialog_->Show(web_contents());
++  return weak_this && dialog_ != nullptr;
+ }
+ 
+ void LoginHandlerViews::CloseDialog() {
++  // Detach members before closing the dialog or destroying
++  // `popunder_preventer_`, as either may synchronously re-enter or destroy
++  // `this`. Moving `popunder_preventer_` first preserves teardown order (close
++  // dialog before restoring any popunder).
++  std::unique_ptr<PopunderPreventer> popunder_preventer =
++      std::move(popunder_preventer_);
+   // The hosting widget may have been freed.
+-  if (dialog_) {
+-    dialog_->CloseDialog();
+-    dialog_ = nullptr;
++  if (LoginHandlerViewsDialog* dialog = std::exchange(dialog_, nullptr)) {
++    dialog->CloseDialog();
+   }
+-  popunder_preventer_ = nullptr;
+ }
+ 
+ }  // namespace
+ 
+ LoginHandlerViewsDialog::LoginHandlerViewsDialog(
+     LoginHandlerViews* handler,
+-    content::WebContents* web_contents,
+     const std::u16string& authority,
+     const std::u16string& explanation,
+     LoginHandler::LoginModelData* login_model_data)
+@@ -177,14 +189,28 @@ LoginHandlerViewsDialog::LoginHandlerViewsDialog(
+   // browser window, so the view may be destroyed after the password manager.
+   // The view listens for model destruction and unobserves accordingly.
+   login_view_ = new LoginView(authority, explanation, login_model_data);
+-  widget_ = constrained_window::ShowWebModalDialogViews(this, web_contents);
++}
++
++void LoginHandlerViewsDialog::Show(content::WebContents* web_contents) {
++  views::Widget* widget =
++      constrained_window::ShowWebModalDialogViews(this, web_contents);
++  if (!handler_) {
++    // The dialog was closed or the LoginHandler was destroyed while showing.
++    if (!widget->IsClosed()) {
++      widget->Close();
++    }
++    return;
++  }
++  if (!widget->IsClosed()) {
++    widget_ = widget;
++  }
+ }
+ 
+ void LoginHandlerViewsDialog::CloseDialog() {
+   handler_ = nullptr;
+   // The hosting widget may have been freed.
+-  if (widget_) {
+-    widget_->Close();
++  if (views::Widget* widget = std::exchange(widget_, nullptr)) {
++    widget->Close();
+   }
+ }
+ 
+-- 
+2.43.0
+

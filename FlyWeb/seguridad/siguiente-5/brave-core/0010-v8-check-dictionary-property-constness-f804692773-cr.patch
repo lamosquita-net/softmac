@@ -1,0 +1,130 @@
+From 5ad5c186f0b1e41294804864a9f98765dd4d437a Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 09:10:50 +0000
+Subject: [PATCH] v8: check dictionary property constness (f804692773, crbug
+ 580984604)
+
+Backport of V8 main f804692773 to 15.6 (no 15.6 merge). Guarded by
+V8_DICT_PROPERTY_CONST_TRACKING_BOOL, which is off in our build.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2kdhDkMC93UBtLuPkF
+---
+ patches/v8/FLYWEB-SECURITY.md                 | 20 +++++++++++++
+ patches/v8/src-ic-accessor-assembler.cc.patch | 15 ++++++++++
+ patches/v8/src-objects-lookup.cc.patch        | 30 ++++++++++++++++---
+ 3 files changed, 61 insertions(+), 4 deletions(-)
+ create mode 100644 patches/v8/src-ic-accessor-assembler.cc.patch
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index 32fcd4a1..aa6ea469 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,23 @@
++# FlyWeb (softmac `seguridad/siguiente-5`, version not decided yet), V8 main f804692773 backport (crbug 580984604)
++
++SEGURIDAD-PORTES-33, 10-12-2026 (softmac `FlyWeb/seguridad/siguiente-5/brave-core/0010`). V8 main f804692773
++(Change-Id I18ddbacc155972f97fafc778ff6d7f479101f8c4; crbug 580984604, CVE-2026-148085, High in the Chrome 159
++bulletin, use after free). No 15.6 merge. The code hunks apply as is on 15.6 with `siguiente-4/brave-core/0001`–`0015`
++and `siguiente-5/brave-core/0001`–`0009`; only a comment hunk in `LookupIterator::WriteDataValue()` was placed by hand.
++
++- **The bug:** with `V8_DICT_PROPERTY_CONST_TRACKING_BOOL`, compilers depend on constant properties of dictionary-mode
++  prototypes through prototype validity cells, but a StoreIC proto handler overwrote a kConst dictionary value in place,
++  and reconfiguring such a property did not invalidate the cell.
++- **The fix:** `AccessorAssembler::HandleStoreICProtoHandler` misses to the runtime for kConst dictionary properties, and
++  `LookupIterator::ReconfigureDataProperty` invalidates the prototype validity cell for them. No test.
++- **Effect in FlyWeb:** none today. Every change is guarded by `V8_DICT_PROPERTY_CONST_TRACKING_BOOL`, which is false
++  (`v8_dict_property_const_tracking = false` in V8's `BUILD.gn`; neither Chromium nor Brave turn it on). Carried for
++  parity in case that changes.
++
++**Cache epoch:** not needed; with the flag off it does not change generated code.
++
++To check (D8-LINUX): `d8`, mjsunit smoke run.
++
+ # FlyWeb (softmac `seguridad/siguiente-5`, version not decided yet), V8 main 001a103c5a backport (crbug 576441685)
+ 
+ SEGURIDAD-PORTES-33, 10-12-2026 (softmac `FlyWeb/seguridad/siguiente-5/brave-core/0009`). V8 main 001a103c5a
+diff --git a/patches/v8/src-ic-accessor-assembler.cc.patch b/patches/v8/src-ic-accessor-assembler.cc.patch
+new file mode 100644
+index 00000000..4c63fd17
+--- /dev/null
++++ b/patches/v8/src-ic-accessor-assembler.cc.patch
+@@ -0,0 +1,15 @@
++diff --git a/src/ic/accessor-assembler.cc b/src/ic/accessor-assembler.cc
++index 0dfd75a46494d14a2314cd7e42316735d30d181d..36676f396d93a3be60f9b654ba9b255e4bd938a4 100644
++--- a/src/ic/accessor-assembler.cc
+++++ b/src/ic/accessor-assembler.cc
++@@ -2152,6 +2152,10 @@ void AccessorAssembler::HandleStoreICProtoHandler(
++         static_assert(static_cast<int>(PropertyKind::kData) == 0);
++         GotoIf(IsSetWord32(details, kTypeAndReadOnlyMask), miss);
++ 
+++        if (V8_DICT_PROPERTY_CONST_TRACKING_BOOL) {
+++          GotoIf(IsPropertyDetailsConst(details), miss);
+++        }
+++
++         StoreValueByKeyIndex<PropertyDictionary>(properties, name_index,
++                                                  p->value());
++         Return(p->value());
+diff --git a/patches/v8/src-objects-lookup.cc.patch b/patches/v8/src-objects-lookup.cc.patch
+index 7100c396..ec3b0a67 100644
+--- a/patches/v8/src-objects-lookup.cc.patch
++++ b/patches/v8/src-objects-lookup.cc.patch
+@@ -1,5 +1,5 @@
+ diff --git a/src/objects/lookup.cc b/src/objects/lookup.cc
+-index 27af06bca45bea516ce3aa8a9789df011227c17a..84788e0bd1b85f46452f4f4ae00d00b518ea31d1 100644
++index 27af06bca45bea516ce3aa8a9789df011227c17a..4b681f955a80eb2a324bf04b4d33498dd4933f6d 100644
+ --- a/src/objects/lookup.cc
+ +++ b/src/objects/lookup.cc
+ @@ -80,6 +80,7 @@ void LookupIterator::Next() {
+@@ -27,7 +27,18 @@ index 27af06bca45bea516ce3aa8a9789df011227c17a..84788e0bd1b85f46452f4f4ae00d00b5
+    Tagged<Map> map = orig_map;
+    do {
+      Tagged<JSReceiver> maybe_holder = NextHolder(map);
+-@@ -902,8 +906,7 @@ Maybe<bool> LookupIterator::TransitionToAccessorProperty(
++@@ -610,7 +614,9 @@ void LookupIterator::ReconfigureDataProperty(DirectHandle<Object> value,
++         (((property_details_.attributes() & READ_ONLY) == 0 &&
++           (attributes & READ_ONLY) != 0) ||
++          (property_details_.attributes() & DONT_ENUM) !=
++-             (attributes & DONT_ENUM))) {
+++             (attributes & DONT_ENUM) ||
+++         (V8_DICT_PROPERTY_CONST_TRACKING_BOOL &&
+++          property_details_.constness() == PropertyConstness::kConst))) {
++       // Invalidate prototype validity cell when a property is reconfigured
++       // from writable to read-only as this may invalidate transitioning store
++       // IC handlers.
++@@ -902,8 +908,7 @@ Maybe<bool> LookupIterator::TransitionToAccessorProperty(
+    }
+  
+    DirectHandle<AccessorPair> pair;
+@@ -37,7 +48,18 @@ index 27af06bca45bea516ce3aa8a9789df011227c17a..84788e0bd1b85f46452f4f4ae00d00b5
+      // If the component and attributes are identical, nothing has to be done.
+      if (pair->Equals(*getter, *setter)) {
+        if (property_details().attributes() == attributes) {
+-@@ -1439,9 +1442,6 @@ template <bool is_element>
++@@ -1205,8 +1210,8 @@ void LookupIterator::WriteDataValue(DirectHandle<Object> value,
++           value = isolate_->factory()->nan_value();
++         }
++       }
++-      // Check that in case of VariableMode::kConst field the existing value is
++-      // equal to |value|.
+++      // Check that in case of PropertyConstness::kConst field the existing
+++      // value is equal to |value| or uninitialized.
++       DCHECK_IMPLIES(!initializing_store && property_details_.constness() ==
++                                                  PropertyConstness::kConst,
++                      CanStayConst(*value));
++@@ -1439,9 +1444,6 @@ template <bool is_element>
+  LookupIterator::State LookupIterator::LookupInRegularHolder(
+      Tagged<Map> const map, Tagged<JSReceiver> const holder) {
+    DisallowGarbageCollection no_gc;
+@@ -47,7 +69,7 @@ index 27af06bca45bea516ce3aa8a9789df011227c17a..84788e0bd1b85f46452f4f4ae00d00b5
+    DCHECK(!IsWasmObject(holder));
+    if (is_element && IsElement(holder)) {
+      Tagged<JSObject> js_object = Cast<JSObject>(holder);
+-@@ -1562,7 +1562,7 @@ bool LookupIterator::LookupCachedProperty(
++@@ -1562,7 +1564,7 @@ bool LookupIterator::LookupCachedProperty(
+    }
+  
+    DCHECK_EQ(state(), LookupIterator::ACCESSOR);
+-- 
+2.43.0
+

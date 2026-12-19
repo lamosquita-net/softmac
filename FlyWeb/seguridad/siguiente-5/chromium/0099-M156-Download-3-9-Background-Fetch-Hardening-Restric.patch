@@ -1,0 +1,105 @@
+From 34d6b7fb449c804a7573b11f33f69b935283ea66 Mon Sep 17 00:00:00 2001
+From: Yaw Frempong <yawfrempong@google.com>
+Date: Thu, 10 Dec 2026 19:19:14 +0000
+Subject: [PATCH] [M156] [Download 3/9] Background Fetch Hardening: Restrict
+ parallel downloads
+
+Original change's description:
+> [Download 3/9] Background Fetch Hardening: Restrict parallel downloads
+>
+> Parallel downloading is only meant to speed up normal navigational
+> downloads by splitting them into multiple chunks, so keeping Background
+> Fetch and similar fetches on a single request is simpler and safer under
+> stricter CORS and credential rules.
+>
+> Bug: 574520172
+> Change-Id: I25b41f328b534819c0833809eb9685572afc8eae
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8905345
+> Reviewed-by: Xinghui Lu <xinghuilu@chromium.org>
+> Reviewed-by: Min Qin <qinmin@chromium.org>
+> Commit-Queue: Yaw Frempong <yawfrempong@google.com>
+> Cr-Commit-Position: refs/heads/main@{#1766141}
+
+(cherry picked from commit fa0fc0cb942863395d2a9b3ed6dbb00c68532ec4)
+
+Bug: 595016872,574520172
+Change-Id: I25b41f328b534819c0833809eb9685572afc8eae
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8955827
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2711}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../internal/common/download_job_factory.cc   | 11 +++++++++++
+ .../common/download_job_factory_unittest.cc   | 19 +++++++++++++++++++
+ 2 files changed, 30 insertions(+)
+
+diff --git a/components/download/internal/common/download_job_factory.cc b/components/download/internal/common/download_job_factory.cc
+index 3887e3689d..f26cd236c7 100644
+--- a/components/download/internal/common/download_job_factory.cc
++++ b/components/download/internal/common/download_job_factory.cc
+@@ -14,6 +14,7 @@
+ #include "components/download/public/common/download_features.h"
+ #include "components/download/public/common/download_item.h"
+ #include "net/http/http_connection_info.h"
++#include "services/network/public/mojom/fetch_api.mojom-shared.h"
+ 
+ namespace download {
+ 
+@@ -60,6 +61,16 @@ bool IsParallelizableDownload(const DownloadCreateInfo& create_info,
+     return false;
+   }
+ 
++  // Parallel range requests are only supported for standard navigational
++  // downloads with CredentialsMode::kInclude, not non-navigation requests or
++  // requests whose credentials mode is not kInclude.
++  if (create_info.fetch_request_mode !=
++          network::mojom::RequestMode::kNavigate ||
++      create_info.credentials_mode !=
++          network::mojom::CredentialsMode::kInclude) {
++    return false;
++  }
++
+   // To enable parallel download, following conditions need to be satisfied.
+   // 1. Feature |kParallelDownloading| enabled.
+   // 2. Strong validators response headers. i.e. ETag and Last-Modified.
+diff --git a/components/download/internal/common/download_job_factory_unittest.cc b/components/download/internal/common/download_job_factory_unittest.cc
+index 414fc38d66..7803e7292a 100644
+--- a/components/download/internal/common/download_job_factory_unittest.cc
++++ b/components/download/internal/common/download_job_factory_unittest.cc
+@@ -16,6 +16,7 @@
+ #include "components/download/public/common/mock_download_item.h"
+ #include "components/download/public/common/url_loader_factory_provider.h"
+ #include "net/http/http_connection_info.h"
++#include "services/network/public/mojom/fetch_api.mojom-shared.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "url/gurl.h"
+@@ -96,5 +97,23 @@ TEST_F(DownloadJobFactoryTest, DisablesParallelJobWhenObfuscationRequested) {
+   EXPECT_FALSE(job->IsParallelizable());
+ }
+ 
++TEST_F(DownloadJobFactoryTest, DisablesParallelJobForNonNavigateRequestMode) {
++  auto info = CreateParallelizableInfo();
++  info->fetch_request_mode = network::mojom::RequestMode::kCors;
++  auto job = CreateJob(*info);
++  EXPECT_FALSE(job->IsParallelizable());
++}
++
++TEST_F(DownloadJobFactoryTest, DisablesParallelJobForNonIncludeCredentials) {
++  for (const auto credentials_mode :
++       {network::mojom::CredentialsMode::kOmit,
++        network::mojom::CredentialsMode::kSameOrigin}) {
++    auto info = CreateParallelizableInfo();
++    info->credentials_mode = credentials_mode;
++    auto job = CreateJob(*info);
++    EXPECT_FALSE(job->IsParallelizable()) << credentials_mode;
++  }
++}
++
+ }  // namespace
+ }  // namespace download
+-- 
+2.43.0
+

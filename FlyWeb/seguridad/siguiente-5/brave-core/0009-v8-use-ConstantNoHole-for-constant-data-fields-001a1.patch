@@ -1,0 +1,334 @@
+From 7a4a6305fa1faab2fab5d1a55d617d4a61bd572c Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 09:08:20 +0000
+Subject: [PATCH] v8: use ConstantNoHole for constant data fields (001a103c5a,
+ crbug 576441685)
+
+Backport of V8 main 001a103c5a to 15.6 (no 15.6 merge), adapted.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2kdhDkMC93UBtLuPkF
+---
+ patches/v8/FLYWEB-SECURITY.md                 | 20 ++++++++
+ .../src-compiler-js-create-lowering.cc.patch  | 13 +++++
+ patches/v8/src-compiler-js-graph.cc.patch     | 37 ++++++++++++++
+ patches/v8/src-compiler-js-graph.h.patch      | 24 +++++++++
+ ...-compiler-property-access-builder.cc.patch | 19 +++++++
+ ...piler-simplified-operator-reducer.cc.patch | 16 +++++-
+ ...ompiler-constant-field-hole-crash.js.patch | 25 +++++++++
+ ...-compiler-constant-field-hole-nan.js.patch | 51 +++++++++++++++++++
+ patches/v8/test-mjsunit-mjsunit.status.patch  | 16 ++++--
+ 9 files changed, 216 insertions(+), 5 deletions(-)
+ create mode 100644 patches/v8/src-compiler-js-create-lowering.cc.patch
+ create mode 100644 patches/v8/src-compiler-js-graph.cc.patch
+ create mode 100644 patches/v8/src-compiler-js-graph.h.patch
+ create mode 100644 patches/v8/src-compiler-property-access-builder.cc.patch
+ create mode 100644 patches/v8/test-mjsunit-compiler-constant-field-hole-crash.js.patch
+ create mode 100644 patches/v8/test-mjsunit-compiler-constant-field-hole-nan.js.patch
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index c1771a0a..32fcd4a1 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,23 @@
++# FlyWeb (softmac `seguridad/siguiente-5`, version not decided yet), V8 main 001a103c5a backport (crbug 576441685)
++
++SEGURIDAD-PORTES-33, 10-12-2026 (softmac `FlyWeb/seguridad/siguiente-5/brave-core/0009`). V8 main 001a103c5a
++(Change-Id I2da4e90e43412bce95f91f04cb4f6f87cf2ae8e1; crbug 576441685, CVE-2026-148033, High in the Chrome 159
++bulletin, type confusion). No 15.6 merge. Adapted on 15.6 with `siguiente-4/brave-core/0001`–`0015` and
++`siguiente-5/brave-core/0001`–`0008`: the `js-create-lowering.cc` hunk was placed by hand (15.6 allocates the HeapNumber
++box with `allocation` and `broker()->heap_number_map()`; same change). No other caller of the removed
++`ConstantMaybeHole(double/Float64)` is left in 15.6.
++
++- **The bug:** a constant data field can hold a HeapNumber whose bits are the hole or undefined NaN pattern (e.g. written
++  through a Float64Array); TurboFan folded it with `ConstantMaybeHole`, turning it into the hole/undefined value in
++  optimized code (type confusion).
++- **The fix:** every NaN becomes `NaNConstant()` in `JSGraph::ConstantNoHole(Float64)`, `ConstantMaybeHole(double/Float64)`
++  is removed, and `PropertyAccessBuilder::TryFoldLoadConstantDataField` uses `ConstantNoHole` for double and non-double
++  fields. Tests: mjsunit `compiler/constant-field-hole-crash.js` and `compiler/constant-field-hole-nan.js`.
++
++**Cache epoch:** it changes optimized code (TurboFan). Same note as `siguiente-5/brave-core/0001`.
++
++To check (D8-LINUX): `d8`, mjsunit `compiler/constant-field-hole-*`.
++
+ # FlyWeb (softmac `seguridad/siguiente-5`, version not decided yet), V8 15.6 merge f9ebb026c1 (crbug 589215591)
+ 
+ SEGURIDAD-PORTES-33, 09-12-2026 (softmac `FlyWeb/seguridad/siguiente-5/brave-core/0008`). Official merge to 15.6
+diff --git a/patches/v8/src-compiler-js-create-lowering.cc.patch b/patches/v8/src-compiler-js-create-lowering.cc.patch
+new file mode 100644
+index 00000000..a7ab5e51
+--- /dev/null
++++ b/patches/v8/src-compiler-js-create-lowering.cc.patch
+@@ -0,0 +1,13 @@
++diff --git a/src/compiler/js-create-lowering.cc b/src/compiler/js-create-lowering.cc
++index 2a1946aea904042cbafe60d1afab46eaee755d1e..f3e7ed4ca31f27905d2722b643b12a0b7b582dcd 100644
++--- a/src/compiler/js-create-lowering.cc
+++++ b/src/compiler/js-create-lowering.cc
++@@ -1863,7 +1863,7 @@ std::optional<Node*> JSCreateLowering::TryAllocateFastLiteral(
++       builder.Allocate(sizeof(HeapNumber), allocation);
++       builder.Store(AccessBuilder::ForMap(), broker()->heap_number_map());
++       builder.Store(AccessBuilder::ForHeapNumberValue(),
++-                    jsgraph()->ConstantMaybeHole(number));
+++                    jsgraph()->ConstantNoHole(number));
++       value = effect = builder.Finish();
++     } else {
++       // It's fine to store the 'uninitialized' marker into a Smi field since
+diff --git a/patches/v8/src-compiler-js-graph.cc.patch b/patches/v8/src-compiler-js-graph.cc.patch
+new file mode 100644
+index 00000000..406d7465
+--- /dev/null
++++ b/patches/v8/src-compiler-js-graph.cc.patch
+@@ -0,0 +1,37 @@
++diff --git a/src/compiler/js-graph.cc b/src/compiler/js-graph.cc
++index 0690cd343b4a6f4b0390f77ee1a30d25d8e8aef1..2c114cbb06cd2a54a313bd3cc0c17726dc988f5c 100644
++--- a/src/compiler/js-graph.cc
+++++ b/src/compiler/js-graph.cc
++@@ -63,9 +63,9 @@ Node* JSGraph::ConstantMaybeHole(ObjectRef ref, JSHeapBroker* broker) {
++ }
++ 
++ Node* JSGraph::Constant(ObjectRef ref, JSHeapBroker* broker) {
++-  if (ref.IsSmi()) return ConstantMaybeHole(ref.AsSmi());
+++  if (ref.IsSmi()) return ConstantNoHole(ref.AsSmi());
++   if (ref.IsHeapNumber()) {
++-    return ConstantMaybeHole(ref.AsHeapNumber().value());
+++    return ConstantNoHole(ref.AsHeapNumber().value());
++   }
++ 
++   switch (ref.HoleType()) {
++@@ -131,17 +131,11 @@ Node* JSGraph::ConstantNoHole(double value) {
++ }
++ 
++ Node* JSGraph::ConstantNoHole(Float64 value) {
++-  CHECK(!value.is_hole_nan());
++-  return ConstantMaybeHole(value);
++-}
++-
++-Node* JSGraph::ConstantMaybeHole(double value) {
++-  return ConstantMaybeHole(Float64::FromBits(base::bit_cast<uint64_t>(value)));
++-}
++-
++-Node* JSGraph::ConstantMaybeHole(Float64 value) {
++   if (value == Float64(0.0)) return ZeroConstant();
++   if (value == Float64(1.0)) return OneConstant();
+++  // Constant double values are always real double values, never sentinel
+++  // values.
+++  if (value.is_nan()) return NaNConstant();
++   // TODO(leszeks): Make NumberConstant store Float64 too.
++   return NumberConstant(value.get_scalar());
++ }
+diff --git a/patches/v8/src-compiler-js-graph.h.patch b/patches/v8/src-compiler-js-graph.h.patch
+new file mode 100644
+index 00000000..2d49c705
+--- /dev/null
++++ b/patches/v8/src-compiler-js-graph.h.patch
+@@ -0,0 +1,24 @@
++diff --git a/src/compiler/js-graph.h b/src/compiler/js-graph.h
++index 0054ecbc62b86f36e3a605f139ec620c600dfa72..7a2fd13b054fa09eb1ffda1ef65a87641fdea147 100644
++--- a/src/compiler/js-graph.h
+++++ b/src/compiler/js-graph.h
++@@ -80,10 +80,6 @@ class V8_EXPORT_PRIVATE JSGraph : public MachineGraph {
++   Node* ConstantMaybeHole(ObjectRef ref, JSHeapBroker* broker);
++ 
++   // Creates a NumberConstant node, usually canonicalized.
++-  Node* ConstantMaybeHole(double value);
++-  Node* ConstantMaybeHole(Float64 value);
++-  // Same, but checks that we are not emitting a kHoleNanInt64, please use
++-  // whenever you can.
++   Node* ConstantNoHole(double value);
++   Node* ConstantNoHole(Float64 value);
++ 
++@@ -100,7 +96,7 @@ class V8_EXPORT_PRIVATE JSGraph : public MachineGraph {
++ 
++   Node* SmiConstant(int32_t immediate) {
++     DCHECK(Smi::IsValid(immediate));
++-    return ConstantMaybeHole(immediate);
+++    return ConstantNoHole(immediate);
++   }
++ 
++   JSOperatorBuilder* javascript() const { return javascript_; }
+diff --git a/patches/v8/src-compiler-property-access-builder.cc.patch b/patches/v8/src-compiler-property-access-builder.cc.patch
+new file mode 100644
+index 00000000..de1cafa3
+--- /dev/null
++++ b/patches/v8/src-compiler-property-access-builder.cc.patch
+@@ -0,0 +1,19 @@
++diff --git a/src/compiler/property-access-builder.cc b/src/compiler/property-access-builder.cc
++index a3d2a8b6c61ac05fa5781d9b5957104c83e9779d..f61e78e5bee168e34f78740ea4dbe9862280ad73 100644
++--- a/src/compiler/property-access-builder.cc
+++++ b/src/compiler/property-access-builder.cc
++@@ -276,12 +276,12 @@ Node* PropertyAccessBuilder::TryFoldLoadConstantDataField(
++   if (access_info.field_representation().IsDouble()) {
++     std::optional<Float64> value = holder->GetOwnFastConstantDoubleProperty(
++         broker(), access_info.field_index(), dependencies());
++-    return value.has_value() ? jsgraph()->ConstantMaybeHole(*value) : nullptr;
+++    return value.has_value() ? jsgraph()->ConstantNoHole(*value) : nullptr;
++   }
++   OptionalObjectRef value = holder->GetOwnFastConstantDataProperty(
++       broker(), access_info.field_representation(), access_info.field_index(),
++       dependencies());
++-  return value.has_value() ? jsgraph()->ConstantMaybeHole(*value, broker())
+++  return value.has_value() ? jsgraph()->ConstantNoHole(*value, broker())
++                            : nullptr;
++ }
++ 
+diff --git a/patches/v8/src-compiler-simplified-operator-reducer.cc.patch b/patches/v8/src-compiler-simplified-operator-reducer.cc.patch
+index be634bd6..47e77773 100644
+--- a/patches/v8/src-compiler-simplified-operator-reducer.cc.patch
++++ b/patches/v8/src-compiler-simplified-operator-reducer.cc.patch
+@@ -1,5 +1,5 @@
+ diff --git a/src/compiler/simplified-operator-reducer.cc b/src/compiler/simplified-operator-reducer.cc
+-index 1714eb3de8cde69acabac294b17bc756ab4726fd..d4c19e9964a3abab4579d30f99cb6686efea3cd3 100644
++index 1714eb3de8cde69acabac294b17bc756ab4726fd..56c6adbe26512bb95641ab5453f64b30b56bb1b0 100644
+ --- a/src/compiler/simplified-operator-reducer.cc
+ +++ b/src/compiler/simplified-operator-reducer.cc
+ @@ -31,7 +31,11 @@ Decision DecideObjectIsSmi(Node* const input) {
+@@ -36,3 +36,17 @@ index 1714eb3de8cde69acabac294b17bc756ab4726fd..d4c19e9964a3abab4579d30f99cb6686
+      case IrOpcode::kCheckedTaggedToTaggedPointer: {
+        Node* const input = node->InputAt(0);
+        switch (DecideObjectIsSmi(input)) {
++@@ -381,11 +391,11 @@ Reduction SimplifiedOperatorReducer::ReplaceInt32(int32_t value) {
++ }
++ 
++ Reduction SimplifiedOperatorReducer::ReplaceNumber(double value) {
++-  return Replace(jsgraph()->ConstantMaybeHole(value));
+++  return Replace(jsgraph()->ConstantNoHole(value));
++ }
++ 
++ Reduction SimplifiedOperatorReducer::ReplaceNumber(Float64 value) {
++-  return Replace(jsgraph()->ConstantMaybeHole(value));
+++  return Replace(jsgraph()->ConstantNoHole(value));
++ }
++ 
++ Reduction SimplifiedOperatorReducer::ReplaceNumber(int32_t value) {
+diff --git a/patches/v8/test-mjsunit-compiler-constant-field-hole-crash.js.patch b/patches/v8/test-mjsunit-compiler-constant-field-hole-crash.js.patch
+new file mode 100644
+index 00000000..61fba7cf
+--- /dev/null
++++ b/patches/v8/test-mjsunit-compiler-constant-field-hole-crash.js.patch
+@@ -0,0 +1,25 @@
++diff --git a/test/mjsunit/compiler/constant-field-hole-crash.js b/test/mjsunit/compiler/constant-field-hole-crash.js
++new file mode 100644
++index 0000000000000000000000000000000000000000..5908c485b866e9a0f08e4fc843cfd9293db55db7
++--- /dev/null
+++++ b/test/mjsunit/compiler/constant-field-hole-crash.js
++@@ -0,0 +1,19 @@
+++// Copyright 2026 the V8 project authors. All rights reserved.
+++// Use of this source code is governed by a BSD-style license that can be
+++// found in the LICENSE file.
+++
+++// Flags: --allow-natives-syntax --hole-fuzzing --turbofan
+++// NO HARNESS
+++
+++// Storing %LeakHole() into a constant data field and constant-folding the load
+++// in TurboFan must abort in JSGraph::ConstantNoHole.
+++const obj = {x: %LeakHole()};
+++function foo() {
+++  return obj.x;
+++}
+++
+++%PrepareFunctionForOptimization(foo);
+++foo();
+++foo();
+++%OptimizeFunctionOnNextCall(foo);
+++foo();
+diff --git a/patches/v8/test-mjsunit-compiler-constant-field-hole-nan.js.patch b/patches/v8/test-mjsunit-compiler-constant-field-hole-nan.js.patch
+new file mode 100644
+index 00000000..8aa99cb9
+--- /dev/null
++++ b/patches/v8/test-mjsunit-compiler-constant-field-hole-nan.js.patch
+@@ -0,0 +1,51 @@
++diff --git a/test/mjsunit/compiler/constant-field-hole-nan.js b/test/mjsunit/compiler/constant-field-hole-nan.js
++new file mode 100644
++index 0000000000000000000000000000000000000000..dd33a40c03d291affd9ff20e4b80f12164537af4
++--- /dev/null
+++++ b/test/mjsunit/compiler/constant-field-hole-nan.js
++@@ -0,0 +1,45 @@
+++// Copyright 2026 the V8 project authors. All rights reserved.
+++// Use of this source code is governed by a BSD-style license that can be
+++// found in the LICENSE file.
+++
+++// Flags: --allow-natives-syntax
+++
+++// Constant-folding a constant Double property whose HeapNumber holds the hole
+++// NaN bit pattern must canonicalize the value to a quiet NaN rather than
+++// treating it as a hole sentinel.
+++const double_obj = {x: %GetHoleNaN()};
+++function loadConstantDoubleField() {
+++  return double_obj.x;
+++}
+++
+++%PrepareFunctionForOptimization(loadConstantDoubleField);
+++assertTrue(Number.isNaN(loadConstantDoubleField()));
+++assertTrue(Number.isNaN(loadConstantDoubleField()));
+++%OptimizeFunctionOnNextCall(loadConstantDoubleField);
+++assertTrue(Number.isNaN(loadConstantDoubleField()));
+++
+++// Overwriting the constant Double property must still trigger deoptimization
+++// via the compilation dependency recorded on the raw unboxed bits.
+++double_obj.x = 42;
+++assertEquals(42, loadConstantDoubleField());
+++
+++// Also test a constant HeapObject property holding a HeapNumber with the hole
+++// NaN bit pattern (generalized from HeapObject + HeapNumber).
+++function makeHeapObjectField(v) {
+++  return {x: v};
+++}
+++makeHeapObjectField({});
+++const heap_obj = makeHeapObjectField(%GetHoleNaN());
+++
+++function loadConstantHeapObjectField() {
+++  return heap_obj.x;
+++}
+++
+++%PrepareFunctionForOptimization(loadConstantHeapObjectField);
+++assertTrue(Number.isNaN(loadConstantHeapObjectField()));
+++assertTrue(Number.isNaN(loadConstantHeapObjectField()));
+++%OptimizeFunctionOnNextCall(loadConstantHeapObjectField);
+++assertTrue(Number.isNaN(loadConstantHeapObjectField()));
+++
+++heap_obj.x = 42;
+++assertEquals(42, loadConstantHeapObjectField());
+diff --git a/patches/v8/test-mjsunit-mjsunit.status.patch b/patches/v8/test-mjsunit-mjsunit.status.patch
+index 73a448cc..12fdb134 100644
+--- a/patches/v8/test-mjsunit-mjsunit.status.patch
++++ b/patches/v8/test-mjsunit-mjsunit.status.patch
+@@ -1,8 +1,16 @@
+ diff --git a/test/mjsunit/mjsunit.status b/test/mjsunit/mjsunit.status
+-index 5974a6eb18b9b2df9f61c837b54ba2484f79c29e..8827f8986847a8b35277471c02ed1220d7b352ff 100644
++index 5974a6eb18b9b2df9f61c837b54ba2484f79c29e..3a03ca9f0d98a0915a09de19500e80899ce7202e 100644
+ --- a/test/mjsunit/mjsunit.status
+ +++ b/test/mjsunit/mjsunit.status
+-@@ -215,6 +215,7 @@
++@@ -145,6 +145,7 @@
++   # CRASH. See cctest.status for details (v8:13945).
++   'verify-check-false': [FAIL, NO_VARIANTS, ['official_build', CRASH]],
++   'verify-assert-false': [NO_VARIANTS, ['mode == release and dcheck_always_on == False', PASS], ['mode == debug', FAIL]],
+++  'compiler/constant-field-hole-crash': [FAIL, NO_VARIANTS, ['official_build', CRASH]],
++ 
++   ##############################################################################
++   # Tests with different versions for release and debug.
++@@ -215,6 +216,7 @@
+    'regress/regress-rab-proto-oob': [PASS, SLOW, ['tsan', SKIP]],
+    'regress/regress-crbug-503557995-b': [PASS, ['mode != release or simulator_run', SKIP]],
+    'regress/wasm/regress-810973': [PASS, SLOW],
+@@ -10,7 +18,7 @@ index 5974a6eb18b9b2df9f61c837b54ba2484f79c29e..8827f8986847a8b35277471c02ed1220
+    'sealed-array-reduce': [PASS, SLOW],
+    'string-replace-gc': [PASS, SLOW],
+    'tools/processor': [PASS, SLOW],
+-@@ -822,6 +823,9 @@
++@@ -822,6 +824,9 @@
+  
+    'sandbox/regress/regress-334120897': [SKIP],
+    'sandbox/regress/regress-349502157': [SKIP],
+@@ -20,7 +28,7 @@ index 5974a6eb18b9b2df9f61c837b54ba2484f79c29e..8827f8986847a8b35277471c02ed1220
+    'sandbox/regress-537948358': [SKIP],
+    'sandbox/wasm-inlining-sigcheck': [SKIP],
+    'sandbox/wasm-signature-verification': [SKIP],
+-@@ -3506,6 +3510,7 @@
++@@ -3506,6 +3511,7 @@
+    # Requires test-only sync points
+    'compiler/concurrent-string-ext-seq': [SKIP],
+    'regress/regress-511263221': [SKIP],
+-- 
+2.43.0
+

@@ -1,0 +1,455 @@
+From d8963f36eab8dbf06a8b422e4d296fa0f1ae7c1e Mon Sep 17 00:00:00 2001
+From: Ming-Ying Chung <mych@chromium.org>
+Date: Tue, 8 Dec 2026 21:45:02 -0800
+Subject: [PATCH] [M156] [FSA] Look up grants by path while revoking them
+
+Original change's description:
+> [FSA] Look up grants by path while revoking them
+>
+> `RevokeActiveGrants()`, `RevokeAllActiveGrants()`, and
+> `NotifyEntryRemoved()` walk a grant map and call `SetStatus()` on each
+> grant. `SetStatus()` notifies the grant's observers, and an observer can
+> release the last reference to another grant or replace it, which erases
+> that grant's map entry. The loops advance the iterator before each call,
+> which only survives erasing the current entry, so they read a freed map
+> node when the next entry goes away.
+>
+> A page can do this with `FileSystemObserver`. Revoking an observed
+> directory's grant ends the observation, and the watcher manager then
+> drops a still-initializing source for a subdirectory. That source held
+> the last reference to the subdirectory's grant, the next map entry.
+>
+> Add `PermissionGrantImpl::UpdateGrant()` for single-path lookup and
+> `UpdateGrants()` for the multi-grant loops in all three methods.
+> `UpdateGrants()` collects matching paths first and calls `UpdateGrant()`
+> for each, skipping grants destroyed earlier and updating a replaced
+> path's new grant while the old grant stays `DENIED`, as
+> `PermissionGrantDestroyed()` expects.
+>
+> `CreatePersistedGrantsFromActiveGrants()` keeps its loop. The status
+> does not change there, so no grant observer runs, and the only
+> object-permission observer, `SiteSettingsHandler`, releases no grants.
+>
+> Bug: 589895021
+> Test: unit_tests --gtest_filter=ChromeFileSystemAccessPermissionContextTest.*
+> Change-Id: I8526c283bc2c16240d969e73c3dfc4506a6a6964
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8872873
+> Commit-Queue: Ming-Ying Chung <mych@chromium.org>
+> Reviewed-by: Mingyu Lei <leimy@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1758837}
+
+(cherry picked from commit 18fc1d5f9fe2dbe5276c9ec6fe1085a2c075a67f)
+
+M156 conflict resolution: `UpdateGrant()` and `UpdateGrants()` take this
+branch's `raw_ptr<PermissionGrantImpl, CtnExperimental>` grant map type.
+`NotifyEntryRemoved()` here still has the range-for loop that
+https://crrev.com/c/8661338 replaced, so `UpdateGrants()` replaces that
+loop. The four `*GrantDestroyedOn*` tests from that CL are not carried
+over.
+
+Bug: 592897747,589895021
+Change-Id: I8526c283bc2c16240d969e73c3dfc4506a6a6964
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8897544
+Reviewed-by: Eriko Kurimoto <elkurin@chromium.org>
+Reviewed-by: Ming-Ying Chung <mych@chromium.org>
+Commit-Queue: Ming-Ying Chung <mych@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2668}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ ...e_file_system_access_permission_context.cc | 146 ++++++++-------
+ ...stem_access_permission_context_unittest.cc | 166 ++++++++++++++++++
+ 2 files changed, 252 insertions(+), 60 deletions(-)
+
+diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
+index 48c5b66783..ef783307a0 100644
+--- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
++++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc
+@@ -17,6 +17,7 @@
+ #include "base/containers/to_vector.h"
+ #include "base/files/file_path.h"
+ #include "base/files/file_util.h"
++#include "base/functional/function_ref.h"
+ #include "base/json/values_util.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+@@ -1616,6 +1617,52 @@ class ChromeFileSystemAccessPermissionContext::PermissionGrantImpl
+     }
+   }
+ 
++  // Calls `update` on the grant at `path` in `grants`, if present, and returns
++  // whether it called `update`.
++  static bool UpdateGrant(
++      std::map<base::FilePath, raw_ptr<PermissionGrantImpl, CtnExperimental>>&
++          grants,
++      const base::FilePath& path,
++      base::FunctionRef<void(const base::FilePath&, PermissionGrantImpl&)>
++          update) {
++    auto it = grants.find(path);
++    if (it == grants.end() || !it->second) {
++      return false;
++    }
++    // Keep the grant alive while `update` runs, since an observer may
++    // release its last reference.
++    scoped_refptr<PermissionGrantImpl> grant(it->second.get());
++    update(path, *grant);
++    return true;
++  }
++
++  // Calls `update` on each grant in `grants` whose path satisfies `predicate`,
++  // and returns whether it called `update`. `update` may notify observers, and
++  // an observer may release or replace any grant, which erases its entry from
++  // `grants`. So this collects the matching paths first and looks each one up
++  // again, instead of holding an iterator into `grants` across `update`.
++  // Looking up by path also skips a replaced grant, which must stay `DENIED`.
++  static bool UpdateGrants(
++      std::map<base::FilePath, raw_ptr<PermissionGrantImpl, CtnExperimental>>&
++          grants,
++      base::FunctionRef<bool(const base::FilePath&)> predicate,
++      base::FunctionRef<void(const base::FilePath&, PermissionGrantImpl&)>
++          update) {
++    std::vector<base::FilePath> paths;
++    for (const auto& [path, grant] : grants) {
++      if (grant && predicate(path)) {
++        paths.push_back(path);
++      }
++    }
++    bool updated = false;
++    for (const base::FilePath& path : paths) {
++      if (UpdateGrant(grants, path, update)) {
++        updated = true;
++      }
++    }
++    return updated;
++  }
++
+   // Downgrades the in-memory read permission grant. This is different from
+   // ChromeFileSystemAccessPermissionContext::RevokeGrant in that this method
+   // does not reset the persisted permission state.
+@@ -2031,53 +2078,44 @@ bool ChromeFileSystemAccessPermissionContext::RevokeActiveGrants(
+   if (origin_it != active_permissions_map_.end()) {
+     OriginState& origin_state = origin_it->second;
+ 
++    auto revoke = [](const base::FilePath&, PermissionGrantImpl& grant) {
++      grant.SetStatus(
++          PermissionStatus::ASK,
++          PersistedPermissionOptions::kDoNotUpdatePersistedPermission);
++    };
+     if (file_path.empty()) {
+       if (!origin_state.downgraded_read_paths.empty()) {
+         origin_state.downgraded_read_paths.clear();
+         grant_revoked = true;
+       }
++      auto all = [](const base::FilePath&) { return true; };
++      if (PermissionGrantImpl::UpdateGrants(origin_state.read_grants, all,
++                                            revoke)) {
++        grant_revoked = true;
++      }
++      if (PermissionGrantImpl::UpdateGrants(origin_state.write_grants, all,
++                                            revoke)) {
++        grant_revoked = true;
++      }
++      // Only update `persisted_grant_status` if the state has not already been
++      // set via tab backgrounding.
++      if (origin_state.persisted_grant_status !=
++          PersistedGrantStatus::kBackgrounded) {
++        origin_state.persisted_grant_status = PersistedGrantStatus::kLoaded;
++      }
+     } else {
+       if (origin_state.downgraded_read_paths.erase(file_path)) {
+         grant_revoked = true;
+       }
+-    }
+-
+-    for (auto grant_iter = origin_state.read_grants.begin(),
+-              grant_end = origin_state.read_grants.end();
+-         grant_iter != grant_end;) {
+-      // The grant may be removed from `read_grants`, so increase the iterator
+-      // before continuing.
+-      auto& grant = *(grant_iter++);
+-      if (file_path.empty() || grant.first == file_path) {
+-        if (grant.second) {
+-          grant.second->SetStatus(
+-              PermissionStatus::ASK,
+-              PersistedPermissionOptions::kDoNotUpdatePersistedPermission);
+-          grant_revoked = true;
+-        }
++      if (PermissionGrantImpl::UpdateGrant(origin_state.read_grants, file_path,
++                                           revoke)) {
++        grant_revoked = true;
+       }
+-    }
+-    for (auto grant_iter = origin_state.write_grants.begin(),
+-              grant_end = origin_state.write_grants.end();
+-         grant_iter != grant_end;) {
+-      // The grant may be removed from `write_grants`, so increase the iterator
+-      // before continuing.
+-      auto& grant = *(grant_iter++);
+-      if (file_path.empty() || grant.first == file_path) {
+-        if (grant.second) {
+-          grant.second->SetStatus(
+-              PermissionStatus::ASK,
+-              PersistedPermissionOptions::kDoNotUpdatePersistedPermission);
+-          grant_revoked = true;
+-        }
++      if (PermissionGrantImpl::UpdateGrant(origin_state.write_grants, file_path,
++                                           revoke)) {
++        grant_revoked = true;
+       }
+     }
+-    // Only update `persisted_grant_status` if the state has not already been
+-    // set via tab backgrounding.
+-    if (file_path.empty() && origin_state.persisted_grant_status !=
+-                                 PersistedGrantStatus::kBackgrounded) {
+-      origin_state.persisted_grant_status = PersistedGrantStatus::kLoaded;
+-    }
+   }
+   return grant_revoked;
+ }
+@@ -2097,26 +2135,14 @@ void ChromeFileSystemAccessPermissionContext::RevokeAllActiveGrants() {
+       origin_state.persisted_grant_status = PersistedGrantStatus::kLoaded;
+     }
+ 
+-    for (auto grant_iter = origin_state.read_grants.begin(),
+-              grant_end = origin_state.read_grants.end();
+-         grant_iter != grant_end;) {
+-      // The grant may be removed from `read_grants`, so increase the iterator
+-      // before continuing.
+-      auto& [_, grant] = *(grant_iter++);
+-      grant->SetStatus(
+-          PermissionStatus::ASK,
+-          PersistedPermissionOptions::kDoNotUpdatePersistedPermission);
+-    }
+-    for (auto grant_iter = origin_state.write_grants.begin(),
+-              grant_end = origin_state.write_grants.end();
+-         grant_iter != grant_end;) {
+-      // The grant may be removed from `write_grants`, so increase the iterator
+-      // before continuing.
+-      auto& [_, grant] = *(grant_iter++);
+-      grant->SetStatus(
++    auto all = [](const base::FilePath&) { return true; };
++    auto revoke = [](const base::FilePath&, PermissionGrantImpl& grant) {
++      grant.SetStatus(
+           PermissionStatus::ASK,
+           PersistedPermissionOptions::kDoNotUpdatePersistedPermission);
+-    }
++    };
++    PermissionGrantImpl::UpdateGrants(origin_state.read_grants, all, revoke);
++    PermissionGrantImpl::UpdateGrants(origin_state.write_grants, all, revoke);
+   }
+ }
+ 
+@@ -3145,13 +3171,13 @@ void ChromeFileSystemAccessPermissionContext::NotifyEntryRemoved(
+     updated = true;
+ 
+     // Revoke active read grants for the removed entry and its descendants.
+-    for (auto& [grant_path, grant] : origin_state.read_grants) {
+-      if (!is_path_or_descendant(grant_path)) {
+-        continue;
+-      }
+-      grant->DowngradeActiveReadGrant();
+-      origin_state.downgraded_read_paths.insert(grant_path);
+-    }
++    PermissionGrantImpl::UpdateGrants(
++        origin_state.read_grants, is_path_or_descendant,
++        [&origin_state](const base::FilePath& grant_path,
++                        PermissionGrantImpl& grant) {
++          origin_state.downgraded_read_paths.insert(grant_path);
++          grant.DowngradeActiveReadGrant();
++        });
+   }
+ 
+   if (base::FeatureList::IsEnabled(
+diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context_unittest.cc b/chrome/browser/file_system_access/chrome_file_system_access_permission_context_unittest.cc
+index 2fcc25f5e4..b35beefedc 100644
+--- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context_unittest.cc
++++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context_unittest.cc
+@@ -11,6 +11,7 @@
+ #include "base/files/file_path.h"
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
++#include "base/functional/callback.h"
+ #include "base/functional/callback_helpers.h"
+ #include "base/json/values_util.h"
+ #include "base/strings/strcat.h"
+@@ -179,6 +180,32 @@ class SelfDestructingPermissionGrantObserver
+       this};
+ };
+ 
++// Observes `grant`'s permission status and runs `callback` the first time it
++// changes.
++class CallbackPermissionGrantObserver
++    : public content::FileSystemAccessPermissionGrant::Observer {
++ public:
++  CallbackPermissionGrantObserver(
++      scoped_refptr<content::FileSystemAccessPermissionGrant> grant,
++      base::OnceClosure callback)
++      : grant_(std::move(grant)), callback_(std::move(callback)) {
++    grant_->AddObserver(this);
++  }
++
++  ~CallbackPermissionGrantObserver() override { grant_->RemoveObserver(this); }
++
++ private:
++  // FileSystemAccessPermissionGrant::Observer override.
++  void OnPermissionStatusChanged() override {
++    if (callback_) {
++      std::move(callback_).Run();
++    }
++  }
++
++  scoped_refptr<content::FileSystemAccessPermissionGrant> grant_;
++  base::OnceClosure callback_;
++};
++
+ #if BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS)
+ constexpr char kDummyDmToken[] = "dm_token";
+ 
+@@ -6138,6 +6165,145 @@ TEST_F(ChromeFileSystemAccessPermissionContextTest,
+   EXPECT_FALSE(observer);
+ }
+ 
++// Regression test for crbug.com/589895021: revoking one grant notifies an
++// observer that releases the last reference to the next grant in the map.
++TEST_F(ChromeFileSystemAccessPermissionContextTest,
++       NextGrantDestroyedOnRevokeActiveGrants) {
++  const PathInfo path_a(kTestPathInfo.path.AppendASCII("a"));
++  const PathInfo path_b(kTestPathInfo.path.AppendASCII("b"));
++  const PathInfo path_c(kTestPathInfo.path.AppendASCII("c"));
++  auto read_grant_a = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, path_a, HandleType::kFile, AccessTrigger::kOpen);
++  auto read_grant_b = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, path_b, HandleType::kFile, AccessTrigger::kOpen);
++  auto read_grant_c = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, path_c, HandleType::kFile, AccessTrigger::kOpen);
++  auto write_grant_a = permission_context()->GetWritePermissionGrant(
++      kTestOrigin, path_a, HandleType::kFile, AccessTrigger::kSave);
++  auto write_grant_b = permission_context()->GetWritePermissionGrant(
++      kTestOrigin, path_b, HandleType::kFile, AccessTrigger::kSave);
++  auto write_grant_c = permission_context()->GetWritePermissionGrant(
++      kTestOrigin, path_c, HandleType::kFile, AccessTrigger::kSave);
++  CallbackPermissionGrantObserver read_observer(
++      read_grant_a, base::BindLambdaForTesting([&] { read_grant_b.reset(); }));
++  CallbackPermissionGrantObserver write_observer(
++      write_grant_a,
++      base::BindLambdaForTesting([&] { write_grant_b.reset(); }));
++
++  EXPECT_TRUE(permission_context()->RevokeActiveGrantsForTesting(kTestOrigin));
++  EXPECT_FALSE(read_grant_b);
++  EXPECT_FALSE(write_grant_b);
++  EXPECT_EQ(read_grant_a->GetStatus(), PermissionStatus::ASK);
++  EXPECT_EQ(read_grant_c->GetStatus(), PermissionStatus::ASK);
++  EXPECT_EQ(write_grant_a->GetStatus(), PermissionStatus::ASK);
++  EXPECT_EQ(write_grant_c->GetStatus(), PermissionStatus::ASK);
++}
++
++TEST_F(ChromeFileSystemAccessPermissionContextTest,
++       NextGrantDestroyedOnRevokeActiveGrantsForPath) {
++  const PathInfo path_a(kTestPathInfo.path.AppendASCII("a"));
++  const PathInfo path_b(kTestPathInfo.path.AppendASCII("b"));
++  const PathInfo path_c(kTestPathInfo.path.AppendASCII("c"));
++  auto grant_a = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, path_a, HandleType::kFile, AccessTrigger::kOpen);
++  auto grant_b = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, path_b, HandleType::kFile, AccessTrigger::kOpen);
++  auto grant_c = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, path_c, HandleType::kFile, AccessTrigger::kOpen);
++  CallbackPermissionGrantObserver observer(
++      grant_a, base::BindLambdaForTesting([&] { grant_b.reset(); }));
++
++  EXPECT_TRUE(permission_context()->RevokeActiveGrantsForTesting(kTestOrigin,
++                                                                 path_a.path));
++  EXPECT_FALSE(grant_b);
++  EXPECT_EQ(grant_a->GetStatus(), PermissionStatus::ASK);
++  EXPECT_EQ(grant_c->GetStatus(), PermissionStatus::GRANTED);
++}
++
++TEST_F(ChromeFileSystemAccessPermissionContextTest,
++       NextGrantDestroyedOnRevokeAllActiveGrants) {
++  const PathInfo path_a(kTestPathInfo.path.AppendASCII("a"));
++  const PathInfo path_b(kTestPathInfo.path.AppendASCII("b"));
++  auto read_grant_a = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, path_a, HandleType::kFile, AccessTrigger::kOpen);
++  auto read_grant_b = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, path_b, HandleType::kFile, AccessTrigger::kOpen);
++  auto write_grant_a = permission_context()->GetWritePermissionGrant(
++      kTestOrigin, path_a, HandleType::kFile, AccessTrigger::kSave);
++  auto write_grant_b = permission_context()->GetWritePermissionGrant(
++      kTestOrigin, path_b, HandleType::kFile, AccessTrigger::kSave);
++  auto other_origin_grant = permission_context()->GetReadPermissionGrant(
++      kTestOrigin2, path_a, HandleType::kFile, AccessTrigger::kOpen);
++  CallbackPermissionGrantObserver read_observer(
++      read_grant_a, base::BindLambdaForTesting([&] { read_grant_b.reset(); }));
++  CallbackPermissionGrantObserver write_observer(
++      write_grant_a,
++      base::BindLambdaForTesting([&] { write_grant_b.reset(); }));
++
++  permission_context()->RevokeAllActiveGrants();
++  EXPECT_FALSE(read_grant_b);
++  EXPECT_FALSE(write_grant_b);
++  EXPECT_EQ(read_grant_a->GetStatus(), PermissionStatus::ASK);
++  EXPECT_EQ(write_grant_a->GetStatus(), PermissionStatus::ASK);
++  EXPECT_EQ(other_origin_grant->GetStatus(), PermissionStatus::ASK);
++}
++
++TEST_F(ChromeFileSystemAccessPermissionContextTest,
++       NextGrantDestroyedOnNotifyEntryRemoved) {
++  base::test::ScopedFeatureList feature_list;
++  feature_list.InitAndEnableFeature(
++      blink::features::kFileSystemAccessRevokeReadOnRemove);
++  const PathInfo child_a(kTestPathInfo.path.AppendASCII("a.txt"));
++  const PathInfo child_b(kTestPathInfo.path.AppendASCII("b.txt"));
++  const PathInfo child_c(kTestPathInfo.path.AppendASCII("c.txt"));
++  auto grant_a = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, child_a, HandleType::kFile, AccessTrigger::kOpen);
++  auto grant_b = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, child_b, HandleType::kFile, AccessTrigger::kOpen);
++  auto grant_c = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, child_c, HandleType::kFile, AccessTrigger::kOpen);
++  CallbackPermissionGrantObserver observer(
++      grant_a, base::BindLambdaForTesting([&] { grant_b.reset(); }));
++
++  permission_context()->NotifyEntryRemoved(kTestOrigin, kTestPathInfo);
++  EXPECT_FALSE(grant_b);
++  EXPECT_EQ(grant_a->GetStatus(), PermissionStatus::DENIED);
++  EXPECT_EQ(grant_c->GetStatus(), PermissionStatus::DENIED);
++  EXPECT_TRUE(permission_context()->IsPathInDowngradedReadPathsForTesting(
++      kTestOrigin, child_a.path));
++  EXPECT_TRUE(permission_context()->IsPathInDowngradedReadPathsForTesting(
++      kTestOrigin, child_c.path));
++}
++
++// Regression test for crbug.com/589895021: revoking one grant notifies an
++// observer that replaces the next grant in the map.
++TEST_F(ChromeFileSystemAccessPermissionContextTest,
++       NextGrantReplacedOnRevokeActiveGrants) {
++  const PathInfo path_a(kTestPathInfo.path.AppendASCII("a"));
++  const PathInfo path_b(kTestPathInfo.path.AppendASCII("b"));
++  auto grant_a = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, path_a, HandleType::kFile, AccessTrigger::kOpen);
++  auto file_grant_b = permission_context()->GetReadPermissionGrant(
++      kTestOrigin, path_b, HandleType::kFile, AccessTrigger::kOpen);
++  // Requesting a directory grant for `path_b` replaces its file grant, which
++  // is set to `DENIED` and removed from the map.
++  scoped_refptr<content::FileSystemAccessPermissionGrant> dir_grant_b;
++  CallbackPermissionGrantObserver observer(
++      grant_a, base::BindLambdaForTesting([&] {
++        dir_grant_b = permission_context()->GetReadPermissionGrant(
++            kTestOrigin, path_b, HandleType::kDirectory,
++            AccessTrigger::kDragAndDrop);
++        EXPECT_EQ(dir_grant_b->GetStatus(), PermissionStatus::GRANTED);
++      }));
++
++  EXPECT_TRUE(permission_context()->RevokeActiveGrantsForTesting(kTestOrigin));
++  ASSERT_TRUE(dir_grant_b);
++  EXPECT_EQ(grant_a->GetStatus(), PermissionStatus::ASK);
++  EXPECT_EQ(dir_grant_b->GetStatus(), PermissionStatus::ASK);
++  // The map no longer tracks the replaced grant, so it must stay `DENIED`.
++  EXPECT_EQ(file_grant_b->GetStatus(), PermissionStatus::DENIED);
++}
++
+ #if BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS)
+ 
+ TEST_F(ChromeFileSystemAccessPermissionContextTest,
+-- 
+2.43.0
+

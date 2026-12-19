@@ -1,0 +1,128 @@
+From 5ae10ea658922ef3358fc2dc0cc82447a8114a92 Mon Sep 17 00:00:00 2001
+From: David Awogbemila <awogbemila@chromium.org>
+Date: Mon, 7 Dec 2026 09:08:17 -0800
+Subject: [PATCH] [M156] [animation-trigger] Copy document triggers before
+ iterating them
+
+Original change's description:
+> [animation-trigger] Copy document triggers before iterating them
+>
+> This CL fixes a use-after-free in animation triggers. A document's
+> triggers were iterated in place, on the assumption that acting on a
+> trigger cannot create new triggers. But setting up a trigger on the
+> compositor can resolve style-dependent offsets, which can force a
+> style update that creates triggers. Adding those to the set being
+> iterated can free the storage that the iteration is still reading.
+> The triggers are now copied before they are iterated.
+>
+> Bug: 584278375
+> Change-Id: I019ef007ae12007632438952c8e7bc599226767d
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8840351
+> Reviewed-by: Kevin Ellis <kevers@chromium.org>
+> Commit-Queue: David A <awogbemila@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1755945}
+
+(cherry picked from commit d0465f127fe7ca987015fc8e8055f4a85c2ea802)
+
+Bug: 592051165,584278375
+Change-Id: I019ef007ae12007632438952c8e7bc599226767d
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8886654
+Commit-Queue: David A <awogbemila@chromium.org>
+Reviewed-by: Kevin Ellis <kevers@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2618}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+
+[FlyWeb 156] Official M156 merge that replaces the hand-made adaptation
+siguiente-4/chromium/0024 (8154 cc99242d). Its document_animations.cc hunk
+is identical to 0024 and is already in the tree, so it is left out here;
+this patch carries the rest of the merge: GetTriggersForTesting() and the
+regression test.
+---
+ .../core/animation/document_animations.h      |  4 ++
+ .../animation/document_animations_test.cc     | 43 +++++++++++++++++++
+ 2 files changed, 47 insertions(+)
+
+diff --git a/third_party/blink/renderer/core/animation/document_animations.h b/third_party/blink/renderer/core/animation/document_animations.h
+index 2e1e47b810..06a605c396 100644
+--- a/third_party/blink/renderer/core/animation/document_animations.h
++++ b/third_party/blink/renderer/core/animation/document_animations.h
+@@ -117,6 +117,10 @@ class CORE_EXPORT DocumentAnimations final
+       const {
+     return timelines_;
+   }
++  const HeapHashSet<WeakMember<AnimationTrigger>>& GetTriggersForTesting()
++      const {
++    return triggers_;
++  }
+ 
+   using TriggerAttachmentMap =
+       HeapHashMap<Member<const TriggerScopedName>,
+diff --git a/third_party/blink/renderer/core/animation/document_animations_test.cc b/third_party/blink/renderer/core/animation/document_animations_test.cc
+index c11e683c20..37d6f402cc 100644
+--- a/third_party/blink/renderer/core/animation/document_animations_test.cc
++++ b/third_party/blink/renderer/core/animation/document_animations_test.cc
+@@ -8,6 +8,8 @@
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "third_party/blink/renderer/core/animation/animation_timeline.h"
++#include "third_party/blink/renderer/core/animation/document_timeline.h"
++#include "third_party/blink/renderer/core/animation/timeline_trigger.h"
+ #include "third_party/blink/renderer/core/frame/frame_test_helpers.h"
+ #include "third_party/blink/renderer/core/frame/web_local_frame_impl.h"
+ #include "third_party/blink/renderer/core/testing/core_unit_test_helper.h"
+@@ -42,6 +44,13 @@ class MockAnimationTimeline : public AnimationTimeline {
+   MOCK_METHOD0(CurrentTimeInternal, std::optional<base::TimeDelta>());
+ };
+ 
++class MockTimelineTrigger : public TimelineTrigger {
++ public:
++  MockTimelineTrigger() : TimelineTrigger(/*ranges=*/nullptr) {}
++
++  MOCK_METHOD(void, CreateCompositorTrigger, (), (override));
++};
++
+ class DocumentAnimationsTest : public RenderingTest {
+  protected:
+   DocumentAnimationsTest()
+@@ -166,4 +175,38 @@ TEST_F(DocumentAnimationsTest, UpdateAnimationsUpdatesAllTimelines) {
+   EXPECT_EQ(5u, host->MainThreadAnimationsCount());
+ }
+ 
++// Regression test for crbug.com/584278375: adding new triggers while updating
++// compositor triggers must not invalidate iteration over the document's
++// triggers set.
++TEST_F(DocumentAnimationsTest,
++       UpdateCompositorAnimationTriggersAllowsTriggerAdditionDuringUpdate) {
++  DocumentAnimations& document_animations = document->GetDocumentAnimations();
++  // AnimationTrigger::UpdateCompositorTrigger() only creates compositor
++  // triggers for triggers that have animations.
++  Animation* animation = document->Timeline().Play(nullptr);
++  auto add_trigger = [&]() {
++    auto* trigger = MakeGarbageCollected<MockTimelineTrigger>();
++    trigger->UpdateBehaviorMap(*animation, AnimationTrigger::Behavior::kPlay,
++                               AnimationTrigger::Behavior::kPause);
++    document_animations.AddAnimationTrigger(*trigger);
++    return trigger;
++  };
++  MockTimelineTrigger* trigger1 = add_trigger();
++  MockTimelineTrigger* trigger2 = add_trigger();
++
++  HeapVector<Member<MockTimelineTrigger>> added_triggers;
++  EXPECT_CALL(*trigger1, CreateCompositorTrigger()).WillOnce([&]() {
++    for (int i = 0; i < 64; ++i) {
++      MockTimelineTrigger* added = add_trigger();
++      EXPECT_CALL(*added, CreateCompositorTrigger()).Times(0);
++      added_triggers.push_back(added);
++    }
++  });
++  EXPECT_CALL(*trigger2, CreateCompositorTrigger());
++
++  document_animations.UpdateCompositorAnimationTriggers(
++      document->View()->GetPaintArtifactCompositor());
++  EXPECT_EQ(66u, document_animations.GetTriggersForTesting().size());
++}
++
+ }  // namespace blink
+-- 
+2.43.0
+

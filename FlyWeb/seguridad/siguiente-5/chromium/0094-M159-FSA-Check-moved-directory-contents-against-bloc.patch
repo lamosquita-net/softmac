@@ -1,0 +1,749 @@
+From 100df9b9371e9070c0f8050acc139db6cc0970a1 Mon Sep 17 00:00:00 2001
+From: Ming-Ying Chung <mych@chromium.org>
+Date: Fri, 4 Dec 2026 04:00:05 +0000
+Subject: [PATCH] [M159] [FSA] Check moved directory contents against blocklist
+
+Original change's description:
+> [FSA] Check moved directory contents against blocklist
+>
+> Moving or renaming a directory handle checks only the destination
+> directory against the sensitive entry blocklist, even though the move
+> relocates every entry under it. Blocking `.git` itself [1] closed the
+> direct rename onto it, but allowlisted subdirectories such as
+> `.git/refs` or `.git/objects` still accept moved directories carrying
+> blocked descendants.
+>
+> After confirming the source directory under the move locks, list its
+> descendants one directory at a time on a blocking thread, without
+> descending into links, and check each destination path with
+> `AccessTrigger::kProgrammaticWrite`, behind
+> `kFileSystemAccessWriteBlocklistCheck`. A blocked entry, an incomplete
+> listing, or a source that cannot be listed by path fails the move with
+> `kInvalidArgument`.
+>
+> Source paths are left to the `remove()` and move-source checks in [2].
+> `GetDescendants()` lists a tree once as relative paths, so whichever CL
+> lands second can check both paths of each entry in one walk.
+>
+> [1]: https://crrev.com/c/8672999
+> [2]: https://crrev.com/c/8866649
+>
+> Bug: 580389132
+> Test: content_unittests --gtest_filter=*FileSystemAccess*
+> Test: browser_tests --gtest_filter=ChromeFileSystemAccessPermissionContextBrowserTest.*
+> Change-Id: Ia23cd5d02b5bd2f81fbd89e43253c5656a6a6964
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8870171
+> Commit-Queue: Ming-Ying Chung <mych@chromium.org>
+> Reviewed-by: Eriko Kurimoto <elkurin@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1758613}
+
+(cherry picked from commit cdc0603dae0d43157ec5ebf4996108b0dfcaadcd)
+
+Bug: 592897488,580389132
+Change-Id: Ia23cd5d02b5bd2f81fbd89e43253c5656a6a6964
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8895888
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Commit-Queue: Ming-Ying Chung <mych@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8154@{#2540}
+Cr-Branched-From: 5abc82b75a12aba2070f008c93349d463e81dc10-refs/heads/main@{#1739869}
+---
+ ...m_access_permission_context_browsertest.cc |  87 +++++-
+ ...m_access_directory_handle_impl_unittest.cc | 288 +++++++++++++++++-
+ .../file_system_access_handle_base.cc         | 215 +++++++++++++
+ .../file_system_access_handle_base.h          |  10 +
+ 4 files changed, 598 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/file_system_access/chrome_file_system_access_permission_context_browsertest.cc b/chrome/browser/file_system_access/chrome_file_system_access_permission_context_browsertest.cc
+index 93c0ef9ffa..8ce5cda40b 100644
+--- a/chrome/browser/file_system_access/chrome_file_system_access_permission_context_browsertest.cc
++++ b/chrome/browser/file_system_access/chrome_file_system_access_permission_context_browsertest.cc
+@@ -319,7 +319,9 @@ class ChromeFileSystemAccessPermissionContextBrowserTest
+   ChromeFileSystemAccessPermissionContextBrowserTest() {
+     scoped_feature_list_.InitWithFeatures(
+         {features::kFileSystemAccessPersistentPermissions,
+-         features::kFileSystemAccessMoveWithOverwrite},
++         features::kFileSystemAccessMoveWithOverwrite,
++         // Exposes `move()` on directory handles.
++         blink::features::kFileSystemAccessAPIExperimental},
+         {});
+   }
+   ~ChromeFileSystemAccessPermissionContextBrowserTest() override = default;
+@@ -832,6 +834,89 @@ IN_PROC_BROWSER_TEST_F(ChromeFileSystemAccessPermissionContextBrowserTest,
+   EXPECT_TRUE(base::PathExists(test_dir.AppendASCII("probe.txt")));
+ }
+ 
++// Verifies that moving a directory checks each descendant's destination path
++// against the blocklist. `.git/refs/<name>` is allowlisted so the destination
++// kSave check passes, while a nested `.git` inside `nested.d` is rejected as a
++// descendant. Likewise, `.git/objects` itself is allowlisted, so only the
++// descendant check rejects turning the page-writable `info/alternates` into
++// blocked `.git/objects/info/alternates`.
++IN_PROC_BROWSER_TEST_F(ChromeFileSystemAccessPermissionContextBrowserTest,
++                       GitDirectoryMoveChecksDescendants) {
++  base::ScopedAllowBlockingForTesting allow_blocking;
++
++  const base::FilePath test_dir = temp_dir().GetPath().AppendASCII("test");
++  const base::FilePath git_dir =
++      test_dir.AppendASCII("repo").AppendASCII(".git");
++  const base::FilePath refs_dir = git_dir.AppendASCII("refs");
++  ASSERT_TRUE(base::CreateDirectory(refs_dir));
++
++  const base::FilePath nested_git_dir =
++      test_dir.AppendASCII("nested.d").AppendASCII(".git");
++  ASSERT_TRUE(base::CreateDirectory(nested_git_dir));
++  const base::FilePath nested_config = nested_git_dir.AppendASCII("config");
++  ASSERT_TRUE(base::WriteFile(nested_config, "[core]\n"));
++
++  const base::FilePath alt_info_dir =
++      test_dir.AppendASCII("alt").AppendASCII("info");
++  ASSERT_TRUE(base::CreateDirectory(alt_info_dir));
++  const base::FilePath alt_alternates = alt_info_dir.AppendASCII("alternates");
++  ASSERT_TRUE(base::WriteFile(alt_alternates, "/tmp\n"));
++
++  const base::FilePath heads_dir = test_dir.AppendASCII("heads.d");
++  ASSERT_TRUE(base::CreateDirectory(heads_dir));
++  ASSERT_TRUE(base::WriteFile(heads_dir.AppendASCII("main"), "ref\n"));
++
++  const GURL url = embedded_test_server()->GetURL("/empty.html");
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), url));
++
++  base::ScopedClosureRunner reset_dialog_factory(
++      base::BindOnce([]() { ui::SelectFileDialog::SetFactory(nullptr); }));
++  ASSERT_NO_FATAL_FAILURE(PickDirectoryAsDirHandle(test_dir));
++
++  auto move_into_refs = [&](std::string_view dir_name) {
++    const std::string script = content::JsReplace(
++        R"((async () => {
++          try {
++            const repo = await self.dirHandle.getDirectoryHandle('repo');
++            const git = await repo.getDirectoryHandle('.git');
++            const refs = await git.getDirectoryHandle('refs');
++            const src = await self.dirHandle.getDirectoryHandle($1);
++            await src.move(refs);
++            return 'ALLOWED';
++          } catch (e) {
++            return 'BLOCKED: ' + e.name;
++          }
++        })())",
++        dir_name);
++    return content::EvalJs(GetWebContents(), script).ExtractString();
++  };
++
++  EXPECT_EQ(move_into_refs("nested.d"), "BLOCKED: TypeError");
++  EXPECT_TRUE(base::PathExists(nested_config));
++  EXPECT_FALSE(base::PathExists(refs_dir.AppendASCII("nested.d")));
++
++  const std::string move_alt_into_git = R"((async () => {
++    try {
++      const repo = await self.dirHandle.getDirectoryHandle('repo');
++      const git = await repo.getDirectoryHandle('.git');
++      const src = await self.dirHandle.getDirectoryHandle('alt');
++      await src.move(git, 'objects');
++      return 'ALLOWED';
++    } catch (e) {
++      return 'BLOCKED: ' + e.name;
++    }
++  })())";
++  EXPECT_EQ(
++      content::EvalJs(GetWebContents(), move_alt_into_git).ExtractString(),
++      "BLOCKED: TypeError");
++  EXPECT_TRUE(base::PathExists(alt_alternates));
++  EXPECT_FALSE(base::PathExists(git_dir.AppendASCII("objects")));
++
++  EXPECT_EQ(move_into_refs("heads.d"), "ALLOWED");
++  EXPECT_TRUE(
++      base::PathExists(refs_dir.AppendASCII("heads.d").AppendASCII("main")));
++}
++
+ // Tests that renaming a file to a destination with a pre-existing permission
+ // grant should work correctly.
+ IN_PROC_BROWSER_TEST_F(ChromeFileSystemAccessPermissionContextBrowserTest,
+diff --git a/content/browser/file_system_access/file_system_access_directory_handle_impl_unittest.cc b/content/browser/file_system_access/file_system_access_directory_handle_impl_unittest.cc
+index a15a6dbd83..9dca0cba3e 100644
+--- a/content/browser/file_system_access/file_system_access_directory_handle_impl_unittest.cc
++++ b/content/browser/file_system_access/file_system_access_directory_handle_impl_unittest.cc
+@@ -50,6 +50,10 @@
+ #include "base/test/android/content_uri_test_utils.h"
+ #endif
+ 
++#if BUILDFLAG(IS_POSIX)
++#include <unistd.h>
++#endif
++
+ namespace content {
+ namespace {
+ using storage::FileSystemURL;
+@@ -293,7 +297,26 @@ class FileSystemAccessDirectoryHandleImplPermissionTestBase
+ };
+ 
+ class FileSystemAccessDirectoryHandleImplTest
+-    : public FileSystemAccessDirectoryHandleImplTestBase {};
++    : public FileSystemAccessDirectoryHandleImplTestBase {
++ protected:
++  blink::mojom::FileSystemAccessErrorPtr MoveDirectory(
++      const base::FilePath& source_dir,
++      const base::FilePath& dest_dir,
++      const std::string& new_name) {
++    auto dest_dir_handle =
++        GetHandleWithPermissions(dest_dir, /*read=*/true, /*write=*/true);
++    auto handle =
++        GetHandleWithPermissions(source_dir, /*read=*/true, /*write=*/true);
++
++    mojo::PendingRemote<blink::mojom::FileSystemAccessTransferToken> dest_token;
++    manager_->CreateTransferToken(*dest_dir_handle,
++                                  dest_token.InitWithNewPipeAndPassReceiver());
++
++    base::test::TestFuture<blink::mojom::FileSystemAccessErrorPtr> future;
++    handle->Move(std::move(dest_token), new_name, future.GetCallback());
++    return future.Take();
++  }
++};
+ 
+ TEST_F(FileSystemAccessDirectoryHandleImplTest, GetEntries) {
+   constexpr const char* kSafeNames[] = {"a", "a.txt", "My Computer", "lnk.txt",
+@@ -994,6 +1017,269 @@ TEST_F(FileSystemAccessDirectoryHandleImplTest, MoveSourceReplacedByFileFails) {
+   EXPECT_FALSE(base::PathExists(moved_dir));
+ }
+ 
++TEST_F(FileSystemAccessDirectoryHandleImplTest,
++       MoveChecksDescendantsAtDestination) {
++  base::FilePath source_dir = dir_.GetPath().AppendASCII("source.d");
++  base::FilePath source_sub_dir = source_dir.AppendASCII("sub");
++  ASSERT_TRUE(base::CreateDirectory(source_sub_dir));
++  ASSERT_TRUE(base::WriteFile(source_sub_dir.AppendASCII("file.txt"), "data"));
++
++  base::FilePath dest_dir = dir_.GetPath().AppendASCII("dest");
++  ASSERT_TRUE(base::CreateDirectory(dest_dir));
++  base::FilePath moved_dir = dest_dir.AppendASCII("moved.d");
++
++  testing::Expectation save_check =
++      EXPECT_CALL(permission_context_,
++                  ConfirmSensitiveEntryAccess_(
++                      test_src_storage_key_.origin(), PathInfo(moved_dir),
++                      HandleType::kDirectory, AccessTrigger::kSave,
++                      kBindingContext.frame_id, _))
++          .WillOnce(
++              base::test::RunOnceCallback<5>(SensitiveEntryResult::kAllowed));
++  EXPECT_CALL(
++      permission_context_,
++      ConfirmSensitiveEntryAccess_(
++          test_src_storage_key_.origin(),
++          PathInfo(moved_dir.AppendASCII("sub")), HandleType::kDirectory,
++          AccessTrigger::kProgrammaticWrite, kBindingContext.frame_id, _))
++      .After(save_check)
++      .WillOnce(base::test::RunOnceCallback<5>(SensitiveEntryResult::kAllowed));
++  EXPECT_CALL(
++      permission_context_,
++      ConfirmSensitiveEntryAccess_(
++          test_src_storage_key_.origin(),
++          PathInfo(moved_dir.AppendASCII("sub").AppendASCII("file.txt")),
++          HandleType::kFile, AccessTrigger::kProgrammaticWrite,
++          kBindingContext.frame_id, _))
++      .After(save_check)
++      .WillOnce(base::test::RunOnceCallback<5>(SensitiveEntryResult::kAllowed));
++  EXPECT_CALL(permission_context_,
++              NotifyEntryMoved(test_src_storage_key_.origin(),
++                               PathInfo(source_dir), PathInfo(moved_dir)));
++
++  EXPECT_EQ(
++      MoveDirectory(source_dir, dest_dir, moved_dir.BaseName().AsUTF8Unsafe())
++          ->status,
++      blink::mojom::FileSystemAccessStatus::kOk);
++  EXPECT_TRUE(
++      base::PathExists(moved_dir.AppendASCII("sub").AppendASCII("file.txt")));
++  EXPECT_FALSE(base::PathExists(source_dir));
++}
++
++TEST_F(FileSystemAccessDirectoryHandleImplTest,
++       RenameFailsWhenDescendantIsBlocked) {
++  base::FilePath source_dir = dir_.GetPath().AppendASCII("staging.git");
++  ASSERT_TRUE(base::CreateDirectory(source_dir));
++  base::FilePath source_config = source_dir.AppendASCII("config");
++  ASSERT_TRUE(base::WriteFile(source_config, "[core]\n"));
++  base::FilePath renamed_dir = dir_.GetPath().AppendASCII(".git");
++
++  auto handle =
++      GetHandleWithPermissions(source_dir, /*read=*/true, /*write=*/true);
++
++  EXPECT_CALL(permission_context_, GetReadPermissionGrant)
++      .WillOnce(testing::Return(allow_grant_));
++  EXPECT_CALL(permission_context_, GetWritePermissionGrant)
++      .WillOnce(testing::Return(allow_grant_));
++  testing::Expectation save_check =
++      EXPECT_CALL(permission_context_,
++                  ConfirmSensitiveEntryAccess_(
++                      test_src_storage_key_.origin(), PathInfo(renamed_dir),
++                      HandleType::kDirectory, AccessTrigger::kSave,
++                      kBindingContext.frame_id, _))
++          .WillOnce(
++              base::test::RunOnceCallback<5>(SensitiveEntryResult::kAllowed));
++  EXPECT_CALL(
++      permission_context_,
++      ConfirmSensitiveEntryAccess_(
++          test_src_storage_key_.origin(),
++          PathInfo(renamed_dir.AppendASCII("config")), HandleType::kFile,
++          AccessTrigger::kProgrammaticWrite, kBindingContext.frame_id, _))
++      .After(save_check)
++      .WillOnce(base::test::RunOnceCallback<5>(SensitiveEntryResult::kAbort));
++
++  base::test::TestFuture<blink::mojom::FileSystemAccessErrorPtr> future;
++  handle->Rename(renamed_dir.BaseName().AsUTF8Unsafe(), future.GetCallback());
++  EXPECT_EQ(future.Get()->status,
++            blink::mojom::FileSystemAccessStatus::kInvalidArgument);
++  EXPECT_TRUE(base::PathExists(source_config));
++  EXPECT_FALSE(base::PathExists(renamed_dir));
++}
++
++TEST_F(FileSystemAccessDirectoryHandleImplTest,
++       MoveSkipsDescendantChecksWithoutWriteBlocklistCheck) {
++  base::test::ScopedFeatureList scoped_feature_list;
++  scoped_feature_list.InitAndDisableFeature(
++      features::kFileSystemAccessWriteBlocklistCheck);
++
++  base::FilePath source_dir = dir_.GetPath().AppendASCII("source.d");
++  base::FilePath source_sub_dir = source_dir.AppendASCII("sub");
++  ASSERT_TRUE(base::CreateDirectory(source_sub_dir));
++  ASSERT_TRUE(base::WriteFile(source_sub_dir.AppendASCII("file.txt"), "data"));
++
++  base::FilePath dest_dir = dir_.GetPath().AppendASCII("dest");
++  ASSERT_TRUE(base::CreateDirectory(dest_dir));
++  base::FilePath moved_dir = dest_dir.AppendASCII("moved.d");
++
++  EXPECT_CALL(permission_context_,
++              ConfirmSensitiveEntryAccess_(
++                  test_src_storage_key_.origin(), PathInfo(moved_dir),
++                  HandleType::kDirectory, AccessTrigger::kSave,
++                  kBindingContext.frame_id, _))
++      .WillOnce(base::test::RunOnceCallback<5>(SensitiveEntryResult::kAllowed));
++  EXPECT_CALL(permission_context_,
++              ConfirmSensitiveEntryAccess_(
++                  _, _, _, AccessTrigger::kProgrammaticWrite, _, _))
++      .Times(0);
++  EXPECT_CALL(permission_context_,
++              NotifyEntryMoved(test_src_storage_key_.origin(),
++                               PathInfo(source_dir), PathInfo(moved_dir)));
++
++  EXPECT_EQ(
++      MoveDirectory(source_dir, dest_dir, moved_dir.BaseName().AsUTF8Unsafe())
++          ->status,
++      blink::mojom::FileSystemAccessStatus::kOk);
++  EXPECT_TRUE(
++      base::PathExists(moved_dir.AppendASCII("sub").AppendASCII("file.txt")));
++  EXPECT_FALSE(base::PathExists(source_dir));
++}
++
++TEST_F(FileSystemAccessDirectoryHandleImplTest, MoveFromExternalPathFails) {
++  storage::ExternalMountPoints* mount_points =
++      storage::ExternalMountPoints::GetSystemInstance();
++  constexpr char kMountName[] = "ext_move_test_mount";
++  mount_points->RevokeFileSystem(kMountName);
++  ASSERT_TRUE(mount_points->RegisterFileSystem(
++      kMountName, storage::kFileSystemTypeTest,
++      storage::FileSystemMountOption(), base::FilePath()));
++  base::ScopedClosureRunner revoke_mount(base::BindOnce(
++      base::IgnoreResult(&storage::ExternalMountPoints::RevokeFileSystem),
++      base::Unretained(mount_points), kMountName));
++
++  base::FilePath virtual_root = mount_points->CreateVirtualRootPath(kMountName);
++  storage::FileSystemURL source_url = manager_->CreateFileSystemURLFromPath(
++      PathInfo(PathType::kExternal, virtual_root.AppendASCII("source.d")));
++  ASSERT_EQ(base::File::FILE_OK, storage::AsyncFileTestHelper::CreateDirectory(
++                                     file_system_context_.get(), source_url));
++  auto handle = std::make_unique<FileSystemAccessDirectoryHandleImpl>(
++      manager_.get(), kBindingContext, source_url,
++      FileSystemAccessManagerImpl::SharedHandleState(allow_grant_,
++                                                     allow_grant_));
++
++  base::FilePath dest_dir = dir_.GetPath().AppendASCII("dest");
++  ASSERT_TRUE(base::CreateDirectory(dest_dir));
++  base::FilePath moved_dir = dest_dir.AppendASCII("moved.d");
++  auto dest_dir_handle =
++      GetHandleWithPermissions(dest_dir, /*read=*/true, /*write=*/true);
++
++  EXPECT_CALL(permission_context_,
++              ConfirmSensitiveEntryAccess_(
++                  test_src_storage_key_.origin(), PathInfo(moved_dir),
++                  HandleType::kDirectory, AccessTrigger::kSave,
++                  kBindingContext.frame_id, _))
++      .WillOnce(base::test::RunOnceCallback<5>(SensitiveEntryResult::kAllowed));
++
++  mojo::PendingRemote<blink::mojom::FileSystemAccessTransferToken> dest_token;
++  manager_->CreateTransferToken(*dest_dir_handle,
++                                dest_token.InitWithNewPipeAndPassReceiver());
++
++  base::test::TestFuture<blink::mojom::FileSystemAccessErrorPtr> future;
++  handle->Move(std::move(dest_token), moved_dir.BaseName().AsUTF8Unsafe(),
++               future.GetCallback());
++  EXPECT_EQ(future.Get()->status,
++            blink::mojom::FileSystemAccessStatus::kInvalidArgument);
++  EXPECT_TRUE(storage::AsyncFileTestHelper::DirectoryExists(
++      file_system_context_.get(), source_url));
++  EXPECT_FALSE(base::PathExists(moved_dir));
++}
++
++#if BUILDFLAG(IS_POSIX)
++TEST_F(FileSystemAccessDirectoryHandleImplTest,
++       MoveChecksSymlinkDescendantAsFile) {
++  base::FilePath target_dir = dir_.GetPath().AppendASCII("target");
++  ASSERT_TRUE(base::CreateDirectory(target_dir));
++  ASSERT_TRUE(base::WriteFile(target_dir.AppendASCII("inner.txt"), "secret"));
++
++  base::FilePath source_dir = dir_.GetPath().AppendASCII("source.d");
++  ASSERT_TRUE(base::CreateDirectory(source_dir));
++  ASSERT_TRUE(
++      base::CreateSymbolicLink(target_dir, source_dir.AppendASCII("link")));
++
++  base::FilePath dest_dir = dir_.GetPath().AppendASCII("dest");
++  ASSERT_TRUE(base::CreateDirectory(dest_dir));
++  base::FilePath moved_dir = dest_dir.AppendASCII("moved.d");
++
++  testing::Expectation save_check =
++      EXPECT_CALL(permission_context_,
++                  ConfirmSensitiveEntryAccess_(
++                      test_src_storage_key_.origin(), PathInfo(moved_dir),
++                      HandleType::kDirectory, AccessTrigger::kSave,
++                      kBindingContext.frame_id, _))
++          .WillOnce(
++              base::test::RunOnceCallback<5>(SensitiveEntryResult::kAllowed));
++  EXPECT_CALL(
++      permission_context_,
++      ConfirmSensitiveEntryAccess_(
++          test_src_storage_key_.origin(),
++          PathInfo(moved_dir.AppendASCII("link")), HandleType::kFile,
++          AccessTrigger::kProgrammaticWrite, kBindingContext.frame_id, _))
++      .After(save_check)
++      .WillOnce(base::test::RunOnceCallback<5>(SensitiveEntryResult::kAllowed));
++  EXPECT_CALL(permission_context_,
++              NotifyEntryMoved(test_src_storage_key_.origin(),
++                               PathInfo(source_dir), PathInfo(moved_dir)));
++
++  EXPECT_EQ(
++      MoveDirectory(source_dir, dest_dir, moved_dir.BaseName().AsUTF8Unsafe())
++          ->status,
++      blink::mojom::FileSystemAccessStatus::kOk);
++  EXPECT_TRUE(base::IsLink(moved_dir.AppendASCII("link")));
++  EXPECT_TRUE(base::PathExists(target_dir.AppendASCII("inner.txt")));
++  EXPECT_FALSE(base::PathExists(source_dir));
++}
++
++TEST_F(FileSystemAccessDirectoryHandleImplTest,
++       MoveFailsWhenDescendantCannotBeListed) {
++  if (geteuid() == 0) {
++    GTEST_SKIP() << "Root ignores directory permission bits.";
++  }
++
++  for (int mode : {0000, 0400}) {
++    SCOPED_TRACE(mode == 0000 ? "0000" : "0400");
++
++    base::FilePath source_dir = dir_.GetPath().AppendASCII("source.d");
++    base::FilePath locked_dir = source_dir.AppendASCII("locked");
++    ASSERT_TRUE(base::CreateDirectory(locked_dir));
++    ASSERT_TRUE(base::WriteFile(locked_dir.AppendASCII("file.txt"), "data"));
++    ASSERT_TRUE(base::SetPosixFilePermissions(locked_dir, mode));
++    base::ScopedClosureRunner restore_permissions(base::BindOnce(
++        [](const base::FilePath& path) {
++          EXPECT_TRUE(base::SetPosixFilePermissions(path, 0700));
++        },
++        locked_dir));
++
++    base::FilePath dest_dir = dir_.GetPath().AppendASCII("dest");
++    ASSERT_TRUE(base::CreateDirectory(dest_dir));
++    base::FilePath moved_dir = dest_dir.AppendASCII("moved.d");
++
++    EXPECT_CALL(permission_context_,
++                ConfirmSensitiveEntryAccess_(
++                    test_src_storage_key_.origin(), PathInfo(moved_dir),
++                    HandleType::kDirectory, AccessTrigger::kSave,
++                    kBindingContext.frame_id, _))
++        .WillOnce(
++            base::test::RunOnceCallback<5>(SensitiveEntryResult::kAllowed));
++
++    EXPECT_EQ(
++        MoveDirectory(source_dir, dest_dir, moved_dir.BaseName().AsUTF8Unsafe())
++            ->status,
++        blink::mojom::FileSystemAccessStatus::kInvalidArgument);
++    EXPECT_TRUE(base::PathExists(source_dir));
++    EXPECT_FALSE(base::PathExists(moved_dir));
++  }
++}
++#endif  // BUILDFLAG(IS_POSIX)
++
+ // Tests for `FileSystemAccessDirectoryHandleImpl::Remove()`.
+ class FileSystemAccessDirectoryHandleImplRemoveTest
+     : public FileSystemAccessDirectoryHandleImplPermissionTestBase,
+diff --git a/content/browser/file_system_access/file_system_access_handle_base.cc b/content/browser/file_system_access/file_system_access_handle_base.cc
+index dfd943f033..6868f89d62 100644
+--- a/content/browser/file_system_access/file_system_access_handle_base.cc
++++ b/content/browser/file_system_access/file_system_access_handle_base.cc
+@@ -5,17 +5,23 @@
+ #include "content/browser/file_system_access/file_system_access_handle_base.h"
+ 
+ #include <memory>
++#include <optional>
++#include <utility>
+ #include <vector>
+ 
+ #include "base/barrier_callback.h"
+ #include "base/base_paths.h"
+ #include "base/feature_list.h"
++#include "base/files/file_enumerator.h"
+ #include "base/files/file_path.h"
++#include "base/files/file_util.h"
+ #include "base/files/safe_base_name.h"
+ #include "base/functional/bind.h"
+ #include "base/path_service.h"
+ #include "base/strings/strcat.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "base/task/sequenced_task_runner.h"
++#include "base/task/thread_pool.h"
+ #include "content/browser/file_system_access/features.h"
+ #include "content/browser/file_system_access/file_system_access_directory_handle_impl.h"
+ #include "content/browser/file_system_access/file_system_access_error.h"
+@@ -45,6 +51,158 @@ std::string GetURLDisplayName(const storage::FileSystemURL& url) {
+   return base::UTF16ToUTF8(url.path().BaseName().LossyDisplayName());
+ }
+ 
++using HandleType = FileSystemAccessPermissionContext::HandleType;
++using EntryList = std::vector<std::pair<base::FilePath, HandleType>>;
++
++// Returns whether the sensitive entry blocklist matches `url` by its path. It
++// never matches external paths, and it matches Android content URIs by their
++// provider, which a move does not change.
++bool IsMatchedByPath(const storage::FileSystemURL& url) {
++  return url.type() == storage::kFileSystemTypeLocal
++#if BUILDFLAG(IS_ANDROID)
++         && !url.path().IsContentUri()
++#endif
++      ;
++}
++
++// Lists the entries under `dir` as paths relative to it with handle types, or
++// returns std::nullopt if any entry cannot be listed, so that none escapes a
++// check. Walks one directory at a time instead of using a recursive
++// base::FileEnumerator, which silently skips subtrees it cannot inspect, such
++// as OneDrive placeholders on Windows. Must run on a blocking thread.
++std::optional<EntryList> GetDescendants(const base::FilePath& dir) {
++  int file_type =
++      base::FileEnumerator::FILES | base::FileEnumerator::DIRECTORIES;
++#if BUILDFLAG(IS_POSIX) || BUILDFLAG(IS_FUCHSIA)
++  file_type |= base::FileEnumerator::SHOW_SYM_LINKS;
++#endif
++  EntryList descendants;
++  std::vector<base::FilePath> pending_dirs = {dir};
++  while (!pending_dirs.empty()) {
++    const base::FilePath current_dir = std::move(pending_dirs.back());
++    pending_dirs.pop_back();
++    base::FileEnumerator enumerator(
++        current_dir, /*recursive=*/false, file_type,
++        base::FilePath::StringType(),
++        base::FileEnumerator::FolderSearchPolicy::ALL,
++        base::FileEnumerator::ErrorPolicy::STOP_ENUMERATION);
++    // Read only by the POSIX check below.
++    [[maybe_unused]] size_t entry_count = 0;
++    for (base::FilePath path = enumerator.Next(); !path.empty();
++         path = enumerator.Next()) {
++      ++entry_count;
++      // List links as files instead of descending into them: a move carries the
++      // link, not its target.
++      const bool is_directory =
++          enumerator.GetInfo().IsDirectory() && !base::IsLink(path);
++      base::FilePath relative_path;
++      if (!dir.AppendRelativePath(path, &relative_path)) {
++        return std::nullopt;
++      }
++      descendants.emplace_back(
++          std::move(relative_path),
++          is_directory ? HandleType::kDirectory : HandleType::kFile);
++      if (is_directory) {
++        pending_dirs.push_back(std::move(path));
++      }
++    }
++    if (enumerator.GetError() != base::File::FILE_OK) {
++      return std::nullopt;
++    }
++#if BUILDFLAG(IS_POSIX) || BUILDFLAG(IS_FUCHSIA)
++    // Even with STOP_ENUMERATION, the enumerator skips entries it cannot
++    // lstat(), such as those of a directory that is readable but not
++    // searchable. Count the names with readdir() alone, and fail closed if an
++    // entry is missing.
++    base::FileEnumerator names(
++        current_dir, /*recursive=*/false, base::FileEnumerator::NAMES_ONLY,
++        base::FilePath::StringType(),
++        base::FileEnumerator::FolderSearchPolicy::ALL,
++        base::FileEnumerator::ErrorPolicy::STOP_ENUMERATION);
++    size_t name_count = 0;
++    for (base::FilePath name = names.Next(); !name.empty();
++         name = names.Next()) {
++      ++name_count;
++    }
++    if (names.GetError() != base::File::FILE_OK || name_count != entry_count) {
++      return std::nullopt;
++    }
++#endif
++  }
++  return descendants;
++}
++
++// Lists the entries under `source` at the paths they would have under
++// `destination`, or returns std::nullopt as GetDescendants() does.
++std::optional<EntryList> GetMovedDescendants(
++    const base::FilePath& source,
++    const base::FilePath& destination) {
++  std::optional<EntryList> descendants = GetDescendants(source);
++  if (descendants.has_value()) {
++    for (auto& [path, handle_type] : *descendants) {
++      path = destination.Append(path);
++    }
++  }
++  return descendants;
++}
++
++// Checks each of `entries` for writing against the sensitive entry blocklist
++// one at a time, then runs `callback` with whether all of them are allowed;
++// std::nullopt counts as blocked. Each step is posted to avoid deep recursion
++// when the permission context replies synchronously.
++// TODO(crbug.com/40198034): Before directory moves ship, check a subtree in one
++// batched FileSystemAccessPermissionContext call. That avoids a block rule
++// copy, a thread-pool task, and a duration sample per entry, and keeps the
++// path-matching policy out of content.
++void ConfirmSensitiveEntriesAccess(
++    base::WeakPtr<FileSystemAccessHandleBase> handle,
++    base::OnceCallback<void(bool)> callback,
++    std::optional<EntryList> entries) {
++  using SensitiveEntryResult =
++      FileSystemAccessPermissionContext::SensitiveEntryResult;
++
++  if (!handle) {
++    return;
++  }
++  auto* permission_context = handle->manager()->permission_context();
++  if (!entries.has_value() || !permission_context) {
++    std::move(callback).Run(false);
++    return;
++  }
++  if (entries->empty()) {
++    std::move(callback).Run(true);
++    return;
++  }
++
++  auto [path, handle_type] = std::move(entries->back());
++  entries->pop_back();
++  const auto origin = handle->context().storage_key.origin();
++  const auto frame_id = handle->context().frame_id;
++  auto on_checked = base::BindOnce(
++      [](base::WeakPtr<FileSystemAccessHandleBase> handle,
++         base::OnceCallback<void(bool)> callback,
++         std::optional<EntryList> entries, SensitiveEntryResult result) {
++        if (!handle) {
++          return;
++        }
++        if (result != SensitiveEntryResult::kAllowed) {
++          std::move(callback).Run(false);
++          return;
++        }
++        base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++            FROM_HERE,
++            base::BindOnce(&ConfirmSensitiveEntriesAccess, std::move(handle),
++                           std::move(callback), std::move(entries)));
++      },
++      std::move(handle), std::move(callback), std::move(entries));
++  permission_context->ConfirmSensitiveEntryAccess(
++      origin, PathInfo(std::move(path)), handle_type,
++      FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticWrite,
++      frame_id,
++      mojo::WrapCallbackWithDefaultInvokeIfNotRun(
++          std::move(on_checked), SensitiveEntryResult::kAbort));
++}
++
+ }  // namespace
+ 
+ FileSystemAccessHandleBase::FileSystemAccessHandleBase(
+@@ -699,6 +857,63 @@ void FileSystemAccessHandleBase::DidConfirmSourceExistsForMove(
+     return;
+   }
+ 
++  // Moving a directory also moves every entry under it, while only
++  // `destination_url` itself passed the sensitive entry check above. Validate
++  // each descendant's destination path so a move cannot create a write-blocked
++  // path such as `.git/config` (crbug.com/580389132). Exclusive move locks
++  // block writes, moves, and removals under `url()` in the meantime. Creating
++  // an entry takes no lock, so empty files and directories can still appear,
++  // but any later write into them is checked.
++  if (GetHandleType() == HandleType::kDirectory && url() != destination_url &&
++      manager()->permission_context() &&
++      base::FeatureList::IsEnabled(
++          features::kFileSystemAccessWriteBlocklistCheck) &&
++      IsMatchedByPath(destination_url)) {
++    // Fail closed when the source cannot be listed by path, such as an
++    // external path or an Android content URI.
++    if (!IsMatchedByPath(url())) {
++      DidVerifyMoveDescendants(std::move(destination_url),
++                               has_overwrite_permission,
++                               has_transient_user_activation, std::move(locks),
++                               std::move(callback), /*allowed=*/false);
++      return;
++    }
++    base::FilePath destination_path = destination_url.path();
++    base::ThreadPool::PostTaskAndReplyWithResult(
++        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++        base::BindOnce(&GetMovedDescendants, url().path(),
++                       std::move(destination_path)),
++        base::BindOnce(
++            &ConfirmSensitiveEntriesAccess, AsWeakPtr(),
++            base::BindOnce(
++                &FileSystemAccessHandleBase::DidVerifyMoveDescendants,
++                AsWeakPtr(), std::move(destination_url),
++                has_overwrite_permission, has_transient_user_activation,
++                std::move(locks), std::move(callback))));
++    return;
++  }
++
++  DidVerifyMoveDescendants(std::move(destination_url), has_overwrite_permission,
++                           has_transient_user_activation, std::move(locks),
++                           std::move(callback), /*allowed=*/true);
++}
++
++void FileSystemAccessHandleBase::DidVerifyMoveDescendants(
++    storage::FileSystemURL destination_url,
++    bool has_overwrite_permission,
++    bool has_transient_user_activation,
++    std::vector<scoped_refptr<LockHandle>> locks,
++    base::OnceCallback<void(blink::mojom::FileSystemAccessErrorPtr)> callback,
++    bool allowed) {
++  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
++
++  if (!allowed) {
++    locks.clear();
++    std::move(callback).Run(file_system_access_error::FromStatus(
++        blink::mojom::FileSystemAccessStatus::kInvalidArgument));
++    return;
++  }
++
+   // Only allow overwriting moves if we have write access to the destination or
+   // the parent directory write permission.
+   if (has_overwrite_permission) {
+diff --git a/content/browser/file_system_access/file_system_access_handle_base.h b/content/browser/file_system_access/file_system_access_handle_base.h
+index 1bc195d87e..a2f27b15b2 100644
+--- a/content/browser/file_system_access/file_system_access_handle_base.h
++++ b/content/browser/file_system_access/file_system_access_handle_base.h
+@@ -270,6 +270,16 @@ class CONTENT_EXPORT FileSystemAccessHandleBase {
+       std::vector<scoped_refptr<FileSystemAccessLockManager::LockHandle>> locks,
+       base::OnceCallback<void(blink::mojom::FileSystemAccessErrorPtr)> callback,
+       base::File::Error result);
++  // Invoked with whether every entry under a moved directory is allowed at its
++  // destination path. `allowed` is true when no descendant check applies, and
++  // false when the entries cannot be listed.
++  void DidVerifyMoveDescendants(
++      storage::FileSystemURL destination_url,
++      bool has_overwrite_permission,
++      bool has_transient_user_activation,
++      std::vector<scoped_refptr<FileSystemAccessLockManager::LockHandle>> locks,
++      base::OnceCallback<void(blink::mojom::FileSystemAccessErrorPtr)> callback,
++      bool allowed);
+   // Only called if the move operation is not allowed to overwrite the target.
+   void ConfirmMoveWillNotOverwriteDestination(
+       const storage::FileSystemURL& destination_url,
+-- 
+2.43.0
+

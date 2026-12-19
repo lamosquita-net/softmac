@@ -1,0 +1,99 @@
+From c299f217a3bfd67c452d129e3d2387dc10191ea2 Mon Sep 17 00:00:00 2001
+From: Thomas Anderson <thomasanderson@chromium.org>
+Date: Fri, 20 Nov 2026 09:18:47 -0800
+Subject: [PATCH] [M158] [GTK] Fix dangling Asset reference in
+ WindowFrameProviderGtk
+
+Original change's description:
+> [GTK] Fix dangling Asset reference in WindowFrameProviderGtk
+>
+> PaintWindowFrame() held a reference into the `assets_` cache across a
+> call to GetFrameThicknessDip(), which can insert a new entry into the
+> cache and invalidate that reference.
+>
+> Compute the frame thickness before taking the reference, and store the
+> assets in a std::map so references stay valid as entries are added.
+>
+> Fixed: 585809454
+> Change-Id: Iffb4b2c310d7beb5f1731acec5fd21e950472d2a
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8814153
+> Reviewed-by: Lei Zhang <thestig@chromium.org>
+> Commit-Queue: Thomas Anderson <thomasanderson@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1746298}
+
+M158 merge notes: also adds "//ui/base" to gtk_unittests deps in
+ui/gtk/BUILD.gn, which trunk already has, so the new unit test can
+include ui/base/ui_base_types.h.
+
+(cherry picked from commit e1b1e912eba67478a6f059f1a16dfb58fa22f656)
+
+[FlyWeb 156] Only the fix is ported: the PaintWindowFrame() reordering and
+std::map for assets_. The BUILD.gn changes, COMPONENT_EXPORT/FRIEND_TEST
+and the new window_frame_provider_gtk_unittest.cc are left out (test
+only). Linux only.
+
+Bug: 587225992,585809454
+Change-Id: Iffb4b2c310d7beb5f1731acec5fd21e950472d2a
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8829241
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Commit-Queue: Lei Zhang <thestig@chromium.org>
+Reviewed-by: Lei Zhang <thestig@chromium.org>
+Reviewed-by: Thomas Anderson <thomasanderson@chromium.org>
+Reviewed-by: Avi Drissman <avi@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8127@{#2094}
+Cr-Branched-From: df5c5abe6527926adf7ebf8540a8e6a0f9df7945-refs/heads/main@{#1727472}
+---
+ ui/gtk/window_frame_provider_gtk.cc | 5 ++++-
+ ui/gtk/window_frame_provider_gtk.h  | 7 ++++---
+ 2 files changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/ui/gtk/window_frame_provider_gtk.cc b/ui/gtk/window_frame_provider_gtk.cc
+index 61fe2426fd..00a7c9eeac 100644
+--- a/ui/gtk/window_frame_provider_gtk.cc
++++ b/ui/gtk/window_frame_provider_gtk.cc
+@@ -307,11 +307,14 @@ void WindowFrameProviderGtk::PaintWindowFrame(gfx::Canvas* canvas,
+   gfx::ScopedCanvas scoped_canvas(canvas);
+   float scale = canvas->UndoDeviceScaleFactor();
+ 
++  // GetFrameThicknessDip() may add an entry to `assets_`, so call it before
++  // taking a reference to the asset for `scale`.
++  const gfx::Insets frame_thickness_dip = GetFrameThicknessDip();
+   const auto& asset = GetOrCreateAsset(scale);
+ 
+   const auto input_insets_px = gfx::ScaleToRoundedInsets(input_insets, scale);
+   auto effective_frame_thickness_px =
+-      gfx::ScaleToRoundedInsets(GetFrameThicknessDip(), scale);
++      gfx::ScaleToRoundedInsets(frame_thickness_dip, scale);
+   effective_frame_thickness_px.SetToMax(input_insets_px);
+ 
+   auto client_bounds_px = gfx::ScaleToRoundedRect(rect_dip, scale);
+diff --git a/ui/gtk/window_frame_provider_gtk.h b/ui/gtk/window_frame_provider_gtk.h
+index bac15be595..67ea8db684 100644
+--- a/ui/gtk/window_frame_provider_gtk.h
++++ b/ui/gtk/window_frame_provider_gtk.h
+@@ -5,9 +5,9 @@
+ #ifndef UI_GTK_WINDOW_FRAME_PROVIDER_GTK_H_
+ #define UI_GTK_WINDOW_FRAME_PROVIDER_GTK_H_
+ 
++#include <map>
+ #include <optional>
+ 
+-#include "base/containers/flat_map.h"
+ #include "third_party/skia/include/core/SkBitmap.h"
+ #include "ui/base/glib/scoped_gsignal.h"
+ #include "ui/gfx/geometry/insets.h"
+@@ -82,8 +82,9 @@ class WindowFrameProviderGtk : public ui::WindowFrameProvider {
+   std::optional<gfx::Insets> top_area_padding_dip_;
+   std::optional<gfx::Insets> top_area_border_dip_;
+ 
+-  // Cached bitmaps and metrics.
+-  base::flat_map<float, Asset> assets_;
++  // Cached bitmaps and metrics. A node-based map keeps references returned by
++  // GetOrCreateAsset() valid when other scales are added.
++  std::map<float, Asset> assets_;
+ 
+   // These signals invalidate the cache on change.
+   ScopedGSignal theme_name_signal_;
+-- 
+2.43.0
+

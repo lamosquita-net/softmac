@@ -1,0 +1,112 @@
+From 5087a844dd7783edd622903bb519ddc158c44915 Mon Sep 17 00:00:00 2001
+From: James Price <jrprice@google.com>
+Date: Wed, 11 Nov 2026 13:19:39 -0800
+Subject: [PATCH] [tint] Lower temporary storage limit
+
+Some downstream shader compilers struggle with large arrays, so lower
+the limit to 32KB. This should still be enough for real-world shaders.
+
+Fixed: 581340668
+Change-Id: I014e6a01e543a9f64e5c199631d4bf007a6dd709
+Reviewed-on: https://dawn-review.googlesource.com/c/dawn/+/358215
+Commit-Queue: James Price <jrprice@google.com>
+Reviewed-by: David Neto <dneto@google.com>
+---
+ src/tint/lang/core/ir/validator/validator_value_test.cc   | 8 ++++----
+ .../lang/wgsl/reader/program_to_ir/program_to_ir_test.cc  | 6 +++---
+ src/tint/utils/internal_limits.h                          | 8 ++++----
+ 3 files changed, 11 insertions(+), 11 deletions(-)
+
+diff --git a/src/tint/lang/core/ir/validator/validator_value_test.cc b/src/tint/lang/core/ir/validator/validator_value_test.cc
+index 986ece7ef..f64d572f0 100644
+--- a/src/tint/lang/core/ir/validator/validator_value_test.cc
++++ b/src/tint/lang/core/ir/validator/validator_value_test.cc
+@@ -434,7 +434,7 @@ TEST_F(IR_ValidatorTest, Var_ExcessiveElements) {
+     auto res = ir::Validate(mod);
+     ASSERT_NE(res, Success);
+     EXPECT_THAT(res.Failure().reason,
+-                testing::HasSubstr("result type size (80000) exceeds maximum allowed (65536)"))
++                testing::HasSubstr("result type size (80000) exceeds maximum allowed (32768)"))
+         << res.Failure();
+ }
+ 
+@@ -449,7 +449,7 @@ TEST_F(IR_ValidatorTest, Construct_ExcessiveElements) {
+     auto res = ir::Validate(mod);
+     ASSERT_NE(res, Success);
+     EXPECT_THAT(res.Failure().reason,
+-                testing::HasSubstr("result type size (160000) exceeds maximum allowed (65536)"))
++                testing::HasSubstr("result type size (160000) exceeds maximum allowed (32768)"))
+         << res.Failure();
+ }
+ 
+@@ -470,7 +470,7 @@ TEST_F(IR_ValidatorTest, Construct_Struct_ExcessiveElements) {
+     auto res = ir::Validate(mod);
+     ASSERT_NE(res, Success);
+     EXPECT_THAT(res.Failure().reason,
+-                testing::HasSubstr("result type size (160000) exceeds maximum allowed (65536)"))
++                testing::HasSubstr("result type size (160000) exceeds maximum allowed (32768)"))
+         << res.Failure();
+ }
+ 
+@@ -1330,7 +1330,7 @@ TEST_F(IR_ValidatorTest, Let_ExcessiveElements) {
+     auto res = ir::Validate(mod);
+     ASSERT_NE(res, Success);
+     EXPECT_THAT(res.Failure().reason,
+-                testing::HasSubstr("result type size (160000) exceeds maximum allowed (65536)"))
++                testing::HasSubstr("result type size (160000) exceeds maximum allowed (32768)"))
+         << res.Failure();
+ }
+ 
+diff --git a/src/tint/lang/wgsl/reader/program_to_ir/program_to_ir_test.cc b/src/tint/lang/wgsl/reader/program_to_ir/program_to_ir_test.cc
+index b26a50fe2..3cf39175f 100644
+--- a/src/tint/lang/wgsl/reader/program_to_ir/program_to_ir_test.cc
++++ b/src/tint/lang/wgsl/reader/program_to_ir/program_to_ir_test.cc
+@@ -1612,7 +1612,7 @@ TEST_F(IR_FromProgramTest, Array_ExcessiveNumberOfElementsZeroConstructor) {
+     auto m = Build();
+     ASSERT_NE(m, Success);
+     EXPECT_EQ(m.Failure().reason,
+-              R"(:3:42 error: let: result type size (160000) exceeds maximum allowed (65536)
++              R"(:3:42 error: let: result type size (160000) exceeds maximum allowed (32768)
+     %tint_symbol:array<i32, 40000> = let array<i32, 40000>(0i)
+                                          ^^^^^^^^^^^^^^^^^^^^^
+ 
+@@ -1620,7 +1620,7 @@ TEST_F(IR_FromProgramTest, Array_ExcessiveNumberOfElementsZeroConstructor) {
+   $B1: {
+   ^^^
+ 
+-:3:42 error: let: operand size (160000) exceeds maximum allowed (65536)
++:3:42 error: let: operand size (160000) exceeds maximum allowed (32768)
+     %tint_symbol:array<i32, 40000> = let array<i32, 40000>(0i)
+                                          ^^^^^^^^^^^^^^^^^^^^^
+ 
+@@ -1654,7 +1654,7 @@ TEST_F(IR_FromProgramTest, Array_ExcessiveNumberOfElementsExplicitConstructor) {
+     // element constructor
+     EXPECT_THAT(m.Failure().reason,
+                 testing::HasSubstr(
+-                    ":3:42 error: let: result type size (160000) exceeds maximum allowed (65536)"));
++                    ":3:42 error: let: result type size (160000) exceeds maximum allowed (32768)"));
+ }
+ 
+ }  // namespace
+diff --git a/src/tint/utils/internal_limits.h b/src/tint/utils/internal_limits.h
+index 813440a5f..914e72e8a 100644
+--- a/src/tint/utils/internal_limits.h
++++ b/src/tint/utils/internal_limits.h
+@@ -54,10 +54,10 @@ constexpr int64_t kQuadSize = 4;
+ constexpr int64_t kMaxStructMemberPadding = 10LL * 1024 * 1024;
+ 
+ // Limits the size of result types instructions that will be transiently created, i.e. not buffers.
+-// Specifically prevents unreasonably large initializers when printing in the backend. The related
+-// minimum maximums from the spec are 8kB, so this 64kB limit should be significantly beyond what a
+-// user can expect to work.
+-constexpr int64_t kMaxTemporaryStorageSize = 64LL * 1024;
++// Specifically prevents unreasonably large initializers when printing in the backend, as well as
++// mitigating some issues in downstream shader compilers. The related minimum maximums from the spec
++// are 8kB, so this 32kB limit should be significantly beyond what a user can expect to work.
++constexpr int64_t kMaxTemporaryStorageSize = 32LL * 1024;
+ 
+ // Limits the combined size of all private variables in the shader.
+ // The WGSL spec has a min-max for a single variable of 8KB, so this 8MB limit is well above that.
+-- 
+2.43.0
+
