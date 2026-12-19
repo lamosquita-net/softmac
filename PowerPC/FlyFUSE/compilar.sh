@@ -1,5 +1,6 @@
 #!/bin/sh
-# FlyFUSE: compila la extension del nucleo, sus herramientas y libfuse
+# FlyFUSE: compila la extension del nucleo, sus herramientas, libfuse
+# y los sistemas de archivos incluidos (exFAT)
 # para Mac OS X 10.5 PowerPC. Se ejecuta en el propio Mac (Xcode 3.1.x).
 # No instala nada ni borra nada: todo queda en build/ (la anterior pasa a antiguo/).
 set -e
@@ -34,6 +35,17 @@ cp fuente/kext/fuse_kernel.h "$B/libfuse-obj/include/fuse_kernel.h"
 ) > "$B/libfuse.log" 2>&1 || { tail -30 "$B/libfuse.log"; exit 1; }
 cp "$B/libfuse-obj/lib/.libs/libfuse.2.dylib" "$B/"
 
+echo "== exFAT: fuse-exfat 1.4.0 (fuente/exfat)"
+mkdir -p "$B/exfat-obj" "$B/exfat"
+C="gcc-4.2 -arch ppc -isysroot $SDK -mmacosx-version-min=10.5 -std=gnu99 -O2 -Wall"
+I="-I$R/exfat -I$R/fuente/exfat/libexfat -I$R/fuente/libfuse/include -D__FreeBSD__=10 -D_FILE_OFFSET_BITS=64"
+for f in fuente/exfat/libexfat/*.c fuente/exfat/fuse/main.c; do
+  $C $I -c "$f" -o "$B/exfat-obj/$(basename "$f" .c).o" 2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
+done
+$C -o "$B/exfat/mount_exfat" "$B"/exfat-obj/*.o "$B/libfuse.2.dylib" -liconv 2>>"$B/exfat.log" \
+  || { tail -30 "$B/exfat.log"; exit 1; }
+
 echo "== Resultado"
 S=$B/fusefs.fs/Support
-file "$S/fusefs.kext/Contents/MacOS/fusefs" "$S/load_fusefs" "$S/mount_fusefs" "$B/libfuse.2.dylib"
+file "$S/fusefs.kext/Contents/MacOS/fusefs" "$S/load_fusefs" "$S/mount_fusefs" "$B/libfuse.2.dylib" "$B/exfat/mount_exfat"
+otool -L "$B/exfat/mount_exfat"

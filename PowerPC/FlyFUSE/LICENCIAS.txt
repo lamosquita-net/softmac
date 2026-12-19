@@ -8,6 +8,9 @@ actualizacion automatica (FlyFUSE no busca actualizaciones de Google).
 Notas de FlyFUSE:
 - El codigo fuente completo esta en fuente/ y en el repositorio publico.
 - libfuse (fuente/libfuse) tiene licencia GNU LGPL 2.1: ver fuente/libfuse/COPYING.LIB.
+- exFAT (fuente/exfat) es fuse-exfat 1.4.0, de Andrew Nayenko, con licencia
+  GNU GPL 2 o posterior: ver fuente/exfat/COPYING. Quien reparta mount_exfat
+  debe ofrecer su codigo fuente, que esta completo en fuente/exfat.
 - El paquete se llama FlyFUSE y no MacFUSE: la clausula 3 de la licencia de
   Google prohibe usar su nombre para promocionar productos derivados.
 

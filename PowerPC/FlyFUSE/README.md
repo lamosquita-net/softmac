@@ -27,6 +27,11 @@ Cambios hechos hasta ahora sobre la base:
   como `net.softmac.flyfuse` (antes `com.google.filesystems.fusefs`) y los textos que ve el usuario dicen
   FlyFUSE. Los avisos de libfuse usan `net.softmac.flyfuse.libfuse.*`.
 
+- **exFAT**: `fuente/exfat` es **fuse-exfat 1.4.0** (relan/exfat, licencia GPL 2 o posterior), sacado del
+  tarball oficial `fuse-exfat-1.4.0.tar.gz` (sha256 `a1cfedc55e0e7a12c184605aa0f0bf44b24a3fb272449b20b2c8bbe6edb3001e`).
+  Único cambio, en su propio commit: no pedir la opción `big_writes`, que la libfuse de MacFUSE 2.0.3 no
+  conoce. `exfat/config.h` sustituye al que genera `configure`.
+
 Se conservan, para que funcionen los programas hechos para MacFUSE 2: el tipo de sistema de archivos
 `fusefs`, los dispositivos `/dev/fuse*`, los ajustes del núcleo `macfuse.*` y las rutas
 (`/Library/Filesystems/fusefs.fs`, `/usr/local/lib/libfuse.2.dylib`). Por eso FlyFUSE **sustituye** a
@@ -40,6 +45,30 @@ En el propio Mac, con Xcode 3.1.x y el SDK de 10.5:
 
 No instala ni borra nada: deja en `build/` el paquete `fusefs.fs` (extensión del núcleo y herramientas)
 y `libfuse.2.dylib`. Si ya había un `build/`, lo aparta a `antiguo/`.
+
+## exFAT
+
+`compilar.sh` deja `build/exfat/mount_exfat`, que lee **y escribe** en discos exFAT:
+
+    mount_exfat /dev/disk2s1 /punto/de/montaje        (lectura y escritura)
+    mount_exfat -o ro /dev/disk2s1 /punto/de/montaje  (solo lectura)
+
+Para desmontar, `umount /punto/de/montaje` o expulsar en el Finder.
+
+Estado: **probado en el G5 con imágenes de disco**, nunca todavía con un disco de verdad. Sobre una imagen
+exFAT de 128 MB hecha en un Mac actual pasa 18 de 18 pruebas:
+- escribir 20 MB y releerlos con la misma suma, y comprobar que el espacio libre baja;
+- carpetas con eñe, 300 ficheros en una carpeta y borrar 150 de ellos;
+- nombres de 200 letras;
+- renombrar y mover;
+- sobrescribir, añadir y guardar como lo hacen los programas;
+- truncar, ampliar con hueco y cambiar fechas;
+- borrar ficheros y carpetas llenas.
+
+Después, en el Mac actual, `fsck_exfat` da la imagen por correcta y los 154 ficheros se leen con la misma
+suma que en el G5.
+
+Pendiente: montar solo al insertar el disco y meterlo en el instalador de FlyFUSE.
 
 ## Licencias
 
