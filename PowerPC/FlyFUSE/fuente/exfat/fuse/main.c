@@ -615,7 +615,7 @@ int main(int argc, char* argv[])
 	printf("FUSE exfat %s (libfuse%d)\n", VERSION, FUSE_USE_VERSION / 10);
 
 	fuse_options = strdup("allow_other,"
-#if FUSE_USE_VERSION < 30 && (defined(__linux__) || defined(__FreeBSD__))
+#if FUSE_USE_VERSION < 30 && (defined(__linux__) || defined(__FreeBSD__)) && !defined(__APPLE__)
 			"big_writes,"
 #endif
 #if defined(__linux__)
