@@ -23,7 +23,12 @@ while read -r r; do
         mkdir -p "$A$(dirname "$r")" && mv "$r" "$A$r" || exit 1
     fi
     mkdir -p "$(dirname "$r")"
-    ditto "$I$r" "$r" || exit 1
+    # Un enlace se copia como enlace: ditto copiaría el fichero al que apunta
+    if [ -L "$I$r" ]; then
+        ln -s "$(readlink "$I$r")" "$r" || exit 1
+    else
+        ditto "$I$r" "$r" || exit 1
+    fi
     chown -hR root:wheel "$r"
     [ -L "$r" ] || chmod -R go-w "$r"
 done < "$I/lista.txt"

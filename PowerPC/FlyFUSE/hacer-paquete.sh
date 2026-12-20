@@ -11,6 +11,8 @@ B=build
 [ -f $B/exfat/exfat.util ] && [ -f $B/ntfs/ntfs-3g ] || { echo "Falta build/: ./compilar.sh"; exit 1; }
 [ -e $B/paquete ] && { mkdir -p antiguo; mv $B/paquete "antiguo/paquete-$(date +%Y%m%d-%H%M%S)"; }
 [ -e $B/dmg ] && { mkdir -p antiguo; mv $B/dmg "antiguo/dmg-$(date +%Y%m%d-%H%M%S)"; }
+# hdiutil no sobrescribe un DMG que ya existe: el anterior también se aparta
+[ -e "$B/FlyFUSE-$V.dmg" ] && { mkdir -p antiguo; mv "$B/FlyFUSE-$V.dmg" "antiguo/FlyFUSE-$V-$(date +%Y%m%d-%H%M%S).dmg"; }
 I="$B/paquete/Library/Application Support/FlyFUSE/instalar"
 mkdir -p "$I/Library/Filesystems" "$I/System/Library/Filesystems" "$I/sbin" "$I/usr/local/lib/pkgconfig" \
          "$I/usr/local/include/fuse" "$I/usr/local/sbin" $B/dmg $B/obj

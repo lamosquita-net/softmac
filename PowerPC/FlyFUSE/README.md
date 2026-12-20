@@ -138,8 +138,9 @@ instala.
 **Desinstalador**. «Desinstalar FlyFUSE» pide la contraseña de administrador y mueve todo lo instalado a la
 Papelera, a una carpeta «FlyFUSE desinstalado». Si al instalar se apartó algo, ofrece devolverlo a su sitio.
 
-Probado sin instalar, con imágenes de disco: las sondas y los guiones de montaje. Falta probarlo instalado,
-con el Finder montando al insertar.
+Probado instalado en un Power Mac G5 con Leopard: al arrancar, el Finder monta solo una memoria USB exFAT, y
+al abrir imágenes exFAT y NTFS las monta con fuse-exfat y con ntfs-3g (no con el `ntfs.fs` de Apple), de solo
+lectura y con su nombre. Lo que había antes quedó apartado con sus enlaces.
 
 ## Licencias
 
