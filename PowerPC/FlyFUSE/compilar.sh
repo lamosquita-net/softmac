@@ -1,6 +1,6 @@
 #!/bin/sh
 # FlyFUSE: compila la extension del nucleo, sus herramientas, libfuse
-# y los sistemas de archivos incluidos (exFAT)
+# y los sistemas de archivos incluidos (exFAT y NTFS)
 # para Mac OS X 10.5 PowerPC. Se ejecuta en el propio Mac (Xcode 3.1.x).
 # No instala nada ni borra nada: todo queda en build/ (la anterior pasa a antiguo/).
 set -e
@@ -45,7 +45,24 @@ done
 $C -o "$B/exfat/mount_exfat" "$B"/exfat-obj/*.o "$B/libfuse.2.dylib" -liconv 2>>"$B/exfat.log" \
   || { tail -30 "$B/exfat.log"; exit 1; }
 
+echo "== NTFS: ntfs-3g 2026.12.17 (fuente/ntfs-3g)"
+# Leopard no trae pkg-config: ntfs/pkg-config solo responde por nuestra libfuse (API de FUSE 2.6).
+mkdir -p "$B/ntfs-obj" "$B/ntfs"
+(
+  cd "$B/ntfs-obj"
+  export FLYFUSE_FUSE_CFLAGS="-D__FreeBSD__=10 -D_FILE_OFFSET_BITS=64 -I$R/fuente/libfuse/include"
+  export FLYFUSE_FUSE_LIBS="$B/libfuse.2.dylib"
+  "$R/fuente/ntfs-3g/configure" PKG_CONFIG="$R/ntfs/pkg-config" CC="gcc-4.2 -arch ppc" \
+    CFLAGS="-O2 -isysroot $SDK -mmacosx-version-min=10.5" LDFLAGS="-isysroot $SDK -mmacosx-version-min=10.5" \
+    --prefix=/usr/local --disable-library --disable-mtab --disable-ldconfig --disable-plugins \
+    --disable-dependency-tracking
+  make
+) > "$B/ntfs.log" 2>&1 || { tail -30 "$B/ntfs.log"; exit 1; }
+grep -q 'FUSE_USE_VERSION=26' "$B/ntfs.log" || { echo "ntfs-3g no se ha compilado con la API de FUSE 2.6"; exit 1; }
+cp "$B/ntfs-obj/src/ntfs-3g" "$B/ntfs-obj/src/ntfs-3g.probe" "$B/ntfs/"
+for p in mkntfs ntfsfix ntfslabel ntfsinfo ntfsls ntfscat; do cp "$B/ntfs-obj/ntfsprogs/$p" "$B/ntfs/"; done
+
 echo "== Resultado"
 S=$B/fusefs.fs/Support
-file "$S/fusefs.kext/Contents/MacOS/fusefs" "$S/load_fusefs" "$S/mount_fusefs" "$B/libfuse.2.dylib" "$B/exfat/mount_exfat"
-otool -L "$B/exfat/mount_exfat"
+file "$S/fusefs.kext/Contents/MacOS/fusefs" "$S/load_fusefs" "$S/mount_fusefs" "$B/libfuse.2.dylib" "$B/exfat/mount_exfat" "$B/ntfs/ntfs-3g"
+otool -L "$B/exfat/mount_exfat" "$B/ntfs/ntfs-3g"
