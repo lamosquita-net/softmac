@@ -103,8 +103,8 @@ Con las dos, montar de solo lectura rechaza escribir, y la batería de pruebas d
 en el Mac actual, `ntfsfix -n` da cada imagen por correcta y `ntfscat` lee los 154 ficheros con la misma
 suma que en el G5.
 
-Pendiente: montar solo al insertar el disco y meterlo en el instalador de FlyFUSE. Antes de usar la
-escritura con discos de verdad, la probará Titín con un disco de pruebas.
+Pendiente: montar solo al insertar el disco y meterlo en el instalador de FlyFUSE. La escritura se probará
+con un disco de pruebas de verdad antes de darla por buena.
 
 ## Licencias
 
