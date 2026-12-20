@@ -1,0 +1,12 @@
+/Library/Filesystems/fusefs.fs
+/System/Library/Filesystems/exfat.fs
+/System/Library/Filesystems/ntfs-3g.fs
+/sbin/mount_exfat
+/sbin/mount_ntfs-3g
+/usr/local/lib/libfuse.2.dylib
+/usr/local/lib/libfuse.dylib
+/usr/local/lib/libfuse.0.dylib
+/usr/local/lib/libfuse.2.7.3.dylib
+/usr/local/lib/pkgconfig/fuse.pc
+/usr/local/include/fuse
+/usr/local/include/fuse.h

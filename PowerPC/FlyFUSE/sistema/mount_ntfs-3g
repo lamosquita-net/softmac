@@ -1,0 +1,23 @@
+#!/bin/sh
+# FlyFUSE: mount_ntfs-3g. Lo usan el Finder al insertar un disco (DiskArbitration) y «mount -t ntfs-3g».
+# Uso: mount_ntfs-3g [-o opciones] dispositivo punto_de_montaje
+# Monta con ntfs-3g, a nombre de quien está delante. De solo lectura salvo que ajustes.txt diga
+# «ntfs escritura si»; y si el disco no está limpio (Windows en hibernación o mal apagado), solo lectura.
+F=/System/Library/Filesystems/ntfs-3g.fs/Contents/Resources/ntfs-3g
+AJ="/Library/Application Support/FlyFUSE/ajustes.txt"
+ro=
+while getopts o: c; do
+  case $c in
+    o) for x in $(echo "$OPTARG" | tr , ' '); do case $x in ro|rdonly) ro=1;; esac; done;;
+    *) echo "uso: mount_ntfs-3g [-o opciones] dispositivo punto_de_montaje" >&2; exit 1;;
+  esac
+done
+shift $((OPTIND - 1))
+[ $# -eq 2 ] || { echo "uso: mount_ntfs-3g [-o opciones] dispositivo punto_de_montaje" >&2; exit 1; }
+grep -qix 'ntfs escritura si' "$AJ" 2>/dev/null || ro=1
+U=$(stat -f %u /dev/console 2>/dev/null); G=$(stat -f %g /dev/console 2>/dev/null)
+O="uid=${U:-0},gid=${G:-0},umask=022,local,volname=$(basename "$2" | tr -d ,)"
+[ -n "$ro" ] && exec "$F" "$1" "$2" -o "ro,$O"
+"$F" "$1" "$2" -o "$O" && exit 0
+echo "mount_ntfs-3g: no se puede escribir en $1; se monta de solo lectura" >&2
+exec "$F" "$1" "$2" -o "ro,$O"

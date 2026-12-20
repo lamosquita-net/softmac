@@ -103,8 +103,43 @@ Con las dos, montar de solo lectura rechaza escribir, y la batería de pruebas d
 en el Mac actual, `ntfsfix -n` da cada imagen por correcta y `ntfscat` lee los 154 ficheros con la misma
 suma que en el G5.
 
-Pendiente: montar solo al insertar el disco y meterlo en el instalador de FlyFUSE. La escritura se probará
-con un disco de pruebas de verdad antes de darla por buena.
+La escritura se probará con un disco de pruebas de verdad antes de darla por buena.
+
+## Montaje automático e instalador
+
+    ./hacer-paquete.sh
+
+Se ejecuta después de `./compilar.sh`, sin sudo, y no instala nada: deja en `build/FlyFUSE-<versión>.dmg`
+el instalador, el desinstalador, el Léeme y las licencias.
+
+**Montaje al insertar el disco.** Leopard solo busca sistemas de archivos en `/System/Library/Filesystems`,
+así que el paquete pone allí `exfat.fs` y `ntfs-3g.fs`, con la misma forma que los de Apple:
+
+- `exfat.util` y `ntfs-3g.util` (en `sistema/`) son las sondas: DiskArbitration las llama con
+  `-p disk2s1`, leen el sector de arranque y, si el disco es suyo, escriben su nombre y salen con
+  `FSUR_RECOGNIZED`. Se prueban antes que el `ntfs.fs` de Apple (orden 500 frente a 1000), que solo lee
+  NTFS; como exFAT y NTFS comparten el tipo de partición 7, cada sonda rechaza lo que no es suyo.
+- DiskArbitration monta con `mount -t exfat` o `mount -t ntfs-3g`, que llaman a `/sbin/mount_exfat` y
+  `/sbin/mount_ntfs-3g` (en `sistema/`). Montan a nombre de quien está delante, como disco local y con
+  el nombre del volumen.
+- **De solo lectura mientras no se diga lo contrario**: para escribir, en
+  `/Library/Application Support/FlyFUSE/ajustes.txt` se cambia `exfat escritura no` o
+  `ntfs escritura no` por `si`. Un NTFS que ntfs-3g no deja escribir (Windows hibernado o mal apagado)
+  se monta de solo lectura.
+- `fuente/exfat/fuse/main.c` lleva un segundo cambio, solo para Mac: pasa `local` y `volname` a MacFUSE.
+
+**Instalador** (`instalador/`). Un paquete «de carpeta», como el de Sentinel, que solo deja una copia en
+`/Library/Application Support/FlyFUSE/instalar`. Su `postinstall` coloca cada pieza de `lista.txt`
+(FUSE, libfuse con sus cabeceras, los dos bundles, los guiones de montaje y las herramientas de ntfs-3g en
+`/usr/local/sbin`) y, **antes, aparta lo que hubiera en ese sitio** (el MacFUSE de Google u otra FlyFUSE) a
+`/Library/Application Support/FlyFUSE/apartado/<fecha>`. No borra nada. Si hay discos FUSE montados, no
+instala.
+
+**Desinstalador**. «Desinstalar FlyFUSE» pide la contraseña de administrador y mueve todo lo instalado a la
+Papelera, a una carpeta «FlyFUSE desinstalado». Si al instalar se apartó algo, ofrece devolverlo a su sitio.
+
+Probado sin instalar, con imágenes de disco: las sondas y los guiones de montaje. Falta probarlo instalado,
+con el Finder montando al insertar.
 
 ## Licencias
 

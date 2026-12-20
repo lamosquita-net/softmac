@@ -44,6 +44,9 @@ for f in fuente/exfat/libexfat/*.c fuente/exfat/fuse/main.c; do
 done
 $C -o "$B/exfat/mount_exfat" "$B"/exfat-obj/*.o "$B/libfuse.2.dylib" -liconv 2>>"$B/exfat.log" \
   || { tail -30 "$B/exfat.log"; exit 1; }
+# La sonda del montaje automático (sistema/exfat.util.c): solo lee el disco, con libexfat
+$C $I -o "$B/exfat/exfat.util" sistema/exfat.util.c $(ls "$B"/exfat-obj/*.o | grep -v '/main\.o$') -liconv \
+  2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
 
 echo "== NTFS: ntfs-3g 2026.12.17 (fuente/ntfs-3g)"
 # Leopard no trae pkg-config: ntfs/pkg-config solo responde por nuestra libfuse (API de FUSE 2.6).
@@ -64,5 +67,5 @@ for p in mkntfs ntfsfix ntfslabel ntfsinfo ntfsls ntfscat; do cp "$B/ntfs-obj/nt
 
 echo "== Resultado"
 S=$B/fusefs.fs/Support
-file "$S/fusefs.kext/Contents/MacOS/fusefs" "$S/load_fusefs" "$S/mount_fusefs" "$B/libfuse.2.dylib" "$B/exfat/mount_exfat" "$B/ntfs/ntfs-3g"
-otool -L "$B/exfat/mount_exfat" "$B/ntfs/ntfs-3g"
+file "$S/fusefs.kext/Contents/MacOS/fusefs" "$S/load_fusefs" "$S/mount_fusefs" "$B/libfuse.2.dylib" "$B/exfat/mount_exfat" "$B/exfat/exfat.util" "$B/ntfs/ntfs-3g"
+otool -L "$B/exfat/mount_exfat" "$B/exfat/exfat.util" "$B/ntfs/ntfs-3g"
