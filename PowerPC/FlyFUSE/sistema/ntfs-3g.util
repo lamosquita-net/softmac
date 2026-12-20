@@ -1,0 +1,13 @@
+#!/bin/sh
+# FlyFUSE: ntfs-3g.util, la sonda de NTFS para DiskArbitration (Mac OS X 10.5).
+# DiskArbitration la llama como root:  ntfs-3g.util -p disk2s1 removable|fixed readonly|writable
+# Si el volumen es NTFS escribe su nombre y sale con FSUR_RECOGNIZED (-1); si no, FSUR_UNRECOGNIZED (-2).
+# Solo lee el disco.
+R="$(dirname "$0")/Contents/Resources"
+[ "$1" = -p ] || exit 250                                     # FSUR_INVAL
+case "$2" in ''|*/*) exit 250;; esac
+D="/dev/$2"
+[ "$(dd if="$D" bs=512 count=1 2>/dev/null | dd bs=1 skip=3 count=4 2>/dev/null)" = NTFS ] || exit 254
+N=$("$R/ntfslabel" "$D" 2>/dev/null | head -1)
+printf '%s' "${N:-NTFS}"
+exit 255                                                      # FSUR_RECOGNIZED

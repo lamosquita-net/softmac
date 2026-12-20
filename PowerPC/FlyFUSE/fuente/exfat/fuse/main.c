@@ -581,6 +581,9 @@ static char* add_passthrough_fuse_options(char* fuse_options,
 		"automounted",
 #endif
 		"nonempty",
+#if defined(__APPLE__)
+		"local",
+#endif
 		NULL
 	};
 	int i;
@@ -593,6 +596,28 @@ static char* add_passthrough_fuse_options(char* fuse_options,
 				return NULL;
 		}
 
+#if defined(__APPLE__)
+	/* volname=<name>: the volume name shown by the Finder (MacFUSE) */
+	{
+		const char* p = options;
+
+		while ((p = strstr(p, "volname=")) != NULL)
+		{
+			if (p == options || p[-1] == ',')
+			{
+				char name[256];
+				size_t n = strcspn(p + 8, ",");
+
+				if (n >= sizeof(name))
+					n = sizeof(name) - 1;
+				memcpy(name, p + 8, n);
+				name[n] = '\0';
+				return add_option(fuse_options, "volname", name);
+			}
+			p += 8;
+		}
+	}
+#endif
 	return fuse_options;
 }
 

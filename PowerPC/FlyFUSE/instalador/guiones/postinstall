@@ -1,0 +1,37 @@
+#!/bin/sh
+# FlyFUSE: coloca cada pieza en su sitio. Lo que ya hubiera en esos sitios (el MacFUSE de Google, una FlyFUSE
+# anterior) no se borra: se aparta a /Library/Application Support/FlyFUSE/apartado/<fecha>, con sus rutas.
+S="/Library/Application Support/FlyFUSE"
+I="$S/instalar"
+A="$S/apartado/$(date +%Y-%m-%d_%H%M%S)"
+# Las carpetas del sistema, con los permisos que tenían antes de instalar
+if [ -f /var/run/flyfuse-permisos.txt ]; then
+    while read -r modo duenos ruta; do
+        case "$modo" in ''|*[!0-7]*) continue;; esac
+        case "$duenos" in *[!A-Za-z0-9_:.-]*) continue;; esac
+        case "$ruta" in /|/Library|"/Library/Application Support") chmod "$modo" "$ruta"; chown "$duenos" "$ruta";; esac
+    done < /var/run/flyfuse-permisos.txt
+    mv /var/run/flyfuse-permisos.txt /var/run/flyfuse-permisos-usados.txt
+fi
+# La extensión anterior, fuera de memoria (preinstall ya ha comprobado que no hay discos FUSE montados)
+kextunload -b net.softmac.flyfuse 2>/dev/null
+kextunload -b com.google.filesystems.fusefs 2>/dev/null
+while read -r r; do
+    case "$r" in /*) ;; *) continue;; esac
+    [ -e "$I$r" ] || [ -L "$I$r" ] || continue
+    if [ -e "$r" ] || [ -L "$r" ]; then
+        mkdir -p "$A$(dirname "$r")" && mv "$r" "$A$r" || exit 1
+    fi
+    mkdir -p "$(dirname "$r")"
+    ditto "$I$r" "$r" || exit 1
+    chown -hR root:wheel "$r"
+    [ -L "$r" ] || chmod -R go-w "$r"
+done < "$I/lista.txt"
+chmod 4755 /Library/Filesystems/fusefs.fs/Support/load_fusefs
+cp "$I/lista.txt" "$S/instalado.txt"
+chown -R root:wheel "$S"
+chmod -R go-w "$S"
+# Los ajustes de quien ya los tenía se conservan
+[ -f "$S/ajustes.txt" ] || cp "$I/ajustes.txt" "$S/ajustes.txt"
+chmod 644 "$S/ajustes.txt" "$S/instalado.txt"
+exit 0

@@ -1,0 +1,21 @@
+#!/bin/sh
+# FlyFUSE: mount_exfat. Lo usan el Finder al insertar un disco (DiskArbitration) y «mount -t exfat».
+# Uso: mount_exfat [-o opciones] dispositivo punto_de_montaje
+# Monta con exfat-fuse, a nombre de quien está delante. De solo lectura salvo que ajustes.txt diga
+# «exfat escritura si».
+F=/System/Library/Filesystems/exfat.fs/Contents/Resources/exfat-fuse
+AJ="/Library/Application Support/FlyFUSE/ajustes.txt"
+ro=
+while getopts o: c; do
+  case $c in
+    o) for x in $(echo "$OPTARG" | tr , ' '); do case $x in ro|rdonly) ro=1;; esac; done;;
+    *) echo "uso: mount_exfat [-o opciones] dispositivo punto_de_montaje" >&2; exit 1;;
+  esac
+done
+shift $((OPTIND - 1))
+[ $# -eq 2 ] || { echo "uso: mount_exfat [-o opciones] dispositivo punto_de_montaje" >&2; exit 1; }
+grep -qix 'exfat escritura si' "$AJ" 2>/dev/null || ro=1
+U=$(stat -f %u /dev/console 2>/dev/null); G=$(stat -f %g /dev/console 2>/dev/null)
+O="uid=${U:-0},gid=${G:-0},umask=022,local,volname=$(basename "$2" | tr -d ,)"
+[ -n "$ro" ] && O="ro,$O"
+exec "$F" -o "$O" "$1" "$2"

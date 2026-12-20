@@ -1,0 +1,66 @@
+#!/bin/bash
+# FlyFUSE: monta el instalador (.pkg), el desinstalador y el DMG a partir de build/ (antes, ./compilar.sh).
+# Se ejecuta en el Mac PowerPC, sin sudo. No instala nada. Resultado: build/FlyFUSE-<versión>.dmg.
+#
+# El paquete solo deja una copia en /Library/Application Support/FlyFUSE/instalar; postinstall la coloca
+# pieza a pieza (lista en instalador/lista.txt) y aparta antes lo que hubiera en cada sitio.
+set -e
+cd "$(dirname "$0")"
+V=$(cat version.txt)
+B=build
+[ -f $B/exfat/exfat.util ] && [ -f $B/ntfs/ntfs-3g ] || { echo "Falta build/: ./compilar.sh"; exit 1; }
+[ -e $B/paquete ] && { mkdir -p antiguo; mv $B/paquete "antiguo/paquete-$(date +%Y%m%d-%H%M%S)"; }
+[ -e $B/dmg ] && { mkdir -p antiguo; mv $B/dmg "antiguo/dmg-$(date +%Y%m%d-%H%M%S)"; }
+I="$B/paquete/Library/Application Support/FlyFUSE/instalar"
+mkdir -p "$I/Library/Filesystems" "$I/System/Library/Filesystems" "$I/sbin" "$I/usr/local/lib/pkgconfig" \
+         "$I/usr/local/include/fuse" "$I/usr/local/sbin" $B/dmg $B/obj
+# FUSE: la extensión, libfuse y lo necesario para compilar con ella
+ditto $B/fusefs.fs "$I/Library/Filesystems/fusefs.fs"
+cp $B/libfuse.2.dylib "$I/usr/local/lib/"
+for l in libfuse.dylib libfuse.0.dylib libfuse.2.7.3.dylib; do ln -s libfuse.2.dylib "$I/usr/local/lib/$l"; done
+for h in fuse.h fuse_common.h fuse_common_compat.h fuse_compat.h fuse_darwin.h fuse_lowlevel.h fuse_lowlevel_compat.h fuse_opt.h; do
+    cp fuente/libfuse/include/$h "$I/usr/local/include/fuse/"
+done
+cp fuente/libfuse/include/old/fuse.h "$I/usr/local/include/fuse.h"
+cp $B/libfuse-obj/fuse.pc "$I/usr/local/lib/pkgconfig/fuse.pc"
+# exFAT y NTFS: un bundle por sistema de archivos, como los de Apple, para que el Finder los monte al insertarlos
+for fs in exfat ntfs-3g; do
+    F="$I/System/Library/Filesystems/$fs.fs"
+    mkdir -p "$F/Contents/Resources"
+    sed "s/VERSION/$V/g" sistema/$fs-Info.plist > "$F/Contents/Info.plist"
+    plutil -lint "$F/Contents/Info.plist"
+    printf 'fs  ????' > "$F/Contents/PkgInfo"
+    cp sistema/mount_$fs "$I/sbin/"
+done
+cp $B/exfat/exfat.util "$I/System/Library/Filesystems/exfat.fs/"
+cp $B/exfat/mount_exfat "$I/System/Library/Filesystems/exfat.fs/Contents/Resources/exfat-fuse"
+cp sistema/ntfs-3g.util "$I/System/Library/Filesystems/ntfs-3g.fs/"
+cp $B/ntfs/ntfs-3g $B/ntfs/ntfslabel "$I/System/Library/Filesystems/ntfs-3g.fs/Contents/Resources/"
+for p in mkntfs ntfsfix ntfslabel ntfsinfo ntfsls ntfscat; do cp $B/ntfs/$p "$I/usr/local/sbin/"; done
+cp instalador/lista.txt instalador/ajustes.txt "$I/"
+# Cada ruta de la lista tiene que estar en el paquete, y nada fuera de ella
+while read -r r; do [ -e "$I$r" ] || [ -L "$I$r" ] || { echo "Falta en el paquete: $r"; exit 1; }; done < instalador/lista.txt
+chmod -R go-w "$B/paquete"
+# Paquete «de carpeta», como el de Sentinel; los mismos guiones al instalar y al actualizar
+K="$B/dmg/Instalar FlyFUSE $V.pkg"
+mkdir -p $B/obj/guiones
+cp -p instalador/guiones/preinstall instalador/guiones/postinstall $B/obj/guiones/
+cp -p instalador/guiones/preinstall $B/obj/guiones/preupgrade
+cp -p instalador/guiones/postinstall $B/obj/guiones/postupgrade
+/Developer/usr/bin/packagemaker --root $B/paquete --id net.softmac.flyfuse.pkg --version "$V" --title "FlyFUSE $V" \
+    --scripts $B/obj/guiones --target 10.4 --domain system --root-volume-only --discard-forks --out "$K"
+P="$K/Contents/Info.plist"
+defaults write "$PWD/${P%.plist}" IFPkgFlagRelocatable -bool NO
+defaults write "$PWD/${P%.plist}" IFPkgFlagFollowLinks -bool YES
+defaults write "$PWD/${P%.plist}" IFPkgFlagRestartAction -string RecommendedRestart
+defaults delete "$PWD/${P%.plist}" IFPkgPathMappings 2>/dev/null || true
+plutil -convert xml1 "$P"
+plutil -lint "$P"
+[ -f "$K/Contents/Resources/TokenDefinitions.plist" ] && mv "$K/Contents/Resources/TokenDefinitions.plist" $B/obj/
+grep -q IFPkgPathMappings "$P" && { echo "Info.plist: siguen las reubicaciones"; exit 1; }
+osacompile -o "$B/dmg/Desinstalar FlyFUSE.app" instalador/Desinstalar.applescript
+cp instalador/desinstalar.sh "$B/dmg/Desinstalar FlyFUSE.app/Contents/Resources/"
+cp instalador/Leeme.txt LICENCIAS.txt $B/dmg/
+hdiutil create -quiet -srcfolder $B/dmg -volname "FlyFUSE $V" -format UDZO -imagekey zlib-level=9 -o "$B/FlyFUSE-$V.dmg"
+echo "$B/FlyFUSE-$V.dmg  $(wc -c < "$B/FlyFUSE-$V.dmg" | tr -d ' ') bytes"
+echo "sha1: $(openssl sha1 < "$B/FlyFUSE-$V.dmg")  (el sha256 se calcula fuera: Leopard no lo trae)"
