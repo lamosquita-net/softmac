@@ -11,6 +11,10 @@ Notas de FlyFUSE:
 - exFAT (fuente/exfat) es fuse-exfat 1.4.0, de Andrew Nayenko, con licencia
   GNU GPL 2 o posterior: ver fuente/exfat/COPYING. Quien reparta mount_exfat
   debe ofrecer su codigo fuente, que esta completo en fuente/exfat.
+- NTFS (fuente/ntfs-3g) es ntfs-3g 2026.12.17, de Tuxera y otros autores, con
+  licencia GNU GPL 2 o posterior (libntfs-3g: LGPL 2 o posterior): ver
+  fuente/ntfs-3g/COPYING y COPYING.LIB. Su codigo fuente completo esta en
+  fuente/ntfs-3g.
 - El paquete se llama FlyFUSE y no MacFUSE: la clausula 3 de la licencia de
   Google prohibe usar su nombre para promocionar productos derivados.
 

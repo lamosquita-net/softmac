@@ -32,6 +32,14 @@ Cambios hechos hasta ahora sobre la base:
   Único cambio, en su propio commit: no pedir la opción `big_writes`, que la libfuse de MacFUSE 2.0.3 no
   conoce. `exfat/config.h` sustituye al que genera `configure`.
 
+- **NTFS**: `fuente/ntfs-3g` es **ntfs-3g 2026.12.17** (tuxera/ntfs-3g, licencia GPL 2 o posterior; libntfs-3g,
+  LGPL 2 o posterior), sacado del archivo de GitHub de la etiqueta `2026.12.17` (sha256
+  `ef5265214fb71bcd3afebc03f6b2da613431d15c6500c3135a2dcf45591e026a`), sin tocar.
+  - En un commit aparte van los ficheros que genera `autoreconf`, como `configure` y `Makefile.in`. El
+    autoconf 2.61 de Leopard es demasiado viejo para generarlos, así que se hacen una vez en un Mac actual.
+  - `ntfs/pkg-config` es un sustituto mínimo, porque Leopard no trae pkg-config. Solo responde por nuestra
+    libfuse, y así ntfs-3g se compila con la API de FUSE 2.6.
+
 Se conservan, para que funcionen los programas hechos para MacFUSE 2: el tipo de sistema de archivos
 `fusefs`, los dispositivos `/dev/fuse*`, los ajustes del núcleo `macfuse.*` y las rutas
 (`/Library/Filesystems/fusefs.fs`, `/usr/local/lib/libfuse.2.dylib`). Por eso FlyFUSE **sustituye** a
@@ -69,6 +77,34 @@ Después, en el Mac actual, `fsck_exfat` da la imagen por correcta y los 154 fic
 suma que en el G5.
 
 Pendiente: montar solo al insertar el disco y meterlo en el instalador de FlyFUSE.
+
+## NTFS
+
+`compilar.sh` deja en `build/ntfs/` estos programas:
+
+- `ntfs-3g`, que lee y escribe en discos NTFS;
+- `ntfs-3g.probe`;
+- las herramientas `mkntfs`, `ntfsfix`, `ntfslabel`, `ntfsinfo`, `ntfsls` y `ntfscat`.
+
+Para montar:
+
+    ntfs-3g -o ro /dev/disk2s1 /punto/de/montaje   (solo lectura)
+    ntfs-3g /dev/disk2s1 /punto/de/montaje         (lectura y escritura)
+
+ntfs-3g solo monta dispositivos de disco como root. Instalado, lo hará el sistema; para probar sin root se
+le puede dar un fichero de imagen en lugar del dispositivo.
+
+Estado: **probado en el G5 con imágenes de disco**, nunca todavía con un disco de verdad. Se ha probado con
+dos clases de imagen de 128 MB:
+- formateadas en el propio G5, que es big-endian;
+- formateadas en un Mac actual, que es little-endian.
+
+Con las dos, montar de solo lectura rechaza escribir, y la batería de pruebas de exFAT da 18 de 18. Después,
+en el Mac actual, `ntfsfix -n` da cada imagen por correcta y `ntfscat` lee los 154 ficheros con la misma
+suma que en el G5.
+
+Pendiente: montar solo al insertar el disco y meterlo en el instalador de FlyFUSE. La escritura se probará
+con un disco de pruebas de verdad antes de darla por buena.
 
 ## Licencias
 

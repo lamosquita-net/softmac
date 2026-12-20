@@ -1,0 +1,23 @@
+#!/bin/sh
+# FlyFUSE: pkg-config minimo para el configure de ntfs-3g (Leopard no trae pkg-config).
+# Solo conoce "fuse" (nuestra libfuse 2.7.3); de lo demas (fuse3, gnutls...) dice que no existe.
+# Toma las opciones de FLYFUSE_FUSE_CFLAGS y FLYFUSE_FUSE_LIBS.
+modo=; pkg=
+for a in "$@"; do
+  case "$a" in
+    --version) echo 0.29; exit 0 ;;
+    --atleast-pkgconfig-version) exit 0 ;;
+    --exists|--cflags|--libs|--libs-only-L|--modversion) modo=$a ;;
+    --*) ;;
+    *) [ -z "$pkg" ] && pkg=$(echo "$a" | awk '{print $1}') ;;
+  esac
+done
+[ "$pkg" = fuse ] || exit 1
+case "$modo" in
+  --exists) exit 0 ;;
+  --modversion) echo 2.7.3 ;;
+  --cflags) echo "$FLYFUSE_FUSE_CFLAGS" ;;
+  --libs) echo "$FLYFUSE_FUSE_LIBS" ;;
+  --libs-only-L) echo "$FLYFUSE_FUSE_LIBS" | tr ' ' '\n' | grep '^-L' | tr '\n' ' ' ;;
+esac
+exit 0
