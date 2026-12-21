@@ -3327,3 +3327,12 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   en el boletín de la 159.0.8154.107. Mac y Linux; proceso que rasteriza (GPU o renderizador). **El diff de la 8154
   aplica limpio a la 156**; Brave no toca `cc/paint/`. Se espera el merge M156. Diff en el scratchpad `n1809/sl.diff`.
   **El 17-12 Google lo publica en el boletín de la 159.0.8154.112 como CVE-2026-155245, Alto («Use after free in Paint»); sin merge M156 todavía.**
+- **8154 `27a5a22823` [M159] Blink, los `::column` se copian antes de recorrerlos** (main `8a674edb96`; crbugs 593917124,
+  585375912; Change-Id `I51d0033c45…`, 21-12). `Element::UpdateColumnPseudoElements()` y `ForEachSupportedPseudo()` de
+  `InspectorDOMAgent` recorrían el vector vivo de pseudoelementos `::column`; si algo reentrante (por ejemplo, una pausa de
+  DevTools por un punto de ruptura DOM en un `::column::scroll-marker` durante `Unbind` o el recálculo de estilos) separaba
+  el elemento y vaciaba el vector, el bucle seguía sobre memoria liberada. El arreglo recorre una copia y salta las
+  columnas ya liberadas (`element.cc`, `inspector_dom_agent.cc`, `view_transition_utils.cc`; con dos pruebas
+  `inspector-protocol`). Mac y Linux, renderizador; hace falta DevTools abierto. Gravedad sin publicar. **El código aplica
+  limpio a la 156**; solo falla `web_tests/VirtualTestSuites` por contexto. Brave no toca estos ficheros (comprobado en
+  brave-core `local/3.1.4`). Se espera el merge M156. Diff en el scratchpad `n0924/col.diff`.
