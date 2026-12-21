@@ -1,0 +1,257 @@
+From 58855b6d9c61a6eda07302ad8ac51ed7db41bdde Mon Sep 17 00:00:00 2001
+From: Jeremy Roman <jbroman@chromium.org>
+Date: Mon, 21 Dec 2026 13:35:22 -0800
+Subject: [PATCH] [M156] [blink] Retain converted string in
+ NativeValueTraitsStringAdapter
+
+Original change's description:
+> [blink] Retain converted string in NativeValueTraitsStringAdapter
+>
+> When https://crrev.com/c/8392220 inlined ToBlinkStringView() into
+> NativeValueTraitsStringAdapter::ToStringView(), it replaced the per-call
+> externalization success check with v8_string_->IsExternal(). That only
+> checks whether the V8 string is external, not whether it owns the
+> converted Blink string: if re-entrant work during external memory
+> accounting externalizes the same V8 string with another resource,
+> MakeExternal() fails and deletes our resource while IsExternal() is
+> still true, leaving the returned StringView dangling once the local
+> AtomicString is destroyed. Separately, even when externalization
+> succeeds, later internalization and GC can dispose the V8 external
+> string resource while the StringView is still live.
+>
+> Store the converted string on the adapter so the StringView stays backed
+> by an owning reference for the adapter's lifetime, matching the
+> already-externalized path. Reuse it on repeated conversions so a
+> subsequent call cannot overwrite it and invalidate an earlier
+> StringView.
+>
+> Fixed: 593433179
+> Change-Id: I7ddf4e22ecefb2663a67fc7ac39b39becf97c396
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8922729
+> Commit-Queue: Jeremy Roman <jbroman@chromium.org>
+> Auto-Submit: Jeremy Roman <jbroman@chromium.org>
+> Reviewed-by: Andrey Kosyakov <caseq@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1765951}
+
+(cherry picked from commit aa4f0f0017634baaf685460fb34684b25314408a)
+
+Bug: 599446214,593433179
+Change-Id: I7ddf4e22ecefb2663a67fc7ac39b39becf97c396
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/9023956
+Reviewed-by: William Liu <liuwilliam@chromium.org>
+Commit-Queue: Jeremy Roman <jbroman@chromium.org>
+Reviewed-by: Jeremy Roman <jbroman@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2793}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../core/v8/native_value_traits_impl.cc       |  16 +-
+ .../core/v8/native_value_traits_impl_test.cc  | 139 ++++++++++++++++++
+ 2 files changed, 149 insertions(+), 6 deletions(-)
+
+diff --git a/third_party/blink/renderer/bindings/core/v8/native_value_traits_impl.cc b/third_party/blink/renderer/bindings/core/v8/native_value_traits_impl.cc
+index 8eb384e7..fc934cf5 100644
+--- a/third_party/blink/renderer/bindings/core/v8/native_value_traits_impl.cc
++++ b/third_party/blink/renderer/bindings/core/v8/native_value_traits_impl.cc
+@@ -17,7 +17,7 @@ namespace blink {
+ namespace bindings {
+ 
+ StringView NativeValueTraitsStringAdapter::ToStringView() const& {
+-  if (v8_string_.IsEmpty()) [[unlikely]] {
++  if (v8_string_.IsEmpty() || !wtf_string_.IsNull()) [[unlikely]] {
+     return wtf_string_;
+   }
+ 
+@@ -68,11 +68,15 @@ StringView NativeValueTraitsStringAdapter::ToStringView() const& {
+     // v8::String is unlikely to be re-projected into Blink (seems rare?) then
+     // calling this with kDoNotExternalize and relying on the
+     // StringView::StackBackingStore yields the most efficient code.
+-    AtomicString blink_string =
+-        ToBlinkString<AtomicString>(isolate_, v8_string_, kExternalize);
+-    if (v8_string_->IsExternal()) {
+-      return StringView(blink_string.Impl());
+-    }
++    //
++    // Retain the converted string in `wtf_string_` so the returned StringView
++    // stays valid for the lifetime of this adapter even if externalization
++    // fails (e.g., due to re-entrant externalization) or V8 later disposes
++    // the external string resource.
++    wtf_string_ =
++        ToBlinkString<AtomicString>(isolate_, v8_string_, kExternalize)
++            .GetString();
++    return wtf_string_.Impl();
+   }
+ 
+   // The string has not been externalized. Serialize into
+diff --git a/third_party/blink/renderer/bindings/core/v8/native_value_traits_impl_test.cc b/third_party/blink/renderer/bindings/core/v8/native_value_traits_impl_test.cc
+index 5043cae1..9f609d0f 100644
+--- a/third_party/blink/renderer/bindings/core/v8/native_value_traits_impl_test.cc
++++ b/third_party/blink/renderer/bindings/core/v8/native_value_traits_impl_test.cc
+@@ -5,10 +5,15 @@
+ #include "third_party/blink/renderer/bindings/core/v8/native_value_traits_impl.h"
+ 
+ #include <numeric>
++#include <string>
+ #include <utility>
+ 
++#include "base/auto_reset.h"
+ #include "base/compiler_specific.h"
+ #include "base/containers/span.h"
++#include "base/functional/bind.h"
++#include "base/functional/callback_helpers.h"
++#include "base/memory/stack_allocated.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest-death-test.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+@@ -20,9 +25,19 @@
+ #include "third_party/blink/renderer/bindings/core/v8/v8_test_sequence_callback.h"
+ #include "third_party/blink/renderer/core/testing/internals.h"
+ #include "third_party/blink/renderer/platform/bindings/exception_state.h"
++#include "third_party/blink/renderer/platform/bindings/to_blink_string.h"
++#include "third_party/blink/renderer/platform/bindings/v8_binding.h"
++#include "third_party/blink/renderer/platform/heap/thread_state.h"
+ #include "third_party/blink/renderer/platform/testing/runtime_enabled_features_test_helpers.h"
+ #include "third_party/blink/renderer/platform/testing/task_environment.h"
++#include "third_party/blink/renderer/platform/wtf/text/string_view.h"
++#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
+ #include "third_party/blink/renderer/platform/wtf/vector.h"
++#include "v8/include/v8-callbacks.h"
++#include "v8/include/v8-isolate.h"
++#include "v8/include/v8-local-handle.h"
++#include "v8/include/v8-persistent-handle.h"
++#include "v8/include/v8-primitive.h"
+ 
+ namespace blink {
+ 
+@@ -835,5 +850,129 @@ TEST(NativeValueTraitsImplTest, TypedPassAsSpanDetach) {
+   }
+ }
+ 
++TEST(NativeValueTraitsImplTest,
++     StringAdapterToStringViewReentrantExternalization) {
++  // Though triggering re-entrant externalization from a GC epilogue callback
++  // is contrived, real Blink paths such as LazySourceLocation::Url() can
++  // externalize strings at surprising times during GC/sweeping.
++  test::TaskEnvironment task_environment;
++  V8TestingScope scope;
++  v8::Isolate* isolate = scope.GetIsolate();
++  NonThrowableExceptionState exception_state;
++
++  struct CallbackState {
++    STACK_ALLOCATED();
++
++   public:
++    v8::Local<v8::String> target;
++    String reentrant_string;
++  } state;
++
++  // When armed during ToStringView(), externalize the target v8::String first
++  // with a separate String so the outer externalization attempt fails.
++  auto gc_epilogue = [](v8::Isolate* isolate, v8::GCType, v8::GCCallbackFlags,
++                        void* data) {
++    auto* s = static_cast<CallbackState*>(data);
++    v8::Local<v8::String> target = std::exchange(s->target, {});
++    if (!target.IsEmpty() && !target->IsExternal()) {
++      s->reentrant_string =
++          ToBlinkString<String>(isolate, target, kExternalize);
++    }
++  };
++  isolate->AddGCEpilogueCallback(gc_epilogue, &state);
++  base::ScopedClosureRunner remove_callback(base::BindOnce(
++      [](v8::Isolate* isolate, v8::Isolate::GCCallbackWithData cb, void* data) {
++        isolate->RemoveGCEpilogueCallback(cb, data);
++      },
++      isolate, gc_epilogue, &state));
++
++  // Pre-allocate distinct 512 KB ConsStrings sharing one 4 KB leaf, then
++  // promote them to old space so ToStringView() can externalize them and cross
++  // V8's external-memory GC threshold with minimal V8 heap growth.
++  Vector<v8::Global<v8::String>> candidates;
++  {
++    v8::HandleScope handle_scope(isolate);
++    v8::Local<v8::String> tail =
++        v8::String::NewFromUtf8(isolate, std::string(4096, 'a').c_str())
++            .ToLocalChecked();
++    for (int i = 0; i < 7; ++i) {  // 4 KB * 2^7 = 512 KB.
++      tail = v8::String::Concat(isolate, tail, tail);
++    }
++    for (int i = 0; i < 256; ++i) {
++      v8::Local<v8::String> prefix = V8String(isolate, String::Number(i));
++      candidates.emplace_back(isolate,
++                              v8::String::Concat(isolate, prefix, tail));
++    }
++  }
++  ThreadState::Current()->CollectAllGarbageForTesting();
++
++  // Convert candidates until V8's external-memory accounting triggers the GC
++  // callback inside ToStringView(), then verify the returned view stays valid.
++  for (const auto& candidate : candidates) {
++    v8::HandleScope handle_scope(isolate);
++    v8::Local<v8::String> v8_string = candidate.Get(isolate);
++
++    auto adapter = NativeValueTraits<IDLString>::NativeValue(isolate, v8_string,
++                                                             exception_state);
++    StringView view;
++    {
++      base::AutoReset<v8::Local<v8::String>> arm(&state.target, v8_string);
++      view = adapter;
++    }
++    if (!state.reentrant_string.IsNull()) {
++      EXPECT_EQ(view, state.reentrant_string);
++      break;
++    }
++  }
++  EXPECT_FALSE(state.reentrant_string.IsNull());
++
++  // Release the large externalized strings before subsequent tests run.
++  candidates.clear();
++  ThreadState::Current()->CollectAllGarbageForTesting();
++}
++
++TEST(NativeValueTraitsImplTest,
++     StringAdapterToStringViewSurvivesInternalizationAndGC) {
++  test::TaskEnvironment task_environment;
++  V8TestingScope scope;
++  v8::Isolate* isolate = scope.GetIsolate();
++  NonThrowableExceptionState exception_state;
++
++  // Pre-externalize an internalized string-table entry with a separate String
++  // so internalizing `v8_string` below may detach its external resource and
++  // redirect it to a different one.
++  String expected(std::string(128, 'b'));
++  v8::Local<v8::String> existing_internalized =
++      V8AtomicString(isolate, expected);
++  ToBlinkString<String>(isolate, existing_internalized, kExternalize);
++
++  // Create a separate non-internalized string with the same content and
++  // promote it to old space so ToStringView() can externalize it.
++  v8::Local<v8::String> v8_string =
++      v8::String::NewFromOneByte(isolate, expected.Span8().data(),
++                                 v8::NewStringType::kNormal, expected.length())
++          .ToLocalChecked();
++  ThreadState::Current()->CollectAllGarbageForTesting();
++
++  auto adapter = NativeValueTraits<IDLString>::NativeValue(isolate, v8_string,
++                                                           exception_state);
++  StringView view = adapter;
++
++  // Internalizing may turn `v8_string` into a ThinString pointing to
++  // `existing_internalized`, allowing GC to dispose `v8_string`'s external
++  // resource while `view` is still live.
++  v8_string->InternalizeString(isolate);
++  ThreadState::Current()->CollectAllGarbageForTesting();
++
++  EXPECT_EQ(view, expected);
++
++  // A repeated conversion must reuse the same backing StringImpl rather than
++  // overwriting `wtf_string_` and freeing `view`.
++  StringView second_view = adapter;
++  EXPECT_EQ(second_view.SharedImpl(), view.SharedImpl());
++  EXPECT_EQ(second_view, expected);
++  EXPECT_EQ(view, expected);
++}
++
+ }  // namespace
+ }  // namespace blink
+-- 
+2.43.0
+
