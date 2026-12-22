@@ -1,13 +1,14 @@
 #!/bin/sh
 # FlyFUSE: desinstalar. Mueve lo instalado a la Papelera de quien desinstala, en una carpeta con la fecha.
 # No borra nada. Con «restaurar», devuelve a su sitio lo que la instalación había apartado (p. ej. MacFUSE).
+# Los avisos van por stderr: es lo que AppleScript enseña en la ventana de error.
 # Uso (como root): desinstalar.sh <carpeta de la Papelera> <usuario> [restaurar]
 PAPELERA="$1"; U="$2"; R="$3"
 S="/Library/Application Support/FlyFUSE"
-case "$U" in ''|*[!A-Za-z0-9._-]*) echo "usuario no válido"; exit 1;; esac
-[ -d "$PAPELERA" ] || { echo "no encuentro la Papelera"; exit 1; }
-[ -f "$S/instalado.txt" ] || { echo "FlyFUSE no está instalado"; exit 1; }
-if mount | grep -q '(fusefs'; then echo "Antes expulsa los discos montados con FlyFUSE."; exit 1; fi
+case "$U" in ''|*[!A-Za-z0-9._-]*) echo "usuario no válido" >&2; exit 1;; esac
+[ -d "$PAPELERA" ] || { echo "no encuentro la Papelera" >&2; exit 1; }
+[ -f "$S/instalado.txt" ] || { echo "FlyFUSE no está instalado" >&2; exit 1; }
+if mount | grep -q '(fusefs'; then echo "Antes expulsa los discos montados con FlyFUSE." >&2; exit 1; fi
 kextunload -b net.softmac.flyfuse 2>/dev/null
 D="$PAPELERA/FlyFUSE desinstalado $(date +%Y-%m-%d_%H%M%S)"
 mkdir -p "$D" || exit 1
