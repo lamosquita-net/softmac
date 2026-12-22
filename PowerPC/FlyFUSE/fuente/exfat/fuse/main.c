@@ -22,7 +22,7 @@
 	Modified for FlyFUSE (Mac OS X only; this is not the original file):
 	2026-12-19: do not request the big_writes option.
 	2026-12-20: pass the local and volname options to MacFUSE.
-	2026-12-22: pass the volicon option to MacFUSE.
+	2026-12-22: pass the volicon and fssubtype options to MacFUSE.
 */
 
 #include <exfat.h>
@@ -602,10 +602,10 @@ static char* add_passthrough_fuse_options(char* fuse_options,
 		}
 
 #if defined(__APPLE__)
-	/* volname=<name> and volicon=<file>: the name and icon shown by the
-	   Finder (MacFUSE) */
+	/* volname=<name>, volicon=<file> and fssubtype=<number>: the name, icon
+	   and format shown by the Finder (MacFUSE) */
 	{
-		const char* const with_value[] = {"volname", "volicon", NULL};
+		const char* const with_value[] = {"volname", "volicon", "fssubtype", NULL};
 
 		for (i = 0; with_value[i] != NULL; i++)
 		{

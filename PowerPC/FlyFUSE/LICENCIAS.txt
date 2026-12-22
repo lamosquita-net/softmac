@@ -14,7 +14,9 @@ Notas de FlyFUSE:
   Modificado por FlyFUSE, solo para Mac OS X, en fuse/main.c:
     2026-12-19: no pide la opcion big_writes.
     2026-12-20: pasa a MacFUSE las opciones local y volname.
-    2026-12-22: pasa a MacFUSE la opcion volicon.
+    2026-12-22: pasa a MacFUSE las opciones volicon y fssubtype.
+  fuente/exfat/fsck es exfatfsck, de exfat-utils 1.4.0, del mismo autor y con
+  la misma licencia, sin cambios.
 - NTFS (fuente/ntfs-3g) es ntfs-3g 2026.12.17, de Tuxera y otros autores, con
   licencia GNU GPL 2 o posterior (libntfs-3g: LGPL 2 o posterior): ver
   fuente/ntfs-3g/COPYING y COPYING.LIB. Su codigo fuente completo esta en

@@ -38,6 +38,7 @@ for fs in exfat ntfs-3g; do
 done
 cp $B/exfat/exfat.util "$I/System/Library/Filesystems/exfat.fs/"
 cp $B/exfat/mount_exfat "$I/System/Library/Filesystems/exfat.fs/Contents/Resources/exfat-fuse"
+cp $B/exfat/exfatfsck "$I/System/Library/Filesystems/exfat.fs/Contents/Resources/"
 cp sistema/ntfs-3g.util "$I/System/Library/Filesystems/ntfs-3g.fs/"
 cp $B/ntfs/ntfs-3g $B/ntfs/ntfslabel "$I/System/Library/Filesystems/ntfs-3g.fs/Contents/Resources/"
 for p in mkntfs ntfsfix ntfslabel ntfsinfo ntfsls ntfscat; do cp $B/ntfs/$p "$I/usr/local/sbin/"; done

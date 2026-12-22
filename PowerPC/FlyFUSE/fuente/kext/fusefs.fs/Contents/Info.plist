@@ -21,6 +21,62 @@
 	<string>MACFUSE_VERSION_LITERAL</string>
 	<key>FSPersonalities</key>
 	<dict>
+		<key>exFAT</key>
+		<dict>
+			<key>FSName</key>
+			<string>exFAT</string>
+			<key>FSSubType</key>
+			<integer>100</integer>
+		</dict>
+		<key>NTFS</key>
+		<dict>
+			<key>FSName</key>
+			<string>NTFS</string>
+			<key>FSSubType</key>
+			<integer>101</integer>
+		</dict>
+		<key>SMB</key>
+		<dict>
+			<key>FSName</key>
+			<string>SMB</string>
+			<key>FSSubType</key>
+			<integer>110</integer>
+		</dict>
+		<key>SMB 2.0.2</key>
+		<dict>
+			<key>FSName</key>
+			<string>SMB 2.0.2</string>
+			<key>FSSubType</key>
+			<integer>111</integer>
+		</dict>
+		<key>SMB 2.1</key>
+		<dict>
+			<key>FSName</key>
+			<string>SMB 2.1</string>
+			<key>FSSubType</key>
+			<integer>112</integer>
+		</dict>
+		<key>SMB 3.0</key>
+		<dict>
+			<key>FSName</key>
+			<string>SMB 3.0</string>
+			<key>FSSubType</key>
+			<integer>113</integer>
+		</dict>
+		<key>SMB 3.0.2</key>
+		<dict>
+			<key>FSName</key>
+			<string>SMB 3.0.2</string>
+			<key>FSSubType</key>
+			<integer>114</integer>
+		</dict>
+		<key>SMB 3.1.1</key>
+		<dict>
+			<key>FSName</key>
+			<string>SMB 3.1.1</string>
+			<key>FSSubType</key>
+			<integer>115</integer>
+		</dict>
 		<key>dead</key>
 		<dict>
 			<key>FSName</key>

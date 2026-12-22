@@ -1,4 +1,4 @@
-# FlyFUSE: ajustes. Para poder escribir en un tipo de disco, cambia «no» por «si» y vuelve a insertar el disco.
-# Mientras diga «no», esos discos se montan solo para leer.
-exfat escritura no
-ntfs escritura no
+# FlyFUSE: ajustes. Los discos exFAT y NTFS se montan para leer y escribir.
+# Para montar un tipo de disco solo para leer, cambia «si» por «no» y vuelve a insertar el disco.
+exfat escritura si
+ntfs escritura si

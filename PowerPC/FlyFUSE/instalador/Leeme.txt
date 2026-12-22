@@ -1,19 +1,20 @@
-FlyFUSE 0.1.2 para Mac OS X 10.5 Leopard en PowerPC (G4 y G5)
+FlyFUSE 0.2 para Mac OS X 10.5 Leopard en PowerPC (G4 y G5)
 
 Qué es
   FUSE para Leopard (MacFUSE 2.0.3 recompilado) con exFAT (fuse-exfat 1.4.0) y NTFS (ntfs-3g 2026.12.17).
   Al insertar un disco exFAT o NTFS, el Finder lo monta solo.
 
-Primero, solo lectura
-  La escritura viene desactivada: los discos exFAT y NTFS se montan solo para leer.
-  IMPORTANTE: la escritura solo se ha probado con imágenes de disco, nunca con un disco de verdad.
-  Si aun así quieres activarla, haz antes copia de lo que haya en el disco. Edita como administrador
-  /Library/Application Support/FlyFUSE/ajustes.txt, cambia «no» por «si» (sin tilde) en la línea que
-  quieras y vuelve a insertar el disco.
-  Un disco NTFS de un Windows hibernado o mal apagado se monta siempre de solo lectura.
+Leer y escribir
+  Los discos exFAT y NTFS se montan para leer y escribir. Expúlsalos siempre antes de quitarlos.
+  Es una versión joven: ten copia de lo que haya en el disco.
+  Se montan solo para leer, para no estropearlos:
+  - un NTFS de un Windows hibernado o mal apagado;
+  - un exFAT que se quitó sin expulsar y tiene errores. Repáralo en un Mac o un Windows actual.
+  Si prefieres que un tipo de disco se monte siempre solo para leer, edita como administrador
+  /Library/Application Support/FlyFUSE/ajustes.txt y cambia «si» por «no».
 
 Instalar
-  Abre «Instalar FlyFUSE 0.1.2.pkg». Antes, expulsa los discos montados con MacFUSE.
+  Abre «Instalar FlyFUSE 0.2.pkg». Antes, expulsa los discos montados con MacFUSE.
   Si ya tenías MacFUSE u otra FlyFUSE, no se borra: se aparta a
   /Library/Application Support/FlyFUSE/apartado/<fecha>. Después, reinicia.
 

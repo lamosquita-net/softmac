@@ -127,17 +127,22 @@ así que el paquete pone allí `exfat.fs` y `ntfs-3g.fs`, con la misma forma que
   que ya no se quita al expulsar (pasaba en la 0.1).
 - Los discos salen en el Finder con el icono de `recursos/` (`hacer-icns.py`). Lo pone el módulo `volicon`
   de libfuse: no se escribe nada en el disco. FlyShare PPC usa el mismo icono en los discos que monta.
-- **De solo lectura mientras no se diga lo contrario**: para escribir, en
-  `/Library/Application Support/FlyFUSE/ajustes.txt` se cambia `exfat escritura no` o
-  `ntfs escritura no` por `si`. Un NTFS que ntfs-3g no deja escribir (Windows hibernado o mal apagado)
-  se monta de solo lectura.
+- **Para leer y escribir** desde la 0.2. Para montar un tipo de disco solo para leer, en
+  `/Library/Application Support/FlyFUSE/ajustes.txt` se cambia `exfat escritura si` o
+  `ntfs escritura si` por `no`. Hay dos casos en que se monta de solo lectura en cualquier caso:
+  - un NTFS que ntfs-3g no deja escribir (Windows hibernado o mal apagado);
+  - un exFAT que se quitó sin expulsar y en el que `exfatfsck -n` (de exfat-utils 1.4.0) encuentra errores.
+- **Formato en la ventana Información**: el Finder lo busca por número en la tabla `FSPersonalities` de
+  `fusefs.fs` (`Info.plist` y su `InfoPlist.strings`). Los montadores pasan `fssubtype=`: 100 exFAT, 101 NTFS y,
+  desde FlyShare PPC, 110 a 115 según la versión de SMB.
 
 **Instalador** (`instalador/`). Un paquete «de carpeta», como el de Sentinel, que solo deja una copia en
 `/Library/Application Support/FlyFUSE/instalar`. Su `postinstall` coloca cada pieza de `lista.txt`
 (FUSE, libfuse con sus cabeceras, los dos bundles, los guiones de montaje y las herramientas de ntfs-3g en
 `/usr/local/sbin`) y, **antes, aparta lo que hubiera en ese sitio** (el MacFUSE de Google u otra FlyFUSE) a
 `/Library/Application Support/FlyFUSE/apartado/<fecha>`. No borra nada. Si hay discos FUSE montados, no
-instala.
+instala. También aparta, a `restos-volumes/<fecha>`, las carpetas vacías que la 0.1 dejaba en `/Volumes`: solo las
+que no tienen nada montado y no contienen más que una `.Trashes` vacía.
 
 **Desinstalador**. «Desinstalar FlyFUSE» pide la contraseña de administrador y mueve todo lo instalado a la
 Papelera, a una carpeta «FlyFUSE desinstalado». Si al instalar se apartó algo, ofrece devolverlo a su sitio.

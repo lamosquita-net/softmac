@@ -36,7 +36,21 @@ chmod 4755 /Library/Filesystems/fusefs.fs/Support/load_fusefs
 cp "$I/lista.txt" "$S/instalado.txt"
 chown -R root:wheel "$S"
 chmod -R go-w "$S"
-# Los ajustes de quien ya los tenía se conservan
+# Los ajustes de quien los cambió se conservan. Los de serie de la 0.1 (solo lectura) dejan paso a los nuevos
+if [ -f "$S/ajustes.txt" ] && [ "$(openssl sha1 < "$S/ajustes.txt")" = cd43caf2c592205e4a84fd3f13056692206b4953 ]; then
+    mkdir -p "$A" && mv "$S/ajustes.txt" "$A/ajustes.txt"
+fi
 [ -f "$S/ajustes.txt" ] || cp "$I/ajustes.txt" "$S/ajustes.txt"
+# La 0.1 dejaba en /Volumes una carpeta vacía al expulsar cada disco, y el disco salía después como «DISCO 1». Se
+# apartan solo las que son eso: una carpeta normal, sin nada montado, con una .Trashes vacía dentro y nada más.
+V=/Volumes
+R="$S/restos-volumes/$(basename "$A")"
+for d in "$V"/*; do
+    [ -d "$d" ] && [ ! -L "$d" ] || continue
+    [ "$(stat -f %d "$d")" = "$(stat -f %d "$V")" ] || continue
+    [ "$(ls -A "$d")" = .Trashes ] && [ -d "$d/.Trashes" ] && [ ! -L "$d/.Trashes" ] || continue
+    [ -z "$(ls -A "$d/.Trashes")" ] || continue
+    mkdir -p "$R" && mv "$d" "$R/"
+done
 chmod 644 "$S/ajustes.txt" "$S/instalado.txt"
 exit 0
