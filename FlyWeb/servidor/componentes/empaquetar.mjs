@@ -2,7 +2,8 @@
 // (.github/workflows/flyweb-shields.yml) y deja zips sin firmar que firma bak (bak/firmar.mjs).
 //
 // Construye:
-//   - la lista por defecto (list.txt): las fuentes de las entradas de "defecto" de listas.json;
+//   - la lista por defecto (list.txt): las fuentes de las entradas de "defecto" de listas.json; más, al final, las reglas propias de
+//     reglas-propias.txt (comprobadas con el motor; si fallan, «defecto» no se publica);
 //   - la lista de primera parte (list.txt, "primera_parte"): el componente kAdBlockExceptionComponent de la 1.57,
 //     que va a un motor aparte y se aplica también a las peticiones del propio sitio;
 //   - los recursos (resources.json), con recursos-157.mjs y el uBlock Origin fijado en fijado.json;
@@ -33,6 +34,7 @@ import { generarRecursos20 } from './recursos-20.mjs'
 import { construirCatalogoV2 } from './catalogo-20.mjs'
 import { LISTAS_CON_CLIC, quitarCosmeticasSinClic } from './cosmeticas-sin-clic.mjs'
 import { crearZip } from './bak/zip.mjs'
+import { leerReglasPropias, añadirReglasPropias, comprobarReglasPropias } from './reglas-propias.mjs'
 
 const require = createRequire(import.meta.url)
 const CATALOGO_URL = 'https://raw.githubusercontent.com/brave/adblock-resources/master/filter_lists/list_catalog.json'
@@ -162,7 +164,12 @@ const fallos = []
 const intentar = async (nombre, f) => { try { await f() } catch (e) { fallos.push(`${nombre}: ${e.message}`) } }
 
 await intentar('defecto', async () => {
-  const { texto, quitadas } = await construirLista(listas.defecto.map(buscar))
+  const { texto: base, quitadas } = await construirLista(listas.defecto.map(buscar))
+  // Reglas propias (reglas-propias.txt), solo en esta lista y al final. Si no pasan la comprobación, «defecto» no se publica.
+  const propias = leerReglasPropias(aqui('./reglas-propias.txt'))
+  const texto = añadirReglasPropias(base, propias)
+  const malas = comprobarReglasPropias(Engine, FilterSet, base.split('\n'), texto.split('\n'))
+  if (malas.length) throw new Error(`reglas propias: ${malas.join(' | ')}`)
   componentes.push({ nombre: 'defecto', titulo: 'FlyWeb Shields: lista por defecto', fichero: 'list.txt', datos: texto, reglas: validarLista('defecto', texto, true), quitadas })
 })
 await intentar('primera-parte', async () => {

@@ -94,6 +94,19 @@ jobs:
           node pruebas/firma-bak.mjs
           node pruebas/google-bak.mjs
 
+      # Own rules of the default list (reglas-propias.txt) with the 1.57 engine; the build itself already refuses to
+      # publish "defecto" if they fail. Here also against the list that was just built.
+      - name: Own rules of the default list (engine 0.7.x)
+        env:
+          ADBLOCK_RS: ${{ github.workspace }}/FlyWeb/servidor/componentes/motor-07/node_modules/adblock-rs
+        run: |
+          set -eu
+          node pruebas/reglas-propias.mjs
+          zip="$RUNNER_TEMP/salida/defecto.zip"
+          test -f "$zip" || { echo "::error::defecto.zip was not built"; exit 1; }
+          unzip -p "$zip" list.txt > "$RUNNER_TEMP/defecto.txt"
+          node pruebas/reglas-propias.mjs "$RUNNER_TEMP/defecto.txt"
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: shields
@@ -130,6 +143,14 @@ jobs:
           test -f "$zip" || { echo "::error::cookie list zip was not built"; exit 1; }
           unzip -p "$zip" list.txt > "$RUNNER_TEMP/cookies.txt"
           node pruebas/cosmeticas-sin-clic.mjs "$RUNNER_TEMP/cookies.txt"
+      - name: Own rules of the default list (engine 0.8.x)
+        env:
+          ADBLOCK_RS: ${{ github.workspace }}/FlyWeb/servidor/componentes/motor-08/node_modules/adblock-rs
+        run: |
+          set -eu
+          node pruebas/reglas-propias.mjs
+          unzip -p "$RUNNER_TEMP/salida/defecto.zip" list.txt > "$RUNNER_TEMP/defecto.txt"
+          node pruebas/reglas-propias.mjs "$RUNNER_TEMP/defecto.txt"
       - name: 2.0 components (resources with adblock-rs 0.8.x, catalog)
         env:
           ADBLOCK_RS_20: ${{ github.workspace }}/FlyWeb/servidor/componentes/motor-08/node_modules/adblock-rs

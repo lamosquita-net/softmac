@@ -1,0 +1,13 @@
+! Reglas propias de FlyWeb para la lista «defecto» de Shields.
+! empaquetar.mjs las añade al final de esa lista, después de construirla, y solo a ella (no a las demás).
+! Cada regla lleva fecha y motivo. Solo se admiten excepciones (@@) acotadas con $domain=: reglas-propias.mjs rechaza el resto.
+! Comprobadas por pruebas/reglas-propias.mjs con el motor de la 1.57 (adblock-rust 0.7) y el de la 2.0 (0.8).
+!
+! 2026-12-22 · No se podía iniciar sesión en Stripe: la página de entrada carga su antifraude (Human Security e iovation)
+! en marcos de b.stripecdn.com y la lista por defecto lo bloqueaba (pruebas de humano sin fin, «usuario o contraseña
+! incorrecto»). Se permite solo cuando lo pide Stripe; el origen que cuenta es el del marco (stripecdn.com), no el de la
+! página principal. Desde cualquier otra web se siguen bloqueando.
+@@||px-cloud.net^$domain=stripe.com|stripecdn.com
+@@||px-cdn.net^$domain=stripe.com|stripecdn.com
+@@||pxchk.net^$domain=stripe.com|stripecdn.com
+@@||iesnare.com^$domain=stripe.com|stripecdn.com
