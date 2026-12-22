@@ -597,24 +597,35 @@ static char* add_passthrough_fuse_options(char* fuse_options,
 		}
 
 #if defined(__APPLE__)
-	/* volname=<name>: the volume name shown by the Finder (MacFUSE) */
+	/* volname=<name> and volicon=<file>: the name and icon shown by the
+	   Finder (MacFUSE) */
 	{
-		const char* p = options;
+		const char* const with_value[] = {"volname", "volicon", NULL};
 
-		while ((p = strstr(p, "volname=")) != NULL)
+		for (i = 0; with_value[i] != NULL; i++)
 		{
-			if (p == options || p[-1] == ',')
-			{
-				char name[256];
-				size_t n = strcspn(p + 8, ",");
+			const size_t len = strlen(with_value[i]);
+			const char* p = options;
 
-				if (n >= sizeof(name))
-					n = sizeof(name) - 1;
-				memcpy(name, p + 8, n);
-				name[n] = '\0';
-				return add_option(fuse_options, "volname", name);
+			while ((p = strstr(p, with_value[i])) != NULL)
+			{
+				if ((p == options || p[-1] == ',') && p[len] == '=')
+				{
+					char value[1024];
+					size_t n = strcspn(p + len + 1, ",");
+
+					if (n >= sizeof(value))
+						n = sizeof(value) - 1;
+					memcpy(value, p + len + 1, n);
+					value[n] = '\0';
+					fuse_options = add_option(fuse_options, with_value[i],
+							value);
+					if (fuse_options == NULL)
+						return NULL;
+					break;
+				}
+				p += len;
 			}
-			p += 8;
 		}
 	}
 #endif

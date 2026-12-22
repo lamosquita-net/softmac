@@ -4370,6 +4370,29 @@ static struct fuse *mount_fuse(char *parsed_options)
 		goto err;
 	if (fuse_opt_add_arg(&args, "-ouse_ino") == -1)
 		goto err;
+#ifdef __APPLE__
+	{
+		/*
+		 * volicon=<file>: the icon shown by the Finder (MacFUSE).
+		 * fuse_mount() turns it into a libfuse module, but only in its
+		 * own copy of the options, so load the module here.
+		 */
+		const char *icon = strstr(parsed_options, "volicon=");
+
+		if (icon && (icon == parsed_options || icon[-1] == ',')) {
+			char buf[1100];
+			int len;
+
+			icon += strlen("volicon=");
+			len = snprintf(buf, sizeof(buf),
+				"-omodules=volicon,iconpath=%.*s",
+				(int)strcspn(icon, ","), icon);
+			if ((len < 0) || (len >= (int)sizeof(buf))
+			    || (fuse_opt_add_arg(&args, buf) == -1))
+				goto err;
+		}
+	}
+#endif
 #else
 	/* The fuse_mount() options get modified, so we always rebuild it */
 	if ((fuse_opt_add_arg(&args, EXEC_NAME) == -1 ||
