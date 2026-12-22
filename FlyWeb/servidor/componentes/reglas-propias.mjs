@@ -23,7 +23,7 @@ export function leerReglasPropias (fichero) {
 // La lista por defecto tal cual, más las reglas propias al final (nada más cambia).
 export const añadirReglasPropias = (texto, reglas) => `${texto}\n${reglas.join('\n')}`
 
-// Direcciones del antifraude de Stripe (las de la prueba de Titín, 2026-12-22).
+// Direcciones del antifraude de Stripe (las vistas en la prueba del 2026-12-22).
 const COLECTORES = ['https://collector-pxm6kav5mu.px-cloud.net/b/s', 'https://collector-pxm6kav5mu.px-cdn.net/api/v2/collector',
   'https://collector-pxm6kav5mu.pxchk.net/b/s']
 export const DIRECCIONES = [...COLECTORES.map((u) => [u, 'xmlhttprequest']), ['https://mpsnare.iesnare.com/snare.js', 'script']]
