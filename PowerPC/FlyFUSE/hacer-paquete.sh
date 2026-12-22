@@ -18,6 +18,8 @@ mkdir -p "$I/Library/Filesystems" "$I/System/Library/Filesystems" "$I/sbin" "$I/
          "$I/usr/local/include/fuse" "$I/usr/local/sbin" $B/dmg $B/obj
 # FUSE: la extensión, libfuse y lo necesario para compilar con ella
 ditto $B/fusefs.fs "$I/Library/Filesystems/fusefs.fs"
+mkdir -p "$I/Library/Filesystems/fusefs.fs/Contents/Resources"
+cp recursos/FlyFUSE-disco.icns "$I/Library/Filesystems/fusefs.fs/Contents/Resources/"
 cp $B/libfuse.2.dylib "$I/usr/local/lib/"
 for l in libfuse.dylib libfuse.0.dylib libfuse.2.7.3.dylib; do ln -s libfuse.2.dylib "$I/usr/local/lib/$l"; done
 for h in fuse.h fuse_common.h fuse_common_compat.h fuse_compat.h fuse_darwin.h fuse_lowlevel.h fuse_lowlevel_compat.h fuse_opt.h; do

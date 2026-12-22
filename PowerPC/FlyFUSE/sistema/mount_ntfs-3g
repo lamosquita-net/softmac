@@ -5,6 +5,7 @@
 # «ntfs escritura si»; y si el disco no está limpio (Windows en hibernación o mal apagado), solo lectura.
 F=/System/Library/Filesystems/ntfs-3g.fs/Contents/Resources/ntfs-3g
 AJ="/Library/Application Support/FlyFUSE/ajustes.txt"
+ICONO=/Library/Filesystems/fusefs.fs/Contents/Resources/FlyFUSE-disco.icns
 ro=
 while getopts o: c; do
   case $c in
@@ -17,7 +18,21 @@ shift $((OPTIND - 1))
 grep -qix 'ntfs escritura si' "$AJ" 2>/dev/null || ro=1
 U=$(stat -f %u /dev/console 2>/dev/null); G=$(stat -f %g /dev/console 2>/dev/null)
 O="uid=${U:-0},gid=${G:-0},umask=022,local,volname=$(basename "$2" | tr -d ,)"
-[ -n "$ro" ] && exec "$F" "$1" "$2" -o "ro,$O"
-"$F" "$1" "$2" -o "$O" && exit 0
-echo "mount_ntfs-3g: no se puede escribir en $1; se monta de solo lectura" >&2
-exec "$F" "$1" "$2" -o "ro,$O"
+[ -r "$ICONO" ] && O="$O,volicon=$ICONO"
+# FUSE termina de montar en segundo plano. Hay que esperar: si volvemos antes, DiskArbitration crea su .Trashes en la
+# carpeta vacía de /Volumes, y al expulsar el disco esa carpeta se queda ahí.
+esperar() {
+  n=0
+  while [ "$(stat -f %d "$1" 2>/dev/null)" = "$ANTES" ]; do
+    n=$((n + 1)); [ $n -gt 100 ] && { echo "no se ha montado en $1" >&2; exit 1; }
+    sleep 0.1
+  done
+  exit 0
+}
+ANTES=$(stat -f %d "$2")
+if [ -z "$ro" ]; then
+  "$F" "$1" "$2" -o "$O" && esperar "$2"
+  echo "mount_ntfs-3g: no se puede escribir en $1; se monta de solo lectura" >&2
+fi
+"$F" "$1" "$2" -o "ro,$O" || exit 1
+esperar "$2"

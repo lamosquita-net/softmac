@@ -59,7 +59,7 @@ mkdir -p "$B/ntfs-obj" "$B/ntfs"
     CFLAGS="-O2 -isysroot $SDK -mmacosx-version-min=10.5" LDFLAGS="-isysroot $SDK -mmacosx-version-min=10.5" \
     --prefix=/usr/local --disable-library --disable-mtab --disable-ldconfig --disable-plugins \
     --disable-dependency-tracking
-  make
+  make -j$(sysctl -n hw.ncpu)
 ) > "$B/ntfs.log" 2>&1 || { tail -30 "$B/ntfs.log"; exit 1; }
 grep -q 'FUSE_USE_VERSION=26' "$B/ntfs.log" || { echo "ntfs-3g no se ha compilado con la API de FUSE 2.6"; exit 1; }
 cp "$B/ntfs-obj/src/ntfs-3g" "$B/ntfs-obj/src/ntfs-3g.probe" "$B/ntfs/"

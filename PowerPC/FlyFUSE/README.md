@@ -29,12 +29,13 @@ Cambios hechos hasta ahora sobre la base:
 
 - **exFAT**: `fuente/exfat` es **fuse-exfat 1.4.0** (relan/exfat, licencia GPL 2 o posterior), sacado del
   tarball oficial `fuse-exfat-1.4.0.tar.gz` (sha256 `a1cfedc55e0e7a12c184605aa0f0bf44b24a3fb272449b20b2c8bbe6edb3001e`).
-  Único cambio, en su propio commit: no pedir la opción `big_writes`, que la libfuse de MacFUSE 2.0.3 no
+  Cambios, solo en `fuse/main.c`: pasar `local`, `volname` y `volicon` a MacFUSE, y no pedir la opción `big_writes`, que la libfuse de MacFUSE 2.0.3 no
   conoce. `exfat/config.h` sustituye al que genera `configure`.
 
 - **NTFS**: `fuente/ntfs-3g` es **ntfs-3g 2026.12.17** (tuxera/ntfs-3g, licencia GPL 2 o posterior; libntfs-3g,
   LGPL 2 o posterior), sacado del archivo de GitHub de la etiqueta `2026.12.17` (sha256
-  `ef5265214fb71bcd3afebc03f6b2da613431d15c6500c3135a2dcf45591e026a`), sin tocar.
+  `ef5265214fb71bcd3afebc03f6b2da613431d15c6500c3135a2dcf45591e026a`). Único cambio, solo para Mac, en
+  `src/ntfs-3g.c`: cargar el módulo de libfuse que pone el icono (`volicon`).
   - En un commit aparte van los ficheros que genera `autoreconf`, como `configure` y `Makefile.in`. El
     autoconf 2.61 de Leopard es demasiado viejo para generarlos, así que se hacen una vez en un Mac actual.
   - `ntfs/pkg-config` es un sustituto mínimo, porque Leopard no trae pkg-config. Solo responde por nuestra
@@ -121,12 +122,15 @@ así que el paquete pone allí `exfat.fs` y `ntfs-3g.fs`, con la misma forma que
   NTFS; como exFAT y NTFS comparten el tipo de partición 7, cada sonda rechaza lo que no es suyo.
 - DiskArbitration monta con `mount -t exfat` o `mount -t ntfs-3g`, que llaman a `/sbin/mount_exfat` y
   `/sbin/mount_ntfs-3g` (en `sistema/`). Montan a nombre de quien está delante, como disco local y con
-  el nombre del volumen.
+  el nombre del volumen. Esperan a que el disco esté montado de verdad antes de volver: FUSE termina en
+  segundo plano y, si vuelven antes, DiskArbitration crea su `.Trashes` en la carpeta vacía de `/Volumes`,
+  que ya no se quita al expulsar (pasaba en la 0.1).
+- Los discos salen en el Finder con el icono de `recursos/` (`hacer-icns.py`). Lo pone el módulo `volicon`
+  de libfuse: no se escribe nada en el disco. FlyShare PPC usa el mismo icono en los discos que monta.
 - **De solo lectura mientras no se diga lo contrario**: para escribir, en
   `/Library/Application Support/FlyFUSE/ajustes.txt` se cambia `exfat escritura no` o
   `ntfs escritura no` por `si`. Un NTFS que ntfs-3g no deja escribir (Windows hibernado o mal apagado)
   se monta de solo lectura.
-- `fuente/exfat/fuse/main.c` lleva un segundo cambio, solo para Mac: pasa `local` y `volname` a MacFUSE.
 
 **Instalador** (`instalador/`). Un paquete «de carpeta», como el de Sentinel, que solo deja una copia en
 `/Library/Application Support/FlyFUSE/instalar`. Su `postinstall` coloca cada pieza de `lista.txt`
