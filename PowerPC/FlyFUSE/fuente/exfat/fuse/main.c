@@ -18,6 +18,11 @@
 	You should have received a copy of the GNU General Public License along
 	with this program; if not, write to the Free Software Foundation, Inc.,
 	51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+	Modified for FlyFUSE (Mac OS X only; this is not the original file):
+	2026-12-19: do not request the big_writes option.
+	2026-12-20: pass the local and volname options to MacFUSE.
+	2026-12-22: pass the volicon option to MacFUSE.
 */
 
 #include <exfat.h>

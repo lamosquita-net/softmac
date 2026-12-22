@@ -23,6 +23,9 @@
  * along with this program (in the main directory of the NTFS-3G
  * distribution in the file COPYING); if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Modified for FlyFUSE (Mac OS X only; this is not the original file):
+ * 2026-12-22: load the libfuse volicon module when volicon= is given.
  */
 
 #include "config.h"
