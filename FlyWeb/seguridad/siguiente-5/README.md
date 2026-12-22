@@ -3400,3 +3400,19 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   en el boletín de la 159.0.8154.107. Mac y Linux; proceso que rasteriza (GPU o renderizador). **El diff de la 8154
   aplica limpio a la 156**; Brave no toca `cc/paint/`. Se espera el merge M156. Diff en el scratchpad `n1809/sl.diff`.
   **El 17-12 Google lo publica en el boletín de la 159.0.8154.112 como CVE-2026-155245, Alto («Use after free in Paint»); sin merge M156 todavía.**
+- **8154 `30677769e6` [M159] WebAudio, `OfflineAudioContext` saca los *resolvers* pendientes antes de resolverlos**
+  (main `39d0f878aa`; crbugs 599823002, 593848020, restringidos; Change-Id `Ic3bfb25203…`, 22-12; *Pure-Cherry-Pick*).
+  Al resolver o rechazar las promesas de renderizado y de `suspend()`, `OfflineAudioContext` recorría sus contenedores
+  en el sitio y con el cerrojo del grafo de audio tomado; resolver una promesa puede reentrar de forma síncrona y
+  modificar esos contenedores. El arreglo los vacía antes y suelta los cerrojos, como
+  `BaseAudioContext::RejectPendingPromiseResolversWithException()`. Gravedad sin publicar; Mac y Linux, renderizador.
+  **No aplica limpio a la 156** (fallan `offline_audio_context.cc` y su prueba). Brave no toca estos ficheros. Se espera
+  el merge M156. Diff en el scratchpad `n2248/30677769e6.diff`.
+- **8154 `140338c918` [M159] MessageCenter, se copian los ids de las notificaciones antes de llamar a los *callbacks***
+  (main `a3d13a6293`; crbugs 599822367, 594343928, restringidos; Change-Id `I1643eea0d9…`, 22-12; *Pure-Cherry-Pick*).
+  Varios métodos de `MessageCenterImpl` recorrían punteros crudos a `Notification` mientras llamaban a delegados y
+  observadores que pueden quitar otras notificaciones de forma síncrona (el caso descrito es de ChromeOS). Gravedad sin
+  publicar; proceso del navegador. **Alcance:** el centro de notificaciones propio de Chrome solo se usa en Linux (en
+  Mac van las nativas). **No aplica limpio a la 156**: falla un bloque de `message_center_impl.cc`; el resto, incluido
+  `notification_list.cc`, aplica. Brave no toca estos ficheros. Se espera el merge M156. Diff en el scratchpad
+  `n2248/140338c918.diff`.
