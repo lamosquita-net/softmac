@@ -47,7 +47,8 @@ En el Mac PowerPC (Xcode 3.1.4, sin sudo), con el código de la release `libsmb2
 build/prueba-smb smb://usuario@servidor/       # prueba en Terminal: compartidas, o una carpeta con /compartida/
 ```
 `flyshare-montar` solo se compila si MacFUSE está instalado (usa su libfuse); sin él, la app funciona igual pero sin
-montar. `libsmb2/config.h` sustituye al que genera CMake. El icono: `recursos/` (`hacer-icns.py`).
+montar. `libsmb2/config.h` sustituye al que genera CMake. El icono: `recursos/` (`hacer-icns.py`); los
+discos montados llevan el de FlyFUSE (`FlyFUSE-disco.icns`, copia de `../FlyFUSE/recursos`).
 
 Nuestro código, licencia MIT (`../LICENSE`). libsmb2 va enlazada en estático (LGPL 2.1): su código y este guion
 permiten volver a enlazar la app con otra libsmb2. Cada release lleva adjunto el tarball exacto de libsmb2 compilado.

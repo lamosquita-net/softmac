@@ -195,7 +195,8 @@ static NSString *montar_en_finder(NSString *servidor, NSString *ip, NSString *co
     if ((*punto = punto_montado(servidor, compartida))) return nil;
     if ((error = falta_fuse())) return error;
     if (!ayudante) return @"Falta flyshare-montar dentro de la app.";
-    icono = [[NSBundle mainBundle] pathForResource:@"FlyShare" ofType:@"icns"];
+    /* Los discos montados llevan el icono de disco de FlyFUSE, no el de la app */
+    icono = [[NSBundle mainBundle] pathForResource:@"FlyFUSE-disco" ofType:@"icns"];
     t = [[[NSTask alloc] init] autorelease];
     entrada = [NSPipe pipe]; salida = [NSPipe pipe]; errores = [NSPipe pipe];
     [t setLaunchPath:ayudante];

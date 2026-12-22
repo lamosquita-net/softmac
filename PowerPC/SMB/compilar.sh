@@ -33,5 +33,5 @@ else
 	echo "Aviso: sin MacFUSE no se compila flyshare-montar (la app funciona sin montar en el Finder)"
 fi
 cp app/Info.plist "$A/Info.plist"
-cp recursos/FlyShare.icns "$A/Resources/FlyShare.icns"
+cp recursos/FlyShare.icns recursos/FlyFUSE-disco.icns "$A/Resources/"
 echo "Listo: $PWD/$B/libsmb2.a, $PWD/$B/prueba-smb y $PWD/$B/FlyShare PPC.app"
