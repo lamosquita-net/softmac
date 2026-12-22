@@ -1,0 +1,518 @@
+From 21cdd31dae0a3ed96698a71391cdd47bccfa20be Mon Sep 17 00:00:00 2001
+From: Daniil Sakhapov <sakhapov@chromium.org>
+Date: Tue, 22 Dec 2026 15:02:15 +0000
+Subject: [PATCH] [M156] Mark size container dependency for style() queries
+ using container units
+
+Original change's description:
+> Mark size container dependency for style() queries using container units
+>
+> ContainerQueryEvaluator::EvalAndAdd() set DependsOnStaticViewportUnits
+> for the small-viewport fallback when a query used container-relative
+> units, but did not set DependsOnSizeContainerQueries(). Style queries
+> using cqw or other container units inside an outer size container were
+> therefore skipped when the outer container resized, leaving stale style.
+>
+> Set DependsOnSizeContainerQueries() on MatchResult when a container
+> query result carries UnitFlags::kContainer, in addition to keeping the
+> viewport fallback flag.
+>
+> Fixed: 590196332
+> Change-Id: Ia1fb23c1cd7b2f99b58d569d09a1dc3c99bae66d
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8871373
+> Reviewed-by: Rune Lillesveen <futhark@chromium.org>
+> Commit-Queue: Daniil Sakhapov <sakhapov@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1756464}
+
+(cherry picked from commit 1e8cb9902ede25ddf155bd57d5756900720395a4)
+
+Bug: 591216654,590196332
+Change-Id: Ia1fb23c1cd7b2f99b58d569d09a1dc3c99bae66d
+
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/9023734
+Reviewed-by: Rune Lillesveen <futhark@chromium.org>
+Commit-Queue: Daniil Sakhapov <sakhapov@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2794}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../core/css/container_query_evaluator.cc     |  11 +-
+ .../core/css/container_query_evaluator.h      |   7 +-
+ .../core/css/media_query_evaluator.cc         |  10 +-
+ .../renderer/core/css/media_query_exp.cc      |  39 +++-
+ .../blink/renderer/core/css/media_query_exp.h |   4 +-
+ ...tyle-container-size-unit-invalidation.html | 214 ++++++++++++++++++
+ ...-container-viewport-unit-invalidation.html |  63 ++++++
+ ...om-root-relative-units-change-expected.txt |   5 -
+ 8 files changed, 343 insertions(+), 10 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/style-container-size-unit-invalidation.html
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/style-container-viewport-unit-invalidation.html
+ delete mode 100644 third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/style-query-registered-custom-root-relative-units-change-expected.txt
+
+diff --git a/third_party/blink/renderer/core/css/container_query_evaluator.cc b/third_party/blink/renderer/core/css/container_query_evaluator.cc
+index 746e7d79..8bb05e61 100644
+--- a/third_party/blink/renderer/core/css/container_query_evaluator.cc
++++ b/third_party/blink/renderer/core/css/container_query_evaluator.cc
+@@ -276,6 +276,9 @@ bool ContainerQueryEvaluator::EvalAndAdd(const ContainerQuery& query,
+                            MediaQueryExpValue::UnitFlags::kContainer)) {
+     match_result.SetDependsOnStaticViewportUnits();
+   }
++  if (result.unit_flags & MediaQueryExpValue::UnitFlags::kContainer) {
++    match_result.SetDependsOnSizeContainerQueries();
++  }
+   if (result.unit_flags & MediaQueryExpValue::UnitFlags::kRootRelative) {
+     match_result.SetDependsOnRootUnitContainerQueries();
+   }
+@@ -343,6 +346,11 @@ bool ContainerQueryEvaluator::EvalAndAdd(const ContainerQuery& query,
+     Element* container = ContainerElement();
+     container->GetDocument().GetStyleEngine().SetUsesLineHeightUnits(true);
+   }
++  if ((result.unit_flags & MediaQueryExpValue::UnitFlags::kGlyphRelative) !=
++      0) {
++    Element* container = ContainerElement();
++    container->GetDocument().GetStyleEngine().SetUsesGlyphRelativeUnits(true);
++  }
+   unit_flags_ |= result.unit_flags;
+ 
+   return result.value;
+@@ -994,7 +1002,8 @@ StyleRecalcChange ContainerQueryEvaluator::ApplyScrollStateAndStyleChanges(
+         break;
+     }
+   }
+-  if (invalidate_for_relative_units || DependsOnTreeCounting() ||
++  if (invalidate_for_writing_direction || invalidate_for_relative_units ||
++      DependsOnTreeCounting() ||
+       old_style.InheritedVariables() != new_style.InheritedVariables() ||
+       old_style.NonInheritedVariables() != new_style.NonInheritedVariables() ||
+       old_style.InitialData() != new_style.InitialData()) {
+diff --git a/third_party/blink/renderer/core/css/container_query_evaluator.h b/third_party/blink/renderer/core/css/container_query_evaluator.h
+index a5f0d2a4..7e366890 100644
+--- a/third_party/blink/renderer/core/css/container_query_evaluator.h
++++ b/third_party/blink/renderer/core/css/container_query_evaluator.h
+@@ -63,6 +63,10 @@ class CORE_EXPORT ContainerQueryEvaluator final
+   bool DependsOnTreeCounting() {
+     return (unit_flags_ & MediaQueryExpValue::UnitFlags::kTreeCounting) != 0;
+   }
++  bool DependsOnLogicalUnits() const {
++    return (unit_flags_ &
++            MediaQueryExpValue::UnitFlags::kLogicalDirectionRelative) != 0;
++  }
+   bool DependsOnStyle() const { return depends_on_style_; }
+   bool DependsOnStuck() const { return depends_on_stuck_; }
+   bool DependsOnSnapped() const { return depends_on_snapped_; }
+@@ -71,7 +75,8 @@ class CORE_EXPORT ContainerQueryEvaluator final
+   bool DependsOnSize() const { return depends_on_size_; }
+   bool MayDependOnWritingDirection() const {
+     return DependsOnSize() || DependsOnStuck() || DependsOnSnapped() ||
+-           DependsOnScrollable() || DependsOnScrolled();
++           DependsOnScrollable() || DependsOnScrolled() ||
++           DependsOnLogicalUnits();
+   }
+ 
+   enum class Change : uint8_t {
+diff --git a/third_party/blink/renderer/core/css/media_query_evaluator.cc b/third_party/blink/renderer/core/css/media_query_evaluator.cc
+index 304fd4ef..d5bdae38 100644
+--- a/third_party/blink/renderer/core/css/media_query_evaluator.cc
++++ b/third_party/blink/renderer/core/css/media_query_evaluator.cc
+@@ -1756,6 +1756,9 @@ unsigned ConversionFlagsToUnitFlags(
+                           static_cast<Flags>(Flag::kGlyphRelative))) {
+     unit_flags |= UnitFlags::kFontRelative;
+   }
++  if (conversion_flags & static_cast<Flags>(Flag::kGlyphRelative)) {
++    unit_flags |= UnitFlags::kGlyphRelative;
++  }
+   if (conversion_flags & (static_cast<Flags>(Flag::kRootFontRelative) |
+                           static_cast<Flags>(Flag::kRlhRelative))) {
+     unit_flags |= UnitFlags::kRootRelative;
+@@ -1773,9 +1776,14 @@ unsigned ConversionFlagsToUnitFlags(
+   if (conversion_flags & static_cast<Flags>(Flag::kSiblingRelative)) {
+     unit_flags |= UnitFlags::kTreeCounting;
+   }
+-  if (conversion_flags & static_cast<Flags>(Flag::kLhRelative)) {
++  if (conversion_flags & (static_cast<Flags>(Flag::kLhRelative) |
++                          static_cast<Flags>(Flag::kRlhRelative))) {
+     unit_flags |= UnitFlags::kLineHeightRelative;
+   }
++  if (conversion_flags &
++      static_cast<Flags>(Flag::kLogicalDirectionRelative)) {
++    unit_flags |= UnitFlags::kLogicalDirectionRelative;
++  }
+ 
+   return unit_flags;
+ }
+diff --git a/third_party/blink/renderer/core/css/media_query_exp.cc b/third_party/blink/renderer/core/css/media_query_exp.cc
+index 78f9ea82..224c0855 100644
+--- a/third_party/blink/renderer/core/css/media_query_exp.cc
++++ b/third_party/blink/renderer/core/css/media_query_exp.cc
+@@ -753,7 +753,25 @@ unsigned MediaQueryExpValue::GetUnitFlags() const {
+     unit_flags |= UnitFlags::kFontRelative;
+   }
+ 
+-  if (length_type_flags.test(CSSPrimitiveValue::kUnitTypeLineHeight)) {
++  if (length_type_flags.test(CSSPrimitiveValue::kUnitTypeFontXSize) ||
++      length_type_flags.test(CSSPrimitiveValue::kUnitTypeZeroCharacterWidth) ||
++      length_type_flags.test(CSSPrimitiveValue::kUnitTypeFontCapitalHeight) ||
++      length_type_flags.test(
++          CSSPrimitiveValue::kUnitTypeIdeographicFullWidth) ||
++      length_type_flags.test(CSSPrimitiveValue::kUnitTypeRootFontXSize) ||
++      length_type_flags.test(
++          CSSPrimitiveValue::kUnitTypeRootFontCapitalHeight) ||
++      length_type_flags.test(
++          CSSPrimitiveValue::kUnitTypeRootFontZeroCharacterWidth) ||
++      length_type_flags.test(
++          CSSPrimitiveValue::kUnitTypeRootFontIdeographicFullWidth) ||
++      length_type_flags.test(CSSPrimitiveValue::kUnitTypeLineHeight) ||
++      length_type_flags.test(CSSPrimitiveValue::kUnitTypeRootLineHeight)) {
++    unit_flags |= UnitFlags::kGlyphRelative;
++  }
++
++  if (length_type_flags.test(CSSPrimitiveValue::kUnitTypeLineHeight) ||
++      length_type_flags.test(CSSPrimitiveValue::kUnitTypeRootLineHeight)) {
+     unit_flags |= UnitFlags::kLineHeightRelative;
+   }
+ 
+@@ -786,6 +804,25 @@ unsigned MediaQueryExpValue::GetUnitFlags() const {
+     unit_flags |= UnitFlags::kContainer;
+   }
+ 
++  if (length_type_flags.test(CSSPrimitiveValue::kUnitTypeViewportInlineSize) ||
++      length_type_flags.test(CSSPrimitiveValue::kUnitTypeViewportBlockSize) ||
++      length_type_flags.test(
++          CSSPrimitiveValue::kUnitTypeSmallViewportInlineSize) ||
++      length_type_flags.test(
++          CSSPrimitiveValue::kUnitTypeSmallViewportBlockSize) ||
++      length_type_flags.test(
++          CSSPrimitiveValue::kUnitTypeLargeViewportInlineSize) ||
++      length_type_flags.test(
++          CSSPrimitiveValue::kUnitTypeLargeViewportBlockSize) ||
++      length_type_flags.test(
++          CSSPrimitiveValue::kUnitTypeDynamicViewportInlineSize) ||
++      length_type_flags.test(
++          CSSPrimitiveValue::kUnitTypeDynamicViewportBlockSize) ||
++      length_type_flags.test(CSSPrimitiveValue::kUnitTypeContainerInlineSize) ||
++      length_type_flags.test(CSSPrimitiveValue::kUnitTypeContainerBlockSize)) {
++    unit_flags |= UnitFlags::kLogicalDirectionRelative;
++  }
++
+   return unit_flags;
+ }
+ 
+diff --git a/third_party/blink/renderer/core/css/media_query_exp.h b/third_party/blink/renderer/core/css/media_query_exp.h
+index 67026435..db69a6c5 100644
+--- a/third_party/blink/renderer/core/css/media_query_exp.h
++++ b/third_party/blink/renderer/core/css/media_query_exp.h
+@@ -149,9 +149,11 @@ class CORE_EXPORT MediaQueryExpValue {
+     kContainer = 1 << 4,
+     kTreeCounting = 1 << 5,
+     kLineHeightRelative = 1 << 6,
++    kGlyphRelative = 1 << 7,
++    kLogicalDirectionRelative = 1 << 8,
+   };
+ 
+-  static const int kUnitFlagsBits = 7;
++  static const int kUnitFlagsBits = 9;
+ 
+   unsigned GetUnitFlags() const;
+ 
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/style-container-size-unit-invalidation.html b/third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/style-container-size-unit-invalidation.html
+new file mode 100644
+index 00000000..4f6282e9
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/style-container-size-unit-invalidation.html
+@@ -0,0 +1,214 @@
++<!DOCTYPE html>
++<meta charset="utf-8">
++<title>CSS Container Queries Test: style() queries with relative units</title>
++<link rel="help" href="https://drafts.csswg.org/css-conditional-5/#style-container">
++<link rel="stylesheet" href="/fonts/ahem.css">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<style>
++  @property --threshold {
++    syntax: "<length>";
++    inherits: true;
++    initial-value: 200px;
++  }
++
++  @property --rlh-threshold {
++    syntax: "<length>";
++    inherits: true;
++    initial-value: 30px;
++  }
++
++  @property --rch-threshold {
++    syntax: "<length>";
++    inherits: true;
++    initial-value: 15px;
++  }
++
++  @property --cqi-threshold {
++    syntax: "<length>";
++    inherits: true;
++    initial-value: 200px;
++  }
++
++  :root {
++    line-height: 20px;
++    font-size: 20px;
++    font-family: monospace;
++  }
++
++  #size-container {
++    container-type: inline-size;
++    width: 300px;
++  }
++
++  #style-container {
++    container-name: styleq;
++    --threshold: 200px;
++  }
++
++  #range-target,
++  #equality-target,
++  #rlh-target,
++  #rch-target,
++  #cqi-target {
++    color: rgb(255, 0, 0);
++  }
++
++  @container styleq style(--threshold > 100cqw) {
++    #range-target {
++      color: rgb(0, 128, 0);
++    }
++  }
++
++  @container styleq style(--threshold: 100cqw) {
++    #equality-target {
++      color: rgb(0, 128, 0);
++    }
++  }
++
++  #if-target {
++    color: if(style(--threshold > 100cqw): rgb(0, 128, 0); else: rgb(255, 0, 0));
++  }
++
++  #rlh-container {
++    container-name: rlh-q;
++    line-height: 20px;
++    --rlh-threshold: 30px;
++  }
++
++  @container rlh-q style(--rlh-threshold < 1rlh) {
++    #rlh-target {
++      color: rgb(0, 128, 0);
++    }
++  }
++
++  #rch-container {
++    container-name: rch-q;
++    font-family: sans-serif;
++    --rch-threshold: 15px;
++  }
++
++  @container rch-q style(--rch-threshold < 1rch) {
++    #rch-target {
++      color: rgb(0, 128, 0);
++    }
++  }
++
++  #cqi-outer {
++    container-type: size;
++    width: 300px;
++    height: 100px;
++  }
++
++  #cqi-container {
++    container-name: cqi-q;
++    writing-mode: horizontal-tb;
++    --cqi-threshold: 200px;
++  }
++
++  #cqi-mid {
++    writing-mode: horizontal-tb;
++  }
++
++  @container cqi-q style(--cqi-threshold > 100cqi) {
++    #cqi-target {
++      color: rgb(0, 128, 0);
++    }
++  }
++</style>
++<div id="size-container">
++  <div id="style-container">
++    <div id="range-target"></div>
++    <div id="equality-target"></div>
++    <div id="if-target"></div>
++  </div>
++</div>
++<div id="rlh-container">
++  <div id="rlh-target"></div>
++</div>
++<div id="rch-container">
++  <div id="rch-target"></div>
++</div>
++<div id="cqi-outer">
++  <div id="cqi-container">
++    <div id="cqi-mid">
++      <div id="cqi-target"></div>
++    </div>
++  </div>
++</div>
++<script>
++  const red = "rgb(255, 0, 0)";
++  const green = "rgb(0, 128, 0)";
++  const sizeContainer = document.getElementById("size-container");
++  const rangeTarget = document.getElementById("range-target");
++  const equalityTarget = document.getElementById("equality-target");
++  const ifTarget = document.getElementById("if-target");
++
++  test(() => {
++    assert_equals(getComputedStyle(rangeTarget).color, red);
++    assert_equals(getComputedStyle(equalityTarget).color, red);
++    assert_equals(getComputedStyle(ifTarget).color, red);
++  }, "Initial state with 300px outer size container");
++
++  test(() => {
++    sizeContainer.style.width = "200px";
++    assert_equals(getComputedStyle(equalityTarget).color, green);
++    assert_equals(getComputedStyle(rangeTarget).color, red);
++    assert_equals(getComputedStyle(ifTarget).color, red);
++  }, "Resizing outer size container to 200px matches equality style() query");
++
++  test(() => {
++    sizeContainer.style.width = "150px";
++    assert_equals(getComputedStyle(rangeTarget).color, green);
++    assert_equals(getComputedStyle(equalityTarget).color, red);
++    assert_equals(getComputedStyle(ifTarget).color, green);
++  }, "Resizing outer size container to 150px matches range style() query and if()");
++
++  test(() => {
++    sizeContainer.style.width = "300px";
++    assert_equals(getComputedStyle(rangeTarget).color, red);
++    assert_equals(getComputedStyle(equalityTarget).color, red);
++    assert_equals(getComputedStyle(ifTarget).color, red);
++  }, "Restoring outer size container to 300px clears style() query matches");
++
++  test((t) => {
++    t.add_cleanup(() => {
++      document.documentElement.style.lineHeight = "";
++    });
++    const target = document.getElementById("rlh-target");
++
++    assert_equals(getComputedStyle(target).color, red, "initial 1rlh = 20px");
++    document.documentElement.style.lineHeight = "40px";
++    assert_equals(getComputedStyle(target).color, green, "updated 1rlh = 40px");
++    document.documentElement.style.lineHeight = "20px";
++    assert_equals(getComputedStyle(target).color, red, "restored 1rlh = 20px");
++  }, "Changing :root line-height invalidates style() query using rlh");
++
++  promise_test(async (t) => {
++    t.add_cleanup(() => {
++      document.documentElement.style.fontFamily = "";
++    });
++    const target = document.getElementById("rch-target");
++
++    await document.fonts.load("20px Ahem");
++    assert_equals(getComputedStyle(target).color, red, "initial monospace 1rch < 15px");
++    document.documentElement.style.fontFamily = "Ahem";
++    assert_equals(getComputedStyle(target).color, green, "Ahem 1rch = 20px > 15px");
++    document.documentElement.style.fontFamily = "monospace";
++    assert_equals(getComputedStyle(target).color, red, "restored monospace 1rch < 15px");
++  }, "Changing :root font-family invalidates style() query using rch");
++
++  test((t) => {
++    const container = document.getElementById("cqi-container");
++    const target = document.getElementById("cqi-target");
++    t.add_cleanup(() => {
++      container.style.writingMode = "";
++    });
++
++    assert_equals(getComputedStyle(target).color, red, "horizontal-tb 100cqi = 300px");
++    container.style.writingMode = "vertical-rl";
++    assert_equals(getComputedStyle(target).color, green, "vertical-rl 100cqi = 100px");
++    container.style.writingMode = "horizontal-tb";
++    assert_equals(getComputedStyle(target).color, red, "restored horizontal-tb 100cqi");
++  }, "Changing writing-mode invalidates style() query using cqi");
++</script>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/style-container-viewport-unit-invalidation.html b/third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/style-container-viewport-unit-invalidation.html
+new file mode 100644
+index 00000000..d277964e
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/style-container-viewport-unit-invalidation.html
+@@ -0,0 +1,63 @@
++<!DOCTYPE html>
++<meta charset="utf-8">
++<title>CSS Container Queries Test: style() queries with viewport units</title>
++<link rel="help" href="https://drafts.csswg.org/css-conditional-5/#style-container">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  const red = "rgb(255, 0, 0)";
++  const green = "rgb(0, 128, 0)";
++
++  function loadIframe(srcdoc) {
++    return new Promise((resolve) => {
++      const iframe = document.createElement("iframe");
++      iframe.style.width = "400px";
++      iframe.style.height = "200px";
++      iframe.onload = () => resolve(iframe);
++      iframe.srcdoc = srcdoc;
++      document.body.appendChild(iframe);
++    });
++  }
++
++  promise_test(async (t) => {
++    const iframe = await loadIframe(`<!DOCTYPE html>
++      <style>
++        @property --vi-threshold {
++          syntax: "<length>";
++          inherits: true;
++          initial-value: 300px;
++        }
++        #container {
++          container-name: wm-q;
++          writing-mode: horizontal-tb;
++          --vi-threshold: 300px;
++        }
++        #mid {
++          writing-mode: horizontal-tb;
++        }
++        #vi-target {
++          color: rgb(255, 0, 0);
++        }
++        @container wm-q style(--vi-threshold > 100vi) {
++          #vi-target { color: rgb(0, 128, 0); }
++        }
++      </style>
++      <div id="container">
++        <div id="mid">
++          <div id="vi-target"></div>
++        </div>
++      </div>`);
++    t.add_cleanup(() => iframe.remove());
++    const doc = iframe.contentDocument;
++    const win = iframe.contentWindow;
++    const container = doc.getElementById("container");
++    const viTarget = doc.getElementById("vi-target");
++
++    assert_equals(win.getComputedStyle(viTarget).color, red, "horizontal-tb 100vi = 400px");
++    container.style.writingMode = "vertical-rl";
++    assert_equals(win.getComputedStyle(viTarget).color, green, "vertical-rl 100vi = 200px");
++    container.style.writingMode = "horizontal-tb";
++    assert_equals(win.getComputedStyle(viTarget).color, red, "restored horizontal-tb 100vi");
++  }, "Changing writing-mode invalidates style() query using vi");
++</script>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/style-query-registered-custom-root-relative-units-change-expected.txt b/third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/style-query-registered-custom-root-relative-units-change-expected.txt
+deleted file mode 100644
+index 6acc265e..00000000
+--- a/third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/style-query-registered-custom-root-relative-units-change-expected.txt
++++ /dev/null
+@@ -1,5 +0,0 @@
+-This is a testharness.js-based test.
+-[FAIL] rlh in container style queries responds to root line height change
+-  assert_equals: color after expected "rgb(0, 128, 0)" but got "rgb(255, 0, 0)"
+-Harness: the test ran to completion.
+-
+-- 
+2.43.0
+

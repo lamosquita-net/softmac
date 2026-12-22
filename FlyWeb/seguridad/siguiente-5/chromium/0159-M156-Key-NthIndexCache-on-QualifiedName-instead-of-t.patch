@@ -1,0 +1,287 @@
+From cf6793af3a86839afa58e5a3b8f19d2ac0274e0f Mon Sep 17 00:00:00 2001
+From: Daniil Sakhapov <sakhapov@chromium.org>
+Date: Tue, 22 Dec 2026 15:07:26 +0000
+Subject: [PATCH] [M156] Key NthIndexCache on QualifiedName instead of
+ tagName()
+
+Original change's description:
+> Key NthIndexCache on QualifiedName instead of tagName()
+>
+> NthIndexCache keyed :nth-of-type() and :nth-last-of-type() entries by
+> Element::tagName(), which omits the element's namespace URI and
+> uppercases HTML tag names. Elements in different namespaces with the
+> same serialized tagName() (such as an HTML div and a foreign DIV, or
+> elements with the same local name in two foreign namespaces) collided on
+> the same cache entry and reused each other's sibling count in
+> NthLastOfTypeIndex().
+>
+> Key NthIndexCache::Key on QualifiedName using local name and namespace
+> URI matching (matching QualifiedName::Matches()), and add DCHECKs in
+> NthOfTypeIndex() and NthLastOfTypeIndex() against the uncached counts.
+>
+> Fixed: 590209749
+> Change-Id: I999a0e41c00af3f81cb4dea6da3bf4b397e48d1c
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8874087
+> Reviewed-by: Anders Hartvoll Ruud <andruud@chromium.org>
+> Commit-Queue: Daniil Sakhapov <sakhapov@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1756833}
+
+(cherry picked from commit 899facb65836ac0202b7d1ecd3e2a307bf675af2)
+
+Bug: 591216079,590209749
+Change-Id: I999a0e41c00af3f81cb4dea6da3bf4b397e48d1c
+
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/9025529
+Reviewed-by: Anders Hartvoll Ruud <andruud@chromium.org>
+Commit-Queue: Daniil Sakhapov <sakhapov@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2795}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../renderer/core/dom/nth_index_cache.cc      | 20 ++++---
+ .../blink/renderer/core/dom/nth_index_cache.h |  7 ++-
+ .../blink/renderer/core/dom/qualified_name.h  | 12 ++++
+ .../renderer/core/dom/qualified_name_test.cc  | 58 +++++++++++++++++++
+ .../selectors/nth-last-of-type-namespace.html | 45 ++++++++++++++
+ 5 files changed, 132 insertions(+), 10 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/selectors/nth-last-of-type-namespace.html
+
+diff --git a/third_party/blink/renderer/core/dom/nth_index_cache.cc b/third_party/blink/renderer/core/dom/nth_index_cache.cc
+index 2ed56f0e..f74406a9 100644
+--- a/third_party/blink/renderer/core/dom/nth_index_cache.cc
++++ b/third_party/blink/renderer/core/dom/nth_index_cache.cc
+@@ -38,8 +38,8 @@ uint32_t NthIndexCache::Key::GetHash() const {
+   if (filter != nullptr) {
+     AddIntToHash(hash, blink::GetHash(filter));
+   }
+-  if (!child_tag_name.empty()) {
+-    AddIntToHash(hash, blink::GetHash(child_tag_name));
++  if (!child_tag_name.IsNull()) {
++    AddIntToHash(hash, child_tag_name.HashIgnoringPrefix());
+   }
+   return hash;
+ }
+@@ -224,9 +224,12 @@ unsigned NthIndexCache::NthOfTypeIndex(Element& element) {
+   NthIndexCache* nth_index_cache = element.GetDocument().GetNthIndexCache();
+   if (nth_index_cache && nth_index_cache->cache_) {
+     auto it = nth_index_cache->cache_->Find<KeyHashTranslator>(
+-        Key(element.parentNode(), element.tagName()));
++        Key(element.parentNode(), element.TagQName()));
+     if (it != nth_index_cache->cache_->end()) {
+-      return it->value->NthOfTypeIndex(element);
++      unsigned result = it->value->NthOfTypeIndex(element);
++      [[maybe_unused]] unsigned sibling_count = 0;
++      DCHECK_EQ(result, UncachedNthOfTypeIndex(element, sibling_count));
++      return result;
+     }
+   }
+   unsigned sibling_count = 0;
+@@ -244,9 +247,12 @@ unsigned NthIndexCache::NthLastOfTypeIndex(Element& element) {
+   NthIndexCache* nth_index_cache = element.GetDocument().GetNthIndexCache();
+   if (nth_index_cache && nth_index_cache->cache_) {
+     auto it = nth_index_cache->cache_->Find<KeyHashTranslator>(
+-        Key(element.parentNode(), element.tagName()));
++        Key(element.parentNode(), element.TagQName()));
+     if (it != nth_index_cache->cache_->end()) {
+-      return it->value->NthLastOfTypeIndex(element);
++      unsigned result = it->value->NthLastOfTypeIndex(element);
++      [[maybe_unused]] unsigned sibling_count = 0;
++      DCHECK_EQ(result, UncachedNthLastOfTypeIndex(element, sibling_count));
++      return result;
+     }
+   }
+   unsigned sibling_count = 0;
+@@ -282,7 +288,7 @@ void NthIndexCache::CacheNthOfTypeIndexDataForParent(Element& element) {
+   DCHECK(element.parentNode());
+   EnsureCache();
+   auto add_result = cache_->insert(
+-      MakeGarbageCollected<Key>(element.parentNode(), element.tagName()),
++      MakeGarbageCollected<Key>(element.parentNode(), element.TagQName()),
+       MakeGarbageCollected<NthIndexData>(*element.parentNode(),
+                                          element.TagQName()));
+   DCHECK(add_result.is_new_entry);
+diff --git a/third_party/blink/renderer/core/dom/nth_index_cache.h b/third_party/blink/renderer/core/dom/nth_index_cache.h
+index 27f1b2a3..d55fcc40 100644
+--- a/third_party/blink/renderer/core/dom/nth_index_cache.h
++++ b/third_party/blink/renderer/core/dom/nth_index_cache.h
+@@ -116,11 +116,12 @@ class CORE_EXPORT NthIndexCache final {
+   struct Key : public GarbageCollected<Key> {
+     Key(Node* parent_arg, const CSSSelectorList* filter_arg)
+         : parent(parent_arg), filter(filter_arg) {}
+-    Key(Node* parent_arg, String child_tag_name_arg)
++    Key(Node* parent_arg, const QualifiedName& child_tag_name_arg)
+         : parent(parent_arg), child_tag_name(child_tag_name_arg) {}
+ 
+     Member<Node> parent;
+-    String child_tag_name;  // Empty if not :nth-of-type.
++    QualifiedName child_tag_name =
++        QualifiedName::Null();  // Null if not :nth-of-type.
+     // Can be nullptr. Always nullptr if :nth-of-type, which filters on
+     // child_tag_name instead.
+     Member<const CSSSelectorList> filter;
+@@ -132,7 +133,7 @@ class CORE_EXPORT NthIndexCache final {
+       // (theoretically) less effective caching between different selectors, but
+       // is simpler.
+       return parent == other.parent && filter == other.filter &&
+-             child_tag_name == other.child_tag_name;
++             child_tag_name.Matches(other.child_tag_name);
+     }
+   };
+ 
+diff --git a/third_party/blink/renderer/core/dom/qualified_name.h b/third_party/blink/renderer/core/dom/qualified_name.h
+index c6c7c737..8cdfbea1 100644
+--- a/third_party/blink/renderer/core/dom/qualified_name.h
++++ b/third_party/blink/renderer/core/dom/qualified_name.h
+@@ -151,6 +151,9 @@ class CORE_EXPORT QualifiedName {
+                                     NamespaceURI() == other.NamespaceURI());
+   }
+ 
++  // Returns a hash consistent with Matches() (ignoring the prefix).
++  uint32_t HashIgnoringPrefix() const;
++
+   bool HasPrefix() const { return impl_->prefix_ != g_null_atom; }
+   void SetPrefix(const AtomicString& prefix) {
+     *this = QualifiedName(prefix, LocalName(), NamespaceURI());
+@@ -299,6 +302,15 @@ struct HashTraits<QualifiedName> : GenericHashTraits<QualifiedName> {
+   }
+ };
+ 
++inline uint32_t QualifiedName::HashIgnoringPrefix() const {
++  if (!HasPrefix()) {
++    return blink::GetHash(impl_.get());
++  }
++  QualifiedNameComponents components = {nullptr, impl_->local_name_.Impl(),
++                                        impl_->namespace_.Impl()};
++  return HashComponents(components);
++}
++
+ }  // namespace blink
+ 
+ // `QualifiedName`'s only field is an interned pointer, so it's safe to hash;
+diff --git a/third_party/blink/renderer/core/dom/qualified_name_test.cc b/third_party/blink/renderer/core/dom/qualified_name_test.cc
+index 4a2f4156..b134f7d8 100644
+--- a/third_party/blink/renderer/core/dom/qualified_name_test.cc
++++ b/third_party/blink/renderer/core/dom/qualified_name_test.cc
+@@ -5,6 +5,8 @@
+ #include "third_party/blink/renderer/core/dom/qualified_name.h"
+ 
+ #include "testing/gtest/include/gtest/gtest.h"
++#include "third_party/blink/renderer/core/html_names.h"
++#include "third_party/blink/renderer/core/svg_names.h"
+ 
+ namespace blink {
+ 
+@@ -31,4 +33,60 @@ TEST_F(QualifiedNameTest, HashFitsInBitfield) {
+   }
+ }
+ 
++TEST_F(QualifiedNameTest, HashIgnoringPrefixAgreesWithMatches) {
++  const AtomicString kNsA("urn:example:a");
++  const AtomicString kNsB("urn:example:b");
++  const AtomicString kPrefix1("p1");
++  const AtomicString kPrefix2("p2");
++
++  const QualifiedName kNames[] = {
++      QualifiedName::Null(),
++      QualifiedName(g_null_atom, g_null_atom, g_null_atom),
++      html_names::kDivTag,
++      QualifiedName(kPrefix1, AtomicString("div"),
++                    html_names::xhtmlNamespaceURI),
++      QualifiedName(kPrefix2, AtomicString("div"),
++                    html_names::xhtmlNamespaceURI),
++      QualifiedName(g_null_atom, AtomicString("DIV"), kNsA),
++      QualifiedName(kPrefix1, AtomicString("DIV"), kNsA),
++      QualifiedName(g_null_atom, AtomicString("div"), kNsA),
++      QualifiedName(g_null_atom, AtomicString("div"), kNsB),
++      QualifiedName(g_null_atom, AtomicString("div"), g_null_atom),
++      QualifiedName(kPrefix1, AtomicString("div"), g_empty_atom),
++      html_names::kATag,
++      svg_names::kATag,
++  };
++
++  for (const QualifiedName& a : kNames) {
++    for (const QualifiedName& b : kNames) {
++      if (a.Matches(b)) {
++        EXPECT_EQ(a.HashIgnoringPrefix(), b.HashIgnoringPrefix())
++            << a << " vs " << b;
++      }
++    }
++  }
++
++  // Spot-check key pairs directly.
++  EXPECT_TRUE(html_names::kDivTag.Matches(QualifiedName(
++      kPrefix1, AtomicString("div"), html_names::xhtmlNamespaceURI)));
++  EXPECT_EQ(html_names::kDivTag.HashIgnoringPrefix(),
++            QualifiedName(kPrefix1, AtomicString("div"),
++                          html_names::xhtmlNamespaceURI)
++                .HashIgnoringPrefix());
++
++  const QualifiedName foreign_div(g_null_atom, AtomicString("DIV"), kNsA);
++  EXPECT_FALSE(html_names::kDivTag.Matches(foreign_div));
++  EXPECT_NE(html_names::kDivTag.HashIgnoringPrefix(),
++            foreign_div.HashIgnoringPrefix());
++
++  EXPECT_FALSE(html_names::kATag.Matches(svg_names::kATag));
++  EXPECT_NE(html_names::kATag.HashIgnoringPrefix(),
++            svg_names::kATag.HashIgnoringPrefix());
++
++  const QualifiedName ns_a_div(g_null_atom, AtomicString("div"), kNsA);
++  const QualifiedName ns_b_div(g_null_atom, AtomicString("div"), kNsB);
++  EXPECT_FALSE(ns_a_div.Matches(ns_b_div));
++  EXPECT_NE(ns_a_div.HashIgnoringPrefix(), ns_b_div.HashIgnoringPrefix());
++}
++
+ }  // namespace blink
+diff --git a/third_party/blink/web_tests/external/wpt/css/selectors/nth-last-of-type-namespace.html b/third_party/blink/web_tests/external/wpt/css/selectors/nth-last-of-type-namespace.html
+new file mode 100644
+index 00000000..2075915b
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/selectors/nth-last-of-type-namespace.html
+@@ -0,0 +1,45 @@
++<!DOCTYPE html>
++<meta charset="utf-8">
++<title>CSS Selectors: :nth-last-of-type() distinguishes element namespaces</title>
++<link rel="help" href="https://drafts.csswg.org/selectors-4/#the-nth-last-of-type-pseudo">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<style>
++  #html-vs-foreign > :nth-of-type(1) { --first: yes; }
++  #html-vs-foreign > :nth-last-of-type(1) { --last: yes; }
++  #foreign-vs-foreign > :nth-of-type(1) { --first: yes; }
++  #foreign-vs-foreign > :nth-last-of-type(1) { --last: yes; }
++</style>
++<div id="html-vs-foreign"></div>
++<div id="foreign-vs-foreign"></div>
++<script>
++test(() => {
++  const container = document.getElementById('html-vs-foreign');
++  for (let i = 0; i < 40; i++) {
++    container.appendChild(document.createElementNS('urn:example:foreign', 'DIV'));
++  }
++  const htmlDiv = document.createElement('div');
++  container.appendChild(htmlDiv);
++
++  const style = getComputedStyle(htmlDiv);
++  assert_equals(style.getPropertyValue('--first').trim(), 'yes');
++  assert_equals(style.getPropertyValue('--last').trim(), 'yes');
++  assert_true(htmlDiv.matches(':nth-of-type(1)'));
++  assert_true(htmlDiv.matches(':nth-last-of-type(1)'));
++}, 'HTML element and foreign element with matching tagName do not share :nth-of-type cache');
++
++test(() => {
++  const container = document.getElementById('foreign-vs-foreign');
++  for (let i = 0; i < 40; i++) {
++    container.appendChild(document.createElementNS('urn:example:a', 'item'));
++  }
++  const itemB = document.createElementNS('urn:example:b', 'item');
++  container.appendChild(itemB);
++
++  const style = getComputedStyle(itemB);
++  assert_equals(style.getPropertyValue('--first').trim(), 'yes');
++  assert_equals(style.getPropertyValue('--last').trim(), 'yes');
++  assert_true(itemB.matches(':nth-of-type(1)'));
++  assert_true(itemB.matches(':nth-last-of-type(1)'));
++}, 'Foreign elements in different namespaces with same localName do not share :nth-of-type cache');
++</script>
+-- 
+2.43.0
+

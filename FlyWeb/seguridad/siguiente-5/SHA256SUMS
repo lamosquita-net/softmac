@@ -185,3 +185,5 @@ f016d6271423688f709b5714878d5ce96f40056400b2078ddb6f333aa36b8993  chromium/0153-
 14d6a44f9cd020cefada696cf6897d5b0f2a2c4f6712689566898c1dee778413  chromium/0155-M156-Enforce-assigned_nodes_-assigned_slot_-invarian.patch
 08879d58443a71391cc7927f4a34b633715621db0386e10631a8942c5ba00889  chromium/0156-M156-Snapshot-ColumnPseudoElementsVector-before-re-e.patch
 74aef8b5cf52e3f6b2920f5cf3b99ca61d2db90b14f916e9199b14b870759d5b  chromium/0157-M156-blink-Retain-converted-string-in-NativeValueTra.patch
+1562adf1024b6e4b85d3ec3ca6c3414167105fbed90a9652bea096e8990eeaf7  chromium/0158-M156-Mark-size-container-dependency-for-style-querie.patch
+4dde521c4e8bb0116c35bf873848181bb8e5fd1dc05bf090ca9ce81539dc6274  chromium/0159-M156-Key-NthIndexCache-on-QualifiedName-instead-of-t.patch
