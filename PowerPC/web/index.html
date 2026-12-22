@@ -92,7 +92,7 @@ Para desinstalar, usa «Desinstalar Sentinel», en el mismo DMG: todo va a la Pa
 <h2><img src="flyshare.png" width="32" height="32" alt="">FlyShare PPC: carpetas compartidas con SMB 2 y 3</h2>
 <p>Leopard solo sabe SMB1, que los NAS y servidores actuales (también macOS y Windows modernos) ya no aceptan.
 FlyShare PPC conecta con ellos por SMB 2 y 3, hasta 3.1.1, con firma y cifrado: navega por sus carpetas, sube y baja
-ficheros (también arrastrando) y, con MacFUSE, monta cada carpeta compartida como un disco del Finder.</p>
+ficheros (también arrastrando) y, con FlyFUSE o MacFUSE, monta cada carpeta compartida como un disco del Finder.</p>
 <p>La 0.2 recuerda tus servidores y los discos que montas (la contraseña va al llavero), deja tener varios servidores
 abiertos a la vez y puede montar tus discos solos al abrirse. Acepta <code>servidor:puerto</code> y explica los errores en
 castellano.</p>
@@ -110,8 +110,7 @@ SHA-256: <code>b76503d04ef85813781a7de3d670bd473500fec0ffd8fc8762909919b0369068<
 sistema. Si tenías la 0.1, la sustituye y conserva tus servidores.</li>
 <li>Ábrelo, pulsa «Nuevo…», escribe el nombre o la dirección del servidor, tu usuario y tu contraseña, y pulsa
 «Conectar». La próxima vez estará en la lista.</li>
-<li>Para montar en el Finder (opcional), instala antes
-<a href="https://code.google.com/archive/p/macfuse/">MacFUSE 2.0.3</a>, el último para Leopard PowerPC, y usa el botón
+<li>Para montar en el Finder (opcional), instala antes FlyFUSE, que está en esta misma página, y usa el botón
 «Montar».</li>
 </ol>
 <p class="dato">FlyShare no borra nada en el servidor: lo que eliminas, también vaciando la papelera del Finder en un
@@ -119,9 +118,43 @@ disco montado, va a la carpeta «Papelera de FlyShare» de la compartida, y desd
 </div>
 
 <div class="tarjeta">
+<h2>FlyFUSE: discos exFAT y NTFS en Leopard</h2>
+<p>Leopard no lee los discos exFAT, y los NTFS solo los lee. Con FlyFUSE, al insertar un disco exFAT o NTFS el Finder lo
+monta solo. Es nuestro sustituto de MacFUSE, en un único instalador, y también sirve para montar carpetas con FlyShare
+PPC.</p>
+<p><b>De serie monta esos discos solo para leer.</b> La escritura se activa a mano (abajo se explica cómo).</p>
+<p>Para Mac OS X 10.5 Leopard y Sorbet Leopard en PowerPC. Probado en un Power Mac G5 con Sorbet Leopard 10.5.9: la
+lectura, con una memoria USB exFAT y con imágenes de disco exFAT y NTFS; la escritura, solo con imágenes de disco.</p>
+<p><a class="boton" href="descargas/FlyFUSE-0.1.dmg">Descargar FlyFUSE 0.1 (1,6 MB)</a></p>
+<p class="dato">También en
+<a href="https://github.com/lamosquita-net/softmac/releases/tag/flyfuse-0.1">GitHub</a>, con todo el código fuente.
+Lleva MacFUSE 2.0.3 recompilado (BSD), libfuse (LGPL 2.1), fuse-exfat y ntfs-3g (GPL).<br>
+SHA-256: <code>4fa71177ffbba8e2f50de59ea1444153c5cddcb947bb3bf745903754f2cc84d3</code></p>
+
+<h3>Cómo instalarlo</h3>
+<ol>
+<li>Expulsa los discos montados con MacFUSE o FlyShare, si los hay.</li>
+<li>Abre el archivo <code>FlyFUSE-0.1.dmg</code>, haz doble clic en «Instalar FlyFUSE 0.1» y escribe tu contraseña de
+administrador.</li>
+<li>Reinicia. Desde entonces, los discos exFAT y NTFS se montan al insertarlos.</li>
+</ol>
+
+<h3>Cómo activar la escritura</h3>
+<ol>
+<li>Haz copia de lo que haya en el disco: es una versión de pruebas y aún no hemos escrito en discos de verdad.</li>
+<li>Edita como administrador el archivo <code>/Library/Application Support/FlyFUSE/ajustes.txt</code> y cambia
+<code>exfat escritura no</code> o <code>ntfs escritura no</code> por <code>exfat escritura si</code> o
+<code>ntfs escritura si</code>, sin tilde.</li>
+<li>Expulsa el disco y vuelve a insertarlo.</li>
+</ol>
+<p class="dato">El instalador no borra nada: si ya tenías MacFUSE, lo aparta a una carpeta. Para desinstalar, usa
+«Desinstalar FlyFUSE», en el mismo DMG: todo va a la Papelera y te ofrece devolver a su sitio lo apartado.</p>
+</div>
+
+<div class="tarjeta">
 <h2>Próximamente</h2>
 <ul>
-<li>FlyFUSE: nuestro sustituto de MacFUSE, en un solo instalador, con exFAT (lectura y escritura) y, después, NTFS y ext4.</li>
+<li>FlyFUSE con discos ext4 de Linux, al principio solo para leer.</li>
 </ul>
 </div>
 
