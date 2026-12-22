@@ -3366,3 +3366,11 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   en el boletín de la 159.0.8154.107. Mac y Linux; proceso que rasteriza (GPU o renderizador). **El diff de la 8154
   aplica limpio a la 156**; Brave no toca `cc/paint/`. Se espera el merge M156. Diff en el scratchpad `n1809/sl.diff`.
   **El 17-12 Google lo publica en el boletín de la 159.0.8154.112 como CVE-2026-155245, Alto («Use after free in Paint»); sin merge M156 todavía.**
+- **8154 `5e6a184445` [M159] Blink CSS, las consultas `style()` con unidades de contenedor marcan dependencia del
+  contenedor de tamaño** (main `1e8cb9902e`; crbugs 591216560, 590196332, ambos restringidos; Change-Id `Ia1fb23c1cd…`,
+  22-12). `ContainerQueryEvaluator::EvalAndAdd()` no marcaba `DependsOnSizeContainerQueries()` cuando una consulta de
+  estilo usaba unidades de contenedor (`cqw`…) dentro de un contenedor de tamaño, y al cambiar este de tamaño el estilo
+  quedaba obsoleto. Gravedad sin publicar; Mac y Linux, renderizador. **No aplica limpio a la 156**: fallan
+  `container_query_evaluator.cc/.h` y `media_query_exp.h` (los bloques de `media_query_evaluator.cc` y
+  `media_query_exp.cc` sí aplican). Brave no toca estos ficheros (brave-core `local/3.1.4`). Se espera el merge M156.
+  Diff en el scratchpad `n1311b/cq.diff`.
