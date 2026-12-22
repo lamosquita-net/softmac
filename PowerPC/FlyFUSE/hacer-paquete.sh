@@ -42,6 +42,12 @@ for p in mkntfs ntfsfix ntfslabel ntfsinfo ntfsls ntfscat; do cp $B/ntfs/$p "$I/
 cp instalador/lista.txt instalador/ajustes.txt "$I/"
 # Cada ruta de la lista tiene que estar en el paquete, y nada fuera de ella
 while read -r r; do [ -e "$I$r" ] || [ -L "$I$r" ] || { echo "Falta en el paquete: $r"; exit 1; }; done < instalador/lista.txt
+(cd "$I" && find . \( -type f -o -type l \)) | sed 's/^\.//' | while read -r f; do
+    case "$f" in /lista.txt|/ajustes.txt) continue;; esac
+    d=$f
+    while [ "$d" != / ] && ! grep -qxF "$d" instalador/lista.txt; do d=$(dirname "$d"); done
+    [ "$d" != / ] || { echo "Está en el paquete, pero no en lista.txt (no se instalaría): $f"; exit 1; }
+done
 chmod -R go-w "$B/paquete"
 # Paquete «de carpeta», como el de Sentinel; los mismos guiones al instalar y al actualizar
 K="$B/dmg/Instalar FlyFUSE $V.pkg"

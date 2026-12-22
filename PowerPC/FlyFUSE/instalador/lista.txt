@@ -10,3 +10,9 @@
 /usr/local/lib/pkgconfig/fuse.pc
 /usr/local/include/fuse
 /usr/local/include/fuse.h
+/usr/local/sbin/mkntfs
+/usr/local/sbin/ntfsfix
+/usr/local/sbin/ntfslabel
+/usr/local/sbin/ntfsinfo
+/usr/local/sbin/ntfsls
+/usr/local/sbin/ntfscat
