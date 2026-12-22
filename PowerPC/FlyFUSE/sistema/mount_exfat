@@ -5,6 +5,7 @@
 # «exfat escritura si».
 F=/System/Library/Filesystems/exfat.fs/Contents/Resources/exfat-fuse
 AJ="/Library/Application Support/FlyFUSE/ajustes.txt"
+ICONO=/Library/Filesystems/fusefs.fs/Contents/Resources/FlyFUSE-disco.icns
 ro=
 while getopts o: c; do
   case $c in
@@ -17,5 +18,18 @@ shift $((OPTIND - 1))
 grep -qix 'exfat escritura si' "$AJ" 2>/dev/null || ro=1
 U=$(stat -f %u /dev/console 2>/dev/null); G=$(stat -f %g /dev/console 2>/dev/null)
 O="uid=${U:-0},gid=${G:-0},umask=022,local,volname=$(basename "$2" | tr -d ,)"
+[ -r "$ICONO" ] && O="$O,volicon=$ICONO"
 [ -n "$ro" ] && O="ro,$O"
-exec "$F" -o "$O" "$1" "$2"
+# FUSE termina de montar en segundo plano. Hay que esperar: si volvemos antes, DiskArbitration crea su .Trashes en la
+# carpeta vacía de /Volumes, y al expulsar el disco esa carpeta se queda ahí.
+esperar() {
+  n=0
+  while [ "$(stat -f %d "$1" 2>/dev/null)" = "$ANTES" ]; do
+    n=$((n + 1)); [ $n -gt 100 ] && { echo "no se ha montado en $1" >&2; exit 1; }
+    sleep 0.1
+  done
+  exit 0
+}
+ANTES=$(stat -f %d "$2")
+"$F" -o "$O" "$1" "$2" || exit 1
+esperar "$2"
