@@ -131,7 +131,13 @@ así que el paquete pone allí `exfat.fs` y `ntfs-3g.fs`, con la misma forma que
   `/Library/Application Support/FlyFUSE/ajustes.txt` se cambia `exfat escritura si` o
   `ntfs escritura si` por `no`. Hay dos casos en que se monta de solo lectura en cualquier caso:
   - un NTFS que ntfs-3g no deja escribir (Windows hibernado o mal apagado);
-  - un exFAT que se quitó sin expulsar y en el que `exfatfsck -n` (de exfat-utils 1.4.0) encuentra errores.
+  - un exFAT que se quitó sin expulsar y en el que `exfatfsck -n` (de exfat-utils 1.4.0) encuentra errores,
+    o que no se acaba de revisar en 20 segundos.
+
+  `aviso` (`sistema/aviso.c`) enseña una ventana con el motivo.
+- **Nombres con tilde en exFAT**: el Mac los da descompuestos (n + ~) y Windows los usa compuestos. Se guardan
+  compuestos (`libexfat/macname.c`), así que en Windows se ven bien y no salen duplicados. Los que guardó la 0.1
+  se siguen encontrando. ntfs-3g ya lo hacía.
 - **Formato en la ventana Información**: el Finder lo busca por número en la tabla `FSPersonalities` de
   `fusefs.fs` (`Info.plist` y su `InfoPlist.strings`). Los montadores pasan `fssubtype=`: 100 exFAT, 101 NTFS y,
   desde FlyShare PPC, 110 a 115 según la versión de SMB.

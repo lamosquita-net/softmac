@@ -11,10 +11,13 @@ Notas de FlyFUSE:
 - exFAT (fuente/exfat) es fuse-exfat 1.4.0, de Andrew Nayenko, con licencia
   GNU GPL 2 o posterior: ver fuente/exfat/COPYING. Quien reparta mount_exfat
   debe ofrecer su codigo fuente, que esta completo en fuente/exfat.
-  Modificado por FlyFUSE, solo para Mac OS X, en fuse/main.c:
+  Modificado por FlyFUSE, solo para Mac OS X. En libexfat, 2026-12-22: guarda
+  los nombres con tilde como Windows (lookup.c, exfat.h y macname.c, que es
+  nuevo). En fuse/main.c:
     2026-12-19: no pide la opcion big_writes.
     2026-12-20: pasa a MacFUSE las opciones local y volname.
-    2026-12-22: pasa a MacFUSE las opciones volicon y fssubtype.
+    2026-12-22: pasa a MacFUSE las opciones volicon y fssubtype; lista
+    los nombres con tilde como los espera el Mac.
   fuente/exfat/fsck es exfatfsck, de exfat-utils 1.4.0, del mismo autor y con
   la misma licencia, sin cambios.
 - NTFS (fuente/ntfs-3g) es ntfs-3g 2026.12.17, de Tuxera y otros autores, con

@@ -1,5 +1,5 @@
 /* FlyFUSE: config.h de fuse-exfat para Mac OS X 10.5 PowerPC.
-   Sustituye al que genera configure; compilar.sh lo usa con fuente/exfat sin tocar. */
+   Sustituye al que genera configure; compilar.sh lo usa con fuente/exfat. */
 #define FUSE_USE_VERSION 26
 #define PACKAGE "fuse-exfat"
 #define PACKAGE_NAME "Free exFAT implementation"

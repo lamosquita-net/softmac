@@ -6,10 +6,12 @@ Qué es
 
 Leer y escribir
   Los discos exFAT y NTFS se montan para leer y escribir. Expúlsalos siempre antes de quitarlos.
-  Es una versión joven: ten copia de lo que haya en el disco.
+  Es una versión joven: ten siempre copia de lo que haya en el disco.
   Se montan solo para leer, para no estropearlos:
   - un NTFS de un Windows hibernado o mal apagado;
-  - un exFAT que se quitó sin expulsar y tiene errores. Repáralo en un Mac o un Windows actual.
+  - un exFAT que se quitó sin expulsar y tiene errores (o es tan grande que no da tiempo a revisarlo en
+    20 segundos). Repáralo en un Mac o un Windows actual.
+  Una ventana te avisa cuando pasa y dice por qué.
   Si prefieres que un tipo de disco se monte siempre solo para leer, edita como administrador
   /Library/Application Support/FlyFUSE/ajustes.txt y cambia «si» por «no».
 

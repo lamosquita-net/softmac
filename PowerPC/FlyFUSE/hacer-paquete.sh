@@ -20,6 +20,7 @@ mkdir -p "$I/Library/Filesystems" "$I/System/Library/Filesystems" "$I/sbin" "$I/
 ditto $B/fusefs.fs "$I/Library/Filesystems/fusefs.fs"
 mkdir -p "$I/Library/Filesystems/fusefs.fs/Contents/Resources"
 cp recursos/FlyFUSE-disco.icns "$I/Library/Filesystems/fusefs.fs/Contents/Resources/"
+cp $B/aviso "$I/Library/Filesystems/fusefs.fs/Contents/Resources/"
 cp $B/libfuse.2.dylib "$I/usr/local/lib/"
 for l in libfuse.dylib libfuse.0.dylib libfuse.2.7.3.dylib; do ln -s libfuse.2.dylib "$I/usr/local/lib/$l"; done
 for h in fuse.h fuse_common.h fuse_common_compat.h fuse_compat.h fuse_darwin.h fuse_lowlevel.h fuse_lowlevel_compat.h fuse_opt.h; do
@@ -60,6 +61,8 @@ cp -p instalador/guiones/preinstall $B/obj/guiones/preupgrade
 cp -p instalador/guiones/postinstall $B/obj/guiones/postupgrade
 /Developer/usr/bin/packagemaker --root $B/paquete --id net.softmac.flyfuse.pkg --version "$V" --title "FlyFUSE $V" \
     --scripts $B/obj/guiones --target 10.4 --domain system --root-volume-only --discard-forks --out "$K"
+# Lo que el Instalador enseña antes de instalar
+cp instalador/Antes.html "$K/Contents/Resources/ReadMe.html"
 P="$K/Contents/Info.plist"
 defaults write "$PWD/${P%.plist}" IFPkgFlagRelocatable -bool NO
 defaults write "$PWD/${P%.plist}" IFPkgFlagFollowLinks -bool YES

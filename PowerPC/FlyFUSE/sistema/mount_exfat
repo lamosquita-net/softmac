@@ -5,6 +5,7 @@
 # «exfat escritura no». Un disco que se quitó sin expulsar se revisa antes: si tiene errores, solo lectura.
 F=/System/Library/Filesystems/exfat.fs/Contents/Resources/exfat-fuse
 K=/System/Library/Filesystems/exfat.fs/Contents/Resources/exfatfsck
+AVISO=/Library/Filesystems/fusefs.fs/Contents/Resources/aviso
 AJ="/Library/Application Support/FlyFUSE/ajustes.txt"
 ICONO=/Library/Filesystems/fusefs.fs/Contents/Resources/FlyFUSE-disco.icns
 ro=
@@ -17,12 +18,21 @@ done
 shift $((OPTIND - 1))
 [ $# -eq 2 ] || { echo "uso: mount_exfat [-o opciones] dispositivo punto_de_montaje" >&2; exit 1; }
 grep -qix 'exfat escritura si' "$AJ" 2>/dev/null || ro=1
-# El byte 106 del disco dice si se quitó sin expulsar (bit 2). exfatfsck -n solo mira, no cambia nada.
+# El byte 106 del disco dice si se quitó sin expulsar (bit 2). exfatfsck -n solo mira, no cambia nada, y tiene
+# 20 segundos: en un disco enorme podría tardar minutos y parecer que el Mac no lo ve.
+motivo=
 if [ -z "$ro" ]; then
   e=$(dd if="$1" bs=512 count=1 2>/dev/null | od -An -tu1 -j106 -N1 | tr -d ' ')
-  if [ $(( ${e:-0} & 2 )) -ne 0 ] && ! "$K" -n "$1" >/dev/null 2>&1; then
-    ro=1
-    logger -t FlyFUSE "$1: se quitó sin expulsar y tiene errores; se monta de solo lectura"
+  if [ $(( ${e:-0} & 2 )) -ne 0 ]; then
+    "$K" -n "$1" >/dev/null 2>&1 &
+    p=$!; n=0
+    while kill -0 $p 2>/dev/null && [ $n -lt 100 ]; do n=$((n + 1)); sleep 0.2; done
+    if kill $p 2>/dev/null; then
+      motivo="Se quitó sin expulsar y es demasiado grande para revisarlo al insertarlo."
+    elif ! wait $p; then
+      motivo="Se quitó sin expulsar y tiene errores."
+    fi
+    [ -n "$motivo" ] && ro=1
   fi
 fi
 U=$(stat -f %u /dev/console 2>/dev/null); G=$(stat -f %g /dev/console 2>/dev/null)
@@ -37,6 +47,8 @@ esperar() {
     n=$((n + 1)); [ $n -gt 100 ] && { echo "no se ha montado en $1" >&2; exit 1; }
     sleep 0.1
   done
+  # En segundo plano: el aviso no retrasa el montaje
+  [ -n "$motivo" ] && "$AVISO" "«$(basename "$1")» se ha montado solo para leer" "$motivo Puedes copiar lo que contiene, pero no escribir en él. Para volver a escribir, repáralo en Windows o con la Utilidad de Discos de un Mac actual." >/dev/null 2>&1 &
   exit 0
 }
 ANTES=$(stat -f %d "$2")

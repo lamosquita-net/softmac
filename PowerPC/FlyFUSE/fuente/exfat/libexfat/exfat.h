@@ -204,6 +204,13 @@ void exfat_print_info(const struct exfat_super_block* sb,
 		uint32_t free_clusters);
 bool exfat_match_option(const char* options, const char* option_name);
 
+#if defined(__APPLE__)
+/* macname.c, added by FlyFUSE on 2026-12-22 */
+size_t exfat_mac_compose(char* output, size_t outsize, const char* input,
+		size_t insize);
+size_t exfat_mac_decompose(char* output, size_t outsize, const char* input,
+		size_t insize);
+#endif
 int exfat_utf16_to_utf8(char* output, const le16_t* input, size_t outsize,
 		size_t insize);
 int exfat_utf8_to_utf16(le16_t* output, const char* input, size_t outsize,
