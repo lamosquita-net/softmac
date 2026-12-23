@@ -1,4 +1,4 @@
-FlyFUSE 0.3.1 para Mac OS X 10.5 Leopard en PowerPC (G4 y G5)
+FlyFUSE 0.3.2 para Mac OS X 10.5 Leopard en PowerPC (G4 y G5)
 
 Qué es
   FUSE para Leopard (MacFUSE 2.0.3 recompilado) con exFAT (fuse-exfat 1.4.0) y NTFS (ntfs-3g 2026.12.17).
@@ -23,7 +23,7 @@ Si un disco se quita sin expulsar
   para que Windows lo revise entero la próxima vez que lo conectes a uno: acepta la revisión.
 
 Instalar
-  Abre «Instalar FlyFUSE 0.3.1.pkg». Antes, expulsa los discos montados con MacFUSE.
+  Abre «Instalar FlyFUSE 0.3.2.pkg». Antes, expulsa los discos montados con MacFUSE.
   Si ya tenías MacFUSE u otra FlyFUSE, no se borra: se aparta a
   /Library/Application Support/FlyFUSE/apartado/<fecha>. Después, reinicia.
 

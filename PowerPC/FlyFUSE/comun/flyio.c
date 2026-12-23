@@ -88,13 +88,24 @@ static int page_io(struct flyio *f, int wr, struct block *k, char *data, int a, 
 /* These two release the lock during the transfer: whatever the caller had looked up must be looked up again. */
 static int write_block(struct flyio *f, struct block *k)
 {
-	uint64_t d = k->dirty;
-	int a = 0, b, e = 0, i;
+	uint64_t d = k->dirty, have = k->valid, holes = 0;
+	int a = 0, b, e = 0, i, first = 0, last = NPAGES - 1, runs = 0;
 	char *data = k->data, *copy = NULL;
 	k->dirty = 0;
 	f->ndirty--;
 	k->writing = k->since;
 	k->busy = BUSY_WRITE;
+	/* A small write takes as long as a large one, and half a second in an old USB stick: when the changes are
+	   scattered, everything from the first to the last goes in one, with what was already there in between. */
+	while (!(d & BIT(first)))
+		first++;
+	while (!(d & BIT(last)))
+		last--;
+	for (b = first; b <= last; b++) {
+		runs += (d & BIT(b)) && (b == first || !(d & BIT(b - 1)));
+		if (!(have & BIT(b)))
+			holes |= BIT(b);
+	}
 	/* A block that is not full is likely metadata, and will be touched again at once: write a copy of it,
 	   so that nobody has to wait for the disk and no half-changed record is ever written. */
 	for (i = 0; d != ~(uint64_t) 0 && !copy && i < SPARES; i++)
@@ -102,12 +113,28 @@ static int write_block(struct flyio *f, struct block *k)
 			copy = f->spare[i];
 			f->spare[i] = NULL;
 			for (b = 0; b < NPAGES; b++)
-				if (d & BIT(b))
+				if ((d | (runs > 1 ? have : 0)) & BIT(b))
 					memcpy(copy + (size_t) b * PAGE, k->data + (size_t) b * PAGE, PAGE);
 			data = copy;
 		}
 	k->copied = copy != NULL;
 	pthread_mutex_unlock(&f->lock);
+	if (runs > 2 && holes && copy) { /* reading what is missing is quick */
+		for (a = first; a <= last && holes; a = b) {
+			for (b = a + 1; b <= last && !(holes & BIT(a)) == !(holes & BIT(b)); b++)
+				;
+			if ((holes & BIT(a)) && page_io(f, 0, k, copy, a, b) != 0)
+				break;
+		}
+		if (a > last)
+			holes = 0;
+		a = 0;
+	}
+	if (runs > 1 && !holes) {
+		if (page_io(f, 1, k, data, first, last + 1) != 0)
+			e = errno ? errno : EIO;
+		a = NPAGES;
+	}
 	while (a < NPAGES && !e) {
 		if (!(d & BIT(a))) { a++; continue; }
 		for (b = a; b < NPAGES && (d & BIT(b)); b++)

@@ -112,12 +112,17 @@ Leopard lee y escribe `/dev/diskN` en trozos de 4 KB. Los dos motores usan `/dev
 | NTFS, escribir / leer | 20 / 27 MB/s | 66 / 68 MB/s |
 | exFAT, escribir / leer | 23-27 / 26 MB/s | 71 / 75 MB/s |
 
-Con la 0.3.1 instalada, copiando 1000 MB desde otro disco y contando la expulsión, salen unos 55 MB/s en los dos formatos.
+Con la 0.3 instalada, copiando 1000 MB desde otro disco y contando la expulsión, salen unos 55 MB/s en los dos formatos.
 Los datos se comparan después uno a uno.
 
 - **Cada transferencia se limita a lo que admite el controlador** (`DKIOCGETMAXSEGMENTCOUNT...`, 4 KB por segmento). Si
   se le da más, el 10.5 no da error y escribe datos equivocados: pasa por USB con más de 128 KB.
 - **Los metadatos van antes que los datos y todos juntos**, como mucho 2 segundos después de cambiar.
+- **Los cambios sueltos de un mismo bloque se escriben de una vez**, con lo que hay entre ellos. Una memoria USB vieja
+  tarda medio segundo en cada escritura, por pequeña que sea.
+- **NTFS pone los ficheros nuevos seguidos** (`lcnalloc.c`). ntfs-3g busca para cada uno el hueco más grande de la zona, y
+  en un disco con el espacio troceado los separa 16 MB. En una memoria USB 2.0, crear 200 ficheros pequeños y expulsarla
+  ha pasado de 44 a unos 3 segundos. Antes la expulsión pasaba de 30 segundos, que es lo que espera el Mac, y daba error.
 - Un error al escribir no se olvida: las escrituras siguientes y el cierre también fallan.
 
 ## Discos que se quitan sin expulsar

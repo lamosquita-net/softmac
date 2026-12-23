@@ -239,6 +239,9 @@ static int bitmap_writeback(ntfs_volume *vol, s64 pos, s64 size, void *b,
  * spends its time seeking. The gap is only useful while the file is open: closing it gives it back.
  */
 static struct { ntfs_volume *vol; u8 zone; LCN end, next; } last_new;
+/* Where the next file should go: right after the last one. Otherwise it goes to the largest hole around, a
+ * different one each time when the free space is in pieces. */
+static struct { ntfs_volume *vol; LCN lcn; } follow;
 
 void ntfs_cluster_close_gap(ntfs_volume *vol)
 {
@@ -254,7 +257,11 @@ void ntfs_cluster_close_gap(ntfs_volume *vol)
 	else
 		return;
 	if (*pos == last_new.next && last_new.end < last_new.next)
+	{
 		*pos = last_new.end;
+		follow.vol = vol;
+		follow.lcn = last_new.end;
+	}
 }
 
 runlist *ntfs_cluster_alloc(ntfs_volume *vol, VCN start_vcn, s64 count,
@@ -270,7 +277,7 @@ runlist *ntfs_cluster_alloc(ntfs_volume *vol, VCN start_vcn, s64 count,
 	u8 pass = 1; 	/* 1: inside zone;  2: start of zone */
 	u8 search_zone; /* 4: data2 (start) 1: mft (middle) 2: data1 (end) */
 	u8 done_zones = 0;
-	u8 has_guess, used_zone_pos;
+	u8 has_guess, used_zone_pos, following = 0;
 	int err = 0, rlpos, rlsize, buf_size;
 
 	ntfs_log_enter("Entering with count = 0x%llx, start_lcn = 0x%llx, "
@@ -316,6 +323,8 @@ runlist *ntfs_cluster_alloc(ntfs_volume *vol, VCN start_vcn, s64 count,
 	}
 	
 	used_zone_pos = has_guess ? 0 : 1;
+	if (used_zone_pos && follow.vol == vol && follow.lcn == zone_start)
+		has_guess = following = 1;
 	
 	if (!zone_start || zone_start == vol->mft_zone_start ||
 			zone_start == vol->mft_zone_end)
@@ -366,6 +375,10 @@ runlist *ntfs_cluster_alloc(ntfs_volume *vol, VCN start_vcn, s64 count,
 			if (has_guess) {
 				if (*byte & bit) {
 					has_guess = 0;
+					if (following) { /* taken: the largest hole, then */
+						following = 0;
+						continue;
+					}
 					break;
 				}
 			} else {

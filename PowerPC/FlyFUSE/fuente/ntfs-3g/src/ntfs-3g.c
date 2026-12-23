@@ -4082,6 +4082,9 @@ static int flyfuse_write(const char *path, const char *buf, size_t size, off_t o
 {
 	int res = ntfs_fuse_write(path, buf, size, offset, fi);
 
+	/* A small file is written at once, and often after it was closed: no room to grow is needed */
+	if (!offset && size < 32768)
+		ntfs_cluster_close_gap(ctx->vol);
 	if (res > 0)
 		diario_escribe(path);
 	return res;
