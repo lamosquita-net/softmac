@@ -187,3 +187,4 @@ f016d6271423688f709b5714878d5ce96f40056400b2078ddb6f333aa36b8993  chromium/0153-
 74aef8b5cf52e3f6b2920f5cf3b99ca61d2db90b14f916e9199b14b870759d5b  chromium/0157-M156-blink-Retain-converted-string-in-NativeValueTra.patch
 1562adf1024b6e4b85d3ec3ca6c3414167105fbed90a9652bea096e8990eeaf7  chromium/0158-M156-Mark-size-container-dependency-for-style-querie.patch
 4dde521c4e8bb0116c35bf873848181bb8e5fd1dc05bf090ca9ce81539dc6274  chromium/0159-M156-Key-NthIndexCache-on-QualifiedName-instead-of-t.patch
+d61ba20a11a60850a8eb4624726db73002551a4ebdfbf1c05ef4465dce0400f3  chromium/0160-M156-Extensions-Use-worker-safe-ScriptContext-lookup.patch
