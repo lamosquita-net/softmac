@@ -44,9 +44,15 @@ for f in fuente/exfat/libexfat/*.c fuente/exfat/fuse/main.c; do
 done
 $C -o "$B/exfat/mount_exfat" "$B"/exfat-obj/*.o "$B/libfuse.2.dylib" -liconv 2>>"$B/exfat.log" \
   || { tail -30 "$B/exfat.log"; exit 1; }
+# exfatfsck: revisa un disco que se quitó sin expulsar antes de dejar escribir en él
+$C $I -o "$B/exfat/exfatfsck" fuente/exfat/fsck/main.c $(ls "$B"/exfat-obj/*.o | grep -v '/main\.o$') -liconv \
+  2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
 # La sonda del montaje automático (sistema/exfat.util.c): solo lee el disco, con libexfat
 $C $I -o "$B/exfat/exfat.util" sistema/exfat.util.c $(ls "$B"/exfat-obj/*.o | grep -v '/main\.o$') -liconv \
   2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
+
+echo "== Aviso de disco montado solo para leer (sistema/aviso.c)"
+$C -o "$B/aviso" sistema/aviso.c -framework CoreFoundation
 
 echo "== NTFS: ntfs-3g 2026.12.17 (fuente/ntfs-3g)"
 # Leopard no trae pkg-config: ntfs/pkg-config solo responde por nuestra libfuse (API de FUSE 2.6).

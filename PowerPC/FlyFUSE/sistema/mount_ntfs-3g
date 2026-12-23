@@ -1,9 +1,10 @@
 #!/bin/sh
 # FlyFUSE: mount_ntfs-3g. Lo usan el Finder al insertar un disco (DiskArbitration) y «mount -t ntfs-3g».
 # Uso: mount_ntfs-3g [-o opciones] dispositivo punto_de_montaje
-# Monta con ntfs-3g, a nombre de quien está delante. De solo lectura salvo que ajustes.txt diga
-# «ntfs escritura si»; y si el disco no está limpio (Windows en hibernación o mal apagado), solo lectura.
+# Monta con ntfs-3g, a nombre de quien está delante. Para leer y escribir, salvo que ajustes.txt diga
+# «ntfs escritura no»; y si el disco no está limpio (Windows en hibernación o mal apagado), solo lectura.
 F=/System/Library/Filesystems/ntfs-3g.fs/Contents/Resources/ntfs-3g
+AVISO=/Library/Filesystems/fusefs.fs/Contents/Resources/aviso
 AJ="/Library/Application Support/FlyFUSE/ajustes.txt"
 ICONO=/Library/Filesystems/fusefs.fs/Contents/Resources/FlyFUSE-disco.icns
 ro=
@@ -17,7 +18,7 @@ shift $((OPTIND - 1))
 [ $# -eq 2 ] || { echo "uso: mount_ntfs-3g [-o opciones] dispositivo punto_de_montaje" >&2; exit 1; }
 grep -qix 'ntfs escritura si' "$AJ" 2>/dev/null || ro=1
 U=$(stat -f %u /dev/console 2>/dev/null); G=$(stat -f %g /dev/console 2>/dev/null)
-O="uid=${U:-0},gid=${G:-0},umask=022,local,volname=$(basename "$2" | tr -d ,)"
+O="fssubtype=101,uid=${U:-0},gid=${G:-0},umask=022,local,volname=$(basename "$2" | tr -d ,)"
 [ -r "$ICONO" ] && O="$O,volicon=$ICONO"
 # FUSE termina de montar en segundo plano. Hay que esperar: si volvemos antes, DiskArbitration crea su .Trashes en la
 # carpeta vacía de /Volumes, y al expulsar el disco esa carpeta se queda ahí.
@@ -27,6 +28,10 @@ esperar() {
     n=$((n + 1)); [ $n -gt 100 ] && { echo "no se ha montado en $1" >&2; exit 1; }
     sleep 0.1
   done
+  # ntfs-3g baja solo a lectura si Windows dejó el disco a medias: que se sepa por qué no se puede escribir
+  if [ -z "$ro" ] && mount | grep -F " on $1 (" | grep -q 'read-only'; then
+    "$AVISO" "«$(basename "$1")» se ha montado solo para leer" "Windows lo dejó en hibernación o mal apagado, o el disco está protegido contra escritura. Para volver a escribir, ábrelo en Windows y apágalo del todo (sin «inicio rápido»)." >/dev/null 2>&1 &
+  fi
   exit 0
 }
 ANTES=$(stat -f %d "$2")

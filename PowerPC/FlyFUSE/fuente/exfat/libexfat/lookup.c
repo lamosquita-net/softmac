@@ -18,6 +18,10 @@
 	You should have received a copy of the GNU General Public License along
 	with this program; if not, write to the Free Software Foundation, Inc.,
 	51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+	Modified for FlyFUSE (Mac OS X only; this is not the original file):
+	2026-12-22: store precomposed names, and find a file whether its name is
+	precomposed or decomposed (see macname.c).
 */
 
 #include "exfat.h"
@@ -77,6 +81,46 @@ static int compare_name(struct exfat* ef, const le16_t* a, const le16_t* b)
 	return compare_char(ef, le16_to_cpu(*a), le16_to_cpu(*b));
 }
 
+/* UTF-8 to UTF-16; on Mac OS X, to precomposed UTF-16 */
+static int name_to_utf16(le16_t* output, const char* name, size_t n)
+{
+#if defined(__APPLE__)
+	char composed[EXFAT_UTF8_NAME_BUFFER_MAX * 3];
+
+	/* decomposed names are longer; exfat_utf8_to_utf16() checks the length */
+	if (n < sizeof(composed))
+	{
+		n = exfat_mac_compose(composed, sizeof(composed), name, n);
+		return exfat_utf8_to_utf16(output, composed, EXFAT_NAME_MAX + 1, n);
+	}
+#endif
+	return exfat_utf8_to_utf16(output, name, EXFAT_NAME_MAX + 1, n);
+}
+
+#if defined(__APPLE__)
+static bool is_ascii(const le16_t* name)
+{
+	for (; le16_to_cpu(*name); name++)
+		if (le16_to_cpu(*name) >= 0x80)
+			return false;
+	return true;
+}
+
+/* compares with a name that may be stored decomposed (FlyFUSE 0.1 did) */
+static bool same_composed(struct exfat* ef, const le16_t* wanted,
+		const struct exfat_node* node)
+{
+	char name[EXFAT_UTF8_NAME_BUFFER_MAX];
+	le16_t buffer[EXFAT_NAME_MAX + 1];
+
+	if (is_ascii(node->name))
+		return false;
+	exfat_get_name(node, name);
+	return name_to_utf16(buffer, name, strlen(name)) == 0 &&
+			compare_name(ef, wanted, buffer) == 0;
+}
+#endif
+
 static int lookup_name(struct exfat* ef, struct exfat_node* parent,
 		struct exfat_node** node, const char* name, size_t n)
 {
@@ -86,7 +130,7 @@ static int lookup_name(struct exfat* ef, struct exfat_node* parent,
 
 	*node = NULL;
 
-	rc = exfat_utf8_to_utf16(buffer, name, EXFAT_NAME_MAX + 1, n);
+	rc = name_to_utf16(buffer, name, n);
 	if (rc != 0)
 		return rc;
 
@@ -103,6 +147,23 @@ static int lookup_name(struct exfat* ef, struct exfat_node* parent,
 		exfat_put_node(ef, *node);
 	}
 	exfat_closedir(ef, &it);
+#if defined(__APPLE__)
+	if (is_ascii(buffer))
+		return -ENOENT;
+	rc = exfat_opendir(ef, parent, &it);
+	if (rc != 0)
+		return rc;
+	while ((*node = exfat_readdir(&it)))
+	{
+		if (same_composed(ef, buffer, *node))
+		{
+			exfat_closedir(ef, &it);
+			return 0;
+		}
+		exfat_put_node(ef, *node);
+	}
+	exfat_closedir(ef, &it);
+#endif
 	return -ENOENT;
 }
 
@@ -194,7 +255,7 @@ int exfat_split(struct exfat* ef, struct exfat_node** parent,
 				exfat_put_node(ef, *parent);
 				return -ENOENT;
 			}
-			rc = exfat_utf8_to_utf16(name, p, EXFAT_NAME_MAX + 1, n);
+			rc = name_to_utf16(name, p, n);
 			if (rc != 0)
 			{
 				exfat_put_node(ef, *parent);

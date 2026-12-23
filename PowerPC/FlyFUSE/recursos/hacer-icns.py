@@ -1,8 +1,9 @@
-# FlyFUSE-disco.icns: el icono de los discos montados con FlyFUSE. Sale del dibujo de 512 (disco-512.png).
+# FlyFUSE-disco.icns: el icono de los discos montados con FlyFUSE.
 #   python3 hacer-icns.py <carpeta recursos>      (en un Mac actual: usa sips para el JPEG 2000)
+# 16, 32, 128 y 512 van tal como están dibujados (disco-16.png, ...). 48 se reduce del de 64, que Leopard no admite
+# como tamaño propio, y 256 del de 512. La reducción es por área y con el color premultiplicado.
 # 16, 32, 48 y 128: tipos clásicos (is32, il32, ih32, it32 con sus máscaras). 256 y 512 (ic08, ic09): JPEG 2000, que
 # Leopard entiende. PNG no: eso llega con 10.7, y Leopard rechazaría el fichero entero.
-# La reducción es por área y con el color premultiplicado, para que los bordes inclinados salgan limpios.
 # FlyShare PPC lleva una copia del icns en SMB/recursos.
 import os, subprocess, tempfile
 import zlib, struct, sys
@@ -70,15 +71,15 @@ def reducir(W,H,px,n):
 def ch(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
 
 R=sys.argv[1]; T=tempfile.mkdtemp()
-W,H,px=leer_png(R+'/disco-512.png')
-for n in (16,32,48,128,256):
+for n,de in ((48,64),(256,512)):
+    W,H,px=leer_png(f'{R}/disco-{de}.png')
     open(f'{T}/{n}.png','wb').write(b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',n,n,8,6,0,0,0))
         +ch(b'IDAT',zlib.compress(reducir(W,H,px,n),9))+ch(b'IEND',b''))
 def jp2(tipo,f):
     subprocess.check_call(['sips','-s','format','jp2',f,'--out',T+'/j.jp2'],stdout=subprocess.DEVNULL)
     return bloque(tipo,open(T+'/j.jp2','rb').read())
-partes=[clasico(T+'/16.png',b'is32',b's8mk'), clasico(T+'/32.png',b'il32',b'l8mk'),
-        clasico(T+'/48.png',b'ih32',b'h8mk'), clasico(T+'/128.png',b'it32',b't8mk',True),
+partes=[clasico(R+'/disco-16.png',b'is32',b's8mk'), clasico(R+'/disco-32.png',b'il32',b'l8mk'),
+        clasico(T+'/48.png',b'ih32',b'h8mk'), clasico(R+'/disco-128.png',b'it32',b't8mk',True),
         jp2(b'ic08',T+'/256.png'), jp2(b'ic09',R+'/disco-512.png')]
 cuerpo=b''.join(partes)
 open(R+'/FlyFUSE-disco.icns','wb').write(b'icns'+struct.pack('>I',len(cuerpo)+8)+cuerpo)
