@@ -303,6 +303,20 @@ Las superadas o cumplidas están en [`DIRECTIVAS-archivo.md`](DIRECTIVAS-archivo
   ruta del binario, y COORDINACIÓN avisa a Titín para que lo permita en LuLu. Mientras tanto, se sigue con lo que no
   necesita red.
 
+<a id="d-disco-local"></a>
+- **El disco local, solo para git y para el trabajo en curso** (Titín, 23-12, «quiero la norma escrita a fuego»). Vale
+  para todos los agentes y proyectos de la 7,1:
+  1. En el disco local solo están los repositorios git y lo que haga falta para el trabajo en curso.
+  2. **Una vez compilado, todo va a `/Volumes/googledrive/clientes/software`**; se comprueba la copia y lo local se
+     borra. No se acumulan carpetas `out/` de versiones cerradas. El agente da la lista nominal de lo que sobra al
+     cerrar la tarea, y se borra con el sí de Titín a esa lista.
+  3. **Una sola copia.** Lo que ya está en ns2 y en bak no se guarda además en local y en googledrive. Lo voluminoso
+     que no deba subir a Google va en `/Volumes/googledrive/clientes/software/compilaciones/`, que Titín puede excluir
+     de la sincronización: se queda solo en ese disco.
+  4. Lo del G5 se queda en el G5.
+  5. Antes de crear algo grande (compilación, imagen de disco, emulador), `df -h`: el disco local debe tener libre más
+     del 10 %. Lo regenerable se excluye de Time Machine.
+
 <a id="d-una-compilacion"></a>
 - **Una compilación a la vez en la 7,1** (HUMANO, 20-10): las de FlyWeb tienen prioridad. Tareas largas con `nohup` y
   registro; nunca `gclient sync -D` en `flyweb-build`; `update_patches` nunca para un solo parche (16-10). Fuentes:

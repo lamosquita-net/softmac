@@ -80,6 +80,7 @@ y aquí se añade su línea.
 - **Un comentario de Titín es para debatir, no una orden** (16-10): opciones con coste y recomendación, y esperar; no se para nada en curso sin acordarlo. [texto](DIRECTIVAS-texto.md#d-comentario)
 - **Nada de 1.N.x para arreglar lo que ya se está probando** (16-10): el arreglo entra en la versión en curso aunque la retrase. [texto](DIRECTIVAS-texto.md#d-no-1nx)
 - **LuLu en las Mac de pruebas** (06-11): un binario nuevo queda retenido hasta que Titín lo permite; si no hay red, LOCAL avisa a COORDINACIÓN con la ruta. [texto](DIRECTIVAS-texto.md#d-lulu)
+- **El disco local, solo para git y para el trabajo en curso** (Titín, 23-12, «a fuego»): lo compilado va a `/Volumes/googledrive/clientes/software` y lo local se borra; una sola copia, y ninguna de lo que ya esté en ns2 y bak. Lo del G5, en el G5. [texto](DIRECTIVAS-texto.md#d-disco-local)
 - **Una compilación a la vez en la 7,1** (20-10): FlyWeb primero; `nohup` y registro; nunca `gclient sync -D` ni `update_patches` de un solo parche. [texto](DIRECTIVAS-texto.md#d-una-compilacion)
 - **Subagentes para leer, relevo antes** (22-10): subagentes para consultar y triar; el porte y las decisiones, en la sesión principal; relevo hacia el 35–40 %. [texto](DIRECTIVAS-texto.md#d-subagentes)
 - **No se tiene una sesión abierta para esperar** (22-10): si se espera una compilación, nota de relevo y se archiva; antes, `list_triggers`. [texto](DIRECTIVAS-texto.md#d-no-esperar)
