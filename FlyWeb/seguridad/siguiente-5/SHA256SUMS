@@ -192,3 +192,5 @@ d61ba20a11a60850a8eb4624726db73002551a4ebdfbf1c05ef4465dce0400f3  chromium/0160-
 ba93785d05b41e5e09582174c67145bbc8a2845976ca61056b0391327012d365  chromium/0161-M156-Check-SkippedContainerRecalc-for-disconnected-e.patch
 90944f63f79985773f11c2ab51081e6f1cf0c45c80f278cfa4ee6dfde16a642d  chromium/0162-M156-Don-t-return-internals-from-MatchedPropertiesCa.patch
 107704fd2e4f5cf23e0893724bd672cc05de6c626a0a71910ab7e16ed526579c  chromium/0163-M156-Guard-MatchedPropertiesCache-access-with-GCForb.patch
+5d08bdbe4aed83e2f5a155c1c102b23c90408ba368c977254f838df18b9315e5  chromium/0164-M156-Reland-Permissions-Post-notification-indicator-.patch
+abb3b34a0bef4ea900f74b452b0b2b96f2d28658cea35d5d1b87c433befabb21  chromium/0165-M156-Add-nested-declarations-held-by-scope-rules-to-.patch
