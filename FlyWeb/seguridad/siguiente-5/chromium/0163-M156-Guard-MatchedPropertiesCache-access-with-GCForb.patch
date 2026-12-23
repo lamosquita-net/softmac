@@ -1,0 +1,169 @@
+From d6525469dca4202ec954d33a300410dc12ff91a8 Mon Sep 17 00:00:00 2001
+From: Anders Hartvoll Ruud <andruud@google.com>
+Date: Wed, 23 Dec 2026 12:48:56 +0000
+Subject: [PATCH] [M156] Guard MatchedPropertiesCache access with
+ GCForbiddenScope
+
+Original change's description:
+> Guard MatchedPropertiesCache access with GCForbiddenScope
+>
+> The MatchedPropertiesCache uses custom weakness to prune data.
+> The weakness callback (CleanMatchedPropertiesCache) can however
+> be invoked during traversal of the cache contents, meaning that we're
+> potentially modifying data structures we're currently holding
+> iterators into. This led to returning the wrong value under specific
+> circumstances, and ultimately to a security issue.
+>
+> The original security issue has since been guarded against via
+> CHECKs, but the original reproduction case still causes a DCHECK
+> failure. This CL fixes this.
+>
+> I am unable to write a reasonable test for this, as it requires
+> a specific memory pressure, carefully selected CSS properties
+> which cause a hash collision, a specific number of entries in the MPC,
+> etc. Any such test seems unlikely to remain a reliable way to trigger
+> GC at exactly the right moment.
+>
+> Fixed: 591946342
+> Change-Id: I9a2757b214ae67a4142c20b16ffe07eba547df64
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8911210
+> Reviewed-by: Rune Lillesveen <futhark@chromium.org>
+> Commit-Queue: Anders Hartvoll Ruud <andruud@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1765748}
+
+(cherry picked from commit 413cd0bad29940783969b102c0ebbbb320d7e2c9)
+
+Bug: 599819836,591946342
+Change-Id: I9a2757b214ae67a4142c20b16ffe07eba547df64
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/9039712
+Commit-Queue: Rune Lillesveen <futhark@chromium.org>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Reviewed-by: Anders Hartvoll Ruud <andruud@chromium.org>
+Reviewed-by: Rune Lillesveen <futhark@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2801}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../css/resolver/matched_properties_cache.cc  | 48 ++++++++++++-------
+ 1 file changed, 31 insertions(+), 17 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/css/resolver/matched_properties_cache.cc b/third_party/blink/renderer/core/css/resolver/matched_properties_cache.cc
+index 960529e6..35fba764 100644
+--- a/third_party/blink/renderer/core/css/resolver/matched_properties_cache.cc
++++ b/third_party/blink/renderer/core/css/resolver/matched_properties_cache.cc
+@@ -35,6 +35,7 @@
+ #include <ranges>
+ #include <utility>
+ 
++#include "base/check_deref.h"
+ #include "base/metrics/histogram_functions.h"
+ #include "base/rand_util.h"
+ #include "third_party/blink/renderer/core/css/css_property_value_set.h"
+@@ -42,6 +43,8 @@
+ #include "third_party/blink/renderer/core/css/resolver/style_resolver_state.h"
+ #include "third_party/blink/renderer/core/dom/shadow_root.h"
+ #include "third_party/blink/renderer/core/style/computed_style.h"
++#include "third_party/blink/renderer/platform/heap/thread_state.h"
++#include "third_party/blink/renderer/platform/heap/thread_state_scopes.h"
+ #include "third_party/blink/renderer/platform/heap/visitor.h"
+ #include "third_party/blink/renderer/platform/wtf/hash_functions_memory.h"
+ 
+@@ -107,6 +110,11 @@ MatchedPropertiesCache::FindResult MatchedPropertiesCache::Find(
+     StyleAdjuster::ElementTypeForCache element_type,
+     PseudoId style_type,
+     const StyleResolverState& style_resolver_state) {
++  // GC must not happen while we're holding iterators into the cache,
++  // since our custom weakness callback can rewrite the data we're
++  // looking at.
++  ThreadState::GCForbiddenScope gc_forbidden(ThreadState::Current());
++
+   Cache::iterator it = cache_.find(key.hash_);
+   if (it == cache_.end()) {
+     return {};
+@@ -307,6 +315,9 @@ void MatchedPropertiesCache::Add(
+     const ComputedStyle* parent_style,
+     const ComputedStyle* layout_parent_style,
+     const ComputedStyle* originating_element_style) {
++  // See comment in `MatchedPropertiesCache::Find()`.
++  ThreadState::GCForbiddenScope gc_forbidden(ThreadState::Current());
++
+   Member<CachedMatchedProperties>& cache_item =
+       cache_.insert(key.hash_, nullptr).stored_value->value;
+ 
+@@ -331,6 +342,11 @@ void MatchedPropertiesCache::Add(
+ }
+ 
+ void MatchedPropertiesCache::Clear() {
++  // See comment in `MatchedPropertiesCache::Find()`.
++  //
++  // The scope may not be strictly needed here, but it's added defensively
++  // everywhere we access the cache.
++  ThreadState::GCForbiddenScope gc_forbidden(ThreadState::Current());
+   // MatchedPropertiesCache must be cleared promptly because some
+   // destructors in the properties (e.g., ~FontFallbackList) expect that
+   // the destructors are called promptly without relying on a GC timing.
+@@ -344,6 +360,11 @@ void MatchedPropertiesCache::Clear() {
+ }
+ 
+ void MatchedPropertiesCache::ClearViewportDependent() {
++  // See comment in `MatchedPropertiesCache::Find()`.
++  //
++  // The scope may not be strictly needed here, but it's added defensively
++  // everywhere we access the cache.
++  ThreadState::GCForbiddenScope gc_forbidden(ThreadState::Current());
+   EraseEntriesIf([](const CachedMatchedProperties::Entry& entry) {
+     return entry.computed_style->HasViewportUnits();
+   });
+@@ -456,11 +477,10 @@ template <class Predicate>
+ void MatchedPropertiesCache::EraseEntriesIf(Predicate&& pred) {
+   cache_.erase_if([inner_pred{std::forward<Predicate>(pred)},
+                    this](const auto& entry_pair) {
+-    if (!entry_pair.value) {
+-      return false;
+-    }
++    // Values start out as `nullptr` in `MatchedPropertiesCache::Add()`,
++    // but we should never observe those due to `GCForbiddenScope`.
+     HeapVector<CachedMatchedProperties::Entry, 4>& entries =
+-        entry_pair.value->entries;
++        CHECK_DEREF(entry_pair.value).entries;
+     auto new_end = std::remove_if(entries.begin(), entries.end(), inner_pred);
+     cache_entries_ -= entries.end() - new_end;
+     if (new_end == entries.begin()) {
+@@ -480,13 +500,9 @@ void MatchedPropertiesCache::CleanMatchedPropertiesCache(
+   if (cache_entries_ <= kCacheLimit) {
+     // Fast path with no LRU pruning.
+     cache_.erase_if([&info, this](const auto& entry_pair) {
+-      // A nullptr value indicates that the entry is currently being
+-      // created; see |MatchedPropertiesCache::Add|. Keep such entries.
+-      if (!entry_pair.value) {
+-        return false;
+-      }
+-      if (ShouldRemoveMPCEntry(*entry_pair.value, info)) {
+-        cache_entries_ -= entry_pair.value->entries.size();
++      CachedMatchedProperties& value = CHECK_DEREF(entry_pair.value);
++      if (ShouldRemoveMPCEntry(value, info)) {
++        cache_entries_ -= value.entries.size();
+         return true;
+       }
+       return false;
+@@ -509,14 +525,12 @@ void MatchedPropertiesCache::CleanMatchedPropertiesCache(
+   Vector<unsigned> live_entries;
+   live_entries.ReserveInitialCapacity(cache_entries_);
+   cache_.erase_if([&info, &live_entries, this](const auto& entry_pair) {
+-    if (!entry_pair.value) {
+-      return false;
+-    }
+-    if (ShouldRemoveMPCEntry(*entry_pair.value, info)) {
+-      cache_entries_ -= entry_pair.value->entries.size();
++    CachedMatchedProperties& value = CHECK_DEREF(entry_pair.value);
++    if (ShouldRemoveMPCEntry(value, info)) {
++      cache_entries_ -= value.entries.size();
+       return true;
+     } else {
+-      for (const auto& entry : entry_pair.value->entries) {
++      for (const auto& entry : value.entries) {
+         live_entries.emplace_back(entry.last_used);
+       }
+       return false;
+-- 
+2.43.0
+

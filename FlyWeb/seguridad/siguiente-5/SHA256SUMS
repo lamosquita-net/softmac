@@ -191,3 +191,4 @@ d61ba20a11a60850a8eb4624726db73002551a4ebdfbf1c05ef4465dce0400f3  chromium/0160-
 58fc7ce9d68a0b5ee284cf11103da04fab0df0ed78cccc9f0c8c23195367d0f6  brave-core/0013-v8-fix-GC-scope-and-string-right-trimming-in-global-.patch
 ba93785d05b41e5e09582174c67145bbc8a2845976ca61056b0391327012d365  chromium/0161-M156-Check-SkippedContainerRecalc-for-disconnected-e.patch
 90944f63f79985773f11c2ab51081e6f1cf0c45c80f278cfa4ee6dfde16a642d  chromium/0162-M156-Don-t-return-internals-from-MatchedPropertiesCa.patch
+107704fd2e4f5cf23e0893724bd672cc05de6c626a0a71910ab7e16ed526579c  chromium/0163-M156-Guard-MatchedPropertiesCache-access-with-GCForb.patch
