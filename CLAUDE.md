@@ -41,7 +41,8 @@ Hoja de ruta de FlyWeb: `FlyWeb/docs/hoja-de-ruta.md`.
   **control 10.15**: lo que falla en Mojave y no en Catalina apunta a una API de 10.15.
 
 ## Estructura en disco (MacPro7,1)
-Los metadatos de git van en el disco local; los ficheros de trabajo, en la red (Samba, que se
+**El disco local es solo para git y para el trabajo en curso**; lo ya compilado va a la red y en local se borra
+([directiva](docs/DIRECTIVAS.md), 23-12-2026). Los metadatos de git van en el disco local; los ficheros de trabajo, en la red (Samba, que se
 sincroniza con Google Drive y más adelante con BackupDrive). Se monta con `git clone --separate-git-dir`.
 
 | Qué | Git (local) | Ficheros de trabajo (red) |
