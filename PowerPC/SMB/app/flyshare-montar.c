@@ -275,6 +275,17 @@ static int fs_utimens(const char *p, const struct timespec tv[2]) { return 0; }
 static int fs_flush(const char *p, struct fuse_file_info *fi) { return 0; }
 static int fs_fsync(const char *p, int d, struct fuse_file_info *fi) { return 0; }
 
+/* Número del formato en la tabla de FlyFUSE (fusefs.fs/Contents/Info.plist): es lo que el Finder enseña en
+ * Información, «Formato: SMB 3.1.1». Con MacFUSE, que no tiene esos números, sale el nombre genérico */
+static int formato(void)
+{
+    switch (smb2_get_dialect(smb2)) {
+    case 0x0202: return 111; case 0x0210: return 112;
+    case 0x0300: return 113; case 0x0302: return 114; case 0x0311: return 115;
+    }
+    return 110;
+}
+
 static struct fuse_operations ops;
 
 int main(int argc, char **argv)
@@ -307,8 +318,8 @@ int main(int argc, char **argv)
     ops.flush = fs_flush; ops.fsync = fs_fsync;
 
     /* noappledouble: sin ficheros «._» en el servidor; -s: un solo hilo (libsmb2 no es seguro entre hilos) */
-    snprintf(opciones, sizeof opciones, "volname=%s,fsname=flyshare@%s/%s,noappledouble,daemon_timeout=120%s%s",
-             g_compartida, argv[4], g_compartida, argc > 5 ? ",volicon=" : "", argc > 5 ? argv[5] : "");
+    snprintf(opciones, sizeof opciones, "volname=%s,fsname=flyshare@%s/%s,noappledouble,daemon_timeout=120,fssubtype=%d%s%s",
+             g_compartida, argv[4], g_compartida, formato(), argc > 5 ? ",volicon=" : "", argc > 5 ? argv[5] : "");
     a[n++] = argv[0]; a[n++] = punto; a[n++] = "-s"; a[n++] = "-o"; a[n++] = opciones;
     if (getenv("FLYSHARE_DEPURAR")) a[n++] = "-d";   /* depuración: en primer plano y con trazas de FUSE */
     a[n] = NULL;
