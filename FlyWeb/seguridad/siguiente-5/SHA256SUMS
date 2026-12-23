@@ -189,3 +189,5 @@ f016d6271423688f709b5714878d5ce96f40056400b2078ddb6f333aa36b8993  chromium/0153-
 4dde521c4e8bb0116c35bf873848181bb8e5fd1dc05bf090ca9ce81539dc6274  chromium/0159-M156-Key-NthIndexCache-on-QualifiedName-instead-of-t.patch
 d61ba20a11a60850a8eb4624726db73002551a4ebdfbf1c05ef4465dce0400f3  chromium/0160-M156-Extensions-Use-worker-safe-ScriptContext-lookup.patch
 58fc7ce9d68a0b5ee284cf11103da04fab0df0ed78cccc9f0c8c23195367d0f6  brave-core/0013-v8-fix-GC-scope-and-string-right-trimming-in-global-.patch
+ba93785d05b41e5e09582174c67145bbc8a2845976ca61056b0391327012d365  chromium/0161-M156-Check-SkippedContainerRecalc-for-disconnected-e.patch
+90944f63f79985773f11c2ab51081e6f1cf0c45c80f278cfa4ee6dfde16a642d  chromium/0162-M156-Don-t-return-internals-from-MatchedPropertiesCa.patch
