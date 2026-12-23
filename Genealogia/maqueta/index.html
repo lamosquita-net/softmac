@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta de genealogía</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header id="barra">
+  <div class="arbol">Familia Valdorre<small>Maqueta: todo es inventado</small></div>
+  <nav id="nav" aria-label="Pantallas">
+    <a href="#arbol">Árbol</a>
+    <a href="#ficha">Ficha</a>
+    <a href="#tiempo">Línea de tiempo</a>
+    <a href="#fotos">Fotos y documentos</a>
+    <a href="#buscar">Buscar</a>
+  </nav>
+  <div id="caja"><input id="rapida" type="search" placeholder="Buscar en el árbol" aria-label="Buscar en el árbol"><kbd>⌘K</kbd></div>
+  <button id="tema" class="boton" type="button">Noche</button>
+</header>
+<main id="cuerpo"></main>
+<script src="datos.js"></script>
+<script src="dibujos.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -15,6 +15,7 @@ Software para Macs que Apple ha dejado atrás, en un único repositorio.
 | [`FlyHand/`](FlyHand/) | Plugin de Illustrator para abrir documentos de FreeHand 3 a 11/MX | [libfreehand](https://wiki.documentfoundation.org/DLP/Libraries/libfreehand) | MPL-2.0 |
 | [`BackupDrive/`](BackupDrive/) | Copia de seguridad bidireccional con Google Drive | fork de [rclone](https://rclone.org) v1.67.0 (`bisync`) | MIT |
 | [`PowerPC/`](PowerPC/) | Soft PowerMac, software nativo para Mac OS X en PowerPC: [Ratón G5](PowerPC/RatonG5/) (rueda, botones y velocidad del ratón; [descarga](https://ppc.lamosquita.net/)) y [libsqlite3 ppc64](PowerPC/libsqlite3/) para que Cocoa arranque en 64 bits en Sorbet Leopard. Próximamente, [Sentinel](PowerPC/Sentinel/) (cortafuegos de salida) y SMB 2/3 | código propio | MIT |
+| [`Genealogia/`](Genealogia/) | Programa de genealogía con interfaz nueva (nombre provisional). En estudio: de momento, solo el estudio y una maqueta | núcleo de [Gramps](https://github.com/gramps-project/gramps) | GPL-3.0 o posterior |
 
 ## FlyWeb
 
@@ -35,7 +36,8 @@ Funciona en Mojave, que las versiones oficiales de Chrome y Brave ya no soportan
 
 **Cada software va con su propia licencia**, la que herede de su proyecto de origen:
 [`FlyWeb/LICENSE`](FlyWeb/LICENSE) (MPL-2.0), [`FlyHand/LICENSE`](FlyHand/LICENSE) (MPL-2.0),
-[`BackupDrive/LICENSE`](BackupDrive/LICENSE) (MIT) y [`PowerPC/LICENSE`](PowerPC/LICENSE) (MIT). El [`LICENSE`](LICENSE) (MIT) de la raíz cubre solo el código
+[`BackupDrive/LICENSE`](BackupDrive/LICENSE) (MIT), [`PowerPC/LICENSE`](PowerPC/LICENSE) (MIT) y
+[`Genealogia/LICENSE`](Genealogia/LICENSE) (GPL-3.0 o posterior). El [`LICENSE`](LICENSE) (MIT) de la raíz cubre solo el código
 propio del repositorio que no esté en una carpeta con licencia propia (documentación, scripts comunes).
 
 ## Organización del repositorio
