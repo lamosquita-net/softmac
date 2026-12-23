@@ -614,7 +614,9 @@ static void reset_cache(struct exfat* ef, struct exfat_node* node)
 	if (node != ef->root && node->is_dirty)
 	{
 		exfat_get_name(node, buffer);
-		exfat_bug("node '%s' is dirty", buffer);
+		/* FlyFUSE: happens when the disk was pulled out; aborting helps nobody */
+		exfat_error("changes to '%s' could not be saved", buffer);
+		node->is_dirty = false;
 	}
 	while (node->references)
 		exfat_put_node(ef, node);

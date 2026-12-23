@@ -166,7 +166,8 @@ int exfat_soil_super_block(const struct exfat* ef)
 
 static void exfat_free(struct exfat* ef)
 {
-	exfat_close(ef->dev);	/* first of all, close the descriptor */
+	if (ef->dev != NULL)
+		exfat_close(ef->dev);	/* first of all, close the descriptor */
 	ef->dev = NULL;			/* struct exfat_dev is freed by exfat_close() */
 	free(ef->root);
 	ef->root = NULL;
@@ -362,12 +363,33 @@ static void finalize_super_block(struct exfat* ef)
 	commit_super_block(ef);	/* ignore return code */
 }
 
-void exfat_unmount(struct exfat* ef)
+/* FlyFUSE: closes the device here to know whether the last writes arrived; exfat_free() copes with NULL */
+static int exfat_errors_on_close(struct exfat* ef)
 {
-	exfat_flush_nodes(ef);	/* ignore return code */
-	exfat_flush(ef);		/* ignore return code */
+	int rc = 0;
+
+	if (ef->dev != NULL)
+		rc = exfat_close(ef->dev);
+	ef->dev = NULL;
+	exfat_free(ef);
+	return rc;
+}
+
+int exfat_unmount(struct exfat* ef)
+{
+	int rc = 0;
+
+	if (!ef->ro)
+	{
+		rc |= exfat_flush_nodes(ef);
+		rc |= exfat_flush(ef);
+		rc |= exfat_fsync(ef->dev);
+	}
 	exfat_put_node(ef, ef->root);
 	exfat_reset_cache(ef);
-	finalize_super_block(ef);
-	exfat_free(ef);			/* will close the descriptor */
+	/* FlyFUSE: if something was not saved the volume must stay marked as in use */
+	if (rc == 0)
+		finalize_super_block(ef);
+	rc |= exfat_errors_on_close(ef);
+	return rc;
 }

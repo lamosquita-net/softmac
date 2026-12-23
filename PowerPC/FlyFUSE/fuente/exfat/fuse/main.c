@@ -27,6 +27,7 @@
 */
 
 #include <exfat.h>
+#include "diario.h"
 #include <fuse.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -48,6 +49,9 @@
 #endif
 
 struct exfat ef;
+/* FlyFUSE */
+static const char* flyfuse_spec;
+static const char* flyfuse_mount_point;
 
 static struct exfat_node* get_node(const struct fuse_file_info* fi)
 {
@@ -227,7 +231,7 @@ static int fuse_exfat_create(const char* path, UNUSED mode_t mode,
 	return 0;
 }
 
-static int fuse_exfat_release(UNUSED const char* path,
+static int fuse_exfat_release(const char* path,
 		struct fuse_file_info* fi)
 {
 	/*
@@ -237,7 +241,8 @@ static int fuse_exfat_release(UNUSED const char* path,
 	   See fuse_exfat_flush() below.
 	*/
 	exfat_debug("[%s] %s", __func__, path);
- 	exfat_flush_node(&ef, get_node(fi));
+ 	if (exfat_flush_node(&ef, get_node(fi)) == 0)
+		diario_cierra(path);
 	exfat_put_node(&ef, get_node(fi));
 	return 0; /* FUSE ignores this return value */
 }
@@ -276,11 +281,29 @@ static int fuse_exfat_read(UNUSED const char* path, char* buffer,
 	return exfat_generic_pread(&ef, get_node(fi), buffer, size, offset);
 }
 
-static int fuse_exfat_write(UNUSED const char* path, const char* buffer,
+static int fuse_exfat_write(const char* path, const char* buffer,
 		size_t size, off_t offset, struct fuse_file_info* fi)
 {
 	exfat_debug("[%s] %s (%zu bytes)", __func__, path, size);
-	return exfat_generic_pwrite(&ef, get_node(fi), buffer, size, offset);
+	/* FlyFUSE: the size is only stored on closing; store it every few seconds too, so that a file cut
+	   short by pulling the disk out keeps what was copied instead of ending up empty */
+	{
+		static time_t stored;
+		int rc = exfat_generic_pwrite(&ef, get_node(fi), buffer, size, offset);
+		time_t now = time(NULL);
+
+		if (rc > 0)
+			diario_escribe(path);
+		if (rc > 0 && (now < stored || now - stored >= 3))
+		{
+			int frc = exfat_flush_node(&ef, get_node(fi));
+
+			if (frc != 0)
+				return frc;
+			stored = now;
+		}
+		return rc;
+	}
 }
 
 static int fuse_exfat_unlink(const char* path)
@@ -298,6 +321,7 @@ static int fuse_exfat_unlink(const char* path)
 	exfat_put_node(&ef, node);
 	if (rc != 0)
 		return rc;
+	diario_quita(path);
 	return exfat_cleanup_node(&ef, node);
 }
 
@@ -339,7 +363,13 @@ static int fuse_exfat_rename(const char* old_path, const char* new_path
 		)
 {
 	exfat_debug("[%s] %s => %s", __func__, old_path, new_path);
-	return exfat_rename(&ef, old_path, new_path);
+	{
+		int rc = exfat_rename(&ef, old_path, new_path);
+
+		if (rc == 0)
+			diario_renombra(old_path, new_path);
+		return rc;
+	}
 }
 
 static int fuse_exfat_utimens(const char* path, const struct timespec tv[2]
@@ -432,6 +462,7 @@ static void* fuse_exfat_init(
 
 	/* mark super block as dirty; failure isn't a big deal */
 	exfat_soil_super_block(&ef);
+	diario_abrir(flyfuse_spec, flyfuse_mount_point, NULL, ef.ro != 0);
 
 	return NULL;
 }
@@ -439,7 +470,7 @@ static void* fuse_exfat_init(
 static void fuse_exfat_destroy(UNUSED void* unused)
 {
 	exfat_debug("[%s]", __func__);
-	exfat_unmount(&ef);
+	diario_fin(exfat_unmount(&ef) == 0);
 }
 
 static void usage(const char* prog)
@@ -733,6 +764,8 @@ int main(int argc, char* argv[])
 	}
 	spec = argv[optind];
 	mount_point = argv[optind + 1];
+	flyfuse_spec = spec;
+	flyfuse_mount_point = strdup(mount_point);
 
 	if (exfat_mount(&ef, spec, exfat_options) != 0)
 	{
