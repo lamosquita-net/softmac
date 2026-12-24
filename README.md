@@ -13,6 +13,7 @@ Software para Macs que Apple ha dejado atrás, en un único repositorio.
 |---|---|---|---|
 | [`FlyWeb/`](FlyWeb/) | Navegador actual para Mojave (y Linux) | [Brave](https://github.com/brave/brave-core) sobre Chromium 156, con el motor web al nivel de Chrome 158 y sin los servicios de Brave | MPL-2.0 (Brave) + BSD-3 y terceros (Chromium) |
 | [`FlyHand/`](FlyHand/) | Plugin de Illustrator para abrir documentos de FreeHand 3 a 11/MX | [libfreehand](https://wiki.documentfoundation.org/DLP/Libraries/libfreehand) | MPL-2.0 |
+| [`FontFly/`](FontFly/) | Editor de tipografías en castellano: dibujar letras o pegarlas de Illustrator, kerning, pesos, ligaduras y conversión de Type 1 y otras a OTF, TTF y WOFF2. Beta ([descarga](https://github.com/lamosquita-net/softmac/releases/tag/fontfly-0.11)) | código propio, con [fontTools](https://github.com/fonttools/fonttools) | MIT |
 | [`FlyFUSE/`](FlyFUSE/) | Leer y escribir discos NTFS y ext2/3/4 desde el Finder en Mac Intel. En estudio, con un prototipo de NTFS | [ntfs-3g](https://github.com/tuxera/ntfs-3g) y código propio | GPL-2.0 o posterior |
 | [`BackupDrive/`](BackupDrive/) | Copia de seguridad bidireccional con Google Drive | fork de [rclone](https://rclone.org) v1.67.0 (`bisync`) | MIT |
 | [`PowerPC/`](PowerPC/) | Soft PowerMac, software nativo para Mac OS X en PowerPC: [Ratón G5](PowerPC/RatonG5/) (rueda, botones y velocidad del ratón; [descarga](https://ppc.lamosquita.net/)) y [libsqlite3 ppc64](PowerPC/libsqlite3/) para que Cocoa arranque en 64 bits en Sorbet Leopard. Próximamente, [Sentinel](PowerPC/Sentinel/) (cortafuegos de salida) y SMB 2/3 | código propio | MIT |
@@ -38,7 +39,7 @@ Funciona en Mojave, que las versiones oficiales de Chrome y Brave ya no soportan
 **Cada software va con su propia licencia**, la que herede de su proyecto de origen:
 [`FlyWeb/LICENSE`](FlyWeb/LICENSE) (MPL-2.0), [`FlyHand/LICENSE`](FlyHand/LICENSE) (MPL-2.0),
 [`FlyFUSE/LICENSE`](FlyFUSE/LICENSE) (GPL-2.0 o posterior),
-[`BackupDrive/LICENSE`](BackupDrive/LICENSE) (MIT), [`PowerPC/LICENSE`](PowerPC/LICENSE) (MIT) y
+[`BackupDrive/LICENSE`](BackupDrive/LICENSE) (MIT), [`FontFly/LICENSE`](FontFly/LICENSE) (MIT), [`PowerPC/LICENSE`](PowerPC/LICENSE) (MIT) y
 [`Genealogia/LICENSE`](Genealogia/LICENSE) (GPL-3.0 o posterior). El [`LICENSE`](LICENSE) (MIT) de la raíz cubre solo el código
 propio del repositorio que no esté en una carpeta con licencia propia (documentación, scripts comunes).
 
