@@ -15,7 +15,7 @@ B=build
 [ -e "$B/FlyFUSE-$V.dmg" ] && { mkdir -p antiguo; mv "$B/FlyFUSE-$V.dmg" "antiguo/FlyFUSE-$V-$(date +%Y%m%d-%H%M%S).dmg"; }
 I="$B/paquete/Library/Application Support/FlyFUSE/instalar"
 mkdir -p "$I/Library/Filesystems" "$I/System/Library/Filesystems" "$I/sbin" "$I/usr/local/lib/pkgconfig" \
-         "$I/usr/local/include/fuse" "$I/usr/local/sbin" "$I/Applications" $B/dmg $B/obj
+         "$I/usr/local/include/fuse" "$I/usr/local/sbin" "$I/Applications" "$I/Library/PreferencePanes" $B/dmg $B/obj
 # FUSE: la extensión, libfuse y lo necesario para compilar con ella
 ditto $B/fusefs.fs "$I/Library/Filesystems/fusefs.fs"
 mkdir -p "$I/Library/Filesystems/fusefs.fs/Contents/Resources"
@@ -47,6 +47,12 @@ cp sistema/ntfs-3g.util "$I/System/Library/Filesystems/ntfs-3g.fs/"
 cp $B/ntfs/ntfs-3g $B/ntfs/ntfslabel $B/ntfs/mkntfs $B/ntfs/ntfsfix "$I/System/Library/Filesystems/ntfs-3g.fs/Contents/Resources/"
 for p in mkntfs ntfsfix ntfslabel ntfsinfo ntfsls ntfscat; do cp $B/ntfs/$p "$I/usr/local/sbin/"; done
 ditto $B/FlyFUSE.app "$I/Applications/FlyFUSE.app"
+ditto $B/FlyFUSE.prefPane "$I/Library/PreferencePanes/FlyFUSE.prefPane"
+# El número lo pone compilar.sh: si solo se empaqueta, podría ser el de la versión anterior (le pasó a la 0.4.5)
+for f in Applications/FlyFUSE.app Library/PreferencePanes/FlyFUSE.prefPane; do
+    [ "$(defaults read "$PWD/$I/$f/Contents/Info" CFBundleShortVersionString)" = "$V" ] ||
+        { echo "$f no es de la versión $V: ejecuta antes ./compilar.sh"; exit 1; }
+done
 cp instalador/lista.txt instalador/ajustes.txt "$I/"
 # Cada ruta de la lista tiene que estar en el paquete, y nada fuera de ella
 while read -r r; do [ -e "$I$r" ] || [ -L "$I$r" ] || { echo "Falta en el paquete: $r"; exit 1; }; done < instalador/lista.txt

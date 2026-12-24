@@ -6,6 +6,8 @@
 R="$(dirname "$0")/Contents/Resources"
 [ "$1" = -p ] || exit 250                                     # FSUR_INVAL
 case "$2" in ''|*/*) exit 250;; esac
+# Desactivado en el panel: lo monta el ntfs.fs de Apple, solo para leer
+grep -qix 'ntfs cargar no' "/Library/Application Support/FlyFUSE/ajustes.txt" 2>/dev/null && exit 254
 D="/dev/$2"
 [ "$(dd if="$D" bs=512 count=1 2>/dev/null | dd bs=1 skip=3 count=4 2>/dev/null)" = NTFS ] || exit 254
 # -f: lee el nombre aunque el disco esté pendiente de que Windows lo revise (ntfsfix lo deja así). -n: sin escribir nada

@@ -1,14 +1,12 @@
-/* FlyFUSE.app: los discos exFAT y NTFS conectados, si se puede escribir en ellos, y los ficheros que se quedaron a medio
- * copiar. Mac OS X 10.5 PowerPC, sin nib. No formatea ni borra nada: para formatear abre la Utilidad de Discos.
+/* FlyFUSE.app: los discos exFAT y NTFS conectados, si se puede escribir en cada uno, y los ficheros que se quedaron a medio
+ * copiar. Los ajustes de todo el sistema están en el panel (panel/). Mac OS X 10.5 PowerPC, sin nib. No formatea ni borra nada: para formatear abre la Utilidad de Discos.
  * Verificar y reparar lo hace diskutil, que llama a sistema/fsck_flyfuse. */
 #import <Cocoa/Cocoa.h>
 #import <DiskArbitration/DiskArbitration.h>
-#import <Security/Authorization.h>
 #include <pwd.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/xattr.h>
-#include <sys/wait.h>
 
 #define CARPETA @"/Library/Application Support/FlyFUSE"
 
@@ -16,7 +14,8 @@
     NSWindow *ventana;
     NSTableView *tDiscos, *tFicheros;
     NSMutableArray *discos, *ficheros;
-    NSButton *verificar, *reparar, *exfat, *ntfs, *mostrar;
+    NSButton *verificar, *reparar, *escribir, *mostrar;
+    NSTextField *porque;
     NSProgressIndicator *rueda;
     NSTextView *texto;
     NSTask *tarea;
@@ -24,8 +23,8 @@
     BOOL estabaMontado, reparando;
 }
 - (void)refrescar;
-- (void)leeAjustes;
 - (void)leeFicheros;
+- (void)escrituraDe:(NSDictionary *)d;
 - (void)pideRefrescar;
 @end
 
@@ -60,7 +59,7 @@ static NSString *tamano(unsigned long long b)
     return b;
 }
 
-- (void)rotulo:(NSString *)t en:(NSRect)r pequeno:(BOOL)p
+- (NSTextField *)rotulo:(NSString *)t en:(NSRect)r pequeno:(BOOL)p
 {
     NSTextField *l = [[[NSTextField alloc] initWithFrame:r] autorelease];
     [l setStringValue:t];
@@ -70,6 +69,7 @@ static NSString *tamano(unsigned long long b)
     [l setSelectable:NO];
     [l setFont:p ? [NSFont systemFontOfSize:11] : [NSFont boldSystemFontOfSize:13]];
     [[ventana contentView] addSubview:l];
+    return l;
 }
 
 - (NSScrollView *)marco:(NSRect)r con:(NSView *)v
@@ -128,10 +128,9 @@ static NSString *tamano(unsigned long long b)
     [self marco:NSMakeRect(20, 284, 580, 80) con:texto];
     e = [ventana frame].size;
     [self rotulo:@"Escritura" en:NSMakeRect(17, 251, 300, 20) pequeno:NO];
-    exfat = [self boton:@"Permitir escribir en los discos exFAT" en:NSMakeRect(18, 228, 290, 20) accion:@selector(escritura:) tipo:1];
-    ntfs = [self boton:@"Permitir escribir en los discos NTFS" en:NSMakeRect(316, 228, 290, 20) accion:@selector(escritura:) tipo:1];
-    [self rotulo:@"Vale para los discos que conectes a partir de ahora. Pide la contraseña de administrador."
-        en:NSMakeRect(17, 206, 586, 17) pequeno:YES];
+    escribir = [self boton:@"Permitir escribir en el disco elegido" en:NSMakeRect(18, 228, 330, 20) accion:@selector(escritura:) tipo:1];
+    [self boton:@"Ajustes de FlyFUSE…" en:NSMakeRect(416, 220, 190, 32) accion:@selector(panel:) tipo:0];
+    porque = [self rotulo:@"" en:NSMakeRect(17, 206, 586, 17) pequeno:YES];
     [self rotulo:@"Ficheros que se quedaron a medio copiar" en:NSMakeRect(17, 175, 400, 20) pequeno:NO];
     tFicheros = [self tabla:NSMakeRect(20, 55, 580, 115) columnas:[NSArray arrayWithObjects:@"fichero", @"Fichero", @"215",
         @"disco", @"Disco", @"120", @"donde", @"Carpeta", @"220", nil]];
@@ -154,7 +153,7 @@ static NSString *tamano(unsigned long long b)
 {
     if (!tarea) return NSTerminateNow;
     NSBeginAlertSheet(@"Espera a que termine", nil, nil, nil, ventana, nil, NULL, NULL, NULL,
-        @"FlyFUSE está revisando un disco. Cortarlo ahora podría dejarlo peor.");
+        @"FlyFUSE está trabajando con un disco. Cortarlo ahora podría dejarlo a medias.");
     return NSTerminateCancel;
 }
 
@@ -177,6 +176,7 @@ static NSString *tamano(unsigned long long b)
     [verificar setEnabled:hay];
     [reparar setEnabled:hay];
     [mostrar setEnabled:[tFicheros selectedRow] >= 0];
+    [self escrituraDe:[self elegido]];
 }
 
 - (void)refrescar
@@ -204,7 +204,7 @@ static NSString *tamano(unsigned long long b)
         [discos addObject:[NSDictionary dictionaryWithObjectsAndKeys:f, @"bsd", nombre ? nombre : f, @"nombre",
             [tipo isEqual:@"exfat"] ? @"exFAT" : @"NTFS", @"formato",
             tamano([[k objectForKey:(id)kDADiskDescriptionMediaSizeKey] unsignedLongLongValue]), @"tamano",
-            estado, @"estado", ruta, @"ruta", nil]];
+            estado, @"estado", ruta ? ruta : @"", @"ruta", nil]];
     }
     CFRelease(s);
     [tDiscos reloadData];
@@ -214,17 +214,39 @@ static NSString *tamano(unsigned long long b)
             [tDiscos selectRowIndexes:[NSIndexSet indexSetWithIndex:i] byExtendingSelection:NO];
     if (!antes) [tDiscos scrollRowToVisible:0];
     [antes release];
-    [self leeAjustes];
     [self leeFicheros];
     [self botones];
 }
 
-- (void)leeAjustes
+/* El fichero que quita la escritura a un disco: su nombre es el formato y la serie, que mount_exfat y mount_ntfs-3g dejan en
+ * /var/run/flyfuse al montarlo. Con el disco sin montar, esa serie podría ser la de otro anterior: no se usa. */
+- (NSString *)marcaDe:(NSDictionary *)d
 {
+    NSString *s;
+    if (![[d objectForKey:@"ruta"] length]) return nil;
+    s = [NSString stringWithContentsOfFile:[@"/var/run/flyfuse/" stringByAppendingString:[d objectForKey:@"bsd"]]
+        encoding:NSUTF8StringEncoding error:NULL];
+    s = [s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if ([s length] < 8 || [s rangeOfString:@"/"].length) return nil;
+    return [CARPETA @"/solo-lectura/" stringByAppendingString:s];
+}
+
+/* La casilla de escritura, para el disco elegido */
+- (void)escrituraDe:(NSDictionary *)d
+{
+    NSString *m = [self marcaDe:d], *t = @"Elige un disco montado.";
     NSString *a = [[NSString stringWithContentsOfFile:CARPETA @"/ajustes.txt" encoding:NSUTF8StringEncoding error:NULL] lowercaseString];
-    NSArray *l = [a componentsSeparatedByString:@"\n"];
-    [exfat setState:[l containsObject:@"exfat escritura si"] ? NSOnState : NSOffState];
-    [ntfs setState:[l containsObject:@"ntfs escritura si"] ? NSOnState : NSOffState];
+    BOOL general = d && [[a componentsSeparatedByString:@"\n"] containsObject:
+        [[d objectForKey:@"formato"] isEqual:@"exFAT"] ? @"exfat escritura si" : @"ntfs escritura si"];
+    BOOL marcado = m && [[NSFileManager defaultManager] fileExistsAtPath:m];
+    if (m && !general) t = [NSString stringWithFormat:@"La escritura en todos los discos %@ está quitada en los ajustes de FlyFUSE.",
+        [d objectForKey:@"formato"]];
+    else if (marcado) t = @"Has quitado la escritura solo en este disco. Se recuerda para la próxima vez que lo conectes.";
+    else if (m && [[d objectForKey:@"estado"] isEqual:@"Solo lectura"]) t = @"FlyFUSE lo ha montado solo para leer porque no está limpio.";
+    else if (m) t = @"Para cambiarlo, el disco se desmonta y se vuelve a montar.";
+    [escribir setState:m && general && !marcado ? NSOnState : NSOffState];
+    [escribir setEnabled:m && general && !tarea];
+    [porque setStringValue:t];
 }
 
 /* La lista la escribe sistema/cortados.c: montaje y ruta, separados por ceros. Aquí se enseñan los que siguen en rojo */
@@ -265,7 +287,7 @@ static NSString *tamano(unsigned long long b)
     if (!d || tarea) return;
     enMarcha = [[d objectForKey:@"bsd"] retain];
     reparando = [verbo isEqual:@"repairVolume"];
-    estabaMontado = [d objectForKey:@"ruta"] != nil;
+    estabaMontado = [[d objectForKey:@"ruta"] length] > 0;
     [texto setString:[NSString stringWithFormat:@"%@ «%@»…\n", r, [d objectForKey:@"nombre"]]];
     tarea = [[NSTask alloc] init];
     [tarea setLaunchPath:@"/usr/sbin/diskutil"];
@@ -344,23 +366,47 @@ static NSString *tamano(unsigned long long b)
     if (f >= 0) [[NSWorkspace sharedWorkspace] selectFile:[[ficheros objectAtIndex:f] objectForKey:@"ruta"] inFileViewerRootedAtPath:@""];
 }
 
-/* ajustes.txt es del sistema: lo cambia un guion como administrador */
-- (void)escritura:(id)b
+- (void)panel:(id)x { [[NSWorkspace sharedWorkspace] openFile:@"/Library/PreferencePanes/FlyFUSE.prefPane"]; }
+
+/* Quita o devuelve la escritura en un solo disco y lo vuelve a montar. La carpeta es de los administradores: sin contraseña */
+- (void)escritura:(id)x
 {
-    NSString *g = [[NSBundle mainBundle] pathForResource:@"ajustes" ofType:@"sh"];
-    char *a[] = { b == exfat ? "exfat" : "ntfs", [b state] == NSOnState ? "si" : "no", NULL };
-    AuthorizationRef r;
-    FILE *h = NULL;
-    char l[256];
-    OSStatus e = AuthorizationCreate(NULL, kAuthorizationEmptyEnvironment, kAuthorizationFlagDefaults, &r);
-    if (e == noErr) {
-        e = AuthorizationExecuteWithPrivileges(r, [g fileSystemRepresentation], kAuthorizationFlagDefaults, a, &h);
-        if (e == noErr) { while (fgets(l, sizeof l, h)) ; fclose(h); wait(NULL); }
-        AuthorizationFree(r, kAuthorizationFlagDestroyRights);
+    NSFileManager *f = [NSFileManager defaultManager];
+    NSDictionary *d = [self elegido];
+    NSString *m = [self marcaDe:d];
+    BOOL quiere = [x state] == NSOnState, hecho;
+    NSPipe *p = [NSPipe pipe];
+    if (!m || tarea) { [self botones]; return; }
+    hecho = quiere ? ![f fileExistsAtPath:m] || [f removeFileAtPath:m handler:nil] : [f createFileAtPath:m contents:[NSData data] attributes:nil];
+    if (!hecho) {
+        [self botones];
+        NSBeginAlertSheet(@"No se ha podido cambiar", nil, nil, nil, ventana, nil, NULL, NULL, NULL,
+            @"Solo puede hacerlo un usuario administrador de este Mac.");
+        return;
     }
-    [self leeAjustes];
-    if (e != errAuthorizationCanceled && (e != noErr || [b state] != (strcmp(a[1], "si") ? NSOffState : NSOnState)))
-        NSBeginAlertSheet(@"No se ha podido cambiar", nil, nil, nil, ventana, nil, NULL, NULL, NULL, @"El ajuste sigue como estaba.");
+    tarea = [[NSTask alloc] init];
+    [tarea setLaunchPath:[[NSBundle mainBundle] pathForResource:@"aplicar" ofType:@"sh"]];
+    [tarea setArguments:[NSArray arrayWithObjects:@"disco", [d objectForKey:@"bsd"], nil]];
+    [tarea setStandardOutput:p];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(remontado:)
+        name:NSFileHandleReadToEndOfFileCompletionNotification object:[p fileHandleForReading]];
+    [[p fileHandleForReading] readToEndOfFileInBackgroundAndNotify];
+    [tarea launch];
+    [rueda startAnimation:nil];
+    [self botones];
+}
+
+- (void)remontado:(NSNotification *)n
+{
+    BOOL enUso = [[[n userInfo] objectForKey:NSFileHandleNotificationDataItem] length] > 0;
+    [[NSNotificationCenter defaultCenter] removeObserver:self name:[n name] object:[n object]];
+    [tarea waitUntilExit];
+    [tarea release];
+    tarea = nil;
+    [rueda stopAnimation:nil];
+    [self refrescar];
+    if (enUso) NSBeginAlertSheet(@"El disco está en uso", nil, nil, nil, ventana, nil, NULL, NULL, NULL,
+        @"El cambio está guardado, pero no se ha podido desmontar. Cierra lo que lo esté usando, expúlsalo y vuelve a conectarlo.");
 }
 @end
 

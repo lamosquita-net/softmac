@@ -152,6 +152,8 @@ tablas MBR y GPT:
 - Lo declaran los `Info.plist` de cada `.fs`, con las claves `FSFormat…` que usan los de Apple. Llaman a
   `sistema/newfs_flyfuse`, que formatea con `mkexfatfs` (exfat-utils 1.4.0) o `mkntfs`. Se niega si el disco, o alguna
   de sus particiones, está montado. El nombre se corta a 11 letras en exFAT y a 32 en NTFS.
+- `FSFormatInteractive` tiene que ser verdadero. Si es falso, la Utilidad de Discos esconde el formato y solo lo enseña en
+  los discos que ya lo tienen; `diskutil` lo acepta igual. Le pasó a la 0.4.5.
 - La herramienta de Apple es setuid: los guiones llevan `bash -p`. Sin eso, bash suelta el permiso de root, el formateo
   falla y la Utilidad de Discos se queda colgada.
 - **Verificar y reparar** (`sistema/fsck_flyfuse`): en exFAT, con `exfatfsck`. Le hemos añadido que corrija el mapa de
@@ -170,8 +172,20 @@ aquí y reconoce el NTFS. Sin probar en Windows.
 `/Applications/FlyFUSE.app` enseña los discos exFAT y NTFS conectados y si se puede escribir en ellos, los verifica y
 repara con `diskutil`, y lista los ficheros que se quedaron a medio copiar. Esa lista la escribe `sistema/cortados.c` en
 `/Library/Application Support/FlyFUSE/a-medias-<uid>.txt`, que solo puede leer ese usuario, y la app enseña los que siguen
-en rojo. También cambia `ajustes.txt`, con contraseña de administrador (`app/ajustes.sh`). No formatea: abre la Utilidad
-de Discos.
+en rojo. No formatea: abre la Utilidad de Discos.
+
+También quita o devuelve la escritura en un solo disco. Crea o quita un fichero vacío con su formato y su número de serie en
+`/Library/Application Support/FlyFUSE/solo-lectura/`, una carpeta de los administradores (por eso no pide contraseña), y
+vuelve a montar el disco con `panel/aplicar.sh`. `mount_exfat` y `mount_ntfs-3g` solo miran si el fichero existe.
+
+## El panel (`panel/`)
+
+`FlyFUSE.prefPane`, en Preferencias del Sistema, tiene los ajustes de todo el Mac: si se monta cada formato y si se puede
+escribir en él. Los guarda en `ajustes.txt` (`exfat cargar no`, `ntfs escritura si`…) con `ajustes.sh`, que pide la
+contraseña de administrador una vez mientras el panel está abierto. Después ofrece volver a montar los discos conectados.
+
+- Con exFAT desactivado, el disco se reconoce, pero `mount_exfat` no lo monta.
+- Con NTFS desactivado, la sonda dice que no lo conoce y lo monta el `ntfs.fs` de Apple, solo para leer.
 
 ## Montaje automático e instalador
 

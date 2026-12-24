@@ -80,7 +80,7 @@
 			<key>FSFormatExecutable</key>
 			<string>../../newfs_exfat</string>
 			<key>FSFormatInteractive</key>
-			<false/>
+			<true/>
 			<key>FSFormatMaximumSize</key>
 			<integer>9223372034707292160</integer>
 			<key>FSFormatMinimumSize</key>
