@@ -1,15 +1,15 @@
 # FlyFUSE
 
 Nuestro FUSE para **Mac OS X 10.5 Leopard en PowerPC** (G4 y G5). Permite montar en el Finder sistemas
-de archivos hechos en espacio de usuario: FlyShare (SMB 2/3) y, poco a poco, exFAT, NTFS y ext4, todo en
-un único paquete con un instalador sencillo.
+de archivos hechos en espacio de usuario: exFAT y NTFS, incluidos, y FlyShare (SMB 2/3), aparte. Todo en
+un único paquete con un instalador sencillo. ext4 está pendiente.
 
 Es una utilidad propia, aparte de FlyWeb.
 
 ## De dónde sale
 
 FlyFUSE parte de **MacFUSE 2.0.3**, la última versión de MacFUSE para Leopard en PowerPC, publicada por
-Google en diciembre de 2008 con licencia BSD. El código está en `fuente/`, **sin modificar**, sacado de
+Google en diciembre de 2008 con licencia BSD. El código está en `fuente/`, sacado de
 los repositorios de OSXFUSE, que conservan toda su historia:
 
 | Carpeta | Repositorio | Commit | Qué es |
@@ -17,9 +17,7 @@ los repositorios de OSXFUSE, que conservan toda su historia:
 | `fuente/kext` | osxfuse/kext | `70e15cb8a2` (19-12-2008, «bugfix release 2.0.3/2») | extensión del núcleo, `load_fusefs`, `mount_fusefs` |
 | `fuente/libfuse` | osxfuse/fuse | `7526d9a` (libfuse 2.7.3 con el parche Mac de MacFUSE) | biblioteca `libfuse.2.dylib` |
 
-Los cambios nuestros irán en commits aparte, sobre esta base, para que se vea siempre qué hemos tocado:
-primero las correcciones de OSXFUSE 2.x que sirvan en Leopard PowerPC, después el cambio de nombre
-interno y el instalador.
+El código original y nuestros cambios van en commits aparte, para que se vea siempre qué hemos tocado.
 
 Cambios hechos hasta ahora sobre la base:
 
@@ -29,13 +27,15 @@ Cambios hechos hasta ahora sobre la base:
 
 - **exFAT**: `fuente/exfat` es **fuse-exfat 1.4.0** (relan/exfat, licencia GPL 2 o posterior), sacado del
   tarball oficial `fuse-exfat-1.4.0.tar.gz` (sha256 `a1cfedc55e0e7a12c184605aa0f0bf44b24a3fb272449b20b2c8bbe6edb3001e`).
-  Cambios, solo en `fuse/main.c`: pasar `local`, `volname` y `volicon` a MacFUSE, y no pedir la opción `big_writes`, que la libfuse de MacFUSE 2.0.3 no
-  conoce. `exfat/config.h` sustituye al que genera `configure`.
+  Cambios en `fuse/main.c`: pasar `local`, `volname` y `volicon` a MacFUSE, y no pedir la opción `big_writes`, que la libfuse de MacFUSE 2.0.3 no
+  conoce. En `libexfat`, los nombres con tilde, y desde la 0.3 la velocidad y los discos quitados de golpe (más abajo).
+  `exfat/config.h` sustituye al que genera `configure`.
 
 - **NTFS**: `fuente/ntfs-3g` es **ntfs-3g 2026.12.17** (tuxera/ntfs-3g, licencia GPL 2 o posterior; libntfs-3g,
   LGPL 2 o posterior), sacado del archivo de GitHub de la etiqueta `2026.12.17` (sha256
-  `ef5265214fb71bcd3afebc03f6b2da613431d15c6500c3135a2dcf45591e026a`). Único cambio, solo para Mac, en
-  `src/ntfs-3g.c`: cargar el módulo de libfuse que pone el icono (`volicon`).
+  `ef5265214fb71bcd3afebc03f6b2da613431d15c6500c3135a2dcf45591e026a`). Cambios, solo para Mac: cargar
+  el módulo de libfuse que pone el icono (`volicon`) y, desde la 0.3, la velocidad y los discos quitados de golpe. La
+  lista completa está en `LICENCIAS.txt`.
   - En un commit aparte van los ficheros que genera `autoreconf`, como `configure` y `Makefile.in`. El
     autoconf 2.61 de Leopard es demasiado viejo para generarlos, así que se hacen una vez en un Mac actual.
   - `ntfs/pkg-config` es un sustituto mínimo, porque Leopard no trae pkg-config. Solo responde por nuestra
@@ -64,7 +64,7 @@ y `libfuse.2.dylib`. Si ya había un `build/`, lo aparta a `antiguo/`.
 
 Para desmontar, `umount /punto/de/montaje` o expulsar en el Finder.
 
-Estado: **probado en el G5 con imágenes de disco**, nunca todavía con un disco de verdad. Sobre una imagen
+Estado: probado en un G5 con imágenes, memorias USB y un disco interno. Sobre una imagen
 exFAT de 128 MB hecha en un Mac actual pasa 18 de 18 pruebas:
 - escribir 20 MB y releerlos con la misma suma, y comprobar que el espacio libre baja;
 - carpetas con eñe, 300 ficheros en una carpeta y borrar 150 de ellos;
@@ -76,8 +76,6 @@ exFAT de 128 MB hecha en un Mac actual pasa 18 de 18 pruebas:
 
 Después, en el Mac actual, `fsck_exfat` da la imagen por correcta y los 154 ficheros se leen con la misma
 suma que en el G5.
-
-Pendiente: montar solo al insertar el disco y meterlo en el instalador de FlyFUSE.
 
 ## NTFS
 
@@ -95,7 +93,7 @@ Para montar:
 ntfs-3g solo monta dispositivos de disco como root. Instalado, lo hará el sistema; para probar sin root se
 le puede dar un fichero de imagen en lugar del dispositivo.
 
-Estado: **probado en el G5 con imágenes de disco**, nunca todavía con un disco de verdad. Se ha probado con
+Estado: probado en un G5 con imágenes, memorias USB y un disco interno. Se ha probado con
 dos clases de imagen de 128 MB:
 - formateadas en el propio G5, que es big-endian;
 - formateadas en un Mac actual, que es little-endian.
@@ -104,7 +102,44 @@ Con las dos, montar de solo lectura rechaza escribir, y la batería de pruebas d
 en el Mac actual, `ntfsfix -n` da cada imagen por correcta y `ntfscat` lee los 154 ficheros con la misma
 suma que en el G5.
 
-La escritura se probará con un disco de pruebas de verdad antes de darla por buena.
+## Velocidad (`comun/flyio.c`)
+
+Leopard lee y escribe `/dev/diskN` en trozos de 4 KB. Los dos motores usan `/dev/rdiskN` con una caché propia de
+16 MB, un hilo que escribe en orden de disco y otro que lee por adelantado. En un disco SATA de 500 GB, en un G5:
+
+| | 0.2 | 0.3 |
+|---|---|---|
+| NTFS, escribir / leer | 20 / 27 MB/s | 66 / 68 MB/s |
+| exFAT, escribir / leer | 23-27 / 26 MB/s | 71 / 75 MB/s |
+
+Con la 0.3 instalada, copiando 1000 MB desde otro disco y contando la expulsión, salen unos 55 MB/s en los dos formatos.
+Los datos se comparan después uno a uno.
+
+- **Cada transferencia se limita a lo que admite el controlador** (`DKIOCGETMAXSEGMENTCOUNT...`, 4 KB por segmento). Si
+  se le da más, el 10.5 no da error y escribe datos equivocados: pasa por USB con más de 128 KB.
+- **Los metadatos van antes que los datos y todos juntos**, como mucho 2 segundos después de cambiar.
+- **Los cambios sueltos de un mismo bloque se escriben de una vez**, con lo que hay entre ellos. Una memoria USB vieja
+  tarda medio segundo en cada escritura, por pequeña que sea.
+- **NTFS pone los ficheros nuevos seguidos** (`lcnalloc.c`). ntfs-3g busca para cada uno el hueco más grande de la zona, y
+  en un disco con el espacio troceado los separa 16 MB. En una memoria USB 2.0, crear 200 ficheros pequeños y expulsarla
+  ha pasado de 44 a unos 3 segundos. Antes la expulsión pasaba de 30 segundos, que es lo que espera el Mac, y daba error.
+- Un error al escribir no se olvida: las escrituras siguientes y el cierre también fallan.
+
+## Discos que se quitan sin expulsar
+
+- `comun/diario.c` apunta en el disco del Mac, en `/Library/Application Support/FlyFUSE/diario`, los ficheros que se
+  están escribiendo en cada volumen. Los tacha cuando se han cerrado **y** sus datos han llegado al disco. Al expulsar
+  bien, queda vacío. No se apuntan los ficheros que empiezan por punto.
+- Si al montar queda algo apuntado, `sistema/cortados.c` marca en rojo esos ficheros y enseña una ventana con sus
+  nombres. No borra ni repara nada. Si un fichero se ha escrito después en otro ordenador, no lo cuenta.
+- NTFS: mientras está montado para escribir, el volumen lleva la marca «sucio». Se quita al expulsar si todo se ha
+  guardado; si no, Windows ofrece revisarlo. Si el corte dejó distintas la tabla de ficheros y su copia, no se podría
+  montar: `mount_ntfs-3g` lo repara con `ntfsfix`, pero solo si el diario dice que lo dejó así este Mac.
+- exFAT: se revisa con `exfatfsck -n` al montarlo, como en la 0.2.
+
+Probado con discos simulados, matando el proceso que sirve la imagen a mitad de copia, con la versión instalada: el disco
+vuelve a montarse, los ficheros terminados están enteros y solo se señala el que se cortó. Repetido con la 0.3.2
+sacando a mitad de una copia dos memorias USB de verdad, una NTFS de 16 GB y una exFAT de 64 GB, con el mismo resultado.
 
 ## Montaje automático e instalador
 
@@ -122,7 +157,7 @@ así que el paquete pone allí `exfat.fs` y `ntfs-3g.fs`, con la misma forma que
   NTFS; como exFAT y NTFS comparten el tipo de partición 7, cada sonda rechaza lo que no es suyo.
 - DiskArbitration monta con `mount -t exfat` o `mount -t ntfs-3g`, que llaman a `/sbin/mount_exfat` y
   `/sbin/mount_ntfs-3g` (en `sistema/`). Montan a nombre de quien está delante, como disco local y con
-  el nombre del volumen. Esperan a que el disco esté montado de verdad antes de volver: FUSE termina en
+  el nombre del volumen. En los discos internos, que se montan al arrancar sin nadie delante, pueden escribir todos. Esperan a que el disco esté montado de verdad antes de volver: FUSE termina en
   segundo plano y, si vuelven antes, DiskArbitration crea su `.Trashes` en la carpeta vacía de `/Volumes`,
   que ya no se quita al expulsar (pasaba en la 0.1).
 - Los discos salen en el Finder con el icono de `recursos/` (`hacer-icns.py`). Lo pone el módulo `volicon`
@@ -138,6 +173,7 @@ así que el paquete pone allí `exfat.fs` y `ntfs-3g.fs`, con la misma forma que
 - **Nombres con tilde en exFAT**: el Mac los da descompuestos (n + ~) y Windows los usa compuestos. Se guardan
   compuestos (`libexfat/macname.c`), así que en Windows se ven bien y no salen duplicados. Los que guardó la 0.1
   se siguen encontrando. ntfs-3g ya lo hacía.
+- **Etiquetas de color en NTFS**: desde la 0.3 se guardan en un fichero `._nombre`, como en exFAT.
 - **Formato en la ventana Información**: el Finder lo busca por número en la tabla `FSPersonalities` de
   `fusefs.fs` (`Info.plist` y su `InfoPlist.strings`). Los montadores pasan `fssubtype=`: 100 exFAT, 101 NTFS y,
   desde FlyShare PPC, 110 a 115 según la versión de SMB.

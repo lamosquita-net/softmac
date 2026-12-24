@@ -233,6 +233,37 @@ static int bitmap_writeback(ntfs_volume *vol, s64 pos, s64 size, void *b,
  *   2) causes reduction in fragmentation. 
  * The code is not optimized for speed.
  */
+/*
+ * FlyFUSE: ntfs-3g leaves NTFS_LCNALLOC_SKIP free clusters after each new file, so that files growing at
+ * the same time do not interleave. With many small files that scatters them, one every 16 MB, and the disk
+ * spends its time seeking. The gap is only useful while the file is open: closing it gives it back.
+ */
+static struct { ntfs_volume *vol; u8 zone; LCN end, next; } last_new;
+/* Where the next file should go: right after the last one. Otherwise it goes to the largest hole around, a
+ * different one each time when the free space is in pieces. */
+static struct { ntfs_volume *vol; LCN lcn; } follow;
+
+void ntfs_cluster_close_gap(ntfs_volume *vol)
+{
+	LCN *pos;
+
+	if (last_new.vol != vol)
+		return;
+	last_new.vol = NULL;
+	if (last_new.zone == ZONE_DATA1)
+		pos = &vol->data1_zone_pos;
+	else if (last_new.zone == ZONE_DATA2)
+		pos = &vol->data2_zone_pos;
+	else
+		return;
+	if (*pos == last_new.next && last_new.end < last_new.next)
+	{
+		*pos = last_new.end;
+		follow.vol = vol;
+		follow.lcn = last_new.end;
+	}
+}
+
 runlist *ntfs_cluster_alloc(ntfs_volume *vol, VCN start_vcn, s64 count,
 		LCN start_lcn, const NTFS_CLUSTER_ALLOCATION_ZONES zone)
 {
@@ -246,7 +277,7 @@ runlist *ntfs_cluster_alloc(ntfs_volume *vol, VCN start_vcn, s64 count,
 	u8 pass = 1; 	/* 1: inside zone;  2: start of zone */
 	u8 search_zone; /* 4: data2 (start) 1: mft (middle) 2: data1 (end) */
 	u8 done_zones = 0;
-	u8 has_guess, used_zone_pos;
+	u8 has_guess, used_zone_pos, following = 0;
 	int err = 0, rlpos, rlsize, buf_size;
 
 	ntfs_log_enter("Entering with count = 0x%llx, start_lcn = 0x%llx, "
@@ -292,6 +323,8 @@ runlist *ntfs_cluster_alloc(ntfs_volume *vol, VCN start_vcn, s64 count,
 	}
 	
 	used_zone_pos = has_guess ? 0 : 1;
+	if (used_zone_pos && follow.vol == vol && follow.lcn == zone_start)
+		has_guess = following = 1;
 	
 	if (!zone_start || zone_start == vol->mft_zone_start ||
 			zone_start == vol->mft_zone_end)
@@ -342,6 +375,10 @@ runlist *ntfs_cluster_alloc(ntfs_volume *vol, VCN start_vcn, s64 count,
 			if (has_guess) {
 				if (*byte & bit) {
 					has_guess = 0;
+					if (following) { /* taken: the largest hole, then */
+						following = 0;
+						continue;
+					}
 					break;
 				}
 			} else {
@@ -412,10 +449,18 @@ runlist *ntfs_cluster_alloc(ntfs_volume *vol, VCN start_vcn, s64 count,
 				       (long long)rl[rlpos - 1].length);
 			/* Done? */
 			if (!--clusters) {
-				if (used_zone_pos)
+				if (used_zone_pos) {
 					ntfs_cluster_update_zone_pos(vol, 
 						search_zone, lcn + bmp_pos + 1 +
 							NTFS_LCNALLOC_SKIP);
+					last_new.vol = vol;
+					last_new.zone = search_zone;
+					last_new.end = lcn + bmp_pos + 1;
+					last_new.next = search_zone == ZONE_DATA1 ?
+						vol->data1_zone_pos : vol->data2_zone_pos;
+				} else if (last_new.vol == vol && lcn + bmp_pos + 1 > last_new.end &&
+						lcn + bmp_pos < last_new.next)
+					last_new.end = lcn + bmp_pos + 1; /* it grew into its gap */
 				goto done_ret;
 			}
 			

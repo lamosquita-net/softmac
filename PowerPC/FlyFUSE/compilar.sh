@@ -38,8 +38,8 @@ cp "$B/libfuse-obj/lib/.libs/libfuse.2.dylib" "$B/"
 echo "== exFAT: fuse-exfat 1.4.0 (fuente/exfat)"
 mkdir -p "$B/exfat-obj" "$B/exfat"
 C="gcc-4.2 -arch ppc -isysroot $SDK -mmacosx-version-min=10.5 -std=gnu99 -O2 -Wall"
-I="-I$R/exfat -I$R/fuente/exfat/libexfat -I$R/fuente/libfuse/include -D__FreeBSD__=10 -D_FILE_OFFSET_BITS=64"
-for f in fuente/exfat/libexfat/*.c fuente/exfat/fuse/main.c; do
+I="-I$R/comun -I$R/exfat -I$R/fuente/exfat/libexfat -I$R/fuente/libfuse/include -D__FreeBSD__=10 -D_FILE_OFFSET_BITS=64"
+for f in fuente/exfat/libexfat/*.c comun/flyio.c comun/diario.c fuente/exfat/fuse/main.c; do
   $C $I -c "$f" -o "$B/exfat-obj/$(basename "$f" .c).o" 2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
 done
 $C -o "$B/exfat/mount_exfat" "$B"/exfat-obj/*.o "$B/libfuse.2.dylib" -liconv 2>>"$B/exfat.log" \
@@ -51,8 +51,9 @@ $C $I -o "$B/exfat/exfatfsck" fuente/exfat/fsck/main.c $(ls "$B"/exfat-obj/*.o |
 $C $I -o "$B/exfat/exfat.util" sistema/exfat.util.c $(ls "$B"/exfat-obj/*.o | grep -v '/main\.o$') -liconv \
   2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
 
-echo "== Aviso de disco montado solo para leer (sistema/aviso.c)"
+echo "== Avisos (sistema/aviso.c y sistema/cortados.c)"
 $C -o "$B/aviso" sistema/aviso.c -framework CoreFoundation
+$C -o "$B/cortados" sistema/cortados.c -framework CoreFoundation
 
 echo "== NTFS: ntfs-3g 2026.12.17 (fuente/ntfs-3g)"
 # Leopard no trae pkg-config: ntfs/pkg-config solo responde por nuestra libfuse (API de FUSE 2.6).
@@ -62,7 +63,7 @@ mkdir -p "$B/ntfs-obj" "$B/ntfs"
   export FLYFUSE_FUSE_CFLAGS="-D__FreeBSD__=10 -D_FILE_OFFSET_BITS=64 -I$R/fuente/libfuse/include"
   export FLYFUSE_FUSE_LIBS="$B/libfuse.2.dylib"
   "$R/fuente/ntfs-3g/configure" PKG_CONFIG="$R/ntfs/pkg-config" CC="gcc-4.2 -arch ppc" \
-    CFLAGS="-O2 -isysroot $SDK -mmacosx-version-min=10.5" LDFLAGS="-isysroot $SDK -mmacosx-version-min=10.5" \
+    CFLAGS="-O2 -std=gnu99 -I$R/comun -isysroot $SDK -mmacosx-version-min=10.5" LDFLAGS="-isysroot $SDK -mmacosx-version-min=10.5" \
     --prefix=/usr/local --disable-library --disable-mtab --disable-ldconfig --disable-plugins \
     --disable-dependency-tracking
   make -j$(sysctl -n hw.ncpu)

@@ -97,6 +97,8 @@
 #include "inode.h"
 #include "volume.h"
 #include "dir.h"
+#include "lcnalloc.h"
+#include "diario.c" /* FlyFUSE */
 #include "unistr.h"
 #include "layout.h"
 #include "index.h"
@@ -182,6 +184,8 @@ static struct ntfs_options opts;
 const char *EXEC_NAME = "ntfs-3g";
 
 static ntfs_fuse_context_t *ctx;
+static le16 flyfuse_flags;	/* FlyFUSE: volume flags before mounting */
+static BOOL flyfuse_marked;
 static u32 ntfs_sequence;
 
 static const char *usage_msg = 
@@ -706,6 +710,13 @@ static void *ntfs_init(struct fuse_conn_info *conn)
 #ifdef FUSE_CAP_IOCTL_DIR
 	conn->want |= FUSE_CAP_IOCTL_DIR;
 #endif /* defined(FUSE_CAP_IOCTL_DIR) */
+	/* FlyFUSE: if the disk is pulled out, Windows must know that it needs checking */
+	if (!ctx->ro && !NVolReadOnly(ctx->vol)) {
+		flyfuse_flags = ctx->vol->flags;
+		flyfuse_marked = !ntfs_volume_write_flags(ctx->vol, ctx->vol->flags | VOLUME_IS_DIRTY);
+	}
+	diario_abrir(opts.device, ctx->abs_mnt_point ? ctx->abs_mnt_point : opts.mnt_point,
+			ctx->vol->vol_name, ctx->ro || NVolReadOnly(ctx->vol));
 #if FUSE_VERSION >= 30
 	config->use_ino = 1;
 #endif
@@ -3176,6 +3187,7 @@ static ntfs_inode *ntfs_check_access_xattr(struct SECURITY_CONTEXT *security,
  *		Determine the name space of an extended attribute
  */
 
+/* FlyFUSE (flyfuse_enotsup): Mac OS X keeps labels and resource forks in a ._ file only when told ENOTSUP, not EOPNOTSUPP */
 static int xattr_namespace(const char *name)
 {
 	int namespace;
@@ -3313,7 +3325,7 @@ static int ntfs_fuse_getxattr_windows(const char *path, const char *name,
 #endif
 
 	if (strcmp(name, "ntfs.streams.list"))
-		return -EOPNOTSUPP;
+		return -ENOTSUP;
 #if !KERNELPERMS | (POSIXACLS & !KERNELACLS)
 		   /* parent directory must be executable */
 	if (ntfs_fuse_fill_security_context(&security)
@@ -3469,10 +3481,10 @@ static int ntfs_fuse_getxattr(const char *path, const char *name,
 	if (ctx->streams == NF_STREAMS_INTERFACE_WINDOWS)
 		return ntfs_fuse_getxattr_windows(path, name, value, size);
 	if (ctx->streams == NF_STREAMS_INTERFACE_NONE)
-		return -EOPNOTSUPP;
+		return -ENOTSUP;
 	namespace = xattr_namespace(name);
 	if (namespace == XATTRNS_NONE)
-		return -EOPNOTSUPP;
+		return -ENOTSUP;
 #if !KERNELPERMS | (POSIXACLS & !KERNELACLS)
 		   /* parent directory must be executable */
 	if (ntfs_fuse_fill_security_context(&security)
@@ -3658,10 +3670,10 @@ static int ntfs_fuse_setxattr(const char *path, const char *name,
 	}
 	if ((ctx->streams != NF_STREAMS_INTERFACE_XATTR)
 	    && (ctx->streams != NF_STREAMS_INTERFACE_OPENXATTR))
-		return -EOPNOTSUPP;
+		return -ENOTSUP;
 	namespace = xattr_namespace(name);
 	if (namespace == XATTRNS_NONE)
-		return -EOPNOTSUPP;
+		return -ENOTSUP;
 #if !KERNELPERMS | (POSIXACLS & !KERNELACLS)
 		   /* parent directory must be executable */
 	if (ntfs_fuse_fill_security_context(&security)
@@ -3900,10 +3912,10 @@ static int ntfs_fuse_removexattr(const char *path, const char *name)
 	}
 	if ((ctx->streams != NF_STREAMS_INTERFACE_XATTR)
 	    && (ctx->streams != NF_STREAMS_INTERFACE_OPENXATTR))
-		return -EOPNOTSUPP;
+		return -ENOTSUP;
 	namespace = xattr_namespace(name);
 	if (namespace == XATTRNS_NONE)
-		return -EOPNOTSUPP;
+		return -ENOTSUP;
 #if !KERNELPERMS | (POSIXACLS & !KERNELACLS)
 		   /* parent directory must be executable */
 	if (ntfs_fuse_fill_security_context(&security)
@@ -4043,10 +4055,67 @@ static void ntfs_close(void)
 		ntfs_destroy_security_context(&security);
 	}
 	
-	if (ntfs_umount(ctx->vol, FALSE))
-		ntfs_log_perror("Failed to close volume %s", opts.device);
+	{
+		/* FlyFUSE: the mark goes only once everything else is on the disk */
+		int bad = 0;
+
+		if (flyfuse_marked) {
+			bad = ntfs_device_sync(ctx->vol->dev);
+			if (!bad)
+				bad = ntfs_volume_write_flags(ctx->vol, flyfuse_flags);
+			flyfuse_marked = FALSE;
+		}
+		if (ntfs_umount(ctx->vol, FALSE)) {
+			ntfs_log_perror("Failed to close volume %s", opts.device);
+			bad = -1;
+		}
+		diario_fin(!bad);
+	}
 	
 	ctx->vol = NULL;
+}
+
+/*
+ * FlyFUSE: the same operations, noting in the journal kept on the Mac which files are being written.
+ */
+static int flyfuse_write(const char *path, const char *buf, size_t size, off_t offset, struct fuse_file_info *fi)
+{
+	int res = ntfs_fuse_write(path, buf, size, offset, fi);
+
+	/* A small file is written at once, and often after it was closed: no room to grow is needed */
+	if (!offset && size < 32768)
+		ntfs_cluster_close_gap(ctx->vol);
+	if (res > 0)
+		diario_escribe(path);
+	return res;
+}
+
+static int flyfuse_release(const char *path, struct fuse_file_info *fi)
+{
+	int res = ntfs_fuse_release(path, fi);
+
+	ntfs_cluster_close_gap(ctx->vol);
+	if (!res)
+		diario_cierra(path);
+	return res;
+}
+
+static int flyfuse_unlink(const char *path)
+{
+	int res = ntfs_fuse_unlink(path);
+
+	if (!res)
+		diario_quita(path);
+	return res;
+}
+
+static int flyfuse_rename(const char *old_path, const char *new_path)
+{
+	int res = ntfs_fuse_rename(old_path, new_path);
+
+	if (!res)
+		diario_renombra(old_path, new_path);
+	return res;
 }
 
 static void ntfs_fuse_destroy2(void *unused __attribute__((unused)))
@@ -4059,9 +4128,9 @@ static struct fuse_operations ntfs_3g_ops = {
 	.readlink	= ntfs_fuse_readlink,
 	.readdir	= ntfs_fuse_readdir,
 	.open		= ntfs_fuse_open,
-	.release	= ntfs_fuse_release,
+	.release	= flyfuse_release,
 	.read		= ntfs_fuse_read,
-	.write		= ntfs_fuse_write,
+	.write		= flyfuse_write,
 	.truncate	= ntfs_fuse_truncate,
 #if FUSE_VERSION < 30
 	.ftruncate	= ntfs_fuse_ftruncate,
@@ -4073,8 +4142,8 @@ static struct fuse_operations ntfs_3g_ops = {
 	.mknod		= ntfs_fuse_mknod,
 	.symlink	= ntfs_fuse_symlink,
 	.link		= ntfs_fuse_link,
-	.unlink		= ntfs_fuse_unlink,
-	.rename		= ntfs_fuse_rename,
+	.unlink		= flyfuse_unlink,
+	.rename		= flyfuse_rename,
 	.mkdir		= ntfs_fuse_mkdir,
 	.rmdir		= ntfs_fuse_rmdir,
 #ifdef HAVE_UTIMENSAT

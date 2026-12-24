@@ -64,7 +64,20 @@
 #include "logging.h"
 #include "misc.h"
 
+#include "flyio.c" /* FlyFUSE: raw device with its own cache */
+#undef PAGE
+#undef BLOCK
+#undef BIT
+
+struct flyfuse_dev {
+	int fd;		/* must stay first: DEV_FD */
+	struct flyio *fio;	/* NULL: the buffered device as always */
+	off_t pos, size;
+};
 #define DEV_FD(dev)	(*(int *)dev->d_private)
+#define DEV_FIO(dev)	(((struct flyfuse_dev *)dev->d_private)->fio)
+#define DEV_POS(dev)	(((struct flyfuse_dev *)dev->d_private)->pos)
+#define DEV_SIZE(dev)	(((struct flyfuse_dev *)dev->d_private)->size)
 
 /* Define to nothing if not present on this system. */
 #ifndef O_EXCL
@@ -131,7 +144,7 @@ static int ntfs_device_unix_io_open(struct ntfs_device *dev, int flags)
 	if (S_ISBLK(sbuf.st_mode))
 		NDevSetBlock(dev);
 	
-	dev->d_private = ntfs_malloc(sizeof(int));
+	dev->d_private = ntfs_calloc(sizeof(struct flyfuse_dev));
 	if (!dev->d_private)
 		return -1;
 	/*
@@ -183,6 +196,15 @@ static int ntfs_device_unix_io_open(struct ntfs_device *dev, int flags)
 		goto err_out;
 	}
 	
+	if (S_ISBLK(sbuf.st_mode)) {
+		uint32_t bs = 0;
+		uint64_t n = 0;
+		if (!ioctl(DEV_FD(dev), DKIOCGETBLOCKSIZE, &bs) && !ioctl(DEV_FD(dev), DKIOCGETBLOCKCOUNT, &n)) {
+			DEV_SIZE(dev) = (off_t)n * bs;
+			DEV_FIO(dev) = flyio_open_disk(dev->d_name, !NDevReadOnly(dev), DEV_SIZE(dev));
+		}
+	}
+
 	NDevSetOpen(dev);
 	return 0;
 err_out:
@@ -203,13 +225,20 @@ err_out:
 static int ntfs_device_unix_io_close(struct ntfs_device *dev)
 {
 	struct flock flk;
+	int res = 0;
 
 	if (!NDevOpen(dev)) {
 		errno = EBADF;
 		ntfs_log_perror("Device %s is not open", dev->d_name);
 		return -1;
 	}
-	if (NDevDirty(dev))
+	if (DEV_FIO(dev)) {
+		if (flyio_close(DEV_FIO(dev))) {
+			ntfs_log_perror("Failed to write to device %s", dev->d_name);
+			res = -1;
+		}
+		DEV_FIO(dev) = NULL;
+	} else if (NDevDirty(dev))
 		if (ntfs_fsync(DEV_FD(dev))) {
 			ntfs_log_perror("Failed to fsync device %s", dev->d_name);
 			return -1;
@@ -228,7 +257,7 @@ static int ntfs_device_unix_io_close(struct ntfs_device *dev)
 	NDevClearOpen(dev);
 	ntfs_free(dev->d_private);
 	dev->d_private = NULL;
-	return 0;
+	return res;
 }
 
 /**
@@ -244,6 +273,17 @@ static int ntfs_device_unix_io_close(struct ntfs_device *dev)
 static s64 ntfs_device_unix_io_seek(struct ntfs_device *dev, s64 offset,
 		int whence)
 {
+	if (DEV_FIO(dev)) {
+		if (whence == SEEK_CUR)
+			offset += DEV_POS(dev);
+		else if (whence == SEEK_END)
+			offset += DEV_SIZE(dev);
+		if (offset < 0) {
+			errno = EINVAL;
+			return -1;
+		}
+		return DEV_POS(dev) = offset;
+	}
 	return lseek(DEV_FD(dev), offset, whence);
 }
 
@@ -260,6 +300,12 @@ static s64 ntfs_device_unix_io_seek(struct ntfs_device *dev, s64 offset,
 static s64 ntfs_device_unix_io_read(struct ntfs_device *dev, void *buf,
 		s64 count)
 {
+	if (DEV_FIO(dev)) {
+		s64 r = flyio_pread(DEV_FIO(dev), buf, count, DEV_POS(dev));
+		if (r > 0)
+			DEV_POS(dev) += r;
+		return r;
+	}
 	return read(DEV_FD(dev), buf, count);
 }
 
@@ -281,6 +327,12 @@ static s64 ntfs_device_unix_io_write(struct ntfs_device *dev, const void *buf,
 		return -1;
 	}
 	NDevSetDirty(dev);
+	if (DEV_FIO(dev)) {
+		s64 r = flyio_pwrite(DEV_FIO(dev), buf, count, DEV_POS(dev));
+		if (r > 0)
+			DEV_POS(dev) += r;
+		return r;
+	}
 	return write(DEV_FD(dev), buf, count);
 }
 
@@ -298,6 +350,8 @@ static s64 ntfs_device_unix_io_write(struct ntfs_device *dev, const void *buf,
 static s64 ntfs_device_unix_io_pread(struct ntfs_device *dev, void *buf,
 		s64 count, s64 offset)
 {
+	if (DEV_FIO(dev))
+		return flyio_pread(DEV_FIO(dev), buf, count, offset);
 	return pread(DEV_FD(dev), buf, count, offset);
 }
 
@@ -320,6 +374,8 @@ static s64 ntfs_device_unix_io_pwrite(struct ntfs_device *dev, const void *buf,
 		return -1;
 	}
 	NDevSetDirty(dev);
+	if (DEV_FIO(dev))
+		return flyio_pwrite(DEV_FIO(dev), buf, count, offset);
 	return pwrite(DEV_FD(dev), buf, count, offset);
 }
 
@@ -336,7 +392,7 @@ static int ntfs_device_unix_io_sync(struct ntfs_device *dev)
 	int res = 0;
 	
 	if (!NDevReadOnly(dev)) {
-		res = ntfs_fsync(DEV_FD(dev));
+		res = DEV_FIO(dev) ? flyio_sync(DEV_FIO(dev)) : ntfs_fsync(DEV_FD(dev));
 		if (res)
 			ntfs_log_perror("Failed to sync device %s", dev->d_name);
 		else

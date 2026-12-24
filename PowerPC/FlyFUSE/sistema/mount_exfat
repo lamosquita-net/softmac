@@ -36,7 +36,9 @@ if [ -z "$ro" ]; then
   fi
 fi
 U=$(stat -f %u /dev/console 2>/dev/null); G=$(stat -f %g /dev/console 2>/dev/null)
-O="fssubtype=100,uid=${U:-0},gid=${G:-0},umask=022,local,volname=$(basename "$2" | tr -d ,)"
+# Un disco interno se monta al arrancar, sin nadie delante todavía: entonces pueden escribir en él todos los usuarios
+M=022; [ "${U:-0}" = 0 ] && M=000
+O="fssubtype=100,uid=${U:-0},gid=${G:-0},umask=$M,local,volname=$(basename "$2" | tr -d ,)"
 [ -r "$ICONO" ] && O="$O,volicon=$ICONO"
 [ -n "$ro" ] && O="ro,$O"
 # FUSE termina de montar en segundo plano. Hay que esperar: si volvemos antes, DiskArbitration crea su .Trashes en la

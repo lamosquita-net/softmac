@@ -45,9 +45,13 @@
 #include <ublio.h>
 #endif
 
+#include "flyio.h"
+
 struct exfat_dev
 {
 	int fd;
+	struct flyio* fio; /* FlyFUSE: raw device with its own cache, or NULL */
+	off_t fpos;
 	enum exfat_mode mode;
 	off_t size; /* in bytes */
 #ifdef USE_UBLIO
@@ -263,6 +267,11 @@ struct exfat_dev* exfat_open(const char* spec, enum exfat_mode mode)
 		}
 	}
 
+	/* FlyFUSE: large aligned transfers; without it, the buffered device as always */
+	dev->fpos = 0;
+	dev->fio = S_ISBLK(stbuf.st_mode) ?
+		flyio_open_disk(spec, dev->mode == EXFAT_MODE_RW, dev->size) : NULL;
+
 #ifdef USE_UBLIO
 	memset(&up, 0, sizeof(struct ublio_param));
 	up.up_blocksize = 256 * 1024;
@@ -295,6 +304,11 @@ int exfat_close(struct exfat_dev* dev)
 		rc = -EIO;
 	}
 #endif
+	if (dev->fio != NULL && flyio_close(dev->fio) != 0)
+	{
+		exfat_error("failed to write to device: %s", strerror(errno));
+		rc = -EIO;
+	}
 	if (close(dev->fd) != 0)
 	{
 		exfat_error("failed to close device: %s", strerror(errno));
@@ -315,7 +329,15 @@ int exfat_fsync(struct exfat_dev* dev)
 		rc = -EIO;
 	}
 #endif
-	if (fsync(dev->fd) != 0)
+	if (dev->fio != NULL)
+	{
+		if (flyio_sync(dev->fio) != 0)
+		{
+			exfat_error("sync failed: %s", strerror(errno));
+			rc = -EIO;
+		}
+	}
+	else if (fsync(dev->fd) != 0)
 	{
 		exfat_error("fsync failed: %s", strerror(errno));
 		rc = -EIO;
@@ -339,7 +361,7 @@ off_t exfat_seek(struct exfat_dev* dev, off_t offset, int whence)
 	/* XXX SEEK_CUR will be handled incorrectly */
 	return dev->pos = lseek(dev->fd, offset, whence);
 #else
-	return lseek(dev->fd, offset, whence);
+	return dev->fpos = lseek(dev->fd, offset, whence);
 #endif
 }
 
@@ -351,6 +373,13 @@ ssize_t exfat_read(struct exfat_dev* dev, void* buffer, size_t size)
 		dev->pos += size;
 	return result;
 #else
+	if (dev->fio != NULL)
+	{
+		ssize_t result = flyio_pread(dev->fio, buffer, size, dev->fpos);
+		if (result > 0)
+			dev->fpos += result;
+		return result;
+	}
 	return read(dev->fd, buffer, size);
 #endif
 }
@@ -363,6 +392,13 @@ ssize_t exfat_write(struct exfat_dev* dev, const void* buffer, size_t size)
 		dev->pos += size;
 	return result;
 #else
+	if (dev->fio != NULL)
+	{
+		ssize_t result = flyio_pwrite(dev->fio, buffer, size, dev->fpos);
+		if (result > 0)
+			dev->fpos += result;
+		return result;
+	}
 	return write(dev->fd, buffer, size);
 #endif
 }
@@ -373,6 +409,8 @@ ssize_t exfat_pread(struct exfat_dev* dev, void* buffer, size_t size,
 #ifdef USE_UBLIO
 	return ublio_pread(dev->ufh, buffer, size, offset);
 #else
+	if (dev->fio != NULL)
+		return flyio_pread(dev->fio, buffer, size, offset);
 	return pread(dev->fd, buffer, size, offset);
 #endif
 }
@@ -383,6 +421,8 @@ ssize_t exfat_pwrite(struct exfat_dev* dev, const void* buffer, size_t size,
 #ifdef USE_UBLIO
 	return ublio_pwrite(dev->ufh, (void*) buffer, size, offset);
 #else
+	if (dev->fio != NULL)
+		return flyio_pwrite(dev->fio, buffer, size, offset);
 	return pwrite(dev->fd, buffer, size, offset);
 #endif
 }

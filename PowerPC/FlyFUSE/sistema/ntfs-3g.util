@@ -9,5 +9,10 @@ case "$2" in ''|*/*) exit 250;; esac
 D="/dev/$2"
 [ "$(dd if="$D" bs=512 count=1 2>/dev/null | dd bs=1 skip=3 count=4 2>/dev/null)" = NTFS ] || exit 254
 N=$("$R/ntfslabel" "$D" 2>/dev/null | head -1)
+# Si se quitó de golpe, puede que no se deje leer hasta que mount_ntfs-3g lo repare: el nombre está en el diario
+if [ -z "$N" ]; then
+  S=$(dd if="$D" bs=512 count=1 2>/dev/null | od -An -tx1 -j72 -N8 | awk '{for (i = 8; i; i--) printf "%s", $i}')
+  N=$(tr '\0' '\n' < "/Library/Application Support/FlyFUSE/diario/ntfs-$S" 2>/dev/null | head -1 | sed -n 's/^=//p')
+fi
 printf '%s' "${N:-NTFS}"
 exit 255                                                      # FSUR_RECOGNIZED
