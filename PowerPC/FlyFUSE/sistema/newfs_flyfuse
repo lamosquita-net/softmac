@@ -1,7 +1,8 @@
-#!/bin/bash
+#!/bin/bash -p
 # FlyFUSE: formatea una partición en exFAT o NTFS. Lo llaman la Utilidad de Discos y diskutil (Mac OS X 10.5), como root:
 #   newfs_exfat   -v NOMBRE /dev/rdisk2s1
 #   newfs_ntfs-3g -v NOMBRE /dev/rdisk2s1
+# -p: la herramienta de Apple es setuid (usuario real, el que está delante; efectivo, root) y sin -p bash suelta ese permiso.
 # Con -N solo comprueba y dice lo que haría. El formato sale del nombre con el que se llama.
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 R="$(cd "$(dirname "$0")" && pwd)/Contents/Resources"
@@ -24,4 +25,8 @@ case "$(basename "$0")" in
   *) echo "Formato desconocido" >&2; exit 64;;
 esac
 if [ -n "$ensayo" ]; then printf '%s|' "${orden[@]}"; echo; exit 0; fi
-exec "${orden[@]}"
+# Si va bien, no dice nada: la Utilidad de Discos interpreta lo que escribe el formateador
+if s=$("${orden[@]}" 2>&1 </dev/null); then exit 0; fi
+e=$(printf '%s\n' "$s" | grep -i error | head -1)
+echo "${e:-No se ha podido formatear /dev/$d}" >&2
+exit 1

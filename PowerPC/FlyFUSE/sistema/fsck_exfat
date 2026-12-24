@@ -1,8 +1,9 @@
-#!/bin/bash
+#!/bin/bash -p
 # FlyFUSE: revisa y repara exFAT para la Utilidad de Discos y diskutil (Mac OS X 10.5):
 #   fsck_exfat -q|-n|-y /dev/rdisk2s1
 # -q lo pide DiskArbitration antes de cada montaje; si se le dice que el disco no está limpio, lo repara sin preguntar
 # (-y). Aquí se le contesta siempre que sí: quien mira cómo está y decide si se puede escribir es mount_exfat.
+# -p: la herramienta de Apple es setuid (usuario real, el que está delante; efectivo, root) y sin -p bash suelta ese permiso.
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 R="$(cd "$(dirname "$0")" && pwd)/Contents/Resources"
 [ $# = 2 ] || { echo "Uso: fsck_exfat -q|-n|-y /dev/rdiskNsM" >&2; exit 64; }
