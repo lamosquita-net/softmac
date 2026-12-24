@@ -15,6 +15,10 @@ Leer y escribir
   Si prefieres que un tipo de disco se monte siempre solo para leer, edita como administrador
   /Library/Application Support/FlyFUSE/ajustes.txt y cambia «si» por «no».
 
+Formatear
+  En la Utilidad de Discos, al borrar o hacer particiones, elige «exFAT» o «NTFS (FlyFUSE)». Se pierde lo que hubiera.
+  También puede verificar un exFAT. Repararlo no siempre: si no puede, usa un Mac actual o Windows.
+
 Si un disco se quita sin expulsar
   Al volver a conectarlo, una ventana dice qué ficheros se quedaron a medio copiar, y los que siguen en el disco
   salen marcados en rojo. No se borra nada: cópialos otra vez encima. Si no se puede escribir en el disco,

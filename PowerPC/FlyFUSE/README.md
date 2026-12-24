@@ -141,6 +141,27 @@ Probado con discos simulados, matando el proceso que sirve la imagen a mitad de 
 vuelve a montarse, los ficheros terminados están enteros y solo se señala el que se cortó. Repetido con la 0.3.2
 sacando a mitad de una copia dos memorias USB de verdad, una NTFS de 16 GB y una exFAT de 64 GB, con el mismo resultado.
 
+## Formatear y verificar
+
+La Utilidad de Discos y `diskutil` ofrecen «exFAT» y «NTFS (FlyFUSE)» al borrar un volumen o hacer particiones, en
+tablas MBR y GPT:
+
+    diskutil eraseVolume exFAT Nombre disk2s1
+    diskutil partitionDisk disk2 1 MBRFormat "NTFS (FlyFUSE)" Nombre 0B
+
+- Lo declaran los `Info.plist` de cada `.fs`, con las claves `FSFormat…` que usan los de Apple. Llaman a
+  `sistema/newfs_flyfuse`, que formatea con `mkexfatfs` (exfat-utils 1.4.0) o `mkntfs`. Se niega si el disco, o alguna
+  de sus particiones, está montado. El nombre se corta a 11 letras en exFAT y a 32 en NTFS.
+- La herramienta de Apple es setuid: los guiones llevan `bash -p`. Sin eso, bash suelta el permiso de root, el formateo
+  falla y la Utilidad de Discos se queda colgada.
+- **Verificar** funciona en exFAT (`sistema/fsck_exfat`, con `exfatfsck`). **Reparar arregla poco**: con el mapa de
+  espacio dañado detecta el error, pero no lo corrige. En NTFS todavía no se ofrece ninguna de las dos cosas.
+- DiskArbitration ejecuta `fsck_exfat -q` antes de cada montaje y, si no le gusta la respuesta, repara sin preguntar. Por
+  eso `-q` contesta siempre que está bien: de mirar el disco y decidir si se puede escribir se encarga `mount_exfat`.
+
+Probado en un G5: desde la Utilidad de Discos, en un disco interno; con `diskutil`, además, en imágenes. Un Mac
+actual da por bueno un exFAT de 64 MB formateado aquí y reconoce el NTFS. Sin probar en Windows.
+
 ## Montaje automático e instalador
 
     ./hacer-paquete.sh
