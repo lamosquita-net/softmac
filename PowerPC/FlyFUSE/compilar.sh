@@ -58,6 +58,15 @@ echo "== Avisos (sistema/aviso.c y sistema/cortados.c)"
 $C -o "$B/aviso" sistema/aviso.c -framework CoreFoundation
 $C -o "$B/cortados" sistema/cortados.c -framework CoreFoundation
 
+echo "== FlyFUSE.app (app)"
+A=$B/FlyFUSE.app/Contents
+mkdir -p "$A/MacOS" "$A/Resources"
+$C -o "$A/MacOS/FlyFUSE" app/FlyFUSEApp.m -framework Cocoa -framework DiskArbitration -framework Security
+sed "s/VERSION/$(cat version.txt)/g" app/Info.plist > "$A/Info.plist"
+printf 'APPL????' > "$A/PkgInfo"
+cp app/ajustes.sh "$A/Resources/"; chmod 755 "$A/Resources/ajustes.sh"
+cp recursos/FlyFUSE-disco.icns "$A/Resources/FlyFUSE.icns"
+
 echo "== NTFS: ntfs-3g 2026.12.17 (fuente/ntfs-3g)"
 # Leopard no trae pkg-config: ntfs/pkg-config solo responde por nuestra libfuse (API de FUSE 2.6).
 mkdir -p "$B/ntfs-obj" "$B/ntfs"

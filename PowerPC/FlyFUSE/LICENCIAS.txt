@@ -25,7 +25,11 @@ Notas de FlyFUSE:
     2026-12-23: guarda el tamano de los ficheros mientras se escriben; lleva
     el diario de comun/.
   fuente/exfat/fsck y fuente/exfat/mkfs son exfatfsck y mkexfatfs, de
-  exfat-utils 1.4.0, del mismo autor y con la misma licencia, sin cambios.
+  exfat-utils 1.4.0, del mismo autor y con la misma licencia. mkexfatfs va
+  sin cambios. En exfatfsck:
+    2026-12-24: corrige el mapa de espacio cuando da por libre algo que esta
+    en uso (fsck/main.c; libexfat/node.c y exfat.h guardan donde esta la
+    tabla de mayusculas).
 - NTFS (fuente/ntfs-3g) es ntfs-3g 2026.12.17, de Tuxera y otros autores, con
   licencia GNU GPL 2 o posterior (libntfs-3g: LGPL 2 o posterior): ver
   fuente/ntfs-3g/COPYING y COPYING.LIB. Su codigo fuente completo esta en

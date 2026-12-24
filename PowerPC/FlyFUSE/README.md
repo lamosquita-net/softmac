@@ -154,10 +154,20 @@ tablas MBR y GPT:
   de sus particiones, está montado. El nombre se corta a 11 letras en exFAT y a 32 en NTFS.
 - La herramienta de Apple es setuid: los guiones llevan `bash -p`. Sin eso, bash suelta el permiso de root, el formateo
   falla y la Utilidad de Discos se queda colgada.
-- **Verificar** funciona en exFAT (`sistema/fsck_exfat`, con `exfatfsck`). **Reparar arregla poco**: con el mapa de
-  espacio dañado detecta el error, pero no lo corrige. En NTFS todavía no se ofrece ninguna de las dos cosas.
-- DiskArbitration ejecuta `fsck_exfat -q` antes de cada montaje y, si no le gusta la respuesta, repara sin preguntar. Por
-  eso `-q` contesta siempre que está bien: de mirar el disco y decidir si se puede escribir se encarga `mount_exfat`.
+- **Verificar y reparar** (`sistema/fsck_flyfuse`): en exFAT, con `exfatfsck`. Le hemos añadido que corrija el mapa de
+  espacio cuando da por libre algo que está en uso, incluidos el propio mapa y la tabla de mayúsculas; si no, la copia
+  siguiente lo pisaría. En NTFS, con `ntfsfix`: lo justo para montarlo; la revisión completa la hace Windows.
+- DiskArbitration ejecuta `fsck_… -q` antes de cada montaje y, si no le gusta la respuesta, repara sin preguntar. Por
+  eso `-q` contesta siempre que está bien: de mirar el disco y decidir si se puede escribir se encargan `mount_exfat` y
+  `ntfs-3g`.
+
+## La app (`app/`)
+
+`/Applications/FlyFUSE.app` enseña los discos exFAT y NTFS conectados y si se puede escribir en ellos, los verifica y
+repara con `diskutil`, y lista los ficheros que se quedaron a medio copiar. Esa lista la escribe `sistema/cortados.c` en
+`/Library/Application Support/FlyFUSE/a-medias-<uid>.txt`, que solo puede leer ese usuario, y la app enseña los que siguen
+en rojo. También cambia `ajustes.txt`, con contraseña de administrador (`app/ajustes.sh`). No formatea: abre la Utilidad
+de Discos.
 
 Probado en un G5: desde la Utilidad de Discos, en un disco interno; con `diskutil`, además, en imágenes. Un Mac
 actual da por bueno un exFAT de 64 MB formateado aquí y reconoce el NTFS. Sin probar en Windows.

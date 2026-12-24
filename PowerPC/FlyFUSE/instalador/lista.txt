@@ -16,3 +16,4 @@
 /usr/local/sbin/ntfsinfo
 /usr/local/sbin/ntfsls
 /usr/local/sbin/ntfscat
+/Applications/FlyFUSE.app

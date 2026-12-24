@@ -119,6 +119,8 @@ struct exfat
 		bool dirty;
 	}
 	cmap;
+	cluster_t upcase_start;		/* FlyFUSE: for exfatfsck */
+	uint64_t upcase_size;		/* in bytes */
 	char label[EXFAT_UTF8_ENAME_BUFFER_MAX];
 	void* zero_cluster;
 	int dmask, fmask;

@@ -91,6 +91,14 @@
 			<string>../../../../../../sbin/mount_ntfs-3g</string>
 			<key>FSName</key>
 			<string>NTFS (FlyFUSE)</string>
+			<key>FSRepairArguments</key>
+			<string>-y</string>
+			<key>FSRepairExecutable</key>
+			<string>../../fsck_ntfs-3g</string>
+			<key>FSVerificationArguments</key>
+			<string>-n</string>
+			<key>FSVerificationExecutable</key>
+			<string>../../fsck_ntfs-3g</string>
 		</dict>
 	</dict>
 </dict>
