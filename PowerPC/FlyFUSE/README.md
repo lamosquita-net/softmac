@@ -161,8 +161,9 @@ tablas MBR y GPT:
   eso `-q` contesta siempre que está bien: de mirar el disco y decidir si se puede escribir se encargan `mount_exfat` y
   `ntfs-3g`.
 
-Probado en un G5: desde la Utilidad de Discos, en un disco interno; con `diskutil`, además, en imágenes. Un exFAT con el mapa dañado a propósito
-quedó reparado, con sus ficheros iguales. Un Mac actual da por bueno un exFAT de 64 MB formateado aquí y reconoce el NTFS. Sin probar en Windows.
+Probado en un G5: desde la Utilidad de Discos, en un disco interno; con `diskutil`, además, en imágenes. Un exFAT con el
+mapa dañado a propósito quedó reparado, con sus ficheros iguales. Un Mac actual da por bueno un exFAT de 64 MB formateado
+aquí y reconoce el NTFS. Sin probar en Windows.
 
 ## La app (`app/`)
 
