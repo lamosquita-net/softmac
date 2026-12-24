@@ -138,8 +138,8 @@ Los datos se comparan después uno a uno.
 - exFAT: se revisa con `exfatfsck -n` al montarlo, como en la 0.2.
 
 Probado con discos simulados, matando el proceso que sirve la imagen a mitad de copia, con la versión instalada: el disco
-vuelve a montarse, los ficheros terminados están enteros y solo se señala el que se cortó. Falta repetirlo quitando
-memorias USB de verdad.
+vuelve a montarse, los ficheros terminados están enteros y solo se señala el que se cortó. Repetido con la 0.3.2
+sacando a mitad de una copia dos memorias USB de verdad, una NTFS de 16 GB y una exFAT de 64 GB, con el mismo resultado.
 
 ## Montaje automático e instalador
 
