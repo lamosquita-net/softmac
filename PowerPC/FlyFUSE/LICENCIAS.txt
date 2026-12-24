@@ -24,8 +24,8 @@ Notas de FlyFUSE:
     los nombres con tilde como los espera el Mac.
     2026-12-23: guarda el tamano de los ficheros mientras se escriben; lleva
     el diario de comun/.
-  fuente/exfat/fsck es exfatfsck, de exfat-utils 1.4.0, del mismo autor y con
-  la misma licencia, sin cambios.
+  fuente/exfat/fsck y fuente/exfat/mkfs son exfatfsck y mkexfatfs, de
+  exfat-utils 1.4.0, del mismo autor y con la misma licencia, sin cambios.
 - NTFS (fuente/ntfs-3g) es ntfs-3g 2026.12.17, de Tuxera y otros autores, con
   licencia GNU GPL 2 o posterior (libntfs-3g: LGPL 2 o posterior): ver
   fuente/ntfs-3g/COPYING y COPYING.LIB. Su codigo fuente completo esta en

@@ -1,0 +1,18 @@
+#!/bin/bash
+# FlyFUSE: revisa y repara exFAT para la Utilidad de Discos y diskutil (Mac OS X 10.5):
+#   fsck_exfat -q|-n|-y /dev/rdisk2s1
+# -q lo pide DiskArbitration antes de cada montaje; si se le dice que el disco no está limpio, lo repara sin preguntar
+# (-y). Aquí se le contesta siempre que sí: quien mira cómo está y decide si se puede escribir es mount_exfat.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+R="$(cd "$(dirname "$0")" && pwd)/Contents/Resources"
+[ $# = 2 ] || { echo "Uso: fsck_exfat -q|-n|-y /dev/rdiskNsM" >&2; exit 64; }
+d=${2#/dev/}; d=${d#r}
+[[ "$d" =~ ^disk[0-9]+(s[0-9]+)*$ ]] || { echo "No es un disco: $2" >&2; exit 64; }
+case "$1" in
+  -q) exit 0;;
+  -n) ;;
+  -y) if mount | grep -q "^/dev/$d on "; then echo "/dev/$d está montado: no se repara" >&2; exit 73; fi;;
+  *) exit 64;;
+esac
+# Por /dev/rdisk no se puede leer a trozos sueltos, y exfatfsck lo hace
+exec "$R/exfatfsck" "$1" "/dev/$d"

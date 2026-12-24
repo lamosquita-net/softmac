@@ -73,6 +73,18 @@
 	<dict>
 		<key>NTFS (FlyFUSE)</key>
 		<dict>
+			<key>FSFormatArguments</key>
+			<string></string>
+			<key>FSFormatContentMask</key>
+			<string>Windows_NTFS</string>
+			<key>FSFormatExecutable</key>
+			<string>../../newfs_ntfs-3g</string>
+			<key>FSFormatInteractive</key>
+			<false/>
+			<key>FSFormatMaximumSize</key>
+			<integer>9223372034707292160</integer>
+			<key>FSFormatMinimumSize</key>
+			<integer>8388608</integer>
 			<key>FSMountArguments</key>
 			<string></string>
 			<key>FSMountExecutable</key>

@@ -36,12 +36,15 @@ for fs in exfat ntfs-3g; do
     plutil -lint "$F/Contents/Info.plist"
     printf 'fs  ????' > "$F/Contents/PkgInfo"
     cp sistema/mount_$fs "$I/sbin/"
+    cp sistema/newfs_flyfuse "$F/newfs_$fs"                    # el formato, por el nombre con que se llama
+    chmod 755 "$F/newfs_$fs"
 done
+cp sistema/fsck_exfat "$I/System/Library/Filesystems/exfat.fs/"; chmod 755 "$I/System/Library/Filesystems/exfat.fs/fsck_exfat"
 cp $B/exfat/exfat.util "$I/System/Library/Filesystems/exfat.fs/"
 cp $B/exfat/mount_exfat "$I/System/Library/Filesystems/exfat.fs/Contents/Resources/exfat-fuse"
-cp $B/exfat/exfatfsck "$I/System/Library/Filesystems/exfat.fs/Contents/Resources/"
+cp $B/exfat/exfatfsck $B/exfat/mkexfatfs "$I/System/Library/Filesystems/exfat.fs/Contents/Resources/"
 cp sistema/ntfs-3g.util "$I/System/Library/Filesystems/ntfs-3g.fs/"
-cp $B/ntfs/ntfs-3g $B/ntfs/ntfslabel "$I/System/Library/Filesystems/ntfs-3g.fs/Contents/Resources/"
+cp $B/ntfs/ntfs-3g $B/ntfs/ntfslabel $B/ntfs/mkntfs "$I/System/Library/Filesystems/ntfs-3g.fs/Contents/Resources/"
 for p in mkntfs ntfsfix ntfslabel ntfsinfo ntfsls ntfscat; do cp $B/ntfs/$p "$I/usr/local/sbin/"; done
 cp instalador/lista.txt instalador/ajustes.txt "$I/"
 # Cada ruta de la lista tiene que estar en el paquete, y nada fuera de ella

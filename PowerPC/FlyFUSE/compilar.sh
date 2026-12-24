@@ -47,6 +47,9 @@ $C -o "$B/exfat/mount_exfat" "$B"/exfat-obj/*.o "$B/libfuse.2.dylib" -liconv 2>>
 # exfatfsck: revisa un disco que se quitó sin expulsar antes de dejar escribir en él
 $C $I -o "$B/exfat/exfatfsck" fuente/exfat/fsck/main.c $(ls "$B"/exfat-obj/*.o | grep -v '/main\.o$') -liconv \
   2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
+# mkexfatfs: formatea en exFAT (sistema/newfs_flyfuse)
+$C $I -o "$B/exfat/mkexfatfs" fuente/exfat/mkfs/*.c $(ls "$B"/exfat-obj/*.o | grep -v '/main\.o$') -liconv \
+  2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
 # La sonda del montaje automático (sistema/exfat.util.c): solo lee el disco, con libexfat
 $C $I -o "$B/exfat/exfat.util" sistema/exfat.util.c $(ls "$B"/exfat-obj/*.o | grep -v '/main\.o$') -liconv \
   2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
