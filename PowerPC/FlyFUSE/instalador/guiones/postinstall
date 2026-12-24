@@ -16,22 +16,29 @@ fi
 # La extensión anterior, fuera de memoria (preinstall ya ha comprobado que no hay discos FUSE montados)
 kextunload -b net.softmac.flyfuse 2>/dev/null
 kextunload -b com.google.filesystems.fusefs 2>/dev/null
+# Cada pieza se prepara aparte, en el mismo disco, y se coloca de una vez, para que nadie vea una a medio copiar.
+# Hay que reiniciar: DiskArbitration recuerda los .fs anteriores, y puede montar los NTFS con el de Apple, solo para leer.
+P="$S/colocando"
+mkdir -p "$P" || exit 1
 while read -r r; do
     case "$r" in /*) ;; *) continue;; esac
     [ -e "$I$r" ] || [ -L "$I$r" ] || continue
+    N="$P/$(date +%s)-$$-$(basename "$r")"
+    # Un enlace se copia como enlace: ditto copiaría el fichero al que apunta
+    if [ -L "$I$r" ]; then
+        ln -s "$(readlink "$I$r")" "$N" || exit 1
+    else
+        ditto "$I$r" "$N" || exit 1
+    fi
+    chown -hR root:wheel "$N"
+    [ -L "$N" ] || chmod -R go-w "$N"
+    mkdir -p "$(dirname "$r")"
     if [ -e "$r" ] || [ -L "$r" ]; then
         mkdir -p "$A$(dirname "$r")" && mv "$r" "$A$r" || exit 1
     fi
-    mkdir -p "$(dirname "$r")"
-    # Un enlace se copia como enlace: ditto copiaría el fichero al que apunta
-    if [ -L "$I$r" ]; then
-        ln -s "$(readlink "$I$r")" "$r" || exit 1
-    else
-        ditto "$I$r" "$r" || exit 1
-    fi
-    chown -hR root:wheel "$r"
-    [ -L "$r" ] || chmod -R go-w "$r"
+    mv "$N" "$r" || exit 1
 done < "$I/lista.txt"
+rmdir "$P" 2>/dev/null
 chmod 4755 /Library/Filesystems/fusefs.fs/Support/load_fusefs
 cp "$I/lista.txt" "$S/instalado.txt"
 chown -R root:wheel "$S"

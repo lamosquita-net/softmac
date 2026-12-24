@@ -73,12 +73,32 @@
 	<dict>
 		<key>exFAT</key>
 		<dict>
+			<key>FSFormatArguments</key>
+			<string></string>
+			<key>FSFormatContentMask</key>
+			<string>Windows_NTFS</string>
+			<key>FSFormatExecutable</key>
+			<string>../../newfs_exfat</string>
+			<key>FSFormatInteractive</key>
+			<false/>
+			<key>FSFormatMaximumSize</key>
+			<integer>9223372034707292160</integer>
+			<key>FSFormatMinimumSize</key>
+			<integer>8388608</integer>
 			<key>FSMountArguments</key>
 			<string></string>
 			<key>FSMountExecutable</key>
 			<string>../../../../../../sbin/mount_exfat</string>
 			<key>FSName</key>
 			<string>exFAT</string>
+			<key>FSRepairArguments</key>
+			<string>-y</string>
+			<key>FSRepairExecutable</key>
+			<string>../../fsck_exfat</string>
+			<key>FSVerificationArguments</key>
+			<string>-n</string>
+			<key>FSVerificationExecutable</key>
+			<string>../../fsck_exfat</string>
 		</dict>
 	</dict>
 </dict>

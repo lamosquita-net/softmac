@@ -47,6 +47,9 @@ $C -o "$B/exfat/mount_exfat" "$B"/exfat-obj/*.o "$B/libfuse.2.dylib" -liconv 2>>
 # exfatfsck: revisa un disco que se quitó sin expulsar antes de dejar escribir en él
 $C $I -o "$B/exfat/exfatfsck" fuente/exfat/fsck/main.c $(ls "$B"/exfat-obj/*.o | grep -v '/main\.o$') -liconv \
   2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
+# mkexfatfs: formatea en exFAT (sistema/newfs_flyfuse)
+$C $I -o "$B/exfat/mkexfatfs" fuente/exfat/mkfs/*.c $(ls "$B"/exfat-obj/*.o | grep -v '/main\.o$') -liconv \
+  2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
 # La sonda del montaje automático (sistema/exfat.util.c): solo lee el disco, con libexfat
 $C $I -o "$B/exfat/exfat.util" sistema/exfat.util.c $(ls "$B"/exfat-obj/*.o | grep -v '/main\.o$') -liconv \
   2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
@@ -54,6 +57,15 @@ $C $I -o "$B/exfat/exfat.util" sistema/exfat.util.c $(ls "$B"/exfat-obj/*.o | gr
 echo "== Avisos (sistema/aviso.c y sistema/cortados.c)"
 $C -o "$B/aviso" sistema/aviso.c -framework CoreFoundation
 $C -o "$B/cortados" sistema/cortados.c -framework CoreFoundation
+
+echo "== FlyFUSE.app (app)"
+A=$B/FlyFUSE.app/Contents
+mkdir -p "$A/MacOS" "$A/Resources"
+$C -o "$A/MacOS/FlyFUSE" app/FlyFUSEApp.m -framework Cocoa -framework DiskArbitration -framework Security
+sed "s/VERSION/$(cat version.txt)/g" app/Info.plist > "$A/Info.plist"
+printf 'APPL????' > "$A/PkgInfo"
+cp app/ajustes.sh "$A/Resources/"; chmod 755 "$A/Resources/ajustes.sh"
+cp recursos/FlyFUSE-disco.icns "$A/Resources/FlyFUSE.icns"
 
 echo "== NTFS: ntfs-3g 2026.12.17 (fuente/ntfs-3g)"
 # Leopard no trae pkg-config: ntfs/pkg-config solo responde por nuestra libfuse (API de FUSE 2.6).

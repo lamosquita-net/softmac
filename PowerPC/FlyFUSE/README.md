@@ -141,6 +141,38 @@ Probado con discos simulados, matando el proceso que sirve la imagen a mitad de 
 vuelve a montarse, los ficheros terminados están enteros y solo se señala el que se cortó. Repetido con la 0.3.2
 sacando a mitad de una copia dos memorias USB de verdad, una NTFS de 16 GB y una exFAT de 64 GB, con el mismo resultado.
 
+## Formatear y verificar
+
+La Utilidad de Discos y `diskutil` ofrecen «exFAT» y «NTFS (FlyFUSE)» al borrar un volumen o hacer particiones, en
+tablas MBR y GPT:
+
+    diskutil eraseVolume exFAT Nombre disk2s1
+    diskutil partitionDisk disk2 1 MBRFormat "NTFS (FlyFUSE)" Nombre 0B
+
+- Lo declaran los `Info.plist` de cada `.fs`, con las claves `FSFormat…` que usan los de Apple. Llaman a
+  `sistema/newfs_flyfuse`, que formatea con `mkexfatfs` (exfat-utils 1.4.0) o `mkntfs`. Se niega si el disco, o alguna
+  de sus particiones, está montado. El nombre se corta a 11 letras en exFAT y a 32 en NTFS.
+- La herramienta de Apple es setuid: los guiones llevan `bash -p`. Sin eso, bash suelta el permiso de root, el formateo
+  falla y la Utilidad de Discos se queda colgada.
+- **Verificar y reparar** (`sistema/fsck_flyfuse`): en exFAT, con `exfatfsck`. Le hemos añadido que corrija el mapa de
+  espacio cuando da por libre algo que está en uso, incluidos el propio mapa y la tabla de mayúsculas; si no, la copia
+  siguiente lo pisaría. En NTFS, con `ntfsfix`: lo justo para montarlo; la revisión completa la hace Windows.
+- DiskArbitration ejecuta `fsck_… -q` antes de cada montaje y, si no le gusta la respuesta, repara sin preguntar. Por
+  eso `-q` contesta siempre que está bien: de mirar el disco y decidir si se puede escribir se encargan `mount_exfat` y
+  `ntfs-3g`.
+
+Probado en un G5: desde la Utilidad de Discos, en un disco interno; con `diskutil`, además, en imágenes. Un exFAT con el
+mapa dañado a propósito quedó reparado, con sus ficheros iguales. Un Mac actual da por bueno un exFAT de 64 MB formateado
+aquí y reconoce el NTFS. Sin probar en Windows.
+
+## La app (`app/`)
+
+`/Applications/FlyFUSE.app` enseña los discos exFAT y NTFS conectados y si se puede escribir en ellos, los verifica y
+repara con `diskutil`, y lista los ficheros que se quedaron a medio copiar. Esa lista la escribe `sistema/cortados.c` en
+`/Library/Application Support/FlyFUSE/a-medias-<uid>.txt`, que solo puede leer ese usuario, y la app enseña los que siguen
+en rojo. También cambia `ajustes.txt`, con contraseña de administrador (`app/ajustes.sh`). No formatea: abre la Utilidad
+de Discos.
+
 ## Montaje automático e instalador
 
     ./hacer-paquete.sh

@@ -1,0 +1,32 @@
+#!/bin/bash -p
+# FlyFUSE: formatea una partición en exFAT o NTFS. Lo llaman la Utilidad de Discos y diskutil (Mac OS X 10.5), como root:
+#   newfs_exfat   -v NOMBRE /dev/rdisk2s1
+#   newfs_ntfs-3g -v NOMBRE /dev/rdisk2s1
+# -p: la herramienta de Apple es setuid (usuario real, el que está delante; efectivo, root) y sin -p bash suelta ese permiso.
+# Con -N solo comprueba y dice lo que haría. El formato sale del nombre con el que se llama.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+R="$(cd "$(dirname "$0")" && pwd)/Contents/Resources"
+nombre= ensayo=
+while getopts v:N o; do
+  case $o in v) nombre=$OPTARG;; N) ensayo=1;; *) exit 64;; esac
+done
+shift $((OPTIND - 1))
+[ $# = 1 ] || { echo "Uso: $(basename "$0") [-N] [-v nombre] /dev/rdiskNsM" >&2; exit 64; }
+d=${1#/dev/}; d=${d#r}
+[[ "$d" =~ ^disk[0-9]+(s[0-9]+)*$ ]] || { echo "No es un disco: $1" >&2; exit 64; }
+[ -b "/dev/$d" ] || { echo "No existe /dev/$d" >&2; exit 66; }
+# mkntfs -F no mira si está en uso: se mira aquí. Vale también para el disco entero de una partición montada.
+if mount | grep -qE "^/dev/$d(s[0-9]+)* on "; then echo "/dev/$d está montado: no se formatea" >&2; exit 73; fi
+# El nombre, con las tildes como en Windows y sin pasarse de lo que admite cada formato
+corta() { printf '%s' "$nombre" | iconv -f UTF-8-MAC -t UTF-16BE | head -c $(($1 * 2)) | iconv -f UTF-16BE -t UTF-8; }
+case "$(basename "$0")" in
+  newfs_exfat)   orden=("$R/mkexfatfs" -n "$(corta 11)" "/dev/$d");;
+  newfs_ntfs-3g) orden=("$R/mkntfs" -F -Q -L "$(corta 32)" "/dev/$d");;
+  *) echo "Formato desconocido" >&2; exit 64;;
+esac
+if [ -n "$ensayo" ]; then printf '%s|' "${orden[@]}"; echo; exit 0; fi
+# Si va bien, no dice nada: la Utilidad de Discos interpreta lo que escribe el formateador
+if s=$("${orden[@]}" 2>&1 </dev/null); then exit 0; fi
+e=$(printf '%s\n' "$s" | grep -i error | head -1)
+echo "${e:-No se ha podido formatear /dev/$d}" >&2
+exit 1

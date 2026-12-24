@@ -31,6 +31,39 @@
 
 uint64_t files_count, directories_count;
 
+/* FlyFUSE: a cluster in use that the bitmap gives as free would be overwritten
+   by the next copy. Marking it as used is always safe. */
+static bool fix_not_allocated(struct exfat* ef, cluster_t c)
+{
+	if (!exfat_ask_to_fix(ef))
+		return false;
+	BMAP_SET(ef->cmap.chunk, c - EXFAT_FIRST_DATA_CLUSTER);
+	ef->cmap.dirty = true;
+	exfat_errors_fixed++;
+	return true;
+}
+
+/* FlyFUSE: the bitmap itself and the upper case table also take clusters */
+static void sysck(struct exfat* ef, const char* what, cluster_t c,
+		uint64_t size)
+{
+	cluster_t clusters = DIV_ROUND_UP(size, CLUSTER_SIZE(*ef->sb));
+
+	for (; clusters--; c++)
+	{
+		if (CLUSTER_INVALID(*ef->sb, c))
+		{
+			exfat_error("%s has invalid cluster 0x%x", what, c);
+			return;
+		}
+		if (BMAP_GET(ef->cmap.chunk, c - EXFAT_FIRST_DATA_CLUSTER) == 0)
+		{
+			exfat_error("cluster 0x%x of %s is not allocated", c, what);
+			fix_not_allocated(ef, c);
+		}
+	}
+}
+
 static int nodeck(struct exfat* ef, struct exfat_node* node)
 {
 	const cluster_t cluster_size = CLUSTER_SIZE(*ef->sb);
@@ -55,7 +88,8 @@ static int nodeck(struct exfat* ef, struct exfat_node* node)
 
 			exfat_get_name(node, name);
 			exfat_error("cluster 0x%x of file '%s' is not allocated", c, name);
-			rc = 1;
+			if (!fix_not_allocated(ef, c))
+				rc = 1;
 		}
 		c = exfat_next_cluster(ef, node, c);
 	}
@@ -139,6 +173,9 @@ static bool fsck(struct exfat* ef, const char* spec, const char* options)
 
 	exfat_print_info(ef->sb, exfat_count_free_clusters(ef));
 	exfat_soil_super_block(ef);
+	sysck(ef, "the clusters bitmap", ef->cmap.start_cluster,
+			DIV_ROUND_UP(ef->cmap.size, 8));
+	sysck(ef, "the upper case table", ef->upcase_start, ef->upcase_size);
 	dirck(ef, "");
 	exfat_unmount(ef);
 

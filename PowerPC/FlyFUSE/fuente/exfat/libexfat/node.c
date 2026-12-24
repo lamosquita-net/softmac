@@ -429,6 +429,8 @@ static int readdir(struct exfat* ef, struct exfat_node* parent,
 						upcase_size);
 				return -EIO;
 			}
+			ef->upcase_start = le32_to_cpu(upcase->start_cluster);
+			ef->upcase_size = upcase_size;
 			upcase_comp = malloc(upcase_size);
 			if (upcase_comp == NULL)
 			{

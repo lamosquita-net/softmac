@@ -2,6 +2,7 @@
  * Lo lanza el motor (comun/diario.c) al montar. No borra ni repara nada.
  * Uso: cortados <punto de montaje> <lista>     (con -n delante: escribe el aviso en la salida, para las pruebas) */
 #include <CoreFoundation/CoreFoundation.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,20 @@ static int rojo(const char *f)
 
 static void suma(char *t, size_t n, const char *x) { strncat(t, x, n - strlen(t) - 1); }
 
+/* Para FlyFUSE.app: montaje y ruta, separados por ceros, en un fichero que solo lee quien está delante del Mac */
+static FILE *para_la_app(void)
+{
+    char f[200];
+    struct stat s;
+    int d;
+    if (geteuid() || getenv("FLYFUSE_DIARIO") || stat("/dev/console", &s)) return NULL;
+    snprintf(f, sizeof f, "/Library/Application Support/FlyFUSE/a-medias-%d.txt", (int) s.st_uid);
+    if ((d = open(f, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0600)) < 0) return NULL;
+    fchown(d, s.st_uid, s.st_gid);
+    if (!fstat(d, &s) && s.st_size > 262144) ftruncate(d, 0); /* la app solo enseña los que siguen en rojo */
+    return fdopen(d, "a");
+}
+
 int main(int argc, char **argv)
 {
     int prueba = argc > 1 && !strcmp(argv[1], "-n"), i, n = 0, hay = 0, faltan = 0, marcados = 0;
@@ -30,7 +45,7 @@ int main(int argc, char **argv)
     const char *m, *l;
     struct stat s, ls;
     struct statfs sf;
-    FILE *h;
+    FILE *h, *app;
     argv += prueba;
     if (argc - prueba != 3) return 2;
     m = argv[1];
@@ -53,6 +68,7 @@ int main(int argc, char **argv)
         usleep(100000);
     }
     sleep(1);
+    app = prueba ? NULL : para_la_app();
     for (i = 0; i < n; i++) {
         const char *nombre = strrchr(r[i], '/');
         int esta;
@@ -62,6 +78,7 @@ int main(int argc, char **argv)
         /* Escrito después del corte: se terminó de copiar en otro ordenador */
         if (esta && s.st_mtime > ls.st_mtime + 120) continue;
         if (esta) marcados += rojo(f) == 0;
+        if (esta && app) fprintf(app, "%s%c%s%c", m, 0, r[i], 0);
         hay += esta;
         faltan += !esta;
         if (hay + faltan <= NOMBRES) {
@@ -70,6 +87,7 @@ int main(int argc, char **argv)
             if (!esta) suma(t, sizeof t, "  (no está en el disco)");
         }
     }
+    if (app) fclose(app);
     if (hay + faltan > NOMBRES) {
         snprintf(num, sizeof num, "\n…y %d más", hay + faltan - NOMBRES);
         suma(t, sizeof t, num);

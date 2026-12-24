@@ -15,7 +15,7 @@ B=build
 [ -e "$B/FlyFUSE-$V.dmg" ] && { mkdir -p antiguo; mv "$B/FlyFUSE-$V.dmg" "antiguo/FlyFUSE-$V-$(date +%Y%m%d-%H%M%S).dmg"; }
 I="$B/paquete/Library/Application Support/FlyFUSE/instalar"
 mkdir -p "$I/Library/Filesystems" "$I/System/Library/Filesystems" "$I/sbin" "$I/usr/local/lib/pkgconfig" \
-         "$I/usr/local/include/fuse" "$I/usr/local/sbin" $B/dmg $B/obj
+         "$I/usr/local/include/fuse" "$I/usr/local/sbin" "$I/Applications" $B/dmg $B/obj
 # FUSE: la extensión, libfuse y lo necesario para compilar con ella
 ditto $B/fusefs.fs "$I/Library/Filesystems/fusefs.fs"
 mkdir -p "$I/Library/Filesystems/fusefs.fs/Contents/Resources"
@@ -36,13 +36,17 @@ for fs in exfat ntfs-3g; do
     plutil -lint "$F/Contents/Info.plist"
     printf 'fs  ????' > "$F/Contents/PkgInfo"
     cp sistema/mount_$fs "$I/sbin/"
+    cp sistema/newfs_flyfuse "$F/newfs_$fs"                    # el formato, por el nombre con que se llama
+    cp sistema/fsck_flyfuse "$F/fsck_$fs"
+    chmod 755 "$F/newfs_$fs" "$F/fsck_$fs"
 done
 cp $B/exfat/exfat.util "$I/System/Library/Filesystems/exfat.fs/"
 cp $B/exfat/mount_exfat "$I/System/Library/Filesystems/exfat.fs/Contents/Resources/exfat-fuse"
-cp $B/exfat/exfatfsck "$I/System/Library/Filesystems/exfat.fs/Contents/Resources/"
+cp $B/exfat/exfatfsck $B/exfat/mkexfatfs "$I/System/Library/Filesystems/exfat.fs/Contents/Resources/"
 cp sistema/ntfs-3g.util "$I/System/Library/Filesystems/ntfs-3g.fs/"
-cp $B/ntfs/ntfs-3g $B/ntfs/ntfslabel "$I/System/Library/Filesystems/ntfs-3g.fs/Contents/Resources/"
+cp $B/ntfs/ntfs-3g $B/ntfs/ntfslabel $B/ntfs/mkntfs $B/ntfs/ntfsfix "$I/System/Library/Filesystems/ntfs-3g.fs/Contents/Resources/"
 for p in mkntfs ntfsfix ntfslabel ntfsinfo ntfsls ntfscat; do cp $B/ntfs/$p "$I/usr/local/sbin/"; done
+ditto $B/FlyFUSE.app "$I/Applications/FlyFUSE.app"
 cp instalador/lista.txt instalador/ajustes.txt "$I/"
 # Cada ruta de la lista tiene que estar en el paquete, y nada fuera de ella
 while read -r r; do [ -e "$I$r" ] || [ -L "$I$r" ] || { echo "Falta en el paquete: $r"; exit 1; }; done < instalador/lista.txt
@@ -66,7 +70,7 @@ cp instalador/Antes.html "$K/Contents/Resources/ReadMe.html"
 P="$K/Contents/Info.plist"
 defaults write "$PWD/${P%.plist}" IFPkgFlagRelocatable -bool NO
 defaults write "$PWD/${P%.plist}" IFPkgFlagFollowLinks -bool YES
-defaults write "$PWD/${P%.plist}" IFPkgFlagRestartAction -string RecommendedRestart
+defaults write "$PWD/${P%.plist}" IFPkgFlagRestartAction -string RequiredRestart
 defaults delete "$PWD/${P%.plist}" IFPkgPathMappings 2>/dev/null || true
 plutil -convert xml1 "$P"
 plutil -lint "$P"

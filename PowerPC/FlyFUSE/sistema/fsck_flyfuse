@@ -1,0 +1,41 @@
+#!/bin/bash -p
+# FlyFUSE: revisa y repara exFAT y NTFS para la Utilidad de Discos y diskutil (Mac OS X 10.5). El formato, por el nombre:
+#   fsck_exfat   -q|-n|-y /dev/rdisk2s1
+#   fsck_ntfs-3g -q|-n|-y /dev/rdisk2s1
+# -q lo pide DiskArbitration antes de cada montaje; si se le dice que el disco no está limpio, lo repara sin preguntar
+# (-y). Aquí se le contesta siempre que sí: quien mira cómo está y decide si se puede escribir es mount_exfat o ntfs-3g.
+# -p: la herramienta de Apple es setuid (usuario real, el que está delante; efectivo, root) y sin -p bash suelta ese permiso.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+R="$(cd "$(dirname "$0")" && pwd)/Contents/Resources"
+[ $# = 2 ] || { echo "Uso: $(basename "$0") -q|-n|-y /dev/rdiskNsM" >&2; exit 64; }
+d=${2#/dev/}; d=${d#r}
+[[ "$d" =~ ^disk[0-9]+(s[0-9]+)*$ ]] || { echo "No es un disco: $2" >&2; exit 64; }
+case "$1" in
+  -q) exit 0;;
+  -n) ;;
+  -y) if mount | grep -q "^/dev/$d on "; then echo "/dev/$d está montado: no se repara" >&2; exit 73; fi;;
+  *) exit 64;;
+esac
+# Por /dev/rdisk no se puede leer a trozos sueltos, y estos programas lo hacen: se les da /dev/disk
+case "$(basename "$0")" in
+  fsck_exfat)
+    # Un mapa dañado da un error por cada trozo de cada fichero: se enseñan los primeros
+    resume() { awk '/^ERROR:/{if (++n <= 8) print; next} /^(Fix \(Y|exfatfsck |Checking file|File system v|Sector|Cluster)/{next}
+                    n > 8 && !y {y = 1; print "…"} {print}'; }
+    if [ "$1" = -y ]; then
+      "$R/exfatfsck" -y "/dev/$d" 2>&1 </dev/null | resume
+      echo "Comprobando el resultado:"   # exfatfsck sale con error aunque lo haya arreglado todo
+    fi
+    "$R/exfatfsck" -n "/dev/$d" 2>&1 </dev/null | resume
+    exit ${PIPESTATUS[0]};;
+  fsck_ntfs-3g)
+    if [ "$1" = -y ]; then
+      "$R/ntfsfix" "/dev/$d" </dev/null || exit 8
+      echo "Reparado lo justo para poder montarlo. Windows lo revisará entero al conectarlo."
+    else
+      "$R/ntfsfix" -n "/dev/$d" </dev/null || exit 8
+      echo "Es una comprobación básica. La completa la hace Windows."
+    fi
+    exit 0;;
+  *) exit 64;;
+esac
