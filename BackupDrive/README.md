@@ -147,7 +147,11 @@ launchctl load -w ~/Library/LaunchAgents/net.lamosquita.backupdrive.plist
 - Un solo perfil: `backupdrive-sync.sh --profile "/ruta/local"` (con o sin `--resync`/`--dry-run`).
 - Cada perfil guarda su último resultado en `"$APP/state/"`, y `status.json` los lista todos : `ok`, `error`,
   `skipped` (carpeta inexistente o línea incompleta), `blocked` (frenado por borrados masivos), `needs-resync` (falta la primera sincronización,
-  con su propio aviso) o `never`.
+  con su propio aviso), `disk-missing` (no está el disco externo; no es un error) o `never`.
+- Discos externos (`/Volumes/<nombre>`): la primera vez que se ven montados se anota su UUID en `"$APP/volumes"`.
+  Si alguien cambia el nombre del disco en el Finder, la pasada siguiente lo encuentra por el UUID y le devuelve su
+  nombre (`diskutil rename`), porque cambiar las rutas obligaría a repetir la primera sincronización. Si el disco no
+  está, sus carpetas quedan en `disk-missing`, no se toca nada, se avisa una vez y launchd lo reintenta en cada pasada.
 - Los documentos nativos de Google (Docs, Sheets) se ignoran (`--drive-skip-gdocs`): ver «Qué no hace».
 - En Monterey, si una carpeta protegida da "Operation not permitted", hay que dar a `/bin/sh`
   acceso total al disco. En Mojave, `~/Documents` no está protegido.
