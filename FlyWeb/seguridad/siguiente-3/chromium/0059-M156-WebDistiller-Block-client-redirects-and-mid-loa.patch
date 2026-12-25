@@ -1,0 +1,670 @@
+From 62c9b894b4925ed45e7ca87c52b28053fbe62984 Mon Sep 17 00:00:00 2001
+From: Brandon Wylie <wylieb@google.com>
+Date: Tue, 1 Dec 2026 02:38:17 -0800
+Subject: [PATCH] [M156] [WebDistiller] Block client redirects and mid-load URL
+ changes
+
+Original change's description:
+> [WebDistiller] Block client redirects and mid-load URL changes
+>
+> RedirectBlockingNavigationThrottle only cancelled HTTP 3xx redirects,
+> allowing renderer-initiated client redirects in the background
+> WebContents, and observed tabs could navigate before DOMContentLoaded.
+>
+> - Cancel renderer-initiated main-frame navigations in
+>   RedirectBlockingNavigationThrottle::WillStartRequest, ignoring
+>   uncommitted navigations once distill_document_ commits while failing
+>   in DidStopLoading if a pre-DCL redirect aborted parsing.
+> - Track the main document that committed distill_url_ and fail
+>   distillation if a different document is current before/after script
+>   execution. Same-document navigations (e.g. replaceState) still pass.
+> - Wrap the isolated-world script callback so dropped Mojo replies fail
+>   distillation cleanly instead of hanging.
+>
+> Fixed: 574603822
+> Change-Id: Iac71c91ab23c5f2a422a4fec9a3ca873705e43a5
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8716691
+> Commit-Queue: Brandon Wylie <wylieb@google.com>
+> Reviewed-by: Brandon Fong <bjfong@google.com>
+> Cr-Commit-Position: refs/heads/main@{#1741004}
+
+(cherry picked from commit 5d9dde9f422c5505e858f4d4a7854c71b5f9c28f)
+
+Bug: 590699691,574603822
+Change-Id: Iac71c91ab23c5f2a422a4fec9a3ca873705e43a5
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8875890
+Reviewed-by: Nohemi Fernandez <fernandex@google.com>
+Commit-Queue: Nohemi Fernandez <fernandex@google.com>
+Commit-Queue: Brandon Wylie <wylieb@google.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2507}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../browser/distiller_page_web_contents.cc    |  85 ++++-
+ .../browser/distiller_page_web_contents.h     |  12 +
+ ...distiller_page_web_contents_browsertest.cc | 343 ++++++++++++++++++
+ 3 files changed, 431 insertions(+), 9 deletions(-)
+
+diff --git a/components/dom_distiller/content/browser/distiller_page_web_contents.cc b/components/dom_distiller/content/browser/distiller_page_web_contents.cc
+index b970628123..d2e5a192c8 100644
+--- a/components/dom_distiller/content/browser/distiller_page_web_contents.cc
++++ b/components/dom_distiller/content/browser/distiller_page_web_contents.cc
+@@ -26,6 +26,7 @@
+ #include "content/public/browser/render_view_host.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_contents_observer.h"
++#include "mojo/public/cpp/bindings/callback_helpers.h"
+ #include "ui/display/display.h"
+ #include "ui/display/screen.h"
+ #include "url/gurl.h"
+@@ -44,7 +45,8 @@ class DistillerPageWebContentsUserData : public base::SupportsUserData::Data {
+   explicit DistillerPageWebContentsUserData() = default;
+ };
+ 
+-// Blocks redirects for the web contents created for distillation viewing.
++// Blocks redirects and renderer-initiated main-frame navigations for the web
++// contents created for distillation viewing.
+ class RedirectBlockingNavigationThrottle : public content::NavigationThrottle {
+  public:
+   explicit RedirectBlockingNavigationThrottle(
+@@ -53,6 +55,13 @@ class RedirectBlockingNavigationThrottle : public content::NavigationThrottle {
+   ~RedirectBlockingNavigationThrottle() override = default;
+ 
+   // content::NavigationThrottle:
++  ThrottleCheckResult WillStartRequest() override {
++    if (navigation_handle()->IsInPrimaryMainFrame() &&
++        navigation_handle()->IsRendererInitiated()) {
++      return content::NavigationThrottle::CANCEL;
++    }
++    return content::NavigationThrottle::PROCEED;
++  }
+   ThrottleCheckResult WillRedirectRequest() override {
+     return content::NavigationThrottle::CANCEL;
+   }
+@@ -140,6 +149,8 @@ void DistillerPageWebContents::DistillPageImpl(const GURL& url,
+   DCHECK(state_ == IDLE);
+   state_ = LOADING_PAGE;
+   script_ = script;
++  distill_url_ = url;
++  distill_document_ = content::WeakDocumentPtr();
+ 
+   // Caller-supplied handles are unowned and must match `url` or fail
+   // immediately without spawning a hidden WebContents. Owned handles come from
+@@ -149,6 +160,7 @@ void DistillerPageWebContents::DistillPageImpl(const GURL& url,
+   if (source_page_handle_ && !source_page_handle_->owned()) {
+     if (source_page_handle_->web_contents() &&
+         TargetRenderFrameHost().GetLastCommittedURL() == url) {
++      distill_document_ = TargetRenderFrameHost().GetWeakDocumentPtr();
+       if (TargetRenderFrameHost().IsDOMContentLoaded()) {
+         // Main frame has already loaded for the current WebContents, so execute
+         // JavaScript immediately.
+@@ -215,25 +227,64 @@ void DistillerPageWebContents::DOMContentLoaded(
+   }
+ }
+ 
++void DistillerPageWebContents::DidStopLoading() {
++  // A client redirect started before `DOMContentLoaded` aborts Blink's HTML
++  // parser (`Document::Abort()`), so `DOMContentLoaded()` never fires after
++  // `RedirectBlockingNavigationThrottle` cancels the redirect. Fail
++  // distillation once loading stops without `DOMContentLoaded` instead of
++  // hanging.
++  if (IsDistillDocumentCurrent() &&
++      !TargetRenderFrameHost().IsDOMContentLoaded()) {
++    content::WebContentsObserver::Observe(nullptr);
++    DCHECK_EQ(LOADING_PAGE, state_);
++    state_ = PAGELOAD_FAILED;
++    OnWebContentsDistillationDone(GURL(), base::TimeTicks(), base::Value());
++  }
++}
++
+ void DistillerPageWebContents::DidFinishNavigation(
+     content::NavigationHandle* navigation_handle) {
+   // If the navigation was not for the main frame, we should not fail the
+   // distillation. This is because non-essential subframes (e.g. analytics,
+   // social widgets) can fail to load or be cancelled without affecting the main
+-  // content.
+-  if (navigation_handle->IsInPrimaryMainFrame() &&
+-      !navigation_handle->HasCommitted()) {
++  // content. Same-document navigations (e.g. history.replaceState or fragment
++  // updates) also should not abort distillation.
++  if (!navigation_handle->IsInPrimaryMainFrame() ||
++      navigation_handle->IsSameDocument()) {
++    return;
++  }
++  // Ignore uncommitted navigations (e.g. a client redirect cancelled by
++  // `RedirectBlockingNavigationThrottle`) once `distill_document_` has
++  // committed. If a pre-`DOMContentLoaded` redirect aborted parsing,
++  // `DidStopLoading()` will fail distillation; if `DOMContentLoaded` already
++  // fired in the renderer, `DOMContentLoaded()` will still distill the
++  // original page even if `DidFinishNavigation` arrives first.
++  if (!navigation_handle->HasCommitted() && IsDistillDocumentCurrent()) {
++    return;
++  }
++  if (!navigation_handle->HasCommitted() ||
++      navigation_handle->GetURL() != distill_url_) {
+     content::WebContentsObserver::Observe(nullptr);
+     DCHECK(state_ == LOADING_PAGE || state_ == EXECUTING_JAVASCRIPT);
+     state_ = PAGELOAD_FAILED;
+     OnWebContentsDistillationDone(GURL(), base::TimeTicks(), base::Value());
++    return;
++  }
++  if (!source_page_handle_ || source_page_handle_->owned()) {
++    distill_document_ =
++        navigation_handle->GetRenderFrameHost()->GetWeakDocumentPtr();
+   }
+ }
+ 
+ void DistillerPageWebContents::ExecuteJavaScript() {
+   DCHECK_EQ(LOADING_PAGE, state_);
+-  state_ = EXECUTING_JAVASCRIPT;
+   content::WebContentsObserver::Observe(nullptr);
++  if (!IsDistillDocumentCurrent()) {
++    state_ = PAGELOAD_FAILED;
++    OnWebContentsDistillationDone(GURL(), base::TimeTicks(), base::Value());
++    return;
++  }
++  state_ = EXECUTING_JAVASCRIPT;
+   // Stop any pending navigation since the intent is to distill the current
+   // page.
+   // Don't stop the navigation of the WebContents we don't own, to prevent any
+@@ -244,10 +295,13 @@ void DistillerPageWebContents::ExecuteJavaScript() {
+   }
+   RunIsolatedJavaScript(
+       &TargetRenderFrameHost(), script_,
+-      base::BindOnce(&DistillerPageWebContents::OnWebContentsDistillationDone,
+-                     weak_factory_.GetWeakPtr(),
+-                     source_page_handle_->web_contents()->GetLastCommittedURL(),
+-                     base::TimeTicks::Now()));
++      mojo::WrapCallbackWithDefaultInvokeIfNotRun(
++          base::BindOnce(
++              &DistillerPageWebContents::OnWebContentsDistillationDone,
++              weak_factory_.GetWeakPtr(),
++              TargetRenderFrameHost().GetLastCommittedURL(),
++              base::TimeTicks::Now()),
++          base::Value()));
+ }
+ 
+ void DistillerPageWebContents::OnWebContentsDistillationDone(
+@@ -264,9 +318,22 @@ void DistillerPageWebContents::OnWebContentsDistillationDone(
+                             javascript_time);
+   }
+ 
++  if (!page_url.is_empty() && !IsDistillDocumentCurrent()) {
++    value = base::Value();
++  }
++
+   OnDistillationDone(page_url, &value);
+ }
+ 
++bool DistillerPageWebContents::IsDistillDocumentCurrent() {
++  // Check `distill_document_` before calling TargetRenderFrameHost(): a live
++  // document implies its WebContents is still alive, whereas an unowned
++  // `web_contents()` pointer isn't cleared on destruction.
++  content::RenderFrameHost* distill_rfh =
++      distill_document_.AsRenderFrameHostIfValid();
++  return distill_rfh && distill_rfh == &TargetRenderFrameHost();
++}
++
+ content::RenderFrameHost& DistillerPageWebContents::TargetRenderFrameHost() {
+   // Distiller is invoked through an explicit user gesture. We don't have code
+   // path for triggering this on non-primary pages.
+diff --git a/components/dom_distiller/content/browser/distiller_page_web_contents.h b/components/dom_distiller/content/browser/distiller_page_web_contents.h
+index 29b8c36366..5b73f8bb27 100644
+--- a/components/dom_distiller/content/browser/distiller_page_web_contents.h
++++ b/components/dom_distiller/content/browser/distiller_page_web_contents.h
+@@ -13,6 +13,7 @@
+ #include "components/dom_distiller/core/distiller_page.h"
+ #include "components/dom_distiller/core/dom_distiller_constants.h"
+ #include "content/public/browser/navigation_throttle_registry.h"
++#include "content/public/browser/weak_document_ptr.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_contents_delegate.h"
+ #include "content/public/browser/web_contents_observer.h"
+@@ -77,6 +78,7 @@ class DistillerPageWebContents : public DistillerPage,
+ 
+   // content::WebContentsObserver implementation.
+   void DOMContentLoaded(content::RenderFrameHost* render_frame_host) override;
++  void DidStopLoading() override;
+   void DidFinishNavigation(
+       content::NavigationHandle* navigation_handle) override;
+ 
+@@ -114,6 +116,10 @@ class DistillerPageWebContents : public DistillerPage,
+                                      const base::TimeTicks& javascript_start,
+                                      base::Value value);
+ 
++  // Returns true if `distill_document_` is still alive and is the primary main
++  // document of the source WebContents.
++  bool IsDistillDocumentCurrent();
++
+   content::RenderFrameHost& TargetRenderFrameHost();
+ 
+   // Returns the UserData associated with the underlying WebContents.
+@@ -125,6 +131,12 @@ class DistillerPageWebContents : public DistillerPage,
+   // The JavaScript to inject to extract content.
+   std::string script_;
+ 
++  // The URL currently being distilled.
++  GURL distill_url_;
++
++  // The main document committed for `distill_url_`.
++  content::WeakDocumentPtr distill_document_;
++
+   std::unique_ptr<SourcePageHandleWebContents> source_page_handle_;
+ 
+   raw_ptr<content::BrowserContext> browser_context_;
+diff --git a/components/dom_distiller/content/browser/distiller_page_web_contents_browsertest.cc b/components/dom_distiller/content/browser/distiller_page_web_contents_browsertest.cc
+index e5813888e5..93d8e6810d 100644
+--- a/components/dom_distiller/content/browser/distiller_page_web_contents_browsertest.cc
++++ b/components/dom_distiller/content/browser/distiller_page_web_contents_browsertest.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "components/dom_distiller/content/browser/distiller_page_web_contents.h"
+ 
++#include <memory>
++#include <string>
+ #include <utility>
+ 
+ #include "base/functional/bind.h"
+@@ -11,9 +13,11 @@
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/run_loop.h"
++#include "base/strings/escape.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/task/single_thread_task_runner.h"
+ #include "base/test/scoped_feature_list.h"
++#include "base/time/time.h"
+ #include "base/values.h"
+ #include "build/build_config.h"
+ #include "components/dom_distiller/content/browser/distiller_javascript_utils.h"
+@@ -38,9 +42,12 @@
+ #include "content/shell/browser/shell_content_browser_client.h"
+ #include "net/test/embedded_test_server/controllable_http_response.h"
+ #include "net/test/embedded_test_server/embedded_test_server.h"
++#include "net/test/embedded_test_server/http_request.h"
++#include "net/test/embedded_test_server/http_response.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "third_party/dom_distiller_js/dom_distiller.pb.h"
+ #include "ui/base/l10n/l10n_util.h"
++#include "url/gurl.h"
+ 
+ using content::ContentBrowserTest;
+ using testing::ContainsRegex;
+@@ -49,6 +56,113 @@ using testing::Not;
+ 
+ namespace {
+ 
++std::unique_ptr<net::test_server::HttpResponse> HandleTestRequests(
++    const net::test_server::HttpRequest& request) {
++  if (request.GetURL().path() == "/hung") {
++    return std::make_unique<net::test_server::HungResponse>();
++  }
++  if (request.GetURL().path() == "/client-redirect-js") {
++    std::string dest =
++        base::UnescapeBinaryURLComponent(request.GetURL().query());
++    auto http_response =
++        std::make_unique<net::test_server::BasicHttpResponse>();
++    http_response->set_code(net::HTTP_OK);
++    http_response->set_content_type("text/html");
++    http_response->set_content(
++        "<!doctype html><script>window.location.href = \"" + dest +
++        "\";</script><script src=\"/hung\"></script>");
++    return http_response;
++  }
++  if (request.GetURL().path() == "/post-dcl-redirect") {
++    std::string dest =
++        base::UnescapeBinaryURLComponent(request.GetURL().query());
++    auto http_response =
++        std::make_unique<net::test_server::BasicHttpResponse>();
++    http_response->set_code(net::HTTP_OK);
++    http_response->set_content_type("text/html");
++    http_response->set_content(
++        "<!doctype html><html><head><title>Original Article Title</title>"
++        "<script>document.addEventListener('DOMContentLoaded', () => {"
++        " window.location.href = \"" +
++        dest +
++        "\"; });</script></head><body><div>"
++        "<p>Original article paragraph text. Lorem ipsum dolor sit amet, at "
++        "alia aliquip vel. Quas inani labore an vel. Sed an nemore minimum "
++        "accusata. Sint inermis tacimates est ex, ad movet iracundia mei, "
++        "delicata iracundia laboramus ei eos. Illud principes complectitur te "
++        "nec, ius alienum insolens ea, cu quo oratio omnesque.</p>"
++        "<p>Lorem ipsum dolor sit amet, at alia aliquip vel. Quas inani "
++        "labore an vel. Sed an nemore minimum accusata. Sint inermis "
++        "tacimates est ex, ad movet iracundia mei, delicata iracundia "
++        "laboramus ei eos. Illud principes complectitur te nec, ius alienum "
++        "insolens ea, cu quo oratio omnesque.</p>"
++        "</div></body></html>");
++    return http_response;
++  }
++  if (request.GetURL().path() == "/hung-dom") {
++    auto http_response =
++        std::make_unique<net::test_server::BasicHttpResponse>();
++    http_response->set_code(net::HTTP_OK);
++    http_response->set_content_type("text/html");
++    http_response->set_content(
++        "<!doctype html><script src=\"/hung\"></script>");
++    return http_response;
++  }
++  if (request.GetURL().path() == "/same-document-nav") {
++    auto http_response =
++        std::make_unique<net::test_server::BasicHttpResponse>();
++    http_response->set_code(net::HTTP_OK);
++    http_response->set_content_type("text/html");
++    http_response->set_content(
++        "<!doctype html><html><head><title>Test Page Title</title>"
++        "<script>"
++        "history.replaceState(null, '', '/same-document-nav?cleaned=1');"
++        "window.location.hash = '#section';"
++        "</script></head><body><div>"
++        "<p>Lorem ipsum dolor sit amet, at alia aliquip vel. Quas inani "
++        "labore an vel. Sed an nemore minimum accusata. Sint inermis "
++        "tacimates est ex, ad movet iracundia mei, delicata iracundia "
++        "laboramus ei eos. Illud principes complectitur te nec, ius alienum "
++        "insolens ea, cu quo oratio omnesque.</p>"
++        "<p>Lorem ipsum dolor sit amet, at alia aliquip vel. Quas inani "
++        "labore an vel. Sed an nemore minimum accusata. Sint inermis "
++        "tacimates est ex, ad movet iracundia mei, delicata iracundia "
++        "laboramus ei eos. Illud principes complectitur te nec, ius alienum "
++        "insolens ea, cu quo oratio omnesque.</p>"
++        "</div></body></html>");
++    return http_response;
++  }
++  if (request.GetURL().path() == "/csp-sandbox-article") {
++    auto http_response =
++        std::make_unique<net::test_server::BasicHttpResponse>();
++    http_response->set_code(net::HTTP_OK);
++    http_response->set_content_type("text/html");
++    // `sandbox` without `allow-same-origin` commits the document with a unique
++    // opaque origin even though its URL matches `distill_url_`. `allow-scripts`
++    // models real sandboxed article pages whose main-world scripts still run
++    // while opaque (isolated-world distillation scripts also run regardless via
++    // `kExecuteScriptWhenScriptsDisabled`).
++    http_response->AddCustomHeader("Content-Security-Policy",
++                                   "sandbox allow-scripts");
++    http_response->set_content(
++        "<!doctype html><html><head><title>Test Page Title</title></head>"
++        "<body><div>"
++        "<p>Lorem ipsum dolor sit amet, at alia aliquip vel. Quas inani "
++        "labore an vel. Sed an nemore minimum accusata. Sint inermis "
++        "tacimates est ex, ad movet iracundia mei, delicata iracundia "
++        "laboramus ei eos. Illud principes complectitur te nec, ius alienum "
++        "insolens ea, cu quo oratio omnesque.</p>"
++        "<p>Lorem ipsum dolor sit amet, at alia aliquip vel. Quas inani "
++        "labore an vel. Sed an nemore minimum accusata. Sint inermis "
++        "tacimates est ex, ad movet iracundia mei, delicata iracundia "
++        "laboramus ei eos. Illud principes complectitur te nec, ius alienum "
++        "insolens ea, cu quo oratio omnesque.</p>"
++        "</div></body></html>");
++    return http_response;
++  }
++  return nullptr;
++}
++
+ // Helper class to know how far in the loading process the current WebContents
+ // has come. It will call the callback either after
+ // DidCommitProvisionalLoadForFrame or DOMContentLoaded is called for the
+@@ -102,6 +216,8 @@ class DistillerPageWebContentsTest : public ContentBrowserTest {
+         ->set_create_throttles_for_navigation_callback(base::BindRepeating(
+             &dom_distiller::DistillerPageWebContents::MaybeCreateAndAddNavigationThrottle));
+     AddComponentsResources();
++    embedded_test_server()->RegisterRequestHandler(
++        base::BindRepeating(&HandleTestRequests));
+     SetUpTestServer(embedded_test_server());
+     ContentBrowserTest::SetUpOnMainThread();
+   }
+@@ -153,11 +269,64 @@ class TestDistillerPageWebContents : public DistillerPageWebContents {
+     EXPECT_TRUE(GetUserDataForTesting());
+   }
+ 
++  void DOMContentLoaded(content::RenderFrameHost* render_frame_host) override {
++    DistillerPageWebContents::DOMContentLoaded(render_frame_host);
++    MaybeInterceptJavaScriptExecution();
++  }
++
++  void SetNavigateDuringJavaScriptUrl(const GURL& url) {
++    navigate_during_js_url_ = url;
++  }
++
+   bool new_web_contents_created() { return new_web_contents_created_; }
+ 
++ protected:
++  void DistillPageImpl(const GURL& url, const std::string& script) override {
++    DistillerPageWebContents::DistillPageImpl(url, script);
++    MaybeInterceptJavaScriptExecution();
++  }
++
+  private:
++  void MaybeInterceptJavaScriptExecution() {
++    if (!navigate_during_js_url_.is_valid() || state_ != EXECUTING_JAVASCRIPT) {
++      return;
++    }
++    GURL nav_url = std::exchange(navigate_during_js_url_, GURL());
++    // Replace the in-flight isolated-world callback so a cross-document
++    // navigation deterministically commits after ExecuteJavaScript() has
++    // started (and stopped observing) but before OnWebContentsDistillationDone
++    // consumes the result.
++    weak_factory_.InvalidateWeakPtrs();
++    const GURL page_url = TargetRenderFrameHost().GetLastCommittedURL();
++    const base::TimeTicks javascript_start = base::TimeTicks::Now();
++    RunIsolatedJavaScript(
++        &TargetRenderFrameHost(), script_,
++        base::BindOnce(
++            &TestDistillerPageWebContents::NavigateBeforeDeliveringResult,
++            test_weak_factory_.GetWeakPtr(), nav_url, page_url,
++            javascript_start));
++  }
++
++  void NavigateBeforeDeliveringResult(const GURL& nav_url,
++                                      const GURL& page_url,
++                                      base::TimeTicks javascript_start,
++                                      base::Value value) {
++    content::WebContents* web_contents = source_page_handle_->web_contents();
++    post_js_nav_helper_ = std::make_unique<WebContentsMainFrameHelper>(
++        web_contents,
++        base::BindOnce(&DistillerPageWebContents::OnWebContentsDistillationDone,
++                       weak_factory_.GetWeakPtr(), page_url, javascript_start,
++                       std::move(value)),
++        /*wait_for_document_loaded=*/false);
++    web_contents->GetController().LoadURL(
++        nav_url, content::Referrer(), ui::PAGE_TRANSITION_TYPED, std::string());
++  }
++
+   bool expect_new_web_contents_;
+   bool new_web_contents_created_;
++  GURL navigate_during_js_url_;
++  std::unique_ptr<WebContentsMainFrameHelper> post_js_nav_helper_;
++  base::WeakPtrFactory<TestDistillerPageWebContents> test_weak_factory_{this};
+ };
+ 
+ #if BUILDFLAG(IS_WIN)
+@@ -318,6 +487,80 @@ IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
+   EXPECT_EQ("", distiller_result_->title());
+ }
+ 
++IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
++                       DistillerContentsIgnoreClientRedirects) {
++  GURL article_url(embedded_test_server()->GetURL(kSimpleArticlePath));
++  std::string redirect_path = "/client-redirect-js?" + article_url.spec();
++
++  DistillerPageWebContents distiller_page(
++      shell()->web_contents()->GetBrowserContext(),
++      shell()->web_contents()->GetContainerBounds().size(),
++      std::unique_ptr<SourcePageHandleWebContents>());
++  distiller_page_ = &distiller_page;
++
++  base::RunLoop run_loop;
++  DistillPage(run_loop.QuitClosure(), redirect_path);
++  run_loop.Run();
++
++  // Client-side redirects in the hidden distillation WebContents must be
++  // blocked so cross-site pages cannot be loaded and distilled.
++  EXPECT_EQ("", distiller_result_->title());
++}
++
++IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
++                       DistillerContentsKeepOriginalPageOnPostDclRedirect) {
++  GURL dest_url(embedded_test_server()->GetURL(kSimpleArticlePath));
++  std::string redirect_path = "/post-dcl-redirect?" + dest_url.spec();
++
++  DistillerPageWebContents distiller_page(
++      shell()->web_contents()->GetBrowserContext(),
++      shell()->web_contents()->GetContainerBounds().size(),
++      std::unique_ptr<SourcePageHandleWebContents>());
++  distiller_page_ = &distiller_page;
++
++  base::RunLoop run_loop;
++  DistillPage(run_loop.QuitClosure(), redirect_path);
++  run_loop.Run();
++
++  EXPECT_EQ("Original Article Title", distiller_result_->title());
++  EXPECT_THAT(distiller_result_->distilled_content().html(),
++              HasSubstr("Original article paragraph text"));
++}
++
++IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
++                       DistillerContentsAllowSameDocumentNavigation) {
++  DistillerPageWebContents distiller_page(
++      shell()->web_contents()->GetBrowserContext(),
++      shell()->web_contents()->GetContainerBounds().size(),
++      std::unique_ptr<SourcePageHandleWebContents>());
++  distiller_page_ = &distiller_page;
++
++  base::RunLoop run_loop;
++  DistillPage(run_loop.QuitClosure(), "/same-document-nav?utm_source=test");
++  run_loop.Run();
++
++  EXPECT_EQ("Test Page Title", distiller_result_->title());
++  EXPECT_THAT(distiller_result_->distilled_content().html(),
++              HasSubstr("Lorem ipsum"));
++}
++
++IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
++                       DistillerContentsAllowSandboxedPage) {
++  DistillerPageWebContents distiller_page(
++      shell()->web_contents()->GetBrowserContext(),
++      shell()->web_contents()->GetContainerBounds().size(),
++      std::unique_ptr<SourcePageHandleWebContents>());
++  distiller_page_ = &distiller_page;
++
++  base::RunLoop run_loop;
++  DistillPage(run_loop.QuitClosure(), "/csp-sandbox-article");
++  run_loop.Run();
++
++  EXPECT_EQ("Test Page Title", distiller_result_->title());
++  EXPECT_THAT(distiller_result_->distilled_content().html(),
++              HasSubstr("Lorem ipsum"));
++}
++
+ #if BUILDFLAG(IS_WIN)
+ #define MAYBE_UsingCurrentWebContentsWrongUrl \
+   DISABLED_UsingCurrentWebContentsWrongUrl
+@@ -399,6 +642,106 @@ void DistillerPageWebContentsTest::RunUseCurrentWebContentsTest(
+   EXPECT_EQ(expect_new_web_contents, distiller_page.new_web_contents_created());
+ }
+ 
++IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
++                       UsingCurrentWebContentsNavigatesBeforeReady) {
++  content::WebContents* current_web_contents = shell()->web_contents();
++  base::RunLoop url_loaded_runner;
++  WebContentsMainFrameHelper main_frame_loaded(
++      current_web_contents, url_loaded_runner.QuitClosure(),
++      /*wait_for_document_loaded=*/false);
++  current_web_contents->GetController().LoadURL(
++      embedded_test_server()->GetURL("/hung-dom"), content::Referrer(),
++      ui::PAGE_TRANSITION_TYPED, std::string());
++  url_loaded_runner.Run();
++
++  auto source_page_handle = std::make_unique<SourcePageHandleWebContents>(
++      current_web_contents, /*owned=*/false);
++  TestDistillerPageWebContents distiller_page(
++      current_web_contents->GetBrowserContext(),
++      current_web_contents->GetContainerBounds().size(),
++      std::move(source_page_handle), /*expect_new_web_contents=*/false);
++  distiller_page_ = &distiller_page;
++
++  base::RunLoop run_loop;
++  DistillPage(run_loop.QuitClosure(), "/hung-dom");
++
++  // Navigate the observed WebContents to another URL before DOMContentLoaded
++  // fires for the original page. Distillation must fail rather than distilling
++  // the new URL.
++  current_web_contents->GetController().LoadURL(
++      embedded_test_server()->GetURL(kSimpleArticlePath), content::Referrer(),
++      ui::PAGE_TRANSITION_TYPED, std::string());
++  run_loop.Run();
++
++  EXPECT_FALSE(distiller_page.new_web_contents_created());
++  EXPECT_EQ("", distiller_result_->title());
++}
++
++IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
++                       UsingCurrentWebContentsNavigatesDuringJavaScript) {
++  content::WebContents* current_web_contents = shell()->web_contents();
++  auto source_page_handle = std::make_unique<SourcePageHandleWebContents>(
++      current_web_contents, /*owned=*/false);
++  TestDistillerPageWebContents distiller_page(
++      current_web_contents->GetBrowserContext(),
++      current_web_contents->GetContainerBounds().size(),
++      std::move(source_page_handle), /*expect_new_web_contents=*/false);
++  distiller_page.SetNavigateDuringJavaScriptUrl(
++      embedded_test_server()->GetURL(kVideoArticlePath));
++  distiller_page_ = &distiller_page;
++
++  base::RunLoop url_loaded_runner;
++  WebContentsMainFrameHelper main_frame_loaded(
++      current_web_contents, url_loaded_runner.QuitClosure(),
++      /*wait_for_document_loaded=*/false);
++  current_web_contents->GetController().LoadURL(
++      embedded_test_server()->GetURL(kSimpleArticlePath), content::Referrer(),
++      ui::PAGE_TRANSITION_TYPED, std::string());
++  url_loaded_runner.Run();
++
++  base::RunLoop run_loop;
++  DistillPage(run_loop.QuitClosure(), kSimpleArticlePath);
++  run_loop.Run();
++
++  EXPECT_FALSE(distiller_page.new_web_contents_created());
++  EXPECT_EQ("", distiller_result_->title());
++}
++
++IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
++                       UsingCurrentWebContentsDestroyedDuringJavaScript) {
++  content::WebContents::CreateParams create_params(
++      shell()->web_contents()->GetBrowserContext());
++  std::unique_ptr<content::WebContents> web_contents =
++      content::WebContents::Create(create_params);
++
++  base::RunLoop url_loaded_runner;
++  WebContentsMainFrameHelper main_frame_loaded(
++      web_contents.get(), url_loaded_runner.QuitClosure(),
++      /*wait_for_document_loaded=*/true);
++  web_contents->GetController().LoadURL(
++      embedded_test_server()->GetURL(kSimpleArticlePath), content::Referrer(),
++      ui::PAGE_TRANSITION_TYPED, std::string());
++  url_loaded_runner.Run();
++
++  auto source_page_handle = std::make_unique<SourcePageHandleWebContents>(
++      web_contents.get(), /*owned=*/false);
++  TestDistillerPageWebContents distiller_page(
++      web_contents->GetBrowserContext(),
++      shell()->web_contents()->GetContainerBounds().size(),
++      std::move(source_page_handle), /*expect_new_web_contents=*/false);
++  distiller_page_ = &distiller_page;
++
++  base::RunLoop run_loop;
++  DistillPage(run_loop.QuitClosure(), kSimpleArticlePath);
++  // Destroy the unowned WebContents while the isolated-world distillation
++  // script is in flight so the Mojo reply callback is dropped without running.
++  web_contents.reset();
++  run_loop.Run();
++
++  EXPECT_FALSE(distiller_page.new_web_contents_created());
++  EXPECT_EQ("", distiller_result_->title());
++}
++
+ #if BUILDFLAG(IS_WIN)
+ #define MAYBE_PageDestroyedBeforeFinishDistillation \
+   DISABLED_PageDestroyedBeforeFinishDistillation
+-- 
+2.43.0
+

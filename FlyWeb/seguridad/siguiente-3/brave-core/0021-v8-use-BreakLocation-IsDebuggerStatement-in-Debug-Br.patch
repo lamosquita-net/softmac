@@ -1,0 +1,249 @@
+From 19087310fddc8318699394f27a9522489e5f7cbd Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Mon, 30 Nov 2026 12:45:00 +0000
+Subject: [PATCH 21/21] v8: use BreakLocation::IsDebuggerStatement in
+ Debug::Break (07e86cdf22, crbug 590064409)
+
+Port of V8 15.9 merge 07e86cdf22 (cherry-pick of main 283b138c7e),
+adapted to 15.6: debug.cc is changed by hand because the 15.6 lacks the
+ContinueSteppingIfSkipped() branch next to one call site, and the new
+inspector.status entry goes into the 15.6 sandbox section. Debug::Break
+re-read the BytecodeArray from the in-sandbox SharedFunctionInfo and
+indexed it without bounds checks; it now uses the break type already
+computed from the validated DebugInfo bytecode, and the unused helper and
+BreakLocation::code_offset() are removed.
+---
+ patches/v8/FLYWEB-SECURITY.md                 | 21 +++++
+ patches/v8/src-debug-debug.cc.patch           | 41 ++++++++++
+ patches/v8/src-debug-debug.h.patch            | 21 +++++
+ .../v8/test-inspector-inspector.status.patch  |  5 +-
+ ...gress-regress-590064409-expected.txt.patch |  7 ++
+ ...spector-regress-regress-590064409.js.patch | 76 +++++++++++++++++++
+ 6 files changed, 169 insertions(+), 2 deletions(-)
+ create mode 100644 patches/v8/src-debug-debug.cc.patch
+ create mode 100644 patches/v8/src-debug-debug.h.patch
+ create mode 100644 patches/v8/test-inspector-regress-regress-590064409-expected.txt.patch
+ create mode 100644 patches/v8/test-inspector-regress-regress-590064409.js.patch
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index b7c8c2b6..26d89669 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,24 @@
++# FlyWeb: release after 3.2.2 (softmac `seguridad/siguiente-3`), V8 15.9 merge 07e86cdf22 (crbug 590064409)
++
++SEGURIDAD-PORTES-33, 30-11-2026 (softmac `FlyWeb/seguridad/siguiente-3/brave-core/0021`). V8 15.9 07e86cdf22
++(15.9.128.50, 30-11 11:29 UTC; bugs 590971868 and 590064409; cherry-pick of main 283b138c7e). No 15.6 merge yet.
++Adapted to 15.6.75.66 with `brave-core/0001`–`0020`: the same two call sites and the helper are changed by hand in
++`debug.cc` (the 15.6 lacks the `ContinueSteppingIfSkipped()` branch that follows one of them in 15.9), and the new
++`inspector.status` entry goes into the 15.6 sandbox section. Severity not published.
++
++- V8 sandbox hardening. After `CheckBreakPoints()`, `Debug::Break` re-read the `BytecodeArray` from the in-sandbox
++  `SharedFunctionInfo` and indexed it with `location.code_offset()` without bounds checks, so an attacker who can
++  corrupt sandbox memory could make the debugger read out of bounds.
++- `Debug::Break` now uses `BreakLocation::IsDebuggerStatement()`, already computed from the validated `DebugInfo`
++  bytecode, and the helper `IsBreakOnDebuggerStatement()` and the unused `BreakLocation::code_offset()` are removed
++  (nothing else in 15.6 calls them). New test `inspector/regress/regress-590064409` (needs the memory corruption API;
++  skipped otherwise).
++
++**Cache epoch:** no change (debugger only, no bytecode change).
++
++To check (D8-LINUX): build `inspector-test` and run `inspector/debugger/*` and, with
++`v8_enable_memory_corruption_api`, `inspector/regress/regress-590064409`.
++
+ # FlyWeb: release after 3.2.2 (softmac `seguridad/siguiente-3`), V8 15.6 merge 873b104cd0 (crbug 589436704)
+ 
+ SEGURIDAD-PORTES-33, 30-11-2026 (softmac `FlyWeb/seguridad/siguiente-3/brave-core/0020`). V8 15.6 873b104cd0
+diff --git a/patches/v8/src-debug-debug.cc.patch b/patches/v8/src-debug-debug.cc.patch
+new file mode 100644
+index 00000000..9cfbaf66
+--- /dev/null
++++ b/patches/v8/src-debug-debug.cc.patch
+@@ -0,0 +1,41 @@
++diff --git a/src/debug/debug.cc b/src/debug/debug.cc
++index 62b24a590e62bfc683f26813d26f802bdfb64ec9..6020f0b2dca75a096b1f737efc789ba2629826af 100644
++--- a/src/debug/debug.cc
+++++ b/src/debug/debug.cc
++@@ -730,7 +730,7 @@ void Debug::Break(JavaScriptFrame* frame,
++     }
++     // If it's a debugger statement, add the reason and then mute the location
++     // so we don't stop a second time.
++-    bool is_debugger_statement = IsBreakOnDebuggerStatement(shared, location);
+++    bool is_debugger_statement = location.IsDebuggerStatement();
++     if (is_debugger_statement) {
++       break_reasons.Add(debug::BreakReason::kDebuggerStatement);
++     }
++@@ -835,7 +835,7 @@ void Debug::Break(JavaScriptFrame* frame,
++     // If it's a debugger statement, add the reason and then mute the location
++     // so we don't stop a second time.
++     debug::BreakReasons break_reasons;
++-    bool is_debugger_statement = IsBreakOnDebuggerStatement(shared, location);
+++    bool is_debugger_statement = location.IsDebuggerStatement();
++     if (is_debugger_statement) {
++       break_reasons.Add(debug::BreakReason::kDebuggerStatement);
++     }
++@@ -880,18 +880,6 @@ bool Debug::IsBreakOnInstrumentation(Handle<DebugInfo> debug_info,
++   return false;
++ }
++ 
++-bool Debug::IsBreakOnDebuggerStatement(
++-    DirectHandle<SharedFunctionInfo> function, const BreakLocation& location) {
++-  if (!function->HasBytecodeArray()) {
++-    return false;
++-  }
++-  Tagged<BytecodeArray> original_bytecode =
++-      function->GetBytecodeArray(isolate_);
++-  interpreter::Bytecode bytecode = interpreter::Bytecodes::FromByte(
++-      original_bytecode->get(location.code_offset()));
++-  return bytecode == interpreter::Bytecode::kDebugger;
++-}
++-
++ // Find break point objects for this location, if any, and evaluate them.
++ // Return an array of break point objects that evaluated true, or an empty
++ // handle if none evaluated true.
+diff --git a/patches/v8/src-debug-debug.h.patch b/patches/v8/src-debug-debug.h.patch
+new file mode 100644
+index 00000000..eeabf6c4
+--- /dev/null
++++ b/patches/v8/src-debug-debug.h.patch
+@@ -0,0 +1,21 @@
++diff --git a/src/debug/debug.h b/src/debug/debug.h
++index 1c8f80db04d6102c33740f3387e45b7707ee9d44..c3680396465eefd05e039dda87c1f6275f01621f 100644
++--- a/src/debug/debug.h
+++++ b/src/debug/debug.h
++@@ -91,7 +91,6 @@ class BreakLocation {
++ 
++   int generator_suspend_id() { return generator_suspend_id_; }
++   int position() const { return position_; }
++-  int code_offset() const { return code_offset_; }
++ 
++   debug::BreakLocationType type() const;
++ 
++@@ -564,8 +563,6 @@ class V8_EXPORT_PRIVATE Debug {
++   void ActivateStepOut(StackFrame* frame);
++   bool IsBreakOnInstrumentation(Handle<DebugInfo> debug_info,
++                                 const BreakLocation& location);
++-  bool IsBreakOnDebuggerStatement(DirectHandle<SharedFunctionInfo> function,
++-                                  const BreakLocation& location);
++   MaybeHandle<FixedArray> CheckBreakPoints(Handle<DebugInfo> debug_info,
++                                            BreakLocation* location,
++                                            bool* has_break_points);
+diff --git a/patches/v8/test-inspector-inspector.status.patch b/patches/v8/test-inspector-inspector.status.patch
+index 8880e0e2..691d5fa0 100644
+--- a/patches/v8/test-inspector-inspector.status.patch
++++ b/patches/v8/test-inspector-inspector.status.patch
+@@ -1,13 +1,14 @@
+ diff --git a/test/inspector/inspector.status b/test/inspector/inspector.status
+-index 2a5bbb71c845d7bbc9fde375c8994160516576d9..24e298e815779c609c309fa9b749f56de08ebe38 100644
++index 2a5bbb71c845d7bbc9fde375c8994160516576d9..5e809976f75b0f718baa9486a83acfbeecdb4b07 100644
+ --- a/test/inspector/inspector.status
+ +++ b/test/inspector/inspector.status
+-@@ -31,6 +31,9 @@
++@@ -31,6 +31,10 @@
+    'runtime/regress-520052954': [PASS, ['not asan', SKIP]],
+    'runtime/regress-520052954-2': [PASS, ['not asan', SKIP]],
+    'runtime/regress-520052954-3': [PASS, ['not asan', SKIP]],
+ +
+ +  # Sandbox regression test requiring the memory corruption API.
+++  'regress/regress-590064409': [PASS, ['not memory_corruption_api', SKIP]],
+ +  'regress/regress-crbug-568986689': [PASS, ['not memory_corruption_api', SKIP]],
+  }],  # ALWAYS
+  
+diff --git a/patches/v8/test-inspector-regress-regress-590064409-expected.txt.patch b/patches/v8/test-inspector-regress-regress-590064409-expected.txt.patch
+new file mode 100644
+index 00000000..7a85f01f
+--- /dev/null
++++ b/patches/v8/test-inspector-regress-regress-590064409-expected.txt.patch
+@@ -0,0 +1,7 @@
++diff --git a/test/inspector/regress/regress-590064409-expected.txt b/test/inspector/regress/regress-590064409-expected.txt
++new file mode 100644
++index 0000000000000000000000000000000000000000..d70be20879af0f17ec3c90bbbdd7a84e3375d2f7
++--- /dev/null
+++++ b/test/inspector/regress/regress-590064409-expected.txt
++@@ -0,0 +1 @@
+++Regression test for crbug.com/590064409.
+diff --git a/patches/v8/test-inspector-regress-regress-590064409.js.patch b/patches/v8/test-inspector-regress-regress-590064409.js.patch
+new file mode 100644
+index 00000000..40f8fc4f
+--- /dev/null
++++ b/patches/v8/test-inspector-regress-regress-590064409.js.patch
+@@ -0,0 +1,76 @@
++diff --git a/test/inspector/regress/regress-590064409.js b/test/inspector/regress/regress-590064409.js
++new file mode 100644
++index 0000000000000000000000000000000000000000..e6b8bda24b82e8c8de30c3b9a6105a3e08447eae
++--- /dev/null
+++++ b/test/inspector/regress/regress-590064409.js
++@@ -0,0 +1,70 @@
+++// Copyright 2026 the V8 project authors. All rights reserved.
+++// Use of this source code is governed by a BSD-style license that can be
+++// found in the LICENSE file.
+++
+++// Flags: --sandbox-testing
+++
+++const {session, contextGroup, Protocol} =
+++    InspectorTest.start('Regression test for crbug.com/590064409.');
+++
+++// Build a victim function with a large (~420KB) BytecodeArray so the breakpoint
+++// target sits at a large bytecode offset.
+++const kLongStmt = 'x=' + Array(2000).fill('x').join('+') + ';\n';
+++const kFillerLines = 35;
+++const kTargetLine = 3 + kFillerLines + 1;
+++contextGroup.addScript(
+++    `function victim(flag) {
+++  let x = 0;
+++  if (flag) {
+++${kLongStmt.repeat(kFillerLines)}  }
+++  x = 42;
+++  return x;
+++}`,
+++    0, 0, 'victim.js');
+++
+++contextGroup.addScript(`
+++const kLongStmt = ${JSON.stringify(kLongStmt)};
+++let keep_alive = null;
+++
+++// Runs inside Debug::Break() -> CheckBreakPoints() -> DebugEvaluate::Local().
+++function corrupt() {
+++  // Allocate a smaller (~144KB) BytecodeArray in TrustedLargeObjectSpace after
+++  // victim and its debug copy so it sits adjacent to unmapped memory.
+++  const donor = new Function(
+++      'flag',
+++      'let x = 0;\\nif (flag) {\\n' + kLongStmt.repeat(12) + '}\\nreturn x;\\n');
+++  donor(false);
+++  keep_alive = donor;
+++
+++  const memory = new DataView(new Sandbox.MemoryView(0, 0x100000000));
+++  const sfiType = Sandbox.getInstanceTypeIdFor('SHARED_FUNCTION_INFO_TYPE');
+++  const kUniqueIdOffset = Sandbox.getFieldOffset(sfiType, 'unique_id');
+++  const kTrustedDataOffset =
+++      Sandbox.getFieldOffset(sfiType, 'trusted_function_data');
+++
+++  const victimSfi =
+++      Sandbox.readObjectField(victim, 'shared_function_info') - 1;
+++  const donorSfi =
+++      Sandbox.readObjectField(donor, 'shared_function_info') - 1;
+++
+++  // Corrupt victim's unique_id so TryGetDebugInfo() misses and swap its
+++  // trusted_function_data to donor's smaller BytecodeArray.
+++  memory.setInt32(victimSfi + kUniqueIdOffset, 0x13371337, true);
+++  const donorData = memory.getUint32(donorSfi + kTrustedDataOffset, true);
+++  memory.setUint32(victimSfi + kTrustedDataOffset, donorData, true);
+++  return true;
+++}
+++`);
+++
+++(async () => {
+++  await Protocol.Debugger.enable();
+++  await Protocol.Debugger.setBreakpointByUrl({
+++    url: 'victim.js',
+++    lineNumber: kTargetLine,
+++    columnNumber: 0,
+++    condition: 'corrupt()',
+++  });
+++  Protocol.Debugger.onPaused(() => Protocol.Debugger.resume());
+++  await Protocol.Runtime.evaluate({expression: 'victim(false)'});
+++  InspectorTest.completeTest();
+++})();
+-- 
+2.43.0
+
