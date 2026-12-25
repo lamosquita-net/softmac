@@ -43,6 +43,13 @@ chmod 4755 /Library/Filesystems/fusefs.fs/Support/load_fusefs
 cp "$I/lista.txt" "$S/instalado.txt"
 chown -R root:wheel "$S"
 chmod -R go-w "$S"
+# Las listas de ficheros a medio copiar son de cada usuario, y los discos sin escritura los elige un administrador en la app
+for f in "$S"/a-medias-*.txt; do
+    u=${f##*-}; u=${u%.txt}
+    case "$u" in ''|*[!0-9]*) continue;; esac
+    [ -f "$f" ] && [ ! -L "$f" ] && chown "$u" "$f"
+done
+mkdir -p "$S/solo-lectura" && chown root:admin "$S/solo-lectura" && chmod 775 "$S/solo-lectura"
 # Los ajustes de quien los cambió se conservan. Los de serie de la 0.1 (solo lectura) dejan paso a los nuevos
 if [ -f "$S/ajustes.txt" ] && [ "$(openssl sha1 < "$S/ajustes.txt")" = cd43caf2c592205e4a84fd3f13056692206b4953 ]; then
     mkdir -p "$A" && mv "$S/ajustes.txt" "$A/ajustes.txt"

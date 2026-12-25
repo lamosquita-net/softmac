@@ -61,10 +61,17 @@ $C -o "$B/cortados" sistema/cortados.c -framework CoreFoundation
 echo "== FlyFUSE.app (app)"
 A=$B/FlyFUSE.app/Contents
 mkdir -p "$A/MacOS" "$A/Resources"
-$C -o "$A/MacOS/FlyFUSE" app/FlyFUSEApp.m -framework Cocoa -framework DiskArbitration -framework Security
+$C -o "$A/MacOS/FlyFUSE" app/FlyFUSEApp.m -framework Cocoa -framework DiskArbitration
 sed "s/VERSION/$(cat version.txt)/g" app/Info.plist > "$A/Info.plist"
 printf 'APPL????' > "$A/PkgInfo"
-cp app/ajustes.sh "$A/Resources/"; chmod 755 "$A/Resources/ajustes.sh"
+cp panel/aplicar.sh "$A/Resources/"; chmod 755 "$A/Resources/aplicar.sh"
+cp recursos/FlyFUSE-disco.icns "$A/Resources/FlyFUSE.icns"
+echo "== FlyFUSE.prefPane (panel)"
+A=$B/FlyFUSE.prefPane/Contents
+mkdir -p "$A/MacOS" "$A/Resources"
+$C -bundle -o "$A/MacOS/FlyFUSE" panel/FlyFUSEPane.m -framework Cocoa -framework PreferencePanes -framework Security
+sed "s/VERSION/$(cat version.txt)/g" panel/Info.plist > "$A/Info.plist"
+cp panel/ajustes.sh panel/aplicar.sh "$A/Resources/"; chmod 755 "$A/Resources/"*.sh
 cp recursos/FlyFUSE-disco.icns "$A/Resources/FlyFUSE.icns"
 
 echo "== NTFS: ntfs-3g 2026.12.17 (fuente/ntfs-3g)"

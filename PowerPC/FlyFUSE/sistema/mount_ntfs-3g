@@ -18,7 +18,13 @@ while getopts o: c; do
 done
 shift $((OPTIND - 1))
 [ $# -eq 2 ] || { echo "uso: mount_ntfs-3g [-o opciones] dispositivo punto_de_montaje" >&2; exit 1; }
+# El panel puede apagar el formato entero o su escritura; la app, la escritura de un solo disco (solo-lectura/<serie>).
+# La serie queda en /var/run/flyfuse para que las dos sepan qué disco es, sin leerlo.
+D=${1##*/}; D=${D#r}
+S=$(dd if="$1" bs=512 count=1 2>/dev/null | od -An -tx1 -j72 -N8 | awk '{for (i = 8; i; i--) printf "%s", $i}')
+mkdir -p /var/run/flyfuse && echo "ntfs-$S" > "/var/run/flyfuse/$D"
 grep -qix 'ntfs escritura si' "$AJ" 2>/dev/null || ro=1
+[ -e "/Library/Application Support/FlyFUSE/solo-lectura/ntfs-$S" ] && ro=1
 U=$(stat -f %u /dev/console 2>/dev/null); G=$(stat -f %g /dev/console 2>/dev/null)
 # Un disco interno se monta al arrancar, sin nadie delante todavía: entonces pueden escribir en él todos los usuarios
 M=022; [ "${U:-0}" = 0 ] && M=000
@@ -43,7 +49,6 @@ if [ -z "$ro" ]; then
   "$F" "$1" "$2" -o "$O" && esperar "$2"
   # Un disco que se quitó de golpe puede quedar con la tabla de ficheros y su copia distintas, y entonces no se monta.
   # Se repara solo si el diario de FlyFUSE dice que fue este Mac quien lo dejó a medias; si no, no se toca.
-  S=$(dd if="$1" bs=512 count=1 2>/dev/null | od -An -tx1 -j72 -N8 | awk '{for (i = 8; i; i--) printf "%s", $i}')
   if [ -n "$S" ] && [ -s "$DIARIO/ntfs-$S" ]; then
     "$REPARA" "$1" && "$F" "$1" "$2" -o "$O" && esperar "$2"
   fi
