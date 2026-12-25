@@ -165,7 +165,10 @@ tablas MBR y GPT:
 
 Probado en un G5: desde la Utilidad de Discos, en un disco interno; con `diskutil`, además, en imágenes. Un exFAT con el
 mapa dañado a propósito quedó reparado, con sus ficheros iguales. Un Mac actual da por bueno un exFAT de 64 MB formateado
-aquí y reconoce el NTFS. Sin probar en Windows.
+aquí y reconoce el NTFS.
+
+En Windows (25-12-2026): las memorias usadas con FlyFUSE se leen bien. Una de 16 GB, quitada del G5 sin expulsar, la
+ofreció reparar al conectarla, y sus ficheros estaban bien.
 
 ## La app (`app/`)
 
