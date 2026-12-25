@@ -124,19 +124,22 @@ monta solo, para leer y escribir. Es nuestro sustituto de MacFUSE, en un único 
 PPC.</p>
 <p>Desde la 0.4.5, la Utilidad de Discos también formatea, verifica y repara en exFAT y NTFS. La app FlyFUSE, en Aplicaciones,
 enseña tus discos y los ficheros que se quedaron a medio copiar si quitaste uno sin expulsarlo.</p>
+<p>La 0.5 añade un panel en Preferencias del Sistema para decidir si se montan los discos exFAT y NTFS y si se puede escribir
+en ellos. En la app puedes quitar la escritura en un solo disco. Y la Utilidad de Discos ya ofrece los dos formatos en
+cualquier disco, no solo en los que ya los tenían.</p>
 <p>Copia a unos 55 MB/s en un disco interno. En una memoria USB, a lo que dé la memoria.</p>
 <p>Para Mac OS X 10.5 Leopard y Sorbet Leopard en PowerPC. Probado en un Power Mac G5 con Sorbet Leopard 10.5.9 con dos
-memorias USB (con la 0.3.2) y un disco interno. No se ha probado en Windows.</p>
-<p><a class="boton" href="descargas/FlyFUSE-0.4.5.dmg">Descargar FlyFUSE 0.4.5 (2,3 MB)</a></p>
+memorias USB y un disco interno. Las memorias escritas en el G5 se leen bien en Windows.</p>
+<p><a class="boton" href="descargas/FlyFUSE-0.5.dmg">Descargar FlyFUSE 0.5 (2,4 MB)</a></p>
 <p class="dato">También en
-<a href="https://github.com/lamosquita-net/softmac/releases/tag/flyfuse-0.4.5">GitHub</a>, con todo el código fuente.
+<a href="https://github.com/lamosquita-net/softmac/releases/tag/flyfuse-0.5">GitHub</a>, con todo el código fuente.
 Lleva MacFUSE 2.0.3 recompilado (BSD), libfuse (LGPL 2.1), fuse-exfat, exfat-utils y ntfs-3g (GPL).<br>
-SHA-256: <code>b49facc02dea32dad3dc5f5464d1faa562799267bc48854583f0e10c6dbf8ac8</code></p>
+SHA-256: <code>2d56e036a92bacfb18ae3de02729401909498522b16da6f1c0a4c426f7a4fce7</code></p>
 
 <h3>Cómo instalarlo</h3>
 <ol>
 <li>Expulsa los discos montados con FlyFUSE, MacFUSE o FlyShare, si los hay.</li>
-<li>Abre el archivo <code>FlyFUSE-0.4.5.dmg</code>, haz doble clic en «Instalar FlyFUSE 0.4.5» y escribe tu contraseña de
+<li>Abre el archivo <code>FlyFUSE-0.5.dmg</code>, haz doble clic en «Instalar FlyFUSE 0.5» y escribe tu contraseña de
 administrador.</li>
 <li>Reinicia. Desde entonces, los discos exFAT y NTFS se montan al insertarlos.</li>
 </ol>
@@ -146,8 +149,10 @@ administrador.</li>
 <li>Formatear borra todo lo que haya en el disco: comprueba bien cuál eliges.</li>
 <li>Es una versión joven: haz copia de lo que haya en el disco y expúlsalo siempre antes de quitarlo.</li>
 <li>Si quitas el disco a mitad de una copia, el fichero marcado en rojo no vale: cópialo otra vez. FlyFUSE no borra nada.</li>
-<li>Si prefieres que un tipo de disco se monte solo para leer, quita su marca en la app FlyFUSE y vuelve a insertar
-el disco.</li>
+<li>Si prefieres que un tipo de disco se monte solo para leer, quita su marca en Preferencias del Sistema,
+en FlyFUSE. Para un solo disco, hazlo en la app FlyFUSE.</li>
+<li>Si desactivas exFAT y conectas un disco exFAT, Leopard podría decir que no es legible. No pulses «Inicializar»: lo
+borraría.</li>
 <li>Si vienes de la 0.1 y no habías cambiado los ajustes, la escritura queda activada. Si los habías cambiado, se respetan.</li>
 </ul>
 <p class="dato">El instalador no borra nada: si ya tenías MacFUSE u otra FlyFUSE, lo aparta a una carpeta. Para desinstalar, usa
