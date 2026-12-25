@@ -17,7 +17,7 @@ Software para Macs que Apple ha dejado atrás, en un único repositorio.
 | [`FlyFUSE/`](FlyFUSE/) | Leer y escribir discos NTFS y ext2/3/4 desde el Finder en Mac Intel. En estudio, con un prototipo de NTFS | [ntfs-3g](https://github.com/tuxera/ntfs-3g) y código propio | GPL-2.0 o posterior |
 | [`BackupDrive/`](BackupDrive/) | Copia de seguridad bidireccional con Google Drive | fork de [rclone](https://rclone.org) v1.67.0 (`bisync`) | MIT |
 | [`PowerPC/`](PowerPC/) | Soft PowerMac, software nativo para Mac OS X en PowerPC: [Ratón G5](PowerPC/RatonG5/) (rueda, botones y velocidad del ratón; [descarga](https://ppc.lamosquita.net/)) y [libsqlite3 ppc64](PowerPC/libsqlite3/) para que Cocoa arranque en 64 bits en Sorbet Leopard. Próximamente, [Sentinel](PowerPC/Sentinel/) (cortafuegos de salida) y SMB 2/3 | código propio | MIT |
-| [`Genealogia/`](Genealogia/) | Programa de genealogía con interfaz nueva (nombre provisional). En estudio: de momento, solo el estudio y una maqueta | núcleo de [Gramps](https://github.com/gramps-project/gramps) | GPL-3.0 o posterior |
+| [`Alcurnia/`](Alcurnia/) | Alcurnia, programa de genealogía con interfaz propia para Mac. Prototipo 0.0.18: árbol, fichas, fotos, documentos, fuentes, PDF y ADN; los datos no salen del ordenador | núcleo de [Gramps](https://github.com/gramps-project/gramps) | GPL-3.0 o posterior |
 
 ## FlyWeb
 
@@ -40,7 +40,7 @@ Funciona en Mojave, que las versiones oficiales de Chrome y Brave ya no soportan
 [`FlyWeb/LICENSE`](FlyWeb/LICENSE) (MPL-2.0), [`FlyHand/LICENSE`](FlyHand/LICENSE) (MPL-2.0),
 [`FlyFUSE/LICENSE`](FlyFUSE/LICENSE) (GPL-2.0 o posterior),
 [`BackupDrive/LICENSE`](BackupDrive/LICENSE) (MIT), [`FontFly/LICENSE`](FontFly/LICENSE) (MIT), [`PowerPC/LICENSE`](PowerPC/LICENSE) (MIT) y
-[`Genealogia/LICENSE`](Genealogia/LICENSE) (GPL-3.0 o posterior). El [`LICENSE`](LICENSE) (MIT) de la raíz cubre solo el código
+[`Alcurnia/LICENSE`](Alcurnia/LICENSE) (GPL-3.0 o posterior). El [`LICENSE`](LICENSE) (MIT) de la raíz cubre solo el código
 propio del repositorio que no esté en una carpeta con licencia propia (documentación, scripts comunes).
 
 ## Organización del repositorio

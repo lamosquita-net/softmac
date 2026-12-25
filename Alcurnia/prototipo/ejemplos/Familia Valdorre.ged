@@ -1,0 +1,655 @@
+0 HEAD
+1 SOUR Gramps
+2 VERS 6.1.0-beta2
+2 NAME Gramps
+1 DATE 23 DEC 2026
+2 TIME 14:05:58
+1 SUBM @SUBM@
+1 FILE Familia Valdorre.ged
+1 COPR Copyright (c) 2026 .
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+1 LANG Spanish
+0 @SUBM@ SUBM
+1 NAME
+0 @I00000@ INDI
+1 NAME Ramón /Valdorre Mesía/
+2 TYPE birth
+2 GIVN Ramón
+2 SURN Valdorre, Mesía
+1 SEX M
+1 BIRT
+2 DATE 1834
+2 PLAC Valdehoyo
+1 DEAT
+2 DATE 1899
+2 PLAC Valdehoyo
+1 OCCU Labrador
+1 FAMS @F00000@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00001@ INDI
+1 NAME Josefa /Cendra Olmar/
+2 TYPE birth
+2 GIVN Josefa
+2 SURN Cendra, Olmar
+1 SEX F
+1 BIRT
+2 DATE 1840
+2 PLAC Valdehoyo
+1 DEAT
+2 DATE 1907
+2 PLAC Valdehoyo
+1 OCCU Hilandera
+1 FAMS @F00000@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00002@ INDI
+1 NAME Tomás /Valdorre Cendra/
+2 TYPE birth
+2 GIVN Tomás
+2 SURN Valdorre, Cendra
+1 SEX M
+1 BIRT
+2 DATE 1866
+2 PLAC Valdehoyo
+1 DEAT
+2 DATE 1931
+2 PLAC Puertoclaro
+1 EVEN Deja el campo y entra de aprendiz en un taller de barcas.
+2 TYPE Se muda a la costa
+2 DATE 1889
+2 PLAC Puertoclaro
+1 EVEN Tres operarios el primer año.
+2 TYPE Abre taller propio
+2 DATE 1902
+2 PLAC Puertoclaro
+1 OCCU Carpintero de ribera
+1 FAMC @F00000@
+2 PEDI birth
+1 FAMS @F00001@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00003@ INDI
+1 NAME Mercedes /Ostal Viñé/
+2 TYPE birth
+2 GIVN Mercedes
+2 SURN Ostal, Viñé
+1 SEX F
+1 BIRT
+2 DATE 1871
+2 PLAC Puertoclaro
+1 DEAT
+2 DATE 1944
+2 PLAC Puertoclaro
+1 OCCU Redera
+1 FAMS @F00001@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00004@ INDI
+1 NAME Bruno /Bremosa Alcor/
+2 TYPE birth
+2 GIVN Bruno
+2 SURN Bremosa, Alcor
+1 SEX M
+1 BIRT
+2 DATE 1874
+2 PLAC Montelún
+1 DEAT
+2 DATE 1939
+2 PLAC Montelún
+1 EVEN Escuela de niños, 41 alumnos.
+2 TYPE Plaza de maestro
+2 DATE 1899
+2 PLAC Montelún
+1 OCCU Maestro
+1 FAMS @F00002@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00005@ INDI
+1 NAME Pilar /Tejal Soto/
+2 TYPE birth
+2 GIVN Pilar
+2 SURN Tejal, Soto
+1 SEX F
+1 BIRT
+2 DATE 1879
+2 PLAC Montelún
+1 DEAT
+2 DATE 1962
+2 PLAC Puertoclaro
+1 OCCU Modista
+1 FAMS @F00002@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00006@ INDI
+1 NAME Esteban /Quintelar Mours/
+2 TYPE birth
+2 GIVN Esteban
+2 SURN Quintelar, Mours
+1 SEX M
+1 BIRT
+2 DATE 1869
+2 PLAC San Telmo de la Ría
+1 DEAT
+2 DATE 1918
+2 PLAC San Telmo de la Ría
+1 EVEN Vive en el propio faro hasta su muerte.
+2 TYPE Destinado al faro
+2 DATE 1894
+2 PLAC San Telmo de la Ría
+1 OCCU Farero
+1 FAMS @F00003@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00007@ INDI
+1 NAME Luisa /Roncal Bayón/
+2 TYPE birth
+2 GIVN Luisa
+2 SURN Roncal, Bayón
+1 SEX F
+1 BIRT
+2 DATE 1876
+2 PLAC San Telmo de la Ría
+1 DEAT
+2 DATE 1953
+2 PLAC Puertoclaro
+1 OCCU Partera
+1 FAMS @F00003@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00008@ INDI
+1 NAME Gabriel /Landas Orduz/
+2 TYPE birth
+2 GIVN Gabriel
+2 SURN Landas, Orduz
+1 SEX M
+1 BIRT
+2 DATE 1878
+2 PLAC Villa Arenal
+1 DEAT
+2 DATE 1949
+2 PLAC Villa Arenal
+1 OCCU Impresor
+1 FAMS @F00004@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00009@ INDI
+1 NAME Amparo /Perúel/
+2 TYPE birth
+2 GIVN Amparo
+2 SURN Perúel
+1 SEX F
+1 BIRT
+2 DATE 1884
+1 FAMS @F00004@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00010@ INDI
+1 NAME Julián /Valdorre Ostal/
+2 TYPE birth
+2 GIVN Julián
+2 SURN Valdorre, Ostal
+1 SEX M
+1 BIRT
+2 DATE 1898
+2 PLAC Puertoclaro
+1 DEAT
+2 DATE 1971
+2 PLAC Puertoclaro
+1 EVEN
+2 TYPE Vuelve del servicio militar
+2 DATE 1921
+2 PLAC Puertoclaro
+1 EVEN La barca lleva el nombre de su madre.
+2 TYPE Bota la «Mercedes II»
+2 DATE 1934
+2 PLAC Puertoclaro
+1 OCCU Constructor de barcas
+1 FAMC @F00001@
+2 PEDI birth
+1 FAMS @F00005@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00011@ INDI
+1 NAME Rosa /Bremosa Tejal/
+2 TYPE birth
+2 GIVN Rosa
+2 SURN Bremosa, Tejal
+1 SEX F
+1 BIRT
+2 DATE 1903
+2 PLAC Montelún
+1 DEAT
+2 DATE 1988
+2 PLAC Puertoclaro
+1 EVEN
+2 TYPE Primera escuela
+2 DATE 1923
+2 PLAC Puertoclaro
+1 OCCU Maestra
+1 FAMC @F00002@
+2 PEDI birth
+1 FAMS @F00005@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00012@ INDI
+1 NAME Mateo /Quintelar Roncal/
+2 TYPE birth
+2 GIVN Mateo
+2 SURN Quintelar, Roncal
+1 SEX M
+1 BIRT
+2 DATE 1901
+2 PLAC San Telmo de la Ría
+1 DEAT
+2 DATE 1979
+2 PLAC Puertoclaro
+1 EVEN Ruta de cabotaje, cuatro años.
+2 TYPE Embarca como radiotelegrafista
+2 DATE 1922
+2 PLAC San Telmo de la Ría
+1 OCCU Radiotelegrafista
+1 FAMC @F00003@
+2 PEDI birth
+1 FAMS @F00006@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00013@ INDI
+1 NAME Inés /Landas Perúel/
+2 TYPE birth
+2 GIVN Inés
+2 SURN Landas, Perúel
+1 SEX F
+1 BIRT
+2 DATE 1907
+2 PLAC Villa Arenal
+1 DEAT
+2 DATE 1996
+2 PLAC Puertoclaro
+1 OCCU Encuadernadora
+1 FAMC @F00004@
+2 PEDI birth
+1 FAMS @F00006@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00014@ INDI
+1 NAME Teresa /Valdorre Bremosa/
+2 TYPE birth
+2 GIVN Teresa
+2 SURN Valdorre, Bremosa
+1 SEX F
+1 BIRT
+2 DATE 1926
+2 PLAC Puertoclaro
+1 DEAT
+2 DATE 2015
+2 PLAC Montelún
+1 OCCU Enfermera
+1 FAMC @F00005@
+2 PEDI birth
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00015@ INDI
+1 NAME Andrés /Valdorre Bremosa/
+2 TYPE birth
+2 GIVN Andrés
+2 SURN Valdorre, Bremosa
+1 SEX M
+1 BIRT
+2 DATE 1929
+2 PLAC Puertoclaro
+1 DEAT
+2 DATE 2004
+2 PLAC Puertoclaro
+1 EVEN Empieza de aprendiz con 18 años.
+2 TYPE Entra en el astillero
+2 DATE 1947
+2 PLAC Puertoclaro
+1 EVEN
+2 TYPE Se jubila
+2 DATE 1994
+2 PLAC Puertoclaro
+1 OCCU Delineante naval
+1 FAMC @F00005@
+2 PEDI birth
+1 FAMS @F00007@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00016@ INDI
+1 NAME Elvira /Quintelar Landas/
+2 TYPE birth
+2 GIVN Elvira
+2 SURN Quintelar, Landas
+1 SEX F
+1 BIRT
+2 DATE 1932
+2 PLAC Puertoclaro
+1 DEAT
+2 DATE 2019
+2 PLAC Puertoclaro
+1 EVEN La mayoría de las fotos de la familia son suyas.
+2 TYPE Compra su primera cámara
+2 DATE 1951
+2 PLAC Puertoclaro
+1 EVEN Calle del Muelle, 14.
+2 TYPE Abre estudio de fotografía
+2 DATE 1968
+2 PLAC Puertoclaro
+1 OCCU Fotógrafa
+1 FAMC @F00006@
+2 PEDI birth
+1 FAMS @F00007@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00017@ INDI
+1 NAME Lucas /Quintelar Landas/
+2 TYPE birth
+2 GIVN Lucas
+2 SURN Quintelar, Landas
+1 SEX M
+1 BIRT
+2 DATE 1935
+2 PLAC Puertoclaro
+1 DEAT
+2 DATE 2021
+2 PLAC Villa Arenal
+1 EVEN La había fundado su abuelo Gabriel.
+2 TYPE Hereda la imprenta
+2 DATE 1960
+2 PLAC Villa Arenal
+1 OCCU Tipógrafo
+1 FAMC @F00006@
+2 PEDI birth
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00018@ INDI
+1 NAME Jaime /Valdorre Quintelar/
+2 TYPE birth
+2 GIVN Jaime
+2 SURN Valdorre, Quintelar
+1 SEX M
+1 BIRT
+2 DATE 1955
+2 PLAC Puertoclaro
+1 OCCU Marino mercante
+1 FAMC @F00007@
+2 PEDI birth
+1 FAMS @F00010@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00019@ INDI
+1 NAME Clara /Valdorre Quintelar/
+2 TYPE birth
+2 GIVN Clara
+2 SURN Valdorre, Quintelar
+1 SEX F
+1 BIRT
+2 DATE 1958
+2 PLAC Puertoclaro
+1 EVEN
+2 TYPE Estudia Historia
+2 DATE 1976
+2 PLAC Montelún
+1 EVEN
+2 TYPE Archivera municipal
+2 DATE 1984
+2 PLAC Puertoclaro
+1 OCCU Archivera
+1 FAMC @F00007@
+2 PEDI birth
+1 FAMS @F00008@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00020@ INDI
+1 NAME Nuria /Valdorre Quintelar/
+2 TYPE birth
+2 GIVN Nuria
+2 SURN Valdorre, Quintelar
+1 SEX F
+1 BIRT
+2 DATE 1963
+2 PLAC Puertoclaro
+1 OCCU Bióloga
+1 FAMC @F00007@
+2 PEDI birth
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00021@ INDI
+1 NAME Martín /Escarpa Dueñal/
+2 TYPE birth
+2 GIVN Martín
+2 SURN Escarpa, Dueñal
+1 SEX M
+1 BIRT
+2 DATE 1955
+2 PLAC Villa Arenal
+1 OCCU Músico
+1 FAMS @F00008@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00022@ INDI
+1 NAME Óscar /Valdorre Lindes/
+2 TYPE birth
+2 GIVN Óscar
+2 SURN Valdorre, Lindes
+1 SEX M
+1 BIRT
+2 DATE 1984
+2 PLAC Puertoclaro
+1 OCCU Cocinero
+1 FAMC @F00010@
+2 PEDI birth
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00023@ INDI
+1 NAME Irene /Escarpa Valdorre/
+2 TYPE birth
+2 GIVN Irene
+2 SURN Escarpa, Valdorre
+1 SEX F
+1 BIRT
+2 DATE 1983
+2 PLAC Puertoclaro
+1 OCCU Arquitecta
+1 FAMC @F00008@
+2 PEDI birth
+1 FAMS @F00009@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00024@ INDI
+1 NAME Hugo /Escarpa Valdorre/
+2 TYPE birth
+2 GIVN Hugo
+2 SURN Escarpa, Valdorre
+1 SEX M
+1 BIRT
+2 DATE 1986
+2 PLAC Puertoclaro
+1 OCCU Profesor
+1 FAMC @F00008@
+2 PEDI birth
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00025@ INDI
+1 NAME Pablo /Serrel Abadal/
+2 TYPE birth
+2 GIVN Pablo
+2 SURN Serrel, Abadal
+1 SEX M
+1 BIRT
+2 DATE 1981
+2 PLAC Montelún
+1 OCCU Médico
+1 FAMS @F00009@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00026@ INDI
+1 NAME Leo /Serrel Escarpa/
+2 TYPE birth
+2 GIVN Leo
+2 SURN Serrel, Escarpa
+1 SEX M
+1 BIRT
+2 DATE 2012
+2 PLAC Montelún
+1 FAMC @F00009@
+2 PEDI birth
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @I00027@ INDI
+1 NAME Vera /Serrel Escarpa/
+2 TYPE birth
+2 GIVN Vera
+2 SURN Serrel, Escarpa
+1 SEX F
+1 BIRT
+2 DATE 2015
+2 PLAC Montelún
+1 FAMC @F00009@
+2 PEDI birth
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @F00000@ FAM
+1 HUSB @I00000@
+1 WIFE @I00001@
+1 MARR
+2 DATE 1862
+2 PLAC Valdehoyo
+1 CHIL @I00002@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @F00001@ FAM
+1 HUSB @I00002@
+1 WIFE @I00003@
+1 MARR
+2 DATE 1895
+2 PLAC Puertoclaro
+1 CHIL @I00010@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @F00002@ FAM
+1 HUSB @I00004@
+1 WIFE @I00005@
+1 MARR
+2 DATE 1900
+2 PLAC Montelún
+1 CHIL @I00011@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @F00003@ FAM
+1 HUSB @I00006@
+1 WIFE @I00007@
+1 MARR
+2 DATE 1898
+2 PLAC San Telmo de la Ría
+1 CHIL @I00012@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @F00004@ FAM
+1 HUSB @I00008@
+1 WIFE @I00009@
+1 MARR
+2 DATE 1905
+2 PLAC Villa Arenal
+1 CHIL @I00013@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @F00005@ FAM
+1 HUSB @I00010@
+1 WIFE @I00011@
+1 MARR
+2 DATE 1924
+2 PLAC Puertoclaro
+1 CHIL @I00014@
+1 CHIL @I00015@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @F00006@ FAM
+1 HUSB @I00012@
+1 WIFE @I00013@
+1 MARR
+2 DATE 1930
+2 PLAC Villa Arenal
+1 CHIL @I00016@
+1 CHIL @I00017@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @F00007@ FAM
+1 HUSB @I00015@
+1 WIFE @I00016@
+1 MARR
+2 DATE 1953
+2 PLAC Puertoclaro
+1 CHIL @I00018@
+1 CHIL @I00019@
+1 CHIL @I00020@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @F00008@ FAM
+1 HUSB @I00021@
+1 WIFE @I00019@
+1 MARR
+2 DATE 1981
+2 PLAC Puertoclaro
+1 CHIL @I00023@
+1 CHIL @I00024@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @F00009@ FAM
+1 HUSB @I00025@
+1 WIFE @I00023@
+1 MARR
+2 DATE 2010
+2 PLAC Montelún
+1 CHIL @I00026@
+1 CHIL @I00027@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 @F00010@ FAM
+1 HUSB @I00018@
+1 CHIL @I00022@
+1 CHAN
+2 DATE 23 DEC 2026
+3 TIME 14:05:58
+0 TRLR
