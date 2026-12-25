@@ -1,0 +1,91 @@
+From bd90ccb1853b565d902b17a0e034f9d82c376433 Mon Sep 17 00:00:00 2001
+From: moonira <moonira@google.com>
+Date: Wed, 23 Dec 2026 11:48:10 +0000
+Subject: [PATCH] [M156] Check SkippedContainerRecalc for disconnected elements
+
+Original change's description:
+> Check SkippedContainerRecalc for disconnected elements
+>
+> ElementLayoutUpgrade::ShouldUpgrade() returned false for disconnected
+> elements before checking StyleEngine::SkippedContainerRecalc(). When
+> getComputedStyle() on a pseudo-element removed that pseudo-element in
+> the same style update that skipped a size container, the layout upgrade
+> was skipped and the container remained un-updated. Check
+> SkippedContainerRecalc() before isConnected() so skipped containers are
+> always upgraded.
+>
+> Fixed: 591913138
+> Change-Id: I14f412e404d7c9b11ce6ae0688dd56aba3ed0ba2
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8929689
+> Reviewed-by: Anders Hartvoll Ruud <andruud@chromium.org>
+> Commit-Queue: Munira Tursunova <moonira@google.com>
+> Cr-Commit-Position: refs/heads/main@{#1766989}
+
+(cherry picked from commit 21e79b64d8c63eefc4316510016e2e4c12f3d9de)
+
+Bug: 599820038,591913138
+Change-Id: I14f412e404d7c9b11ce6ae0688dd56aba3ed0ba2
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/9035354
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Reviewed-by: Munira Tursunova <moonira@google.com>
+Reviewed-by: Anders Hartvoll Ruud <andruud@chromium.org>
+Commit-Queue: Munira Tursunova <moonira@google.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2798}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../blink/renderer/core/css/layout_upgrade.cc      | 10 ++++++----
+ ...element-disconnect-skipped-container-crash.html | 14 ++++++++++++++
+ 2 files changed, 20 insertions(+), 4 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/crashtests/pseudo-element-disconnect-skipped-container-crash.html
+
+diff --git a/third_party/blink/renderer/core/css/layout_upgrade.cc b/third_party/blink/renderer/core/css/layout_upgrade.cc
+index 0cb70e89..dcd42783 100644
+--- a/third_party/blink/renderer/core/css/layout_upgrade.cc
++++ b/third_party/blink/renderer/core/css/layout_upgrade.cc
+@@ -30,17 +30,19 @@ bool ParentLayoutUpgrade::ShouldUpgrade() {
+ }
+ 
+ bool ElementLayoutUpgrade::ShouldUpgrade() {
+-  if (!element_.isConnected()) {
+-    return false;
+-  }
+   // We do not allow any elements to remain in a skipped state after a style
+   // update, therefore we always upgrade whenever we've skipped something, even
+-  // if the current ancestors chain does not depend on layout.
++  // if `element_` is disconnected or its ancestors chain does not depend on
++  // layout.
+   StyleEngine& style_engine = element_.GetDocument().GetStyleEngine();
+   if (style_engine.SkippedContainerRecalc()) {
+     return true;
+   }
+ 
++  if (!element_.isConnected()) {
++    return false;
++  }
++
+   bool maybe_affected_by_layout =
+       style_engine.StyleMaybeAffectedByLayout(element_);
+ 
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/crashtests/pseudo-element-disconnect-skipped-container-crash.html b/third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/crashtests/pseudo-element-disconnect-skipped-container-crash.html
+new file mode 100644
+index 00000000..fca41e3a
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/css-conditional/container-queries/crashtests/pseudo-element-disconnect-skipped-container-crash.html
+@@ -0,0 +1,14 @@
++<!DOCTYPE html>
++<link rel="help" href="https://crbug.com/591913138">
++<style>
++  .target::before { content: "x"; }
++  #container { container-type: inline-size; }
++</style>
++<div id="target" class="target"></div>
++<div id="container"></div>
++<script>
++  document.body.offsetTop;
++  container.style.fontSize = '20px';
++  target.className = '';
++  getComputedStyle(target, '::before').color;
++</script>
+-- 
+2.43.0
+

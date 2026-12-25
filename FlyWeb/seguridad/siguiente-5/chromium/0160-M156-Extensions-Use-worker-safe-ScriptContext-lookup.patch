@@ -1,0 +1,1175 @@
+From e6199627eea338eaca6ea26429592841ce2f58ab Mon Sep 17 00:00:00 2001
+From: Andrea Orru <andreaorru@chromium.org>
+Date: Wed, 23 Dec 2026 01:42:37 +0000
+Subject: [PATCH] [M156] [Extensions] Use worker-safe ScriptContext lookups
+
+Original change's description:
+> [Extensions] Use worker-safe ScriptContext lookups
+>
+> ScriptContextSet owns frame ScriptContexts on the renderer main thread,
+> but several call sites reachable from extension service workers queried
+> it directly instead of using GetScriptContextFromV8Context(), so code on
+> a renderer worker thread could reach renderer main-thread state.
+>
+> ContentSetting, ModuleSystem, ObjectBackedNativeHandler,
+> V8ContextNativeHandler, and DOMHooksDelegate now use
+> GetScriptContextFromV8Context(). On worker threads that helper now
+> returns nullptr unless the v8::Context matches the worker's
+> ScriptContext, so objects from other contexts (such as
+> V8SchemaRegistry's) no longer resolve to it. Other behavior changes:
+>
+> - GetModuleSystem() skips WebFrame::ScriptCanAccess() on worker threads,
+>   which have no frame. The lookup above limits it to the worker's own
+>   context. It also returns nothing for invalid contexts or contexts
+>   without a module system.
+> - DOMHooksDelegate returns CONTEXT_INVALIDATED if argument parsing
+>   invalidates the context, and returns null on worker threads, where DOM
+>   elements do not exist.
+>
+> To catch future off-thread use, ScriptContextSet's global pointer is now
+> thread_local and its lookup methods CHECK that they do not run on a
+> worker thread. Its methods and ScriptContext::v8_context() DCHECK thread
+> affinity. To support this, ScriptContext's thread checker becomes a
+> THREAD_CHECKER and its existing checks use
+> DCHECK_CALLED_ON_VALID_THREAD().
+>
+> Fixed: 587321936
+> Change-Id: Iadcbe61f6e59ef358be879810bcc221edc1d603a
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8912354
+> Auto-Submit: Andrea Orru <andreaorru@chromium.org>
+> Reviewed-by: Justin Lulejian <jlulejian@chromium.org>
+> Commit-Queue: Andrea Orru <andreaorru@chromium.org>
+> Reviewed-by: Anunoy Ghosh <anunoy@chromium.org>
+> Commit-Queue: Anunoy Ghosh <anunoy@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1767924}
+
+(cherry picked from commit 86185c7c1b0c3262599ab6838a2450977b034fd4)
+
+Bug: 599822953,587321936
+Change-Id: Iadcbe61f6e59ef358be879810bcc221edc1d603a
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/9036095
+Reviewed-by: Kelvin Jiang <kelvinjiang@chromium.org>
+Commit-Queue: Andrea Orru <andreaorru@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2797}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../content_settings_apitest.cc               | 131 ++++++++++++++++++
+ .../extensions/extension_bindings_apitest.cc  |  64 +++++++++
+ .../extensions/extension_dom_apitest.cc       | 119 ++++++++++++++++
+ .../content-script.js                         |   3 +-
+ extensions/renderer/api/dom_hooks_delegate.cc |  44 +++---
+ extensions/renderer/content_setting.cc        |   4 +-
+ extensions/renderer/get_script_context.cc     |  12 +-
+ extensions/renderer/get_script_context.h      |   8 +-
+ extensions/renderer/module_system.cc          |   4 +-
+ .../renderer/object_backed_native_handler.cc  |   4 +-
+ extensions/renderer/script_context.cc         |  28 ++--
+ extensions/renderer/script_context.h          |   7 +-
+ extensions/renderer/script_context_set.cc     |  23 ++-
+ extensions/renderer/script_context_set.h      |  15 +-
+ .../renderer/script_context_set_unittest.cc   |  86 +++++++++++-
+ .../renderer/v8_context_native_handler.cc     |  21 ++-
+ 16 files changed, 513 insertions(+), 60 deletions(-)
+
+diff --git a/chrome/browser/extensions/api/content_settings/content_settings_apitest.cc b/chrome/browser/extensions/api/content_settings/content_settings_apitest.cc
+index 4f0c5d81..c04b4ae7 100644
+--- a/chrome/browser/extensions/api/content_settings/content_settings_apitest.cc
++++ b/chrome/browser/extensions/api/content_settings/content_settings_apitest.cc
+@@ -3,6 +3,9 @@
+ // found in the LICENSE file.
+ 
+ #include <memory>
++#include <string>
++#include <utility>
++#include <vector>
+ 
+ #include "base/files/file_util.h"
+ #include "base/functional/bind.h"
+@@ -10,6 +13,8 @@
+ #include "base/location.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/path_service.h"
++#include "base/run_loop.h"
++#include "base/scoped_observation.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/task/single_thread_task_runner.h"
+ #include "base/test/metrics/histogram_tester.h"
+@@ -32,6 +37,11 @@
+ #include "components/content_settings/core/common/content_settings.h"
+ #include "components/permissions/permission_manager.h"
+ #include "components/prefs/pref_service.h"
++#include "content/public/browser/console_message.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/render_process_host.h"
++#include "content/public/browser/service_worker_context.h"
++#include "content/public/browser/service_worker_context_observer.h"
+ #include "content/public/common/content_switches.h"
+ #include "content/public/common/webplugininfo.h"
+ #include "content/public/test/browser_test.h"
+@@ -41,11 +51,16 @@
+ #include "extensions/browser/extension_registrar.h"
+ #include "extensions/browser/extension_registry.h"
+ #include "extensions/browser/process_manager.h"
++#include "extensions/browser/service_worker/service_worker_test_utils.h"
++#include "extensions/browser/service_worker/worker_id.h"
+ #include "extensions/browser/test_extension_registry_observer.h"
+ #include "extensions/common/extension_features.h"
++#include "extensions/test/extension_test_message_listener.h"
++#include "extensions/test/result_catcher.h"
+ #include "extensions/test/test_extension_dir.h"
+ #include "net/base/schemeful_site.h"
+ #include "net/dns/mock_host_resolver.h"
++#include "third_party/blink/public/mojom/devtools/console_message.mojom-shared.h"
+ 
+ #if !BUILDFLAG(IS_ANDROID)
+ #include "components/keep_alive_registry/keep_alive_types.h"
+@@ -459,6 +474,122 @@ IN_PROC_BROWSER_TEST_F(ExtensionContentSettingsApiTest, ConsoleErrorTest) {
+ }
+ #endif  // BUILDFLAG(ENABLE_PLUGINS)
+ 
++// Ensures that calling a deprecated content setting (`plugins`) from an MV3
++// service worker does not access the main-thread `ScriptContextSet` (protected
++// by `CHECK`s) while an extension page is loaded in the same renderer process.
++// The call returns the fixed `block` value that deprecated `plugins` settings
++// always report and logs the deprecation warning on the worker, which proves
++// the worker performed the lookup. Regression test for crbug.com/587321936.
++IN_PROC_BROWSER_TEST_F(ExtensionContentSettingsApiTest,
++                       DeprecatedSettingInServiceWorker) {
++  // TODO(crbug.com/595301857): Deduplicate with `ConsoleMessageObserver` in
++  // `chrome/browser/extensions/service_worker_apitest.cc` (e.g., move to
++  // `service_worker_test_utils`).
++  class ServiceWorkerConsoleObserver
++      : public content::ServiceWorkerContextObserver {
++   public:
++    ServiceWorkerConsoleObserver(content::BrowserContext* browser_context,
++                                 std::u16string expected_message)
++        : expected_message_(std::move(expected_message)) {
++      scoped_observation_.Observe(
++          service_worker_test_utils::GetServiceWorkerContext(browser_context));
++    }
++
++    ServiceWorkerConsoleObserver(const ServiceWorkerConsoleObserver&) = delete;
++    ServiceWorkerConsoleObserver& operator=(
++        const ServiceWorkerConsoleObserver&) = delete;
++    ~ServiceWorkerConsoleObserver() override = default;
++
++    void Wait() { run_loop_.Run(); }
++
++    blink::mojom::ConsoleMessageLevel message_level() const {
++      return message_level_;
++    }
++
++   private:
++    void OnReportConsoleMessage(
++        int64_t version_id,
++        const GURL& scope,
++        const content::ConsoleMessage& message) override {
++      if (message.message != expected_message_) {
++        return;
++      }
++      message_level_ = message.message_level;
++      scoped_observation_.Reset();
++      run_loop_.Quit();
++    }
++
++    std::u16string expected_message_;
++    blink::mojom::ConsoleMessageLevel message_level_ =
++        blink::mojom::ConsoleMessageLevel::kInfo;
++    base::RunLoop run_loop_;
++    base::ScopedObservation<content::ServiceWorkerContext,
++                            content::ServiceWorkerContextObserver>
++        scoped_observation_{this};
++  };
++
++  static constexpr char kManifest[] =
++      R"({
++           "name": "MV3 Deprecated ContentSetting",
++           "version": "0.1",
++           "manifest_version": 3,
++           "permissions": ["contentSettings"],
++           "background": {"service_worker": "background.js"}
++         })";
++  static constexpr char kBackgroundJs[] =
++      R"(
++         chrome.test.sendMessage('ready', () => {
++           chrome.contentSettings.plugins.get(
++               {primaryUrl: 'https://example.com/'},
++               (details) => {
++                 chrome.test.assertNoLastError();
++                 chrome.test.assertEq({setting: 'block'}, details);
++                 chrome.test.notifyPass();
++               });
++         });
++       )";
++
++  TestExtensionDir test_dir;
++  test_dir.WriteManifest(kManifest);
++  test_dir.WriteFile(FILE_PATH_LITERAL("background.js"), kBackgroundJs);
++  test_dir.WriteFile(
++      FILE_PATH_LITERAL("page.html"),
++      "<!doctype html><html><body><script src=\"page.js\"></script>"
++      "</body></html>");
++  test_dir.WriteFile(FILE_PATH_LITERAL("page.js"), "window.loaded = true;");
++
++  ServiceWorkerConsoleObserver console_observer(
++      profile(), u"contentSettings.plugins is deprecated.");
++  ExtensionTestMessageListener ready_listener("ready",
++                                              ReplyBehavior::kWillReply);
++  ResultCatcher catcher;
++
++  const Extension* extension = LoadExtension(test_dir.UnpackedPath());
++  ASSERT_TRUE(extension);
++  ASSERT_TRUE(ready_listener.WaitUntilSatisfied());
++
++  // Load an extension page with script so the main thread's `ScriptContextSet`
++  // is populated in the same renderer process as the active service worker.
++  content::WebContents* web_contents = GetActiveWebContents();
++  ASSERT_TRUE(
++      NavigateToURL(web_contents, extension->GetResourceURL("page.html")));
++  ASSERT_EQ(true, content::EvalJs(web_contents, "window.loaded"));
++
++  std::vector<WorkerId> service_workers =
++      ProcessManager::Get(profile())->GetServiceWorkersForExtension(
++          extension->id());
++  ASSERT_EQ(1u, service_workers.size());
++  ASSERT_EQ(
++      content::RenderProcessHost::FromID(service_workers[0].render_process_id),
++      web_contents->GetPrimaryMainFrame()->GetProcess());
++
++  ready_listener.Reply("go");
++  EXPECT_TRUE(catcher.GetNextResult()) << catcher.message();
++  console_observer.Wait();
++  EXPECT_EQ(blink::mojom::ConsoleMessageLevel::kWarning,
++            console_observer.message_level());
++}
++
+ class ImageContentSettingApiTest : public ExtensionApiTest {
+  public:
+   void LoadImageContentSettingExtension() {
+diff --git a/chrome/browser/extensions/extension_bindings_apitest.cc b/chrome/browser/extensions/extension_bindings_apitest.cc
+index a660340b..aa7abd25 100644
+--- a/chrome/browser/extensions/extension_bindings_apitest.cc
++++ b/chrome/browser/extensions/extension_bindings_apitest.cc
+@@ -4,6 +4,8 @@
+ 
+ // Contains holistic tests of the bindings infrastructure
+ 
++#include <vector>
++
+ #include "base/run_loop.h"
+ #include "base/test/scoped_feature_list.h"
+ #include "build/build_config.h"
+@@ -13,6 +15,7 @@
+ #include "components/sessions/content/session_tab_helper.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/render_process_host.h"
+ #include "content/public/browser/render_view_host.h"
+ #include "content/public/common/content_features.h"
+ #include "content/public/test/browser_test.h"
+@@ -22,6 +25,7 @@
+ #include "extensions/browser/event_router.h"
+ #include "extensions/browser/extension_host.h"
+ #include "extensions/browser/process_manager.h"
++#include "extensions/browser/service_worker/worker_id.h"
+ #include "extensions/buildflags/buildflags.h"
+ #include "extensions/test/extension_test_message_listener.h"
+ #include "extensions/test/result_catcher.h"
+@@ -187,6 +191,66 @@ IN_PROC_BROWSER_TEST_F(ExtensionBindingsApiTest, ModuleSystem) {
+   ASSERT_TRUE(RunExtensionTest("bindings/module_system")) << message_;
+ }
+ 
++// Ensures that `chrome.test.getModuleSystem()` works in an MV3 service worker
++// without accessing the main-thread `ScriptContextSet` (protected by `CHECK`s)
++// while an extension page is loaded in the same renderer process. Regression
++// test for crbug.com/587321936.
++IN_PROC_BROWSER_TEST_F(ExtensionBindingsApiTest, ModuleSystemInServiceWorker) {
++  static constexpr char kManifest[] =
++      R"({
++           "name": "MV3 ModuleSystem Service Worker",
++           "version": "0.1",
++           "manifest_version": 3,
++           "background": {"service_worker": "background.js"}
++         })";
++  static constexpr char kBackgroundJs[] =
++      R"(
++         chrome.test.sendMessage('ready', () => {
++           chrome.test.assertTrue(
++               chrome.test.getModuleSystem(self) instanceof Object);
++           // Objects created in `V8SchemaRegistry`'s internal context have no
++           // associated `ScriptContext`.
++           chrome.test.assertEq(
++               undefined,
++               chrome.test.getModuleSystem(chrome.test.getApiDefinitions()));
++           chrome.test.notifyPass();
++         });
++       )";
++
++  TestExtensionDir test_dir;
++  test_dir.WriteManifest(kManifest);
++  test_dir.WriteFile(FILE_PATH_LITERAL("background.js"), kBackgroundJs);
++  test_dir.WriteFile(
++      FILE_PATH_LITERAL("page.html"),
++      "<!doctype html><html><body><script src=\"page.js\"></script>"
++      "</body></html>");
++  test_dir.WriteFile(FILE_PATH_LITERAL("page.js"), "window.loaded = true;");
++
++  ExtensionTestMessageListener ready_listener("ready",
++                                              ReplyBehavior::kWillReply);
++  ResultCatcher catcher;
++
++  const Extension* extension = LoadExtension(test_dir.UnpackedPath());
++  ASSERT_TRUE(extension);
++  ASSERT_TRUE(ready_listener.WaitUntilSatisfied());
++
++  content::WebContents* web_contents = GetActiveWebContents();
++  ASSERT_TRUE(
++      NavigateToURL(web_contents, extension->GetResourceURL("page.html")));
++  ASSERT_EQ(true, content::EvalJs(web_contents, "window.loaded"));
++
++  std::vector<WorkerId> service_workers =
++      ProcessManager::Get(profile())->GetServiceWorkersForExtension(
++          extension->id());
++  ASSERT_EQ(1u, service_workers.size());
++  ASSERT_EQ(
++      content::RenderProcessHost::FromID(service_workers[0].render_process_id),
++      web_contents->GetPrimaryMainFrame()->GetProcess());
++
++  ready_listener.Reply("go");
++  EXPECT_TRUE(catcher.GetNextResult()) << catcher.message();
++}
++
+ IN_PROC_BROWSER_TEST_F(ExtensionBindingsApiTest, NoExportOverriding) {
+   // We need to create runtime bindings in the web page. An extension that's
+   // externally connectable will do that for us.
+diff --git a/chrome/browser/extensions/extension_dom_apitest.cc b/chrome/browser/extensions/extension_dom_apitest.cc
+index 8bd43867..789aeaaa 100644
+--- a/chrome/browser/extensions/extension_dom_apitest.cc
++++ b/chrome/browser/extensions/extension_dom_apitest.cc
+@@ -2,11 +2,20 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include <vector>
++
+ #include "chrome/browser/extensions/extension_apitest.h"
++#include "chrome/browser/profiles/profile.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/render_process_host.h"
+ #include "content/public/test/browser_test.h"
+ #include "content/public/test/browser_test_utils.h"
++#include "extensions/browser/process_manager.h"
++#include "extensions/browser/service_worker/worker_id.h"
+ #include "extensions/buildflags/buildflags.h"
++#include "extensions/test/extension_test_message_listener.h"
+ #include "extensions/test/result_catcher.h"
++#include "extensions/test/test_extension_dir.h"
+ 
+ static_assert(BUILDFLAG(ENABLE_EXTENSIONS_CORE));
+ 
+@@ -40,4 +49,114 @@ IN_PROC_BROWSER_TEST_F(ExtensionApiTest,
+       << message_;
+ }
+ 
++// Ensures that calling `chrome.dom.openOrClosedShadowRoot()` from an MV3
++// service worker does not access the main-thread `ScriptContextSet` (protected
++// by `CHECK`s) while an extension page is loaded in the same renderer process,
++// and returns `null`. Regression test for crbug.com/587321936.
++IN_PROC_BROWSER_TEST_F(ExtensionApiTest,
++                       OpenOrClosedShadowRootInServiceWorker) {
++  static constexpr char kManifest[] =
++      R"({
++           "name": "MV3 DOM API Service Worker",
++           "version": "0.1",
++           "manifest_version": 3,
++           "background": {"service_worker": "background.js"}
++         })";
++  static constexpr char kBackgroundJs[] =
++      R"(
++         chrome.test.sendMessage('ready', () => {
++           const result = chrome.dom.openOrClosedShadowRoot(
++               new (class HTMLElement {})());
++           chrome.test.assertEq(null, result);
++           chrome.test.notifyPass();
++         });
++       )";
++
++  TestExtensionDir test_dir;
++  test_dir.WriteManifest(kManifest);
++  test_dir.WriteFile(FILE_PATH_LITERAL("background.js"), kBackgroundJs);
++  test_dir.WriteFile(
++      FILE_PATH_LITERAL("page.html"),
++      "<!doctype html><html><body><script src=\"page.js\"></script>"
++      "</body></html>");
++  test_dir.WriteFile(FILE_PATH_LITERAL("page.js"), "window.loaded = true;");
++
++  ExtensionTestMessageListener ready_listener("ready",
++                                              ReplyBehavior::kWillReply);
++  ResultCatcher catcher;
++
++  const Extension* extension = LoadExtension(test_dir.UnpackedPath());
++  ASSERT_TRUE(extension);
++  ASSERT_TRUE(ready_listener.WaitUntilSatisfied());
++
++  // Load an extension page with script so the main thread's `ScriptContextSet`
++  // is populated in the same renderer process as the active service worker.
++  content::WebContents* web_contents = GetActiveWebContents();
++  ASSERT_TRUE(
++      NavigateToURL(web_contents, extension->GetResourceURL("page.html")));
++  ASSERT_EQ(true, content::EvalJs(web_contents, "window.loaded"));
++
++  std::vector<WorkerId> service_workers =
++      ProcessManager::Get(profile())->GetServiceWorkersForExtension(
++          extension->id());
++  ASSERT_EQ(1u, service_workers.size());
++  ASSERT_EQ(
++      content::RenderProcessHost::FromID(service_workers[0].render_process_id),
++      web_contents->GetPrimaryMainFrame()->GetProcess());
++
++  ready_listener.Reply("go");
++  EXPECT_TRUE(catcher.GetNextResult()) << catcher.message();
++}
++
++// Ensures that `chrome.dom.openOrClosedShadowRoot()` handles context
++// invalidation occurring synchronously during argument parsing. Regression test
++// for crbug.com/587321936.
++IN_PROC_BROWSER_TEST_F(ExtensionApiTest,
++                       OpenOrClosedShadowRootContextInvalidated) {
++  static constexpr char kManifest[] =
++      R"({
++           "name": "MV3 DOM API Context Invalidation",
++           "version": "0.1",
++           "manifest_version": 3
++         })";
++  static constexpr char kPageJs[] =
++      R"(
++         const iframe = document.createElement('iframe');
++         iframe.src = 'frame.html';
++         iframe.onload = () => {
++           const openShadowRoot =
++               iframe.contentWindow.chrome.dom.openOrClosedShadowRoot;
++           class HTMLElement {}
++           const fakeElement = new Proxy(new HTMLElement(), {
++             ownKeys() {
++               iframe.remove();
++               return [];
++             },
++           });
++           const result = openShadowRoot(fakeElement);
++           chrome.test.assertEq(undefined, result);
++           chrome.test.notifyPass();
++         };
++         document.body.appendChild(iframe);
++       )";
++
++  TestExtensionDir test_dir;
++  test_dir.WriteManifest(kManifest);
++  test_dir.WriteFile(
++      FILE_PATH_LITERAL("page.html"),
++      "<!doctype html><html><body><script src=\"page.js\"></script>"
++      "</body></html>");
++  test_dir.WriteFile(FILE_PATH_LITERAL("page.js"), kPageJs);
++  test_dir.WriteFile(FILE_PATH_LITERAL("frame.html"),
++                     "<!doctype html><html><body></body></html>");
++
++  ResultCatcher catcher;
++  const Extension* extension = LoadExtension(test_dir.UnpackedPath());
++  ASSERT_TRUE(extension);
++
++  ASSERT_TRUE(NavigateToURL(GetActiveWebContents(),
++                            extension->GetResourceURL("page.html")));
++  EXPECT_TRUE(catcher.GetNextResult()) << catcher.message();
++}
++
+ }  // namespace extensions
+diff --git a/chrome/test/data/extensions/api_test/dom/closed_shadow_root_from_content_script/content-script.js b/chrome/test/data/extensions/api_test/dom/closed_shadow_root_from_content_script/content-script.js
+index ff352aba..4d5a1f90 100644
+--- a/chrome/test/data/extensions/api_test/dom/closed_shadow_root_from_content_script/content-script.js
++++ b/chrome/test/data/extensions/api_test/dom/closed_shadow_root_from_content_script/content-script.js
+@@ -12,6 +12,7 @@ chrome.test.runTests([function() {
+       chrome.dom.openOrClosedShadowRoot.bind(null, /* element */ new Object()),
+       /* expectedError */
+       'Error in invocation of dom.openOrClosedShadowRoot(HTMLElement ' +
+-          'element): ');
++          'element): Error at parameter \'element\': Value must be an ' +
++          'instance of HTMLElement.');
+   chrome.test.succeed();
+ }]);
+diff --git a/extensions/renderer/api/dom_hooks_delegate.cc b/extensions/renderer/api/dom_hooks_delegate.cc
+index 04671c34..eb7abccc 100644
+--- a/extensions/renderer/api/dom_hooks_delegate.cc
++++ b/extensions/renderer/api/dom_hooks_delegate.cc
+@@ -4,13 +4,18 @@
+ 
+ #include "extensions/renderer/api/dom_hooks_delegate.h"
+ 
+-#include <memory>
++#include <utility>
+ 
++#include "base/check.h"
++#include "base/notreached.h"
++#include "extensions/renderer/bindings/api_binding_util.h"
+ #include "extensions/renderer/bindings/api_signature.h"
+-#include "extensions/renderer/dispatcher.h"
++#include "extensions/renderer/get_script_context.h"
+ #include "extensions/renderer/script_context.h"
++#include "extensions/renderer/worker_thread_util.h"
+ #include "third_party/blink/public/web/web_element.h"
+ #include "v8/include/v8-exception.h"
++#include "v8/include/v8-isolate.h"
+ #include "v8/include/v8-primitive.h"
+ 
+ namespace extensions {
+@@ -26,28 +31,27 @@ APIBindingHooks::RequestResult DOMHooksDelegate::HandleRequest(
+     const APITypeReferenceMap& refs) {
+   using RequestResult = APIBindingHooks::RequestResult;
+ 
+-  v8::Isolate* isolate = v8::Isolate::GetCurrent();
+-  v8::TryCatch try_catch(isolate);
++  v8::TryCatch try_catch(v8::Isolate::GetCurrent());
+   APISignature::V8ParseResult parse_result =
+       signature->ParseArgumentsToV8(context, *arguments, refs);
++  if (!binding::IsContextValid(context)) {
++    return RequestResult(RequestResult::CONTEXT_INVALIDATED);
++  }
++  if (try_catch.HasCaught()) {
++    try_catch.ReThrow();
++    return RequestResult(RequestResult::THROWN);
++  }
+   if (!parse_result.succeeded()) {
+-    if (try_catch.HasCaught()) {
+-      try_catch.ReThrow();
+-      return RequestResult(RequestResult::THROWN);
+-    }
+-    return RequestResult(RequestResult::INVALID_INVOCATION);
++    return RequestResult(std::move(*parse_result.error));
+   }
++  arguments->swap(*parse_result.arguments);
+ 
+-  ScriptContext* script_context =
+-      ScriptContextSet::GetContextByV8Context(context);
+-  DCHECK(script_context);
++  ScriptContext* script_context = GetScriptContextFromV8ContextChecked(context);
+ 
+-  APIBindingHooks::RequestResult result(
+-      APIBindingHooks::RequestResult::HANDLED);
++  RequestResult result(RequestResult::HANDLED);
+   if (method_name == "dom.openOrClosedShadowRoot") {
+-    DCHECK(parse_result.arguments.has_value());
+-    result.return_value =
+-        OpenOrClosedShadowRoot(script_context, *parse_result.arguments);
++    CHECK(!arguments->empty());
++    result.return_value = OpenOrClosedShadowRoot(script_context, *arguments);
+   } else {
+     NOTREACHED();
+   }
+@@ -61,6 +65,12 @@ v8::Local<v8::Value> DOMHooksDelegate::OpenOrClosedShadowRoot(
+   DCHECK(script_context->extension());
+   DCHECK(parsed_arguments[0]->IsObject());
+ 
++  // DOM nodes (and `blink::WebElement`/`blink::WebNode`) only exist on the main
++  // thread.
++  if (worker_thread_util::IsWorkerThread()) {
++    return v8::Null(script_context->isolate());
++  }
++
+   blink::WebElement element = blink::WebElement::FromV8Value(
+       script_context->isolate(), parsed_arguments[0]);
+   if (element.IsNull())
+diff --git a/extensions/renderer/content_setting.cc b/extensions/renderer/content_setting.cc
+index 420c4bce..1a742458 100644
+--- a/extensions/renderer/content_setting.cc
++++ b/extensions/renderer/content_setting.cc
+@@ -18,7 +18,7 @@
+ #include "extensions/renderer/bindings/binding_access_checker.h"
+ #include "extensions/renderer/bindings/js_runner.h"
+ #include "extensions/renderer/console.h"
+-#include "extensions/renderer/script_context_set.h"
++#include "extensions/renderer/get_script_context.h"
+ #include "gin/arguments.h"
+ #include "gin/object_template_builder.h"
+ #include "third_party/blink/public/mojom/devtools/console_message.mojom.h"
+@@ -172,7 +172,7 @@ void ContentSetting::HandleFunction(const std::string& method_name,
+   }
+ 
+   if (IsDeprecated(pref_name_)) {
+-    console::AddMessage(ScriptContextSet::GetContextByV8Context(context),
++    console::AddMessage(GetScriptContextFromV8Context(context),
+                         blink::mojom::ConsoleMessageLevel::kWarning,
+                         base::StringPrintf("contentSettings.%s is deprecated.",
+                                            pref_name_.c_str()));
+diff --git a/extensions/renderer/get_script_context.cc b/extensions/renderer/get_script_context.cc
+index 3d0ad1e0..13aa50d0 100644
+--- a/extensions/renderer/get_script_context.cc
++++ b/extensions/renderer/get_script_context.cc
+@@ -13,10 +13,16 @@
+ namespace extensions {
+ 
+ ScriptContext* GetScriptContextFromV8Context(v8::Local<v8::Context> context) {
++  if (worker_thread_util::IsWorkerThread()) {
++    ScriptContext* script_context = WorkerThreadDispatcher::GetScriptContext();
++    if (!script_context || context.IsEmpty() ||
++        script_context->v8_context() != context) {
++      return nullptr;
++    }
++    return script_context;
++  }
+   ScriptContext* script_context =
+-      worker_thread_util::IsWorkerThread()
+-          ? WorkerThreadDispatcher::GetScriptContext()
+-          : ScriptContextSet::GetContextByV8Context(context);
++      ScriptContextSet::GetContextByV8Context(context);
+   DCHECK(!script_context || script_context->v8_context() == context);
+   return script_context;
+ }
+diff --git a/extensions/renderer/get_script_context.h b/extensions/renderer/get_script_context.h
+index 99f2b9d9..965a0694 100644
+--- a/extensions/renderer/get_script_context.h
++++ b/extensions/renderer/get_script_context.h
+@@ -10,15 +10,11 @@
+ namespace extensions {
+ class ScriptContext;
+ 
+-// TODO(devlin): This is a very random place for these. But there's not really
+-// a better one - ScriptContextSet is (currently) thread-agnostic, and it'd be
+-// nice to avoid changing that.
+-
+-// Returns the ScriptContext associated with the given v8::Context. This is
++// Returns the `ScriptContext` associated with the given `v8::Context`. This is
+ // designed to work for both main thread and worker thread contexts.
+ ScriptContext* GetScriptContextFromV8Context(v8::Local<v8::Context> context);
+ 
+-// Same as above, but CHECK()s the result before returning.
++// Same as above, but `CHECK()`s the result before returning.
+ ScriptContext* GetScriptContextFromV8ContextChecked(
+     v8::Local<v8::Context> context);
+ 
+diff --git a/extensions/renderer/module_system.cc b/extensions/renderer/module_system.cc
+index 41073414..da1d2858 100644
+--- a/extensions/renderer/module_system.cc
++++ b/extensions/renderer/module_system.cc
+@@ -15,10 +15,10 @@
+ #include "extensions/common/extension.h"
+ #include "extensions/common/mojom/context_type.mojom.h"
+ #include "extensions/renderer/console.h"
++#include "extensions/renderer/get_script_context.h"
+ #include "extensions/renderer/renderer_extension_registry.h"
+ #include "extensions/renderer/safe_builtins.h"
+ #include "extensions/renderer/script_context.h"
+-#include "extensions/renderer/script_context_set.h"
+ #include "extensions/renderer/source_map.h"
+ #include "extensions/renderer/v8_helpers.h"
+ #include "gin/converter.h"
+@@ -89,7 +89,7 @@ void Fatal(ScriptContext* context, const std::string& message) {
+ 
+ void Warn(v8::Isolate* isolate, const std::string& message) {
+   ScriptContext* script_context =
+-      ScriptContextSet::GetContextByV8Context(isolate->GetCurrentContext());
++      GetScriptContextFromV8Context(isolate->GetCurrentContext());
+   console::AddMessage(script_context,
+                       blink::mojom::ConsoleMessageLevel::kWarning, message);
+ }
+diff --git a/extensions/renderer/object_backed_native_handler.cc b/extensions/renderer/object_backed_native_handler.cc
+index ff7fb0b1..dd3542ee 100644
+--- a/extensions/renderer/object_backed_native_handler.cc
++++ b/extensions/renderer/object_backed_native_handler.cc
+@@ -12,6 +12,7 @@
+ #include "content/public/renderer/worker_thread.h"
+ #include "extensions/common/extension_api.h"
+ #include "extensions/renderer/console.h"
++#include "extensions/renderer/get_script_context.h"
+ #include "extensions/renderer/module_system.h"
+ #include "extensions/renderer/script_context.h"
+ #include "extensions/renderer/script_context_set.h"
+@@ -125,8 +126,7 @@ void ObjectBackedNativeHandler::Router(
+       handler_function_value->IsUndefined() ||
+       !GetPrivate(context, data, kFeatureName, &feature_name_value) ||
+       !feature_name_value->IsString()) {
+-    ScriptContext* script_context =
+-        ScriptContextSet::GetContextByV8Context(context);
++    ScriptContext* script_context = GetScriptContextFromV8Context(context);
+     console::AddMessage(script_context,
+                         blink::mojom::ConsoleMessageLevel::kError,
+                         "Extension view no longer exists");
+diff --git a/extensions/renderer/script_context.cc b/extensions/renderer/script_context.cc
+index 42c7d1c1..c8bf68d3 100644
+--- a/extensions/renderer/script_context.cc
++++ b/extensions/renderer/script_context.cc
+@@ -188,7 +188,7 @@ void ScriptContext::SetModuleSystem(
+ }
+ 
+ void ScriptContext::Invalidate() {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   CHECK(is_valid_);
+   is_valid_ = false;
+ 
+@@ -212,7 +212,7 @@ void ScriptContext::Invalidate() {
+ }
+ 
+ void ScriptContext::AddInvalidationObserver(base::OnceClosure observer) {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   // `Invalidate()` assumes that an `observer` is not added while it's notifying
+   // observers so let's be sure of that.
+   DCHECK(is_valid_);
+@@ -220,12 +220,12 @@ void ScriptContext::AddInvalidationObserver(base::OnceClosure observer) {
+ }
+ 
+ const std::string& ScriptContext::GetExtensionID() const {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   return extension_.get() ? extension_->id() : base::EmptyString();
+ }
+ 
+ content::RenderFrame* ScriptContext::GetRenderFrame() const {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   if (web_frame_)
+     return content::RenderFrame::FromWebFrame(web_frame_);
+   return nullptr;
+@@ -242,7 +242,7 @@ void ScriptContext::SafeCallFunction(
+     int argc,
+     v8::Local<v8::Value> argv[],
+     blink::WebScriptExecutionCallback callback) {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   v8::HandleScope handle_scope(isolate());
+   v8::Context::Scope scope(v8_context());
+   v8::MicrotasksScope microtasks(isolate(), v8_context()->GetMicrotaskQueue(),
+@@ -277,7 +277,7 @@ Feature::Availability ScriptContext::GetAvailability(
+ Feature::Availability ScriptContext::GetAvailability(
+     std::string_view api_name,
+     CheckAliasStatus check_alias) {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+ 
+   // Special case #1: The `test` API depends on this being run in a test, in
+   // which case the kTestType switch is appended.
+@@ -337,12 +337,12 @@ Feature::Availability ScriptContext::GetAvailability(
+ }
+ 
+ std::string_view ScriptContext::GetContextTypeDescription() const {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   return GetContextTypeDescriptionString(context_type_);
+ }
+ 
+ std::string_view ScriptContext::GetEffectiveContextTypeDescription() const {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   return GetContextTypeDescriptionString(effective_context_type_);
+ }
+ 
+@@ -359,7 +359,7 @@ bool ScriptContext::IsForServiceWorker() const {
+ bool ScriptContext::IsAnyFeatureAvailableToContext(
+     const Feature& api,
+     CheckAliasStatus check_alias) {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   if (web_frame()) {
+     return ExtensionAPI::GetSharedInstance()->IsAnyFeatureAvailableToContext(
+         api, extension(), context_type(),
+@@ -438,7 +438,7 @@ GURL ScriptContext::GetEffectiveDocumentURLForInjection(
+ // Grants a set of content capabilities to this context.
+ 
+ bool ScriptContext::HasAPIPermission(mojom::APIPermissionID permission) const {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   if (effective_extension_.get()) {
+     return effective_extension_->permissions_data()->HasAPIPermission(
+         permission);
+@@ -453,7 +453,7 @@ bool ScriptContext::HasAPIPermission(mojom::APIPermissionID permission) const {
+ }
+ 
+ bool ScriptContext::HasAccessOrThrowError(const std::string& name) {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   // Theoretically[1] we could end up with bindings being injected into
+   // sandboxed frames, for example content scripts. Don't let them execute API
+   // functions.
+@@ -490,7 +490,7 @@ bool ScriptContext::HasAccessOrThrowError(const std::string& name) {
+ }
+ 
+ std::string ScriptContext::GetDebugString() const {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   return base::StringPrintf(
+       "  extension id:           %s\n"
+       "  frame:                  %p\n"
+@@ -506,7 +506,7 @@ std::string ScriptContext::GetDebugString() const {
+ }
+ 
+ std::string ScriptContext::GetStackTraceAsString() const {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   v8::Local<v8::StackTrace> stack_trace =
+       v8::StackTrace::CurrentStackTrace(isolate(), 10);
+   if (stack_trace.IsEmpty() || stack_trace->GetFrameCount() == 0) {
+@@ -564,7 +564,7 @@ v8::Local<v8::Value> ScriptContext::RunScript(
+     v8::Local<v8::String> code,
+     RunScriptExceptionHandler exception_handler,
+     v8::ScriptCompiler::NoCacheReason no_cache_reason) {
+-  DCHECK(thread_checker_.CalledOnValidThread());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   v8::EscapableHandleScope handle_scope(isolate());
+   v8::Context::Scope context_scope(v8_context());
+ 
+diff --git a/extensions/renderer/script_context.h b/extensions/renderer/script_context.h
+index 76e382ac..c72e1fbf 100644
+--- a/extensions/renderer/script_context.h
++++ b/extensions/renderer/script_context.h
+@@ -92,6 +92,7 @@ class ScriptContext {
+   bool is_valid() const { return is_valid_; }
+ 
+   v8::Local<v8::Context> v8_context() const {
++    DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+     return v8::Local<v8::Context>::New(isolate_, v8_context_);
+   }
+ 
+@@ -339,6 +340,10 @@ class ScriptContext {
+   // during initialization (via `ScriptContext::isolate()`).
+   raw_ptr<v8::Isolate> isolate_;
+ 
++  // Must be declared before `safe_builtins_` because `safe_builtins_` calls
++  // `ScriptContext::v8_context()` during initialization.
++  THREAD_CHECKER(thread_checker_);
++
+   // Contains safe copies of builtin objects like Function.prototype.
+   SafeBuiltins safe_builtins_;
+ 
+@@ -357,8 +362,6 @@ class ScriptContext {
+ 
+   // A counter to generate unique IDs. IDs must start at 1.
+   int32_t id_counter = 1;
+-
+-  base::ThreadChecker thread_checker_;
+ };
+ 
+ }  // namespace extensions
+diff --git a/extensions/renderer/script_context_set.cc b/extensions/renderer/script_context_set.cc
+index 3fca3847..4be265b6 100644
+--- a/extensions/renderer/script_context_set.cc
++++ b/extensions/renderer/script_context_set.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "extensions/renderer/script_context_set.h"
+ 
++#include "base/check_op.h"
+ #include "base/compiler_specific.h"
+ #include "base/functional/bind.h"
+ #include "base/location.h"
+@@ -34,9 +35,11 @@
+ namespace extensions {
+ 
+ namespace {
+-// There is only ever one instance of the ScriptContextSet.
+-ScriptContextSet* g_context_set = nullptr;
+-}
++// There is only ever one instance of `ScriptContextSet`, owned by the
++// renderer main thread. Stored in thread-local storage so non-main threads can
++// never observe the main thread's instance.
++constinit thread_local ScriptContextSet* g_context_set = nullptr;
++}  // namespace
+ 
+ ScriptContextSet::ScriptContextSet(ExtensionIdSet* active_extension_ids)
+     : active_extension_ids_(active_extension_ids) {
+@@ -45,6 +48,7 @@ ScriptContextSet::ScriptContextSet(ExtensionIdSet* active_extension_ids)
+ }
+ 
+ ScriptContextSet::~ScriptContextSet() {
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   g_context_set = nullptr;
+ }
+ 
+@@ -53,6 +57,7 @@ ScriptContext* ScriptContextSet::Register(
+     const v8::Local<v8::Context>& v8_context,
+     int32_t world_id,
+     bool is_webview) {
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   const Extension* extension =
+       GetExtensionFromFrameAndWorld(frame, world_id, false);
+   const Extension* effective_extension =
+@@ -106,6 +111,7 @@ ScriptContext* ScriptContextSet::Register(
+ }
+ 
+ void ScriptContextSet::Remove(ScriptContext* context) {
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   if (contexts_.erase(context)) {
+     context->Invalidate();
+     base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
+@@ -114,6 +120,8 @@ void ScriptContextSet::Remove(ScriptContext* context) {
+ }
+ 
+ ScriptContext* ScriptContextSet::GetCurrent() const {
++  CHECK_EQ(kMainThreadId, content::WorkerThread::GetCurrentId());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
+   if (!isolate) [[unlikely]] {
+     return nullptr;
+@@ -124,6 +132,8 @@ ScriptContext* ScriptContextSet::GetCurrent() const {
+ 
+ ScriptContext* ScriptContextSet::GetByV8Context(
+     const v8::Local<v8::Context>& v8_context) const {
++  CHECK_EQ(kMainThreadId, content::WorkerThread::GetCurrentId());
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   for (ScriptContext* script_context : contexts_) {
+     if (script_context->v8_context() == v8_context)
+       return script_context;
+@@ -133,6 +143,7 @@ ScriptContext* ScriptContextSet::GetByV8Context(
+ 
+ ScriptContext* ScriptContextSet::GetContextByObject(
+     const v8::Local<v8::Object>& object) {
++  CHECK_EQ(kMainThreadId, content::WorkerThread::GetCurrentId());
+   v8::Local<v8::Context> context;
+   if (!object->GetCreationContext().ToLocal(&context))
+     return nullptr;
+@@ -141,12 +152,14 @@ ScriptContext* ScriptContextSet::GetContextByObject(
+ 
+ ScriptContext* ScriptContextSet::GetContextByV8Context(
+     const v8::Local<v8::Context>& v8_context) {
++  CHECK_EQ(kMainThreadId, content::WorkerThread::GetCurrentId());
+   // g_context_set can be null in unittests.
+   return g_context_set ? g_context_set->GetByV8Context(v8_context) : nullptr;
+ }
+ 
+ ScriptContext* ScriptContextSet::GetMainWorldContextForFrame(
+     content::RenderFrame* render_frame) {
++  CHECK_EQ(kMainThreadId, content::WorkerThread::GetCurrentId());
+   blink::WebLocalFrame* web_frame = render_frame->GetWebFrame();
+   v8::HandleScope handle_scope(web_frame->GetAgentGroupScheduler()->Isolate());
+   return GetContextByV8Context(web_frame->MainWorldScriptContext());
+@@ -156,6 +169,7 @@ void ScriptContextSet::ForEach(
+     const mojom::HostID& host_id,
+     content::RenderFrame* render_frame,
+     const base::RepeatingCallback<void(ScriptContext*)>& callback) {
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   // We copy the context list, because calling into javascript may modify it
+   // out from under us.
+   std::set<raw_ptr<ScriptContext, SetExperimental>> contexts_copy = contexts_;
+@@ -196,6 +210,7 @@ void ScriptContextSet::ExecuteCallbackWithContext(
+     ScriptContext* context,
+     content::RenderFrame* render_frame,
+     const base::RepeatingCallback<void(ScriptContext*)>& callback) {
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   CHECK(context);
+   content::RenderFrame* context_render_frame = context->GetRenderFrame();
+   if (!render_frame || render_frame == context_render_frame) {
+@@ -204,12 +219,14 @@ void ScriptContextSet::ExecuteCallbackWithContext(
+ }
+ 
+ void ScriptContextSet::OnExtensionUnloaded(const ExtensionId& extension_id) {
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   ScriptContextSetIterable::ForEach(
+       GenerateHostIdFromExtensionId(extension_id),
+       base::BindRepeating(&ScriptContextSet::Remove, base::Unretained(this)));
+ }
+ 
+ void ScriptContextSet::AddForTesting(std::unique_ptr<ScriptContext> context) {
++  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   contexts_.insert(context.release());  // Takes ownership
+ }
+ 
+diff --git a/extensions/renderer/script_context_set.h b/extensions/renderer/script_context_set.h
+index 964a8a2f..e376aca0 100644
+--- a/extensions/renderer/script_context_set.h
++++ b/extensions/renderer/script_context_set.h
+@@ -11,6 +11,7 @@
+ #include <set>
+ 
+ #include "base/memory/raw_ptr.h"
++#include "base/threading/thread_checker.h"
+ #include "extensions/common/extension_id.h"
+ #include "extensions/common/features/feature.h"
+ #include "extensions/common/mojom/context_type.mojom-forward.h"
+@@ -37,6 +38,10 @@ class ScriptContext;
+ // A container of ScriptContexts, responsible for both creating and managing
+ // them.
+ //
++// This class is main-thread-only (owned by the renderer main thread and tied
++// to its V8 isolate). Code that may run on a worker thread must use
++// `GetScriptContextFromV8Context()` or `WorkerScriptContextSet` instead.
++//
+ // Since calling JavaScript within a context can cause any number of contexts
+ // to be created or destroyed, this has additional smarts to help with the set
+ // changing underneath callers.
+@@ -54,7 +59,10 @@ class ScriptContextSet : public ScriptContextSetIterable {
+ 
+   // Returns the number of contexts being tracked by this set.
+   // This may also include invalid contexts. TODO(kalman): Useful?
+-  size_t size() const { return contexts_.size(); }
++  size_t size() const {
++    DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
++    return contexts_.size();
++  }
+ 
+   // Creates and starts managing a new ScriptContext. Ownership is held.
+   // Returns a weak reference to the new ScriptContext.
+@@ -135,7 +143,10 @@ class ScriptContextSet : public ScriptContextSetIterable {
+   raw_ptr<ExtensionIdSet> active_extension_ids_;
+ 
+   // The set of all ScriptContexts we own.
+-  std::set<raw_ptr<ScriptContext, SetExperimental>> contexts_;
++  std::set<raw_ptr<ScriptContext, SetExperimental>> contexts_
++      GUARDED_BY_CONTEXT(thread_checker_);
++
++  THREAD_CHECKER(thread_checker_);
+ };
+ 
+ }  // namespace extensions
+diff --git a/extensions/renderer/script_context_set_unittest.cc b/extensions/renderer/script_context_set_unittest.cc
+index 628c45c8..ac1a0303 100644
+--- a/extensions/renderer/script_context_set_unittest.cc
++++ b/extensions/renderer/script_context_set_unittest.cc
+@@ -2,17 +2,25 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include "extensions/renderer/script_context_set.h"
++
+ #include <vector>
+ 
++#include "base/functional/bind.h"
++#include "base/functional/callback_helpers.h"
++#include "base/location.h"
++#include "base/memory/scoped_refptr.h"
+ #include "base/run_loop.h"
++#include "base/task/single_thread_task_runner.h"
+ #include "base/test/task_environment.h"
++#include "base/threading/thread.h"
+ #include "extensions/common/extension.h"
+ #include "extensions/common/extension_id.h"
+ #include "extensions/common/extension_set.h"
+ #include "extensions/common/features/feature.h"
++#include "extensions/renderer/get_script_context.h"
+ #include "extensions/renderer/scoped_web_frame.h"
+ #include "extensions/renderer/script_context.h"
+-#include "extensions/renderer/script_context_set.h"
+ #include "extensions/renderer/test_extensions_renderer_client.h"
+ #include "gin/public/context_holder.h"
+ #include "gin/public/isolate_holder.h"
+@@ -69,4 +77,80 @@ TEST(ScriptContextSetTest, Lifecycle) {
+   base::RunLoop().RunUntilIdle();
+ }
+ 
++// Ensures that `ScriptContextSet` is isolated to the thread that owns it, so
++// lookups from another thread cannot observe the main thread's
++// `ScriptContextSet` or touch its `ScriptContext`s or V8 isolate. Regression
++// test for crbug.com/587321936.
++TEST(ScriptContextSetTest, GetContextByV8ContextIsolatedByThread) {
++  base::test::TaskEnvironment task_environment;
++  gin::IsolateHolder isolate_holder(task_environment.GetMainThreadTaskRunner(),
++                                    gin::IsolateHolder::IsolateType::kTest);
++  ScopedWebFrame web_frame;
++  TestExtensionsRendererClient extensions_renderer_client;
++
++  v8::Isolate* isolate = web_frame.frame()->GetAgentGroupScheduler()->Isolate();
++  v8::Isolate::Scope isolate_scope(isolate);
++  v8::HandleScope handle_scope(isolate);
++  v8::Local<v8::Context> v8_context = v8::Context::New(isolate);
++  v8::Context::Scope context_scope(v8_context);
++  gin::ContextHolder context_holder(isolate);
++  context_holder.SetContext(v8_context);
++
++  ExtensionIdSet active_extensions;
++  ScriptContextSet context_set(&active_extensions);
++  ScriptContext* context = context_set.Register(
++      web_frame.frame(), v8_context, /*world_id=*/0, /*is_webview=*/false);
++  base::ScopedClosureRunner remove_context(base::BindOnce(
++      [](ScriptContextSet* set, ScriptContext* ctx) {
++        set->Remove(ctx);
++        // Wait for the `DeleteSoon()` task posted by `Remove()` to run.
++        base::RunLoop run_loop;
++        base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
++            FROM_HERE, run_loop.QuitClosure());
++        SCOPED_TRACE("Waiting for DeleteSoon() after ScriptContextSet::Remove");
++        run_loop.Run();
++      },
++      &context_set, context));
++
++  EXPECT_EQ(context, ScriptContextSet::GetContextByV8Context(v8_context));
++  EXPECT_EQ(context, GetScriptContextFromV8Context(v8_context));
++
++  v8::Local<v8::Context> unregistered_context = v8::Context::New(isolate);
++  EXPECT_EQ(nullptr, GetScriptContextFromV8Context(unregistered_context));
++  EXPECT_EQ(nullptr, GetScriptContextFromV8Context(v8::Local<v8::Context>()));
++
++  // Because `g_context_set` is `thread_local`, a background non-worker thread
++  // must not observe the main thread's `ScriptContextSet` or touch its
++  // `ScriptContext`s or V8 isolate.
++  base::Thread background_thread("ScriptContextSetBackgroundThread");
++  ASSERT_TRUE(background_thread.Start());
++  base::RunLoop bg_run_loop;
++  background_thread.task_runner()->PostTaskAndReply(
++      FROM_HERE,
++      base::BindOnce(
++          [](scoped_refptr<base::SingleThreadTaskRunner> task_runner) {
++            gin::IsolateHolder bg_isolate_holder(
++                task_runner, gin::IsolateHolder::IsolateType::kTest);
++            v8::Isolate* bg_isolate = bg_isolate_holder.isolate();
++            v8::Isolate::Scope bg_isolate_scope(bg_isolate);
++            v8::HandleScope bg_handle_scope(bg_isolate);
++            v8::Local<v8::Context> bg_v8_context = v8::Context::New(bg_isolate);
++            v8::Context::Scope bg_context_scope(bg_v8_context);
++            EXPECT_EQ(nullptr,
++                      ScriptContextSet::GetContextByV8Context(bg_v8_context));
++            EXPECT_EQ(nullptr, ScriptContextSet::GetContextByV8Context(
++                                   v8::Local<v8::Context>()));
++            EXPECT_EQ(nullptr, ScriptContextSet::GetContextByObject(
++                                   bg_v8_context->Global()));
++            EXPECT_EQ(nullptr, GetScriptContextFromV8Context(bg_v8_context));
++          },
++          background_thread.task_runner()),
++      bg_run_loop.QuitClosure());
++  {
++    SCOPED_TRACE("Waiting for background thread lookups to complete");
++    bg_run_loop.Run();
++  }
++  background_thread.Stop();
++}
++
+ }  // namespace extensions
+diff --git a/extensions/renderer/v8_context_native_handler.cc b/extensions/renderer/v8_context_native_handler.cc
+index 7bf008b4..4755a7b1 100644
+--- a/extensions/renderer/v8_context_native_handler.cc
++++ b/extensions/renderer/v8_context_native_handler.cc
+@@ -6,9 +6,11 @@
+ 
+ #include "base/functional/bind.h"
+ #include "extensions/common/features/feature.h"
++#include "extensions/renderer/get_script_context.h"
+ #include "extensions/renderer/script_context.h"
+-#include "extensions/renderer/script_context_set.h"
++#include "extensions/renderer/worker_thread_util.h"
+ #include "third_party/blink/public/web/web_local_frame.h"
++#include "v8/include/v8-context.h"
+ #include "v8/include/v8-function-callback.h"
+ #include "v8/include/v8-object.h"
+ #include "v8/include/v8-primitive.h"
+@@ -67,10 +69,19 @@ void V8ContextNativeHandler::GetModuleSystem(
+     const v8::FunctionCallbackInfo<v8::Value>& args) {
+   CHECK_EQ(args.Length(), 1);
+   CHECK(args[0]->IsObject());
+-  ScriptContext* context = ScriptContextSet::GetContextByObject(
+-      v8::Local<v8::Object>::Cast(args[0]));
+-  if (context && blink::WebFrame::ScriptCanAccess(args.GetIsolate(),
+-                                                  context->web_frame())) {
++  v8::Isolate* isolate = args.GetIsolate();
++  v8::Local<v8::Context> v8_context;
++  if (!args[0].As<v8::Object>()->GetCreationContext(isolate).ToLocal(
++          &v8_context)) {
++    return;
++  }
++  ScriptContext* context = GetScriptContextFromV8Context(v8_context);
++  if (!context || !context->is_valid() || !context->module_system()) {
++    return;
++  }
++  if (worker_thread_util::IsWorkerThread() ||
++      (context->web_frame() &&
++       blink::WebFrame::ScriptCanAccess(isolate, context->web_frame()))) {
+     args.GetReturnValue().Set(context->module_system()->NewInstance());
+   }
+ }
+-- 
+2.43.0
+

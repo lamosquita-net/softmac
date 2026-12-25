@@ -1,0 +1,209 @@
+From 7eb612eb5be8871c98ef91093581b789dd5aabb8 Mon Sep 17 00:00:00 2001
+From: Anders Hartvoll Ruud <andruud@google.com>
+Date: Wed, 23 Dec 2026 12:30:28 +0000
+Subject: [PATCH] [M156] Don't return "internals" from
+ MatchedPropertiesCache::Find
+
+Original change's description:
+> Don't return "internals" from MatchedPropertiesCache::Find
+>
+> MatchedPropertiesCache::Find() currently returns a pointer directly
+> into the backing of an internal Vector. This makes me nervous,
+> since we can also rewrite those Vectors in place during GC
+> via custom weakness.
+>
+> There should be no behavior change; this is a pre-CL to make
+> the lifetime/exposure of the Vector easier to comprehend for
+> the next CL.
+>
+> Bug: 591946342
+> Change-Id: If10f0d022f7b70bc85a20ee8754fc9c0a8d32465
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8916266
+> Commit-Queue: Anders Hartvoll Ruud <andruud@chromium.org>
+> Reviewed-by: Rune Lillesveen <futhark@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1764401}
+
+(cherry picked from commit a3f570cd84a2ba0b0ab52c5ee67913607d651e4e)
+
+Bug: 599819836,591946342
+Change-Id: If10f0d022f7b70bc85a20ee8754fc9c0a8d32465
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/9039311
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Reviewed-by: Anders Hartvoll Ruud <andruud@chromium.org>
+Commit-Queue: Rune Lillesveen <futhark@chromium.org>
+Reviewed-by: Rune Lillesveen <futhark@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2799}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../css/resolver/matched_properties_cache.cc  | 10 ++++-----
+ .../css/resolver/matched_properties_cache.h   | 19 ++++++++++++-----
+ .../resolver/matched_properties_cache_test.cc |  2 +-
+ .../core/css/resolver/style_resolver.cc       | 13 ++++++------
+ .../core/css/resolver/style_resolver.h        | 21 +++++++------------
+ 5 files changed, 34 insertions(+), 31 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/css/resolver/matched_properties_cache.cc b/third_party/blink/renderer/core/css/resolver/matched_properties_cache.cc
+index 865abe98..960529e6 100644
+--- a/third_party/blink/renderer/core/css/resolver/matched_properties_cache.cc
++++ b/third_party/blink/renderer/core/css/resolver/matched_properties_cache.cc
+@@ -102,14 +102,14 @@ MatchedPropertiesCache::Key::Key(const MatchResult& result,
+ MatchedPropertiesCache::Key::Key(const MatchResult& result, unsigned hash)
+     : result_(result), hash_(hash) {}
+ 
+-const CachedMatchedProperties::Entry* MatchedPropertiesCache::Find(
++MatchedPropertiesCache::FindResult MatchedPropertiesCache::Find(
+     const Key& key,
+     StyleAdjuster::ElementTypeForCache element_type,
+     PseudoId style_type,
+     const StyleResolverState& style_resolver_state) {
+   Cache::iterator it = cache_.find(key.hash_);
+   if (it == cache_.end()) {
+-    return nullptr;
++    return {};
+   }
+   CachedMatchedProperties* cache_item = it->value.Get();
+   if (!cache_item->CorrespondsTo(key.result_.GetMatchedProperties())) {
+@@ -121,7 +121,7 @@ const CachedMatchedProperties::Entry* MatchedPropertiesCache::Find(
+       cache_entries_ -= it->value->entries.size();
+     }
+     cache_.erase(it);
+-    return nullptr;
++    return {};
+   }
+ 
+   // Scanning backwards to find the most recent entries first
+@@ -250,9 +250,9 @@ const CachedMatchedProperties::Entry* MatchedPropertiesCache::Find(
+     // live forever in the cache.
+     cache_item->RefreshKey(key.result_.GetMatchedProperties());
+ 
+-    return &entry;
++    return {entry.computed_style, entry.HasRunStyleAdjuster()};
+   }
+-  return nullptr;
++  return {};
+ }
+ 
+ bool CachedMatchedProperties::CorrespondsTo(
+diff --git a/third_party/blink/renderer/core/css/resolver/matched_properties_cache.h b/third_party/blink/renderer/core/css/resolver/matched_properties_cache.h
+index ae50f446..e70ec0d2 100644
+--- a/third_party/blink/renderer/core/css/resolver/matched_properties_cache.h
++++ b/third_party/blink/renderer/core/css/resolver/matched_properties_cache.h
+@@ -148,11 +148,20 @@ class CORE_EXPORT MatchedPropertiesCache {
+     unsigned hash_;
+   };
+ 
+-  const CachedMatchedProperties::Entry* Find(
+-      const Key& key,
+-      StyleAdjuster::ElementTypeForCache element_type,
+-      PseudoId style_type,
+-      const StyleResolverState& state);
++  struct FindResult {
++    STACK_ALLOCATED();
++
++   public:
++    const ComputedStyle* computed_style = nullptr;
++    bool is_style_adjusted = false;
++
++    explicit operator bool() const { return computed_style != nullptr; }
++  };
++
++  FindResult Find(const Key& key,
++                  StyleAdjuster::ElementTypeForCache element_type,
++                  PseudoId style_type,
++                  const StyleResolverState& state);
+   void Add(const Key&,
+            StyleAdjuster::ElementTypeForCache element_type,
+            const ComputedStyle*,
+diff --git a/third_party/blink/renderer/core/css/resolver/matched_properties_cache_test.cc b/third_party/blink/renderer/core/css/resolver/matched_properties_cache_test.cc
+index 5e999ce4..a6be506d 100644
+--- a/third_party/blink/renderer/core/css/resolver/matched_properties_cache_test.cc
++++ b/third_party/blink/renderer/core/css/resolver/matched_properties_cache_test.cc
+@@ -74,7 +74,7 @@ class MatchedPropertiesCacheTestCache {
+                originating_element_style);
+   }
+ 
+-  const CachedMatchedProperties::Entry* Find(
++  MatchedPropertiesCache::FindResult Find(
+       const TestKey& key,
+       const ComputedStyle& style,
+       const ComputedStyle& parent_style,
+diff --git a/third_party/blink/renderer/core/css/resolver/style_resolver.cc b/third_party/blink/renderer/core/css/resolver/style_resolver.cc
+index 4ee02d21..f8b5d34f 100644
+--- a/third_party/blink/renderer/core/css/resolver/style_resolver.cc
++++ b/third_party/blink/renderer/core/css/resolver/style_resolver.cc
+@@ -2826,25 +2826,24 @@ StyleResolver::CacheSuccess StyleResolver::ApplyMatchedCache(
+       *state.LayoutParentStyle(), element);
+ 
+   PseudoId style_type = FindStyleType(element, style_request);
+-  const CachedMatchedProperties::Entry* cached_matched_properties =
++  MatchedPropertiesCache::FindResult find_result =
+       can_use_cache
+           ? matched_properties_cache_.Find(key, element_type_for_style_adjuster,
+                                            style_type, state)
+-          : nullptr;
++          : MatchedPropertiesCache::FindResult{};
+ 
+-  if (cached_matched_properties) {
++  if (find_result) {
+     INCREMENT_STYLE_STATS_COUNTER(GetDocument().GetStyleEngine(),
+                                   matched_property_cache_hit, 1);
+ 
+-    const ComputedStyle* style_to_clone =
+-        cached_matched_properties->computed_style.Get();
++    const ComputedStyle* style_to_clone = find_result.computed_style;
+ 
+     InitStyle(element, style_request, *style_to_clone, style_to_clone,
+               style_to_clone, state);
+ 
+     ComputedStyleBuilder& builder = state.StyleBuilder();
+ 
+-    if (cached_matched_properties->computed_style->CanAffectAnimations()) {
++    if (style_to_clone->CanAffectAnimations()) {
+       // Need to set this flag from the cached ComputedStyle to make
+       // ShouldStoreOldStyle() correctly return true. We do not collect matching
+       // rules when the cache is hit, and the flag is set as part of that
+@@ -2911,7 +2910,7 @@ StyleResolver::CacheSuccess StyleResolver::ApplyMatchedCache(
+     }
+   }
+ 
+-  return CacheSuccess(key, cached_matched_properties);
++  return CacheSuccess(key, find_result);
+ }
+ 
+ void StyleResolver::MaybeAddToMatchedPropertiesCache(
+diff --git a/third_party/blink/renderer/core/css/resolver/style_resolver.h b/third_party/blink/renderer/core/css/resolver/style_resolver.h
+index 50b18faf..dcf056ea 100644
+--- a/third_party/blink/renderer/core/css/resolver/style_resolver.h
++++ b/third_party/blink/renderer/core/css/resolver/style_resolver.h
+@@ -348,20 +348,15 @@ class CORE_EXPORT StyleResolver final : public GarbageCollected<StyleResolver> {
+     STACK_ALLOCATED();
+ 
+    public:
+-    bool is_hit;
+     MatchedPropertiesCache::Key key;
+-    const CachedMatchedProperties::Entry* cached_matched_properties;
+-
+-    CacheSuccess(
+-        MatchedPropertiesCache::Key key,
+-        const CachedMatchedProperties::Entry* cached_matched_properties)
+-        : key(key), cached_matched_properties(cached_matched_properties) {}
+-
+-    bool IsHit() const { return cached_matched_properties; }
+-    bool IsStyleAdjusted() const {
+-      return cached_matched_properties->element_type
+-          .CacheEntryIsStyleAdjusted();
+-    }
++    MatchedPropertiesCache::FindResult find_result;
++
++    CacheSuccess(MatchedPropertiesCache::Key key,
++                 MatchedPropertiesCache::FindResult find_result)
++        : key(key), find_result(find_result) {}
++
++    bool IsHit() const { return static_cast<bool>(find_result); }
++    bool IsStyleAdjusted() const { return find_result.is_style_adjusted; }
+   };
+ 
+   CacheSuccess ApplyMatchedCache(StyleResolverState&,
+-- 
+2.43.0
+

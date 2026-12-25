@@ -1,0 +1,223 @@
+From 7f85aefb8fa712c0d5662798141f55229b4633b0 Mon Sep 17 00:00:00 2001
+From: Elly <ellyjones@chromium.org>
+Date: Wed, 9 Dec 2026 23:46:59 +0000
+Subject: [PATCH] [M156] mac ui: Fix FocusManager listener UAF in
+ ImmersiveModeControllerMac
+
+Original change's description:
+> mac ui: Fix FocusManager listener UAF in ImmersiveModeControllerMac
+>
+> Disable ImmersiveModeControllerMac (IMCM) during browser teardown,
+> so that IMCM will stop observing for focus changes and unhook its
+> own FocusTraversable pointers.
+>
+> Also add a bunch of safety CHECKs around the lifetimes of this
+> class.
+>
+> Bug: 591440936
+> Test: Compiled browser_view.cc on Linux; needs macOS trybot run
+> Change-Id: Ifb484f44741144078d06c9b1c27c55a0a8e78c78
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8884195
+> Auto-Submit: Elly <ellyjones@chromium.org>
+> Reviewed-by: Emily Shack <emshack@chromium.org>
+> Commit-Queue: Emily Shack <emshack@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1759077}
+
+(cherry picked from commit 9fdc5e5e543dedf40bb1c2f1c8facad438e4e592)
+
+Bug: 592897338,591440936
+Change-Id: Ifb484f44741144078d06c9b1c27c55a0a8e78c78
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8947292
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2692}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ chrome/browser/ui/views/frame/browser_view.cc | 17 +++++++-
+ .../frame/immersive_mode_controller_mac.h     | 12 ++++++
+ .../frame/immersive_mode_controller_mac.mm    | 39 +++++++++++++------
+ 3 files changed, 54 insertions(+), 14 deletions(-)
+
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index b68f089aeb..b7204c08f9 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -2253,7 +2253,8 @@ void BrowserView::RestoreFocus() {
+ 
+ void BrowserView::FullscreenStateChanging() {
+   // Skip view changes during close, especially to avoid making new OS requests.
+-  if (browser_widget_->IsClosed()) {
++  if (!browser_widget_ || browser_widget_->IsClosed() ||
++      browser_->IsDeleteScheduled()) {
+     return;
+   }
+ 
+@@ -2265,6 +2266,11 @@ void BrowserView::FullscreenStateChanging() {
+ }
+ 
+ void BrowserView::FullscreenStateChanged() {
++  if (!browser_widget_ || browser_widget_->IsClosed() ||
++      browser_->IsDeleteScheduled()) {
++    return;
++  }
++
+ #if BUILDFLAG(IS_CHROMEOS)
+   const auto* frame_view =
+       views::AsViewClass<BrowserFrameViewChromeOS>(GetFrameView());
+@@ -5537,7 +5543,8 @@ void BrowserView::PrepareFullscreen(bool fullscreen) {
+ void BrowserView::ProcessFullscreen(bool fullscreen, const int64_t display_id) {
+   CHECK(!base::FeatureList::IsEnabled(features::kAsyncFullscreenWindowState));
+ 
+-  if (in_process_fullscreen_) {
++  if (in_process_fullscreen_ || !browser_widget_ ||
++      browser_widget_->IsClosed() || browser_->IsDeleteScheduled()) {
+     return;
+   }
+   in_process_fullscreen_ = true;
+@@ -5557,6 +5564,12 @@ void BrowserView::ProcessFullscreen(bool fullscreen, const int64_t display_id) {
+     return;
+   }
+ 
++  if (!browser_widget_ || browser_widget_->IsClosed() ||
++      browser_->IsDeleteScheduled()) {
++    in_process_fullscreen_ = false;
++    return;
++  }
++
+ #if !BUILDFLAG(IS_MAC)
+   // On Mac platforms, FullscreenStateChanged() is invoked from
+   // BrowserNativeWidgetMac::OnWindowFullscreenTransitionComplete when the
+diff --git a/chrome/browser/ui/views/frame/immersive_mode_controller_mac.h b/chrome/browser/ui/views/frame/immersive_mode_controller_mac.h
+index e544f15e35..2ee343332b 100644
+--- a/chrome/browser/ui/views/frame/immersive_mode_controller_mac.h
++++ b/chrome/browser/ui/views/frame/immersive_mode_controller_mac.h
+@@ -7,6 +7,7 @@
+ 
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
++#include "base/scoped_observation.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/immersive/immersive_mode_controller.h"
+ #include "components/remote_cocoa/common/native_widget_ns_window.mojom.h"
+@@ -95,6 +96,7 @@ class ImmersiveModeControllerMac : public ImmersiveModeController,
+   // views::FocusChangeListener implementation.
+   void OnDidChangeFocus(views::View* focused_before,
+                         views::View* focused_now) override;
++  void OnFocusManagerDestroying(views::FocusManager* focus_manager) override;
+ 
+   // views::ViewObserver implementation
+   void OnViewBoundsChanged(views::View* observed_view) override;
+@@ -132,9 +134,19 @@ class ImmersiveModeControllerMac : public ImmersiveModeController,
+   // Invoked when the associated browser is closed.
+   void BrowserDidClose(BrowserWindowInterface* browser);
+ 
++  // Clears this controller as the focus traversable parent on the browser and
++  // overlay widgets, if their root views are still alive.
++  void ClearFocusTraversableParents();
++
+   raw_ptr<BrowserView> browser_view_ = nullptr;  // weak
+   std::unique_ptr<ImmersiveRevealedLock> focus_lock_;
+   bool enabled_ = false;
++  // Set once BrowserDidClose() has run; immersive mode must not be re-enabled
++  // afterwards.
++  bool browser_did_close_ = false;
++  // Observes the browser widget's FocusManager while immersive mode is enabled.
++  base::ScopedObservation<views::FocusManager, views::FocusChangeListener>
++      focus_manager_observation_{this};
+   base::ScopedObservation<views::View, views::ViewObserver>
+       top_container_observation_{this};
+   ImmersiveModeOverlayWidgetObserver overlay_widget_observer_{this};
+diff --git a/chrome/browser/ui/views/frame/immersive_mode_controller_mac.mm b/chrome/browser/ui/views/frame/immersive_mode_controller_mac.mm
+index 6b50d8b400..dbc56d16ce 100644
+--- a/chrome/browser/ui/views/frame/immersive_mode_controller_mac.mm
++++ b/chrome/browser/ui/views/frame/immersive_mode_controller_mac.mm
+@@ -84,6 +84,9 @@ ImmersiveModeControllerMac::ImmersiveModeControllerMac(
+ 
+ ImmersiveModeControllerMac::~ImmersiveModeControllerMac() {
+   CHECK(!views::WidgetObserver::IsInObserverList());
++  if (enabled_) {
++    ClearFocusTraversableParents();
++  }
+ }
+ 
+ void ImmersiveModeControllerMac::Init(BrowserView* browser_view) {
+@@ -96,6 +99,7 @@ void ImmersiveModeControllerMac::Init(BrowserView* browser_view) {
+ }
+ 
+ void ImmersiveModeControllerMac::SetEnabled(bool enabled) {
++  CHECK(!browser_did_close_ || !enabled);
+   if (enabled_ == enabled) {
+     return;
+   }
+@@ -172,7 +176,8 @@ void ImmersiveModeControllerMac::SetEnabled(bool enabled) {
+       window->EnableImmersiveFullscreen(
+           overlay_host->bridged_native_widget_id(), tab_native_widget_id_);
+     }
+-    browser_view_->GetWidget()->GetFocusManager()->AddFocusChangeListener(this);
++    focus_manager_observation_.Observe(
++        browser_view_->GetWidget()->GetFocusManager());
+     // Set up a root FocusTraversable that handles focus cycles between overlay
+     // widgets and the browser widget.
+     browser_view_->GetWidget()->SetFocusTraversableParent(this);
+@@ -218,19 +223,10 @@ void ImmersiveModeControllerMac::SetEnabled(bool enabled) {
+     browser_view_->overlay_widget()->SetNativeWindowProperty(
+         views::NativeWidgetMacNSWindowHost::kMovedContentNSView, nullptr);
+ 
+-    browser_view_->GetWidget()->GetFocusManager()->RemoveFocusChangeListener(
+-        this);
++    focus_manager_observation_.Reset();
+     focus_lock_.reset();
+     // Remove the root FocusTraversable.
+-    browser_view_->GetWidget()->SetFocusTraversableParent(nullptr);
+-    browser_view_->GetWidget()->SetFocusTraversableParentView(nullptr);
+-    browser_view_->overlay_widget()->SetFocusTraversableParent(nullptr);
+-    browser_view_->overlay_widget()->SetFocusTraversableParentView(nullptr);
+-    if (browser_view_->tab_overlay_widget()) {
+-      browser_view_->tab_overlay_widget()->SetFocusTraversableParent(nullptr);
+-      browser_view_->tab_overlay_widget()->SetFocusTraversableParentView(
+-          nullptr);
+-    }
++    ClearFocusTraversableParents();
+   }
+ }
+ 
+@@ -259,9 +255,22 @@ gfx::Insets ImmersiveModeControllerMac::GetTabStripRegionViewInsets() {
+ 
+ void ImmersiveModeControllerMac::BrowserDidClose(
+     BrowserWindowInterface* browser) {
++  browser_did_close_ = true;
+   SetEnabled(false);
+ }
+ 
++void ImmersiveModeControllerMac::ClearFocusTraversableParents() {
++  CHECK(browser_view_);
++  for (views::Widget* widget :
++       {browser_view_->GetWidget(), browser_view_->overlay_widget(),
++        browser_view_->tab_overlay_widget()}) {
++    if (widget && widget->GetRootView()) {
++      widget->SetFocusTraversableParent(nullptr);
++      widget->SetFocusTraversableParentView(nullptr);
++    }
++  }
++}
++
+ bool ImmersiveModeControllerMac::IsEnabled() const {
+   return enabled_;
+ }
+@@ -349,6 +358,12 @@ void ImmersiveModeControllerMac::OnDidChangeFocus(views::View* focused_before,
+   }
+ }
+ 
++void ImmersiveModeControllerMac::OnFocusManagerDestroying(
++    views::FocusManager* focus_manager) {
++  CHECK(focus_manager_observation_.IsObservingSource(focus_manager));
++  focus_manager_observation_.Reset();
++}
++
+ void ImmersiveModeControllerMac::OnViewBoundsChanged(
+     views::View* observed_view) {
+   gfx::Rect bounds = observed_view->bounds();
+-- 
+2.43.0
+

@@ -1,0 +1,153 @@
+From 0488db14df7999761a22455a5f421df991ab18bb Mon Sep 17 00:00:00 2001
+From: Hiroki Nakagawa <nhiroki@chromium.org>
+Date: Wed, 16 Dec 2026 17:33:16 +0000
+Subject: [PATCH] [M156] Prerender: Add kill switch for proxy-only
+ RenderViewHost activation fix
+
+Original change's description:
+> Prerender: Add kill switch for proxy-only RenderViewHost activation fix
+>
+> Guard the changes from https://crrev.com/c/8979108 behind a
+> default-enabled kill switch
+> (`kPrerenderUpdateProxyOnlyRenderViewHostsOnActivation`).
+>
+> Enabled-by-default-reason: killswitch
+> Bug: 596801153
+> Change-Id: Ifa3f285fecb333a84b6d0519be80bca9b4da029e
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8989504
+> Reviewed-by: Rakina Zata Amni <rakina@chromium.org>
+> Commit-Queue: Hiroki Nakagawa <nhiroki@chromium.org>
+> Reviewed-by: Huanpo Lin <robertlin@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1774429}
+
+(cherry picked from commit 868a310008bee7c645db221d8fea40d26709b294)
+
+Bug: 597332173,596801153
+Change-Id: Ifa3f285fecb333a84b6d0519be80bca9b4da029e
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8991424
+Reviewed-by: Eriko Kurimoto <elkurin@chromium.org>
+Reviewed-by: Ken Okada <kenoss@chromium.org>
+Owners-Override: Hiroki Nakagawa <nhiroki@chromium.org>
+Commit-Queue: Hiroki Nakagawa <nhiroki@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2773}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../prerender/prerender_features.cc           |  3 +++
+ .../preloading/prerender/prerender_features.h |  9 ++++++++
+ .../preloading/prerender/prerender_host.cc    | 21 +++++++++++++------
+ content/browser/renderer_host/frame_tree.cc   | 14 ++++++++-----
+ 4 files changed, 36 insertions(+), 11 deletions(-)
+
+diff --git a/content/browser/preloading/prerender/prerender_features.cc b/content/browser/preloading/prerender/prerender_features.cc
+index ec37e1c571..a4f283479d 100644
+--- a/content/browser/preloading/prerender/prerender_features.cc
++++ b/content/browser/preloading/prerender/prerender_features.cc
+@@ -91,4 +91,7 @@ bool UsePrefetchPrerenderIntegration() {
+              ->UsePrefetchPrerenderIntegration();
+ }
+ 
++BASE_FEATURE(kPrerenderUpdateProxyOnlyRenderViewHostsOnActivation,
++             base::FEATURE_ENABLED_BY_DEFAULT);
++
+ }  // namespace features
+diff --git a/content/browser/preloading/prerender/prerender_features.h b/content/browser/preloading/prerender/prerender_features.h
+index a4dee3594c..59adda49cd 100644
+--- a/content/browser/preloading/prerender/prerender_features.h
++++ b/content/browser/preloading/prerender/prerender_features.h
+@@ -80,6 +80,15 @@ CONTENT_EXPORT extern const base::FeatureParam<bool>
+     kPrerender2CrossOriginIframesNesting;
+ 
+ CONTENT_EXPORT bool UsePrefetchPrerenderIntegration();
++
++// Kill switch for updating the FrameTree and visibility of proxy-only
++// RenderViewHosts (and clearing root pending-deletion RenderFrameHosts before
++// TakePrerenderedPage()) during prerender activation, along with the
++// corresponding checks in FrameTree::Shutdown(). See
++// https://crbug.com/596801153.
++CONTENT_EXPORT BASE_DECLARE_FEATURE(
++    kPrerenderUpdateProxyOnlyRenderViewHostsOnActivation);
++
+ }  // namespace features
+ 
+ #endif  // CONTENT_BROWSER_PRELOADING_PRERENDER_PRERENDER_FEATURES_H_
+diff --git a/content/browser/preloading/prerender/prerender_host.cc b/content/browser/preloading/prerender/prerender_host.cc
+index 8b2ae500e7..9453ee4f3b 100644
+--- a/content/browser/preloading/prerender/prerender_host.cc
++++ b/content/browser/preloading/prerender/prerender_host.cc
+@@ -874,7 +874,10 @@ std::unique_ptr<StoredPage> PrerenderHost::Activate(
+   //
+   // TODO(crbug.com/40177949): Consider moving these RenderFrameHosts to
+   // `target_frame_tree` instead, so that their unload handlers can complete.
+-  GetFrameTree()->root()->render_manager()->ClearRFHsPendingShutdown();
++  if (base::FeatureList::IsEnabled(
++          features::kPrerenderUpdateProxyOnlyRenderViewHostsOnActivation)) {
++    GetFrameTree()->root()->render_manager()->ClearRFHsPendingShutdown();
++  }
+   for (FrameTreeNode* subframe_node : subframe_nodes) {
+     subframe_node->render_manager()->ClearRFHsPendingShutdown();
+   }
+@@ -965,9 +968,12 @@ std::unique_ptr<StoredPage> PrerenderHost::Activate(
+   // Note that `page->render_view_hosts()` can also contain RenderViewHosts from
+   // inner FrameTrees (e.g., fenced frames), whose FrameTree must not be
+   // changed.
+-  for (const auto& rvh : page->render_view_hosts()) {
+-    if (rvh->frame_tree() == GetFrameTree()) {
+-      rvh->SetFrameTree(target_frame_tree);
++  if (base::FeatureList::IsEnabled(
++          features::kPrerenderUpdateProxyOnlyRenderViewHostsOnActivation)) {
++    for (const auto& rvh : page->render_view_hosts()) {
++      if (rvh->frame_tree() == GetFrameTree()) {
++        rvh->SetFrameTree(target_frame_tree);
++      }
+     }
+   }
+ 
+@@ -985,8 +991,11 @@ std::unique_ptr<StoredPage> PrerenderHost::Activate(
+   // Also update proxy-only RenderViewHosts that have no RenderFrameHost in the
+   // moved subtree. SetFrameTreeVisibility() is a no-op for RenderViewHosts
+   // already updated above.
+-  for (const auto& rvh : page->render_view_hosts()) {
+-    rvh->SetFrameTreeVisibility(visibility);
++  if (base::FeatureList::IsEnabled(
++          features::kPrerenderUpdateProxyOnlyRenderViewHostsOnActivation)) {
++    for (const auto& rvh : page->render_view_hosts()) {
++      rvh->SetFrameTreeVisibility(visibility);
++    }
+   }
+ 
+   for (auto& observer : observers_) {
+diff --git a/content/browser/renderer_host/frame_tree.cc b/content/browser/renderer_host/frame_tree.cc
+index 0a40e05602..d7d975277b 100644
+--- a/content/browser/renderer_host/frame_tree.cc
++++ b/content/browser/renderer_host/frame_tree.cc
+@@ -25,6 +25,7 @@
+ #include "base/trace_event/optional_trace_event.h"
+ #include "base/trace_event/typed_macros.h"
+ #include "base/unguessable_token.h"
++#include "content/browser/preloading/prerender/prerender_features.h"
+ #include "content/browser/renderer_host/batched_proxy_ipc_sender.h"
+ #include "content/browser/renderer_host/navigation_controller_impl.h"
+ #include "content/browser/renderer_host/navigation_entry_impl.h"
+@@ -1117,11 +1118,14 @@ void FrameTree::Shutdown() {
+     CHECK(!root_manager->speculative_frame_host(), base::NotFatalUntil::M152);
+     manager_delegate_->OnFrameTreeNodeDestroyed(&root_);
+ 
+-    // Every surviving RenderViewHost must have been moved to the target
+-    // FrameTree before this FrameTree is destroyed; otherwise it would retain
+-    // a dangling pointer to `this`.
+-    CHECK(render_view_host_map_.empty());
+-    CHECK(!speculative_render_view_host_);
++    if (base::FeatureList::IsEnabled(
++            features::kPrerenderUpdateProxyOnlyRenderViewHostsOnActivation)) {
++      // Every surviving RenderViewHost must have been moved to the target
++      // FrameTree before this FrameTree is destroyed; otherwise it would retain
++      // a dangling pointer to `this`.
++      CHECK(render_view_host_map_.empty());
++      CHECK(!speculative_render_view_host_);
++    }
+     return;
+   }
+ 
+-- 
+2.43.0
+

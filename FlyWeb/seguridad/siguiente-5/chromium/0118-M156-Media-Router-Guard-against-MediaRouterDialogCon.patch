@@ -1,0 +1,825 @@
+From 0fd59a636fc624c1557d629b6da4cbb727e986dc Mon Sep 17 00:00:00 2001
+From: "mark a. foltz" <mfoltz@chromium.org>
+Date: Mon, 14 Dec 2026 18:48:57 +0000
+Subject: [PATCH] [M156] [Media Router] Guard against
+ MediaRouterDialogController destruction
+
+Original change's description:
+> [Media Router] Guard against MediaRouterDialogController destruction
+>
+> Activating the initiator WebContents (or showing the dialog widget) can
+> synchronously notify window activation observers and destroy the
+> initiator WebContents, which owns MediaRouterDialogController subclasses
+> as WebContentsUserData.
+>
+> Guard
+> MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialogAsync,
+> MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialog, and
+> MediaRouterDialogController::FocusOnMediaRouterDialog with WeakPtr
+> checks across ActivateContents() / ShowDialog(), check for a null
+> WebContentsDelegate before activating, and keep `fullscreen_blocker_` on
+> the stack until activation succeeds.
+>
+> Fixed: 591883273
+> Change-Id: Ia9cd93f8eb6c0cb4bea1783931a43a0fc9a9c45b
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8892884
+> Commit-Queue: Tommy Steimel <steimel@chromium.org>
+> Auto-Submit: Mark Foltz <mfoltz@chromium.org>
+> Reviewed-by: Tommy Steimel <steimel@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1764750}
+
+(cherry picked from commit ef2c15ac0bd0cb18f898d41fd19f1f5df4e5ad09)
+
+Bug: 595016990,591883273
+Change-Id: Ia9cd93f8eb6c0cb4bea1783931a43a0fc9a9c45b
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8942622
+Commit-Queue: Mark Foltz <mfoltz@chromium.org>
+Reviewed-by: Jordan Bayles <jophba@chromium.org>
+Reviewed-by: Tommy Steimel <steimel@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2741}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ chrome/browser/ui/views/media_router/BUILD.gn |   7 +
+ .../media_router/cast_dialog_coordinator.cc   |  48 +++++--
+ .../media_router/cast_dialog_coordinator.h    |  11 +-
+ .../cast_dialog_coordinator_browsertest.cc    |  42 ++++++
+ .../media_router_dialog_controller_views.cc   |  89 +++++++-----
+ .../media_router_dialog_controller_views.h    |   7 +-
+ ...router_dialog_controller_views_unittest.cc | 136 ++++++++++++++++++
+ .../browser/media_router_dialog_controller.cc |  24 +++-
+ .../browser/media_router_dialog_controller.h  |  13 +-
+ ...media_router_dialog_controller_unittest.cc | 114 +++++++++++++--
+ 10 files changed, 420 insertions(+), 71 deletions(-)
+ create mode 100644 chrome/browser/ui/views/media_router/media_router_dialog_controller_views_unittest.cc
+
+diff --git a/chrome/browser/ui/views/media_router/BUILD.gn b/chrome/browser/ui/views/media_router/BUILD.gn
+index f37cd869ef..bb59c927d7 100644
+--- a/chrome/browser/ui/views/media_router/BUILD.gn
++++ b/chrome/browser/ui/views/media_router/BUILD.gn
+@@ -127,6 +127,7 @@ source_set("unit_tests") {
+     "cast_dialog_sink_button_unittest.cc",
+     "cast_dialog_sink_view_unittest.cc",
+     "cast_dialog_view_unittest.cc",
++    "media_router_dialog_controller_views_unittest.cc",
+     "web_contents_display_observer_view_unittest.cc",
+   ]
+ 
+@@ -135,16 +136,21 @@ source_set("unit_tests") {
+   deps = [
+     ":media_router",
+     "//base",
++    "//base/test:test_support",
+     "//chrome/app:generated_resources",
++    "//chrome/browser/media/router",
+     "//chrome/browser/media/router:media_router_feature",
+     "//chrome/browser/media/router/discovery/access_code:access_code_cast_feature",
++    "//chrome/browser/profiles:profile",
+     "//chrome/browser/ui/media_router",
+     "//chrome/browser/ui/views/controls",
+     "//chrome/common",
+     "//chrome/test:test_support",
+     "//chrome/test:test_support_ui",
+     "//chrome/test/base:chrome_render_view_host_test_harness",
++    "//components/keyed_service/core",
+     "//components/media_router/browser",
++    "//components/media_router/browser:test_support",
+     "//components/media_router/common",
+     "//components/prefs",
+     "//content/public/browser",
+@@ -156,6 +162,7 @@ source_set("unit_tests") {
+     "//ui/events",
+     "//ui/views",
+     "//ui/views:test_support",
++    "//url",
+   ]
+ }
+ 
+diff --git a/chrome/browser/ui/views/media_router/cast_dialog_coordinator.cc b/chrome/browser/ui/views/media_router/cast_dialog_coordinator.cc
+index fd8a73c98d..286a9881ec 100644
+--- a/chrome/browser/ui/views/media_router/cast_dialog_coordinator.cc
++++ b/chrome/browser/ui/views/media_router/cast_dialog_coordinator.cc
+@@ -65,13 +65,17 @@ void CastDialogCoordinator::OnBubbleAnchorVisible(
+     auto* action_item = actions::ActionManager::Get().FindAction(
+         kActionRouteMedia,
+         BrowserActions::From(browser.get())->root_action_item());
+-    Show(anchor.value(), views::BubbleBorder::TOP_RIGHT, controller.get(),
+-         browser->GetProfile(), start_time, activation_location, action_item,
+-         std::move(after_shown_callback));
+-
+-    if (action_item &&
++    // `kActionRouteMedia` is always registered, and a non-null anchor means its
++    // pinned button exists.
++    CHECK(action_item);
++    base::WeakPtr<actions::ActionItem> weak_action_item =
++        action_item->GetAsWeakPtr();
++    if (Show(anchor.value(), views::BubbleBorder::TOP_RIGHT, controller.get(),
++             browser->GetProfile(), start_time, activation_location,
++             action_item, std::move(after_shown_callback)) &&
++        weak_action_item &&
+         activation_location == MediaRouterDialogActivationLocation::TOOLBAR) {
+-      action_item->SetIsShowingBubble(true);
++      weak_action_item->SetIsShowingBubble(true);
+     }
+   } else {
+     ShowDialogCenteredForBrowserWindow(controller.get(), browser.get(),
+@@ -100,10 +104,11 @@ void CastDialogCoordinator::ShowDialogCentered(
+     const base::Time& start_time,
+     MediaRouterDialogActivationLocation activation_location,
+     AfterShownCallback after_shown_callback) {
+-  Show(views::BubbleAnchor(), views::BubbleBorder::TOP_CENTER, controller,
+-       profile, start_time, activation_location, nullptr,
+-       std::move(after_shown_callback));
+-  GetCastDialogView()->SetAnchorRect(bounds);
++  if (Show(views::BubbleAnchor(), views::BubbleBorder::TOP_CENTER, controller,
++           profile, start_time, activation_location, nullptr,
++           std::move(after_shown_callback))) {
++    GetCastDialogView()->SetAnchorRect(bounds);
++  }
+ }
+ 
+ void CastDialogCoordinator::Hide() {
+@@ -119,7 +124,7 @@ bool CastDialogCoordinator::IsShowing() const {
+   return cast_dialog_view_tracker_.view() != nullptr;
+ }
+ 
+-void CastDialogCoordinator::Show(
++bool CastDialogCoordinator::Show(
+     views::BubbleAnchor anchor,
+     views::BubbleBorder::Arrow anchor_position,
+     CastDialogController* controller,
+@@ -138,8 +143,27 @@ void CastDialogCoordinator::Show(
+   cast_dialog_view_tracker_.SetView(cast_dialog_view.get());
+   views::Widget* widget = views::BubbleDialogDelegateView::CreateBubble(
+       std::move(cast_dialog_view));
++  base::WeakPtr<CastDialogCoordinator> weak_this =
++      weak_ptr_factory_.GetWeakPtr();
++  base::WeakPtr<views::Widget> weak_widget = widget->GetWeakPtr();
+   widget->Show();
+-  std::move(after_shown_callback).Run(ShowCastDialogStatus::kSuccess);
++  // Showing the dialog widget activates it, which may synchronously destroy
++  // the initiator WebContents (and consequently this coordinator) or close
++  // the widget.
++  if (!weak_this) {
++    if (weak_widget && !weak_widget->IsClosed()) {
++      weak_widget->Close();
++    }
++    return false;
++  }
++  const bool shown = IsShowing() && weak_widget && !weak_widget->IsClosed() &&
++                     GetCastDialogWidget() == weak_widget.get();
++  std::move(after_shown_callback)
++      .Run(shown ? ShowCastDialogStatus::kSuccess
++                 : ShowCastDialogStatus::kWindowClosed);
++  // `after_shown_callback` must not destroy `this` or close the dialog.
++  CHECK(weak_this);
++  return shown;
+ }
+ 
+ CastDialogView* CastDialogCoordinator::GetCastDialogView() {
+diff --git a/chrome/browser/ui/views/media_router/cast_dialog_coordinator.h b/chrome/browser/ui/views/media_router/cast_dialog_coordinator.h
+index d9930a5b59..462e05d858 100644
+--- a/chrome/browser/ui/views/media_router/cast_dialog_coordinator.h
++++ b/chrome/browser/ui/views/media_router/cast_dialog_coordinator.h
+@@ -48,7 +48,9 @@ enum class ShowCastDialogStatus {
+ 
+ class CastDialogCoordinator {
+  public:
+-  // Callback type called after a dialog is attempted to be shown.
++  // Callback type called after a dialog is attempted to be shown. The callback
++  // is run synchronously and must not destroy this coordinator or close the
++  // dialog.
+   using AfterShownCallback = base::OnceCallback<void(ShowCastDialogStatus)>;
+ 
+   CastDialogCoordinator();
+@@ -102,9 +104,10 @@ class CastDialogCoordinator {
+   // TODO(crbug.com/1346127): Remove friend class.
+   friend class CastDialogViewTest;
+ 
+-  // Instantiates and shows the singleton dialog. The dialog must not be
+-  // currently shown.
+-  void Show(views::BubbleAnchor anchor,
++  // Instantiates and shows the singleton dialog. Returns true if this
++  // coordinator and the dialog widget are still alive and showing after
++  // `after_shown_callback` runs.
++  bool Show(views::BubbleAnchor anchor,
+             views::BubbleBorder::Arrow anchor_position,
+             CastDialogController* controller,
+             Profile* profile,
+diff --git a/chrome/browser/ui/views/media_router/cast_dialog_coordinator_browsertest.cc b/chrome/browser/ui/views/media_router/cast_dialog_coordinator_browsertest.cc
+index 4964280cbd..b753c04761 100644
+--- a/chrome/browser/ui/views/media_router/cast_dialog_coordinator_browsertest.cc
++++ b/chrome/browser/ui/views/media_router/cast_dialog_coordinator_browsertest.cc
+@@ -5,7 +5,10 @@
+ #include "chrome/browser/ui/views/media_router/cast_dialog_coordinator.h"
+ 
+ #include <memory>
++#include <optional>
+ 
++#include "base/functional/bind.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/time/time.h"
+ #include "chrome/browser/ui/media_router/cast_dialog_controller.h"
+ #include "chrome/browser/ui/media_router/media_cast_mode.h"
+@@ -16,6 +19,7 @@
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "ui/views/test/widget_test.h"
++#include "ui/views/widget/any_widget_observer.h"
+ 
+ using testing::_;
+ using testing::Mock;
+@@ -67,4 +71,42 @@ IN_PROC_BROWSER_TEST_F(CastDialogCoordinatorTest, ShowAndHideDialog) {
+   EXPECT_EQ(nullptr, cast_dialog_coordinator_.GetCastDialogWidget());
+ }
+ 
++IN_PROC_BROWSER_TEST_F(CastDialogCoordinatorTest,
++                       ShowDialogDestroysCoordinatorDuringShow) {
++  auto coordinator = std::make_unique<CastDialogCoordinator>();
++  bool callback_called = false;
++  base::WeakPtr<views::Widget> shown_widget;
++  std::optional<views::test::WidgetDestroyedWaiter> destroyed_waiter;
++
++  {
++    views::AnyWidgetObserver observer(views::test::AnyWidgetTestPasskey{});
++    observer.set_shown_callback(base::BindRepeating(
++        [](std::unique_ptr<CastDialogCoordinator>* coordinator_ptr,
++           base::WeakPtr<views::Widget>* widget_out,
++           std::optional<views::test::WidgetDestroyedWaiter>* waiter_out,
++           views::Widget* widget) {
++          if (*coordinator_ptr &&
++              (*coordinator_ptr)->GetCastDialogWidget() == widget) {
++            *widget_out = widget->GetWeakPtr();
++            waiter_out->emplace(widget);
++            coordinator_ptr->reset();
++          }
++        },
++        &coordinator, &shown_widget, &destroyed_waiter));
++
++    coordinator->ShowDialogCenteredForBrowserWindow(
++        &controller_, browser(), base::Time::Now(),
++        MediaRouterDialogActivationLocation::PAGE,
++        base::BindOnce(
++            [](bool* called, ShowCastDialogStatus) { *called = true; },
++            &callback_called));
++  }
++
++  EXPECT_EQ(nullptr, coordinator);
++  EXPECT_FALSE(callback_called);
++  ASSERT_TRUE(destroyed_waiter.has_value());
++  destroyed_waiter->Wait();
++  EXPECT_FALSE(shown_widget);
++}
++
+ }  // namespace media_router
+diff --git a/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc b/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc
+index 6fba5fb743..537b354afd 100644
+--- a/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc
++++ b/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc
+@@ -69,13 +69,13 @@ bool MediaRouterDialogControllerViews::ShowMediaRouterDialogForPresentation(
+   // here). Dropping fullscreen once is sufficient to prevent spoofing without
+   // permanently blocking fullscreen.
+   ShowGlobalMediaControlsDialog(std::move(context));
++  return true;
+ #else
+   // On desktop platforms, keep fullscreen blocked until the MediaDialogView
+   // widget is destroyed.
+-  fullscreen_blocker_ = std::move(*blocker);
+-  ShowGlobalMediaControlsDialogAsync(std::move(context));
++  return ShowGlobalMediaControlsDialogAsync(std::move(context),
++                                            std::move(*blocker));
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+-  return true;
+ }
+ 
+ void MediaRouterDialogControllerViews::CreateMediaRouterDialog(
+@@ -152,8 +152,11 @@ void MediaRouterDialogControllerViews::OnDialogCreated(
+     return;
+   }
+ 
+-  scoped_widget_observations_.AddObservation(
+-      cast_dialog_coordinator_.GetCastDialogWidget());
++  // CastDialogCoordinator only reports kSuccess while the dialog widget is
++  // showing.
++  views::Widget* widget = cast_dialog_coordinator_.GetCastDialogWidget();
++  CHECK(widget);
++  scoped_widget_observations_.AddObservation(widget);
+ 
+   if (dialog_creation_callback_) {
+     dialog_creation_callback_.Run();
+@@ -254,10 +257,21 @@ void MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialog(
+       std::move(context));
+ }
+ #else
+-void MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialogAsync(
+-    std::unique_ptr<StartPresentationContext> context) {
+-  // Show the WebContents requesting a dialog.
+-  initiator()->GetDelegate()->ActivateContents(initiator());
++bool MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialogAsync(
++    std::unique_ptr<StartPresentationContext> context,
++    base::ScopedClosureRunner fullscreen_blocker) {
++  // Show the WebContents requesting a dialog. Activating the WebContents may
++  // synchronously destroy it (and consequently this WebContentsUserData).
++  base::WeakPtr<MediaRouterDialogControllerViews> weak_this =
++      weak_ptr_factory_.GetWeakPtr();
++  if (auto* delegate = initiator()->GetDelegate()) {
++    delegate->ActivateContents(initiator());
++    if (!weak_this) {
++      return false;
++    }
++  }
++
++  fullscreen_blocker_ = std::move(fullscreen_blocker);
+ 
+   Profile* const profile =
+       Profile::FromBrowserContext(initiator()->GetBrowserContext());
+@@ -272,6 +286,7 @@ void MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialogAsync(
+       base::BindOnce(
+           &MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialog,
+           weak_ptr_factory_.GetWeakPtr()));
++  return true;
+ }
+ 
+ void MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialog() {
+@@ -279,37 +294,45 @@ void MediaRouterDialogControllerViews::ShowGlobalMediaControlsDialog() {
+       Profile::FromBrowserContext(initiator()->GetBrowserContext());
+   MediaNotificationService* const service =
+       MediaNotificationServiceFactory::GetForProfile(profile);
++  base::WeakPtr<MediaRouterDialogControllerViews> weak_this =
++      weak_ptr_factory_.GetWeakPtr();
+   MediaToolbarButton* const media_button = GetMediaButton();
++  views::Widget* widget = nullptr;
+   // If there exists a media button, anchor the dialog to this media button.
+   if (media_button) {
+-    scoped_widget_observations_.AddObservation(MediaDialogView::ShowDialog(
++    widget = MediaDialogView::ShowDialog(
+         media_button->GetBubbleAnchor(), views::BubbleBorder::TOP_RIGHT,
+         service, profile, initiator(),
+-        global_media_controls::GlobalMediaControlsEntryPoint::kPresentation));
+-    return;
+-  }
+-  BrowserWindowInterface* const browser =
+-      GlobalBrowserCollection::GetInstance()->FindBrowserWithTab(initiator());
+-  BrowserView* const browser_view =
+-      browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr;
+-  // If there exists a browser_view, anchor the dialog to the top center of the
+-  // browser_view. This is necessary only for Mac, but works for other
+-  // platforms.
+-  if (browser_view) {
+-    scoped_widget_observations_.AddObservation(MediaDialogView::ShowDialog(
+-        views::BubbleAnchor(browser_view->top_container()),
+-        views::BubbleBorder::TOP_CENTER, service, profile, initiator(),
+-        global_media_controls::GlobalMediaControlsEntryPoint::kPresentation));
++        global_media_controls::GlobalMediaControlsEntryPoint::kPresentation);
+   } else {
+-    // Show the GMC dialog anchored to the top of the web contents.
+-    gfx::Rect anchor_bounds = initiator()->GetContainerBounds();
+-    anchor_bounds.set_height(0);
+-    scoped_widget_observations_.AddObservation(
+-        MediaDialogView::ShowDialogCentered(
+-            anchor_bounds, service, profile, initiator(),
+-            global_media_controls::GlobalMediaControlsEntryPoint::
+-                kPresentation));
++    BrowserWindowInterface* const browser =
++        GlobalBrowserCollection::GetInstance()->FindBrowserWithTab(initiator());
++    BrowserView* const browser_view =
++        browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr;
++    // If there exists a browser_view, anchor the dialog to the top center of
++    // the browser_view. This is necessary only for Mac, but works for other
++    // platforms.
++    if (browser_view) {
++      widget = MediaDialogView::ShowDialog(
++          views::BubbleAnchor(browser_view->top_container()),
++          views::BubbleBorder::TOP_CENTER, service, profile, initiator(),
++          global_media_controls::GlobalMediaControlsEntryPoint::kPresentation);
++    } else {
++      // Show the GMC dialog anchored to the top of the web contents.
++      gfx::Rect anchor_bounds = initiator()->GetContainerBounds();
++      anchor_bounds.set_height(0);
++      widget = MediaDialogView::ShowDialogCentered(
++          anchor_bounds, service, profile, initiator(),
++          global_media_controls::GlobalMediaControlsEntryPoint::kPresentation);
++    }
++  }
++  // Showing the dialog widget activates it, which may synchronously destroy the
++  // initiator WebContents (and consequently this WebContentsUserData).
++  if (!weak_this) {
++    MediaDialogView::HideDialog();
++    return;
+   }
++  scoped_widget_observations_.AddObservation(widget);
+ }
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+ 
+diff --git a/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.h b/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.h
+index 2c0fcc9a5e..2962b3fc72 100644
+--- a/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.h
++++ b/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.h
+@@ -82,9 +82,10 @@ class MediaRouterDialogControllerViews
+ #else
+   // If there exists a media button, show the GMC dialog anchored to the media
+   // button. Otherwise, show the dialog anchored to the top center of the web
+-  // contents.
+-  void ShowGlobalMediaControlsDialogAsync(
+-      std::unique_ptr<StartPresentationContext> context);
++  // contents. Returns false if this controller is destroyed during activation.
++  bool ShowGlobalMediaControlsDialogAsync(
++      std::unique_ptr<StartPresentationContext> context,
++      base::ScopedClosureRunner fullscreen_blocker);
+   void ShowGlobalMediaControlsDialog();
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+ 
+diff --git a/chrome/browser/ui/views/media_router/media_router_dialog_controller_views_unittest.cc b/chrome/browser/ui/views/media_router/media_router_dialog_controller_views_unittest.cc
+new file mode 100644
+index 0000000000..57bc640825
+--- /dev/null
++++ b/chrome/browser/ui/views/media_router/media_router_dialog_controller_views_unittest.cc
+@@ -0,0 +1,136 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/ui/views/media_router/media_router_dialog_controller_views.h"
++
++#include <memory>
++
++#include "base/functional/bind.h"
++#include "build/build_config.h"
++#include "chrome/browser/media/router/chrome_media_router_factory.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/ui/media_router/media_router_ui_service.h"
++#include "chrome/browser/ui/media_router/media_router_ui_service_factory.h"
++#include "chrome/test/base/chrome_render_view_host_test_harness.h"
++#include "components/keyed_service/core/keyed_service.h"
++#include "components/media_router/browser/media_router_metrics.h"
++#include "components/media_router/browser/test/mock_media_router.h"
++#include "content/public/browser/browser_context.h"
++#include "content/public/browser/web_contents.h"
++#include "content/public/browser/web_contents_delegate.h"
++#include "testing/gmock/include/gmock/gmock.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++#if !BUILDFLAG(IS_CHROMEOS)
++#include <utility>
++
++#include "base/functional/callback_helpers.h"
++#include "base/test/mock_callback.h"
++#include "components/media_router/browser/presentation/start_presentation_context.h"
++#include "content/public/browser/presentation_request.h"
++#include "content/public/browser/render_frame_host.h"
++#include "url/gurl.h"
++#include "url/origin.h"
++#endif  // !BUILDFLAG(IS_CHROMEOS)
++
++namespace media_router {
++
++namespace {
++
++#if !BUILDFLAG(IS_CHROMEOS)
++using ::testing::_;
++#endif  // !BUILDFLAG(IS_CHROMEOS)
++
++class MockWebContentsDelegate : public content::WebContentsDelegate {
++ public:
++  MockWebContentsDelegate() = default;
++  ~MockWebContentsDelegate() override = default;
++
++  MOCK_METHOD(void, ActivateContents, (content::WebContents*), (override));
++};
++
++}  // namespace
++
++class MediaRouterDialogControllerViewsUnitTest
++    : public ChromeRenderViewHostTestHarness {
++ public:
++  void SetUp() override {
++    ChromeRenderViewHostTestHarness::SetUp();
++
++    ChromeMediaRouterFactory::GetInstance()->SetTestingFactory(
++        profile(), base::BindRepeating(&MockMediaRouter::Create));
++    MediaRouterUIServiceFactory::GetInstance()->SetTestingFactory(
++        profile(), base::BindRepeating([](content::BrowserContext* context)
++                                           -> std::unique_ptr<KeyedService> {
++          return std::make_unique<MediaRouterUIService>(
++              Profile::FromBrowserContext(context), nullptr);
++        }));
++
++    web_contents()->SetDelegate(&web_contents_delegate_);
++    MediaRouterDialogControllerViews::CreateForWebContents(web_contents());
++  }
++
++  void TearDown() override {
++    if (web_contents()) {
++      web_contents()->SetDelegate(nullptr);
++    }
++    ChromeRenderViewHostTestHarness::TearDown();
++  }
++
++ protected:
++  MediaRouterDialogControllerViews* controller() {
++    return MediaRouterDialogControllerViews::FromWebContents(web_contents());
++  }
++
++#if !BUILDFLAG(IS_CHROMEOS)
++  std::unique_ptr<StartPresentationContext> CreateStartPresentationContext(
++      content::PresentationConnectionErrorCallback error_cb) {
++    return std::make_unique<StartPresentationContext>(
++        content::PresentationRequest(
++            web_contents()->GetPrimaryMainFrame()->GetGlobalId(),
++            {GURL("https://example.com")},
++            url::Origin::Create(GURL("https://example.com"))),
++        base::DoNothing(), std::move(error_cb));
++  }
++#endif  // !BUILDFLAG(IS_CHROMEOS)
++
++  MockWebContentsDelegate web_contents_delegate_;
++};
++
++TEST_F(MediaRouterDialogControllerViewsUnitTest,
++       ShowMediaRouterDialogDestroysWebContentsDuringActivate) {
++  EXPECT_CALL(web_contents_delegate_, ActivateContents(web_contents()))
++      .WillOnce([this](content::WebContents*) { DeleteContents(); });
++
++  ASSERT_TRUE(controller());
++  EXPECT_FALSE(controller()->ShowMediaRouterDialog(
++      MediaRouterDialogActivationLocation::TOOLBAR));
++  EXPECT_EQ(web_contents(), nullptr);
++}
++
++#if !BUILDFLAG(IS_CHROMEOS)
++TEST_F(MediaRouterDialogControllerViewsUnitTest,
++       ShowDialogForPresentationDestroysWebContentsDuringActivate) {
++  base::MockCallback<content::PresentationConnectionErrorCallback> error_cb;
++  EXPECT_CALL(error_cb, Run(_)).Times(1);
++  EXPECT_CALL(web_contents_delegate_, ActivateContents(web_contents()))
++      .WillOnce([this](content::WebContents*) { DeleteContents(); });
++
++  ASSERT_TRUE(controller());
++  EXPECT_FALSE(controller()->ShowMediaRouterDialogForPresentation(
++      CreateStartPresentationContext(error_cb.Get())));
++  EXPECT_EQ(web_contents(), nullptr);
++}
++
++TEST_F(MediaRouterDialogControllerViewsUnitTest,
++       ShowDialogForPresentationWithNullDelegate) {
++  web_contents()->SetDelegate(nullptr);
++
++  ASSERT_TRUE(controller());
++  EXPECT_TRUE(controller()->ShowMediaRouterDialogForPresentation(
++      CreateStartPresentationContext(base::DoNothing())));
++}
++#endif  // !BUILDFLAG(IS_CHROMEOS)
++
++}  // namespace media_router
+diff --git a/components/media_router/browser/media_router_dialog_controller.cc b/components/media_router/browser/media_router_dialog_controller.cc
+index a06fddea57..d840f2161b 100644
+--- a/components/media_router/browser/media_router_dialog_controller.cc
++++ b/components/media_router/browser/media_router_dialog_controller.cc
+@@ -7,6 +7,7 @@
+ #include <utility>
+ 
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/no_destructor.h"
+ #include "components/media_router/browser/media_router_metrics.h"
+ #include "components/media_router/browser/presentation/start_presentation_context.h"
+@@ -92,8 +93,8 @@ bool MediaRouterDialogController::ShowMediaRouterDialogForPresentation(
+   }
+ 
+   start_presentation_context_ = std::move(context);
+-  FocusOnMediaRouterDialog(true, MediaRouterDialogActivationLocation::PAGE);
+-  return true;
++  return FocusOnMediaRouterDialog(true,
++                                  MediaRouterDialogActivationLocation::PAGE);
+ }
+ 
+ bool MediaRouterDialogController::ShowMediaRouterDialog(
+@@ -101,8 +102,7 @@ bool MediaRouterDialogController::ShowMediaRouterDialog(
+   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+ 
+   bool dialog_needs_creation = !IsShowingMediaRouterDialog();
+-  FocusOnMediaRouterDialog(dialog_needs_creation, activation_location);
+-  return dialog_needs_creation;
++  return FocusOnMediaRouterDialog(dialog_needs_creation, activation_location);
+ }
+ 
+ void MediaRouterDialogController::HideMediaRouterDialog() {
+@@ -111,19 +111,29 @@ void MediaRouterDialogController::HideMediaRouterDialog() {
+   Reset();
+ }
+ 
+-void MediaRouterDialogController::FocusOnMediaRouterDialog(
++bool MediaRouterDialogController::FocusOnMediaRouterDialog(
+     bool dialog_needs_creation,
+     MediaRouterDialogActivationLocation activation_location) {
+-  // Show the WebContents requesting a dialog.
++  // Show the WebContents requesting a dialog. Activating the WebContents may
++  // synchronously destroy it, and consequently `this`, which must not outlive
++  // `initiator_`.
+   // TODO(takumif): In the case of Views dialog, if the dialog is already shown,
+   // activating the WebContents makes the dialog lose focus and disappear. The
+   // dialog needs to be created again in that case.
+-  initiator_->GetDelegate()->ActivateContents(initiator_);
++  base::WeakPtr<MediaRouterDialogController> weak_this =
++      weak_ptr_factory_.GetWeakPtr();
++  if (auto* delegate = initiator_->GetDelegate()) {
++    delegate->ActivateContents(initiator_);
++    if (!weak_this) {
++      return false;
++    }
++  }
+   if (dialog_needs_creation) {
+     initiator_observer_ =
+         std::make_unique<InitiatorWebContentsObserver>(initiator_, this);
+     CreateMediaRouterDialog(activation_location);
+   }
++  return dialog_needs_creation;
+ }
+ 
+ void MediaRouterDialogController::Reset() {
+diff --git a/components/media_router/browser/media_router_dialog_controller.h b/components/media_router/browser/media_router_dialog_controller.h
+index f5716efa37..8b05275e63 100644
+--- a/components/media_router/browser/media_router_dialog_controller.h
++++ b/components/media_router/browser/media_router_dialog_controller.h
+@@ -9,6 +9,7 @@
+ 
+ #include "base/functional/callback.h"
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "content/public/browser/presentation_request.h"
+ #include "content/public/browser/presentation_service_delegate.h"
+ #include "content/public/browser/web_contents_observer.h"
+@@ -76,9 +77,11 @@ class MediaRouterDialogController {
+   // instance.
+   explicit MediaRouterDialogController(content::WebContents* initiator);
+ 
+-  // Creates a media router dialog if necessary, then activates the WebContents
+-  // that initiated the dialog, e.g. focuses the tab.
+-  void FocusOnMediaRouterDialog(
++  // Activates the WebContents that initiated the dialog (e.g. focuses the tab),
++  // then creates a media router dialog if |dialog_needs_creation| is true.
++  // Returns true if dialog creation was initiated, or false if a dialog already
++  // existed or |this| or |initiator_| was destroyed during activation.
++  bool FocusOnMediaRouterDialog(
+       bool dialog_needs_creation,
+       MediaRouterDialogActivationLocation activation_location);
+ 
+@@ -104,6 +107,10 @@ class MediaRouterDialogController {
+   // is destroyed or navigated.
+   std::unique_ptr<InitiatorWebContentsObserver> initiator_observer_;
+   const raw_ptr<content::WebContents> initiator_;
++
++  // Kept private and used only for synchronous liveness checks across
++  // re-entrant calls such as ActivateContents().
++  base::WeakPtrFactory<MediaRouterDialogController> weak_ptr_factory_{this};
+ };
+ 
+ }  // namespace media_router
+diff --git a/components/media_router/browser/media_router_dialog_controller_unittest.cc b/components/media_router/browser/media_router_dialog_controller_unittest.cc
+index 3551af7cc6..2f07f67f65 100644
+--- a/components/media_router/browser/media_router_dialog_controller_unittest.cc
++++ b/components/media_router/browser/media_router_dialog_controller_unittest.cc
+@@ -17,6 +17,7 @@
+ #include "content/public/browser/render_process_host.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_contents_delegate.h"
++#include "content/public/browser/web_contents_user_data.h"
+ #include "content/public/test/test_renderer_host.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+@@ -47,6 +48,33 @@ class TestMediaRouterDialogController : public MediaRouterDialogController {
+   bool has_dialog_ = false;
+ };
+ 
++class TestUserDataDialogController final
++    : public content::WebContentsUserData<TestUserDataDialogController>,
++      public MediaRouterDialogController {
++ public:
++  ~TestUserDataDialogController() override = default;
++
++  bool IsShowingMediaRouterDialog() const override { return has_dialog_; }
++  void CreateMediaRouterDialog(
++      MediaRouterDialogActivationLocation activation_location) override {
++    has_dialog_ = true;
++  }
++  void CloseMediaRouterDialog() override { has_dialog_ = false; }
++
++ private:
++  friend class content::WebContentsUserData<TestUserDataDialogController>;
++
++  explicit TestUserDataDialogController(content::WebContents* initiator)
++      : content::WebContentsUserData<TestUserDataDialogController>(*initiator),
++        MediaRouterDialogController(initiator) {}
++
++  bool has_dialog_ = false;
++
++  WEB_CONTENTS_USER_DATA_KEY_DECL();
++};
++
++WEB_CONTENTS_USER_DATA_KEY_IMPL(TestUserDataDialogController);
++
+ class MockWebContentsDelegate : public content::WebContentsDelegate {
+  public:
+   MockWebContentsDelegate() = default;
+@@ -84,17 +112,20 @@ class MediaRouterDialogControllerTest
+     content::RenderViewHostTestHarness::TearDown();
+   }
+ 
++  std::unique_ptr<StartPresentationContext> CreateStartPresentationContext() {
++    return std::make_unique<StartPresentationContext>(
++        content::PresentationRequest(
++            {1, 2}, {GURL("http://example.com"), GURL("http://example2.com")},
++            url::Origin::Create(GURL("http://google.com"))),
++        base::BindOnce(&MediaRouterDialogControllerTest::RequestSuccess,
++                       base::Unretained(this)),
++        base::BindOnce(&MediaRouterDialogControllerTest::RequestError,
++                       base::Unretained(this)));
++  }
++
+   bool ShowMediaRouterDialogForPresentation() {
+     return dialog_controller_->ShowMediaRouterDialogForPresentation(
+-        std::make_unique<StartPresentationContext>(
+-            content::PresentationRequest(
+-                {1, 2},
+-                {GURL("http://example.com"), GURL("http://example2.com")},
+-                url::Origin::Create(GURL("http://google.com"))),
+-            base::BindOnce(&MediaRouterDialogControllerTest::RequestSuccess,
+-                           base::Unretained(this)),
+-            base::BindOnce(&MediaRouterDialogControllerTest::RequestError,
+-                           base::Unretained(this))));
++        CreateStartPresentationContext());
+   }
+ 
+   std::unique_ptr<TestMediaRouterDialogController> dialog_controller_;
+@@ -178,4 +209,69 @@ TEST_F(MediaRouterDialogControllerTest, StartPresentationContext) {
+   context->HandleRouteResponse(nullptr, *result);
+ }
+ 
++// Regression test for crbug.com/40054528: ShowMediaRouterDialogForPresentation
++// must not crash when initiator_->GetDelegate() is null (e.g. Android Payment
++// Handler WebContents).
++TEST_F(MediaRouterDialogControllerTest,
++       ShowDialogForPresentationWithNullDelegate) {
++  web_contents()->SetDelegate(nullptr);
++  EXPECT_TRUE(ShowMediaRouterDialogForPresentation());
++  EXPECT_TRUE(dialog_controller_->IsShowingMediaRouterDialog());
++
++  // The error callback is invoked automatically if StartPresentationContext is
++  // destroyed without a response.
++  EXPECT_CALL(*this, RequestError(_)).Times(1);
++}
++
++TEST_F(MediaRouterDialogControllerTest, ShowDialogWithNullDelegate) {
++  web_contents()->SetDelegate(nullptr);
++
++  EXPECT_TRUE(dialog_controller_->ShowMediaRouterDialog(
++      MediaRouterDialogActivationLocation::TOOLBAR));
++  EXPECT_TRUE(dialog_controller_->IsShowingMediaRouterDialog());
++}
++
++TEST_F(MediaRouterDialogControllerTest,
++       ShowDialogForPresentationDestroysWebContentsDuringActivate) {
++  dialog_controller_.reset();
++  TestUserDataDialogController::CreateForWebContents(web_contents());
++  auto* user_data_controller =
++      TestUserDataDialogController::FromWebContents(web_contents());
++  ASSERT_TRUE(user_data_controller);
++
++  EXPECT_CALL(*this, RequestError(_)).Times(1);
++  EXPECT_CALL(*web_contents_delegate_, ActivateContents(web_contents()))
++      .WillOnce([this](content::WebContents*) { DeleteContents(); });
++
++  EXPECT_FALSE(user_data_controller->ShowMediaRouterDialogForPresentation(
++      CreateStartPresentationContext()));
++  EXPECT_EQ(web_contents(), nullptr);
++}
++
++TEST_F(MediaRouterDialogControllerTest,
++       ShowDialogForPresentationDestroysControllerDuringActivate) {
++  EXPECT_CALL(*this, RequestError(_)).Times(1);
++  EXPECT_CALL(*web_contents_delegate_, ActivateContents(web_contents()))
++      .WillOnce([this](content::WebContents*) { dialog_controller_.reset(); });
++
++  EXPECT_FALSE(ShowMediaRouterDialogForPresentation());
++  EXPECT_EQ(dialog_controller_, nullptr);
++  EXPECT_NE(web_contents(), nullptr);
++}
++
++TEST_F(MediaRouterDialogControllerTest,
++       ShowDialogDestroysWebContentsDuringActivate) {
++  dialog_controller_.reset();
++  TestUserDataDialogController::CreateForWebContents(web_contents());
++  auto* user_data_controller =
++      TestUserDataDialogController::FromWebContents(web_contents());
++  ASSERT_TRUE(user_data_controller);
++
++  EXPECT_CALL(*web_contents_delegate_, ActivateContents(web_contents()))
++      .WillOnce([this](content::WebContents*) { DeleteContents(); });
++
++  EXPECT_FALSE(user_data_controller->ShowMediaRouterDialog(
++      MediaRouterDialogActivationLocation::TOOLBAR));
++  EXPECT_EQ(web_contents(), nullptr);
++}
+ }  // namespace media_router
+-- 
+2.43.0
+

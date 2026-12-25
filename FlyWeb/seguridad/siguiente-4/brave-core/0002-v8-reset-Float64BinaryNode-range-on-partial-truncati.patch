@@ -1,0 +1,195 @@
+From 941642adc14a07abed67d93f80d248a041119b5e Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 15:03:09 +0000
+Subject: [PATCH] v8: reset Float64BinaryNode range on partial truncation
+ (50a6430b9d, crbug 577558169)
+
+Port of the V8 15.8 merge 50a6430b9d (main cf5e6ef69e, CVE-2026-141754)
+to 15.6; applies as is. When a Float64 binary node marked for Int32
+truncation cannot be truncated, its cached static range is reset to
+Range::All(), since an input subtree may already have been truncated.
+Adds mjsunit regress-577558169.js.
+---
+ patches/v8/FLYWEB-SECURITY.md                 | 18 ++++
+ .../v8/src-maglev-maglev-truncation.h.patch   | 40 ++++++++
+ ...mjsunit-regress-regress-577558169.js.patch | 95 +++++++++++++++++++
+ 3 files changed, 153 insertions(+)
+ create mode 100644 patches/v8/src-maglev-maglev-truncation.h.patch
+ create mode 100644 patches/v8/test-mjsunit-regress-regress-577558169.js.patch
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index f0c44b53..53f31dec 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,21 @@
++# FlyWeb: release after 3.2.3 (softmac `seguridad/siguiente-4`), V8 fix 50a6430b9d (crbug 577558169, CVE-2026-141754, High), ported from the M158 merge
++
++SEGURIDAD-PORTES-33, 02-12-2026 (softmac `FlyWeb/seguridad/siguiente-4/brave-core/0002`). V8 15.8 50a6430b9d
++(cherry-pick of main cf5e6ef69e; bugs 585407389 and 577558169). Published in the Stable 158.0.8127.107 bulletin as
++CVE-2026-141754, High. No 15.6 merge. Applies as is on 15.6 with `brave-core/0001`.
++
++- **The bug:** in Maglev's truncation pass, a `Float64BinaryNode` marked for Int32 truncation that could not be
++  truncated (one or two non-Int32 inputs) kept the static range cached during graph building, although an input
++  subtree may already have been truncated modulo 2^32. Later range-based optimizations could rely on a wrong range.
++- **The fix:** in that case the node's range is reset to `Range::All()` (case 1 now falls through to case 2).
++  `ProcessFloat64BinaryOp` takes the concrete node type so it can call `set_range()`; every caller in 15.6 passes a
++  `Float64BinaryNode` subclass (`Float64Add/Subtract/Multiply/...` and `Float64SpeculateSafeAdd`). New test
++  `mjsunit/regress/regress-577558169.js`.
++
++**Cache epoch:** no change (Maglev optimization only; no bytecode change).
++
++To check (D8-LINUX): build `d8` and run mjsunit `regress/regress-577558169` and `maglev/*`.
++
+ # FlyWeb: release after 3.2.3 (softmac `seguridad/siguiente-4`), V8 fix 00015afca0 (crbug 585624822), ported from the M159 merge
+ 
+ SEGURIDAD-PORTES-33, 02-12-2026 (softmac `FlyWeb/seguridad/siguiente-4/brave-core/0001`). V8 15.9 00015afca0
+diff --git a/patches/v8/src-maglev-maglev-truncation.h.patch b/patches/v8/src-maglev-maglev-truncation.h.patch
+new file mode 100644
+index 00000000..abbcba48
+--- /dev/null
++++ b/patches/v8/src-maglev-maglev-truncation.h.patch
+@@ -0,0 +1,40 @@
++diff --git a/src/maglev/maglev-truncation.h b/src/maglev/maglev-truncation.h
++index c78aabc428035bbc8451f4d3b150c73b88537da8..63f317f784446801ce5552b83a5d167e6a3c449a 100644
++--- a/src/maglev/maglev-truncation.h
+++++ b/src/maglev/maglev-truncation.h
++@@ -552,9 +552,8 @@ class TruncationProcessor {
++     node->OverwriteWith<Int32Add>();
++   }
++ 
++-  template <typename NodeT>
++-
++-  void ProcessFloat64BinaryOp(ValueNode* node) {
+++  template <typename NodeT, typename InputNodeT>
+++  void ProcessFloat64BinaryOp(InputNodeT* node) {
++     if (!node->can_truncate_to_int32()) return;
++ 
++     switch (NonInt32InputCount(node)) {
++@@ -564,14 +563,20 @@ class TruncationProcessor {
++         TRACE_TRUNCATION("truncating "
++                          << PrintNodeBrief{node} << " to "
++                          << OpcodeToString(Node::opcode_of<NodeT>));
++-        node->OverwriteWith<NodeT>();
+++        node->template OverwriteWith<NodeT>();
++         break;
++       case 1:
++         // Convert nodes back to float64 and don't truncate.
++         ConvertInputsToFloat64(node);
++-        break;
+++        [[fallthrough]];
++       case 2:
++-        // Don't truncate.
+++        // Don't truncate. Either a direct input (case 1) or a transitive
+++        // descendant of a Float64 input that hit case 1 (case 2) may have been
+++        // truncated to Int32, shifting its value by multiples of 2^32 and
+++        // invalidating the pre-truncation range cached on this node during
+++        // graph building. Since at least one input is not Int32, the new static
+++        // range would be wider than Int32 anyway, so reset it.
+++        node->set_range(Range::All());
++         break;
++       default:
++         UNREACHABLE();
+diff --git a/patches/v8/test-mjsunit-regress-regress-577558169.js.patch b/patches/v8/test-mjsunit-regress-regress-577558169.js.patch
+new file mode 100644
+index 00000000..426ed8e1
+--- /dev/null
++++ b/patches/v8/test-mjsunit-regress-regress-577558169.js.patch
+@@ -0,0 +1,95 @@
++diff --git a/test/mjsunit/regress/regress-577558169.js b/test/mjsunit/regress/regress-577558169.js
++new file mode 100644
++index 0000000000000000000000000000000000000000..e3c1928254f3f8dbd29f7d307f5b4ca6a4271e5e
++--- /dev/null
+++++ b/test/mjsunit/regress/regress-577558169.js
++@@ -0,0 +1,89 @@
+++// Copyright 2026 the V8 project authors. All rights reserved.
+++// Use of this source code is governed by a BSD-style license that can be
+++// found in the LICENSE file.
+++
+++// Flags: --allow-natives-syntax --turbolev
+++
+++(function TestDirectPartialTruncation() {
+++  let escape;
+++  const obj = { t: 2 };
+++  const big_arr = new Array(0x100000).fill(1);
+++  const small_arr = [1.1, 2.2];
+++
+++  function f(a, s, val) {
+++    var x = a | 0;
+++    if (x < 100 && small_arr.length > 1) {
+++      var z2 = s.length * 8388608;
+++      var small = x + (-4294967294);
+++      var big = z2 + (-2147483647);
+++      var sum1 = (small - big) | 0;
+++      escape = big;
+++      var dup_small = x + obj.t;
+++      var dup = dup_small - big;
+++      var v;
+++      if ((x & 1) < 2) {
+++        v = dup;
+++      } else {
+++        v = "str";
+++      }
+++      var r1 = big_arr[v];
+++      small_arr[v] = val;
+++      return (sum1 | 0) + r1;
+++    }
+++    return 0;
+++  }
+++
+++  const warm_s = "a".repeat(256);
+++  %PrepareFunctionForOptimization(f);
+++  for (let i = 0; i < 100; i++) {
+++    f(0.5, warm_s, 3.3);
+++  }
+++  %OptimizeFunctionOnNextCall(f);
+++  f(-2147483648 + 100, "", 1.23456789e100);
+++  assertEquals(102, small_arr.length);
+++  assertEquals(1.23456789e100, small_arr[101]);
+++})();
+++
+++(function TestTransitivePartialTruncation() {
+++  let escape1, escape2;
+++  const obj = { t: 2 };
+++  const big_arr = new Array(0x100000).fill(1);
+++  const small_arr = [1.1, 2.2];
+++
+++  function g(a, s1, s2, val) {
+++    var x = a | 0;
+++    if (x < 100 && small_arr.length > 1) {
+++      var small = x + (-4294967294);
+++      var big1 = s1.length * 4194304 + (-2147483646);
+++      var big2 = s2.length * 4194304 + (-1);
+++      var mid = small - big1;
+++      var top = mid - big2;
+++      var sum1 = top | 0;
+++      escape1 = big1;
+++      escape2 = big2;
+++      var dup_small = x + obj.t;
+++      var dup_mid = dup_small - big1;
+++      var dup_top = dup_mid - big2;
+++      var v;
+++      if ((x & 1) < 2) {
+++        v = dup_top;
+++      } else {
+++        v = "str";
+++      }
+++      var r1 = big_arr[v];
+++      small_arr[v] = val;
+++      return (sum1 | 0) + r1;
+++    }
+++    return 0;
+++  }
+++
+++  const warm_s = "a".repeat(256);
+++  %PrepareFunctionForOptimization(g);
+++  for (let i = 0; i < 100; i++) {
+++    g(0.5, warm_s, warm_s, 3.3);
+++  }
+++  %OptimizeFunctionOnNextCall(g);
+++  g(-2147483648 + 100, "", "", 1.23456789e100);
+++  assertEquals(102, small_arr.length);
+++  assertEquals(1.23456789e100, small_arr[101]);
+++})();
+-- 
+2.43.0
+

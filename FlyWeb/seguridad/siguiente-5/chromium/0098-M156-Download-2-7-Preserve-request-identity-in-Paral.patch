@@ -1,0 +1,312 @@
+From 6d6ff581727682308a0b0c0664a475a677a2b5f2 Mon Sep 17 00:00:00 2001
+From: Yaw Frempong <yawfrempong@google.com>
+Date: Thu, 10 Dec 2026 19:17:16 +0000
+Subject: [PATCH] [M156] [Download 2/7] Preserve request identity in
+ ParallelDownloadJob
+
+Original change's description:
+> [Download 2/7] Preserve request identity in ParallelDownloadJob
+>
+> Copy fetch_request_mode, credentials_mode, request_initiator, and
+> isolation_info from download_item for
+> ParallelDownloadJob::CreateRequest().
+>
+> Bug: 574520172
+> Change-Id: I13be6fa6e7495acb621c1beb6024972fd2985e3e
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8891211
+> Commit-Queue: Yaw Frempong <yawfrempong@google.com>
+> Reviewed-by: Xinghui Lu <xinghuilu@chromium.org>
+> Reviewed-by: Lily Chen <chlily@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1761563}
+
+(cherry picked from commit 06216cc9ac27f14a1c31d736678b25eca44bdbd7)
+
+Bug: 595016872,574520172
+Change-Id: I13be6fa6e7495acb621c1beb6024972fd2985e3e
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8955926
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2710}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../internal/common/download_task_runner.cc   |  14 +++
+ .../internal/common/parallel_download_job.cc  |  11 ++
+ .../common/parallel_download_job_unittest.cc  | 118 ++++++++++++++++++
+ .../public/common/download_task_runner.h      |  18 ++-
+ 4 files changed, 160 insertions(+), 1 deletion(-)
+
+diff --git a/components/download/internal/common/download_task_runner.cc b/components/download/internal/common/download_task_runner.cc
+index 20a43c99c1..5f7ae65303 100644
+--- a/components/download/internal/common/download_task_runner.cc
++++ b/components/download/internal/common/download_task_runner.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "components/download/public/common/download_task_runner.h"
+ 
++#include <utility>
++
+ #include "base/lazy_instance.h"
+ #include "base/no_destructor.h"
+ #include "base/synchronization/lock.h"
+@@ -63,6 +65,18 @@ scoped_refptr<base::SingleThreadTaskRunner> GetIOTaskRunner() {
+   return g_io_task_runner.Get();
+ }
+ 
++ScopedIOTaskRunnerForTesting::ScopedIOTaskRunnerForTesting(
++    scoped_refptr<base::SingleThreadTaskRunner> task_runner) {
++  base::AutoLock auto_lock(GetIOTaskRunnerLock());
++  previous_task_runner_ =
++      std::exchange(g_io_task_runner.Get(), std::move(task_runner));
++}
++
++ScopedIOTaskRunnerForTesting::~ScopedIOTaskRunnerForTesting() {
++  base::AutoLock auto_lock(GetIOTaskRunnerLock());
++  g_io_task_runner.Get() = std::move(previous_task_runner_);
++}
++
+ void SetDownloadDBTaskRunnerForTesting(
+     const scoped_refptr<base::SequencedTaskRunner>& task_runner) {
+   DCHECK(task_runner);
+diff --git a/components/download/internal/common/parallel_download_job.cc b/components/download/internal/common/parallel_download_job.cc
+index a33177c6a6..41cc99c9bd 100644
+--- a/components/download/internal/common/parallel_download_job.cc
++++ b/components/download/internal/common/parallel_download_job.cc
+@@ -5,6 +5,7 @@
+ #include "components/download/internal/common/parallel_download_job.h"
+ 
+ #include <algorithm>
++#include <optional>
+ 
+ #include "base/functional/bind.h"
+ #include "base/time/time.h"
+@@ -12,6 +13,7 @@
+ #include "components/download/public/common/download_create_info.h"
+ #include "components/download/public/common/download_stats.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
++#include "net/base/isolation_info.h"
+ #include "net/traffic_annotation/network_traffic_annotation.h"
+ #include "net/url_request/referrer_policy.h"
+ 
+@@ -266,6 +268,15 @@ void ParallelDownloadJob::CreateRequest(int64_t offset) {
+   download_params->set_last_modified(download_item_->GetLastModifiedTime());
+   download_params->set_etag(download_item_->GetETag());
+   download_params->set_offset(offset);
++  download_params->set_fetch_request_mode(
++      download_item_->GetFetchRequestMode());
++  download_params->set_credentials_mode(download_item_->GetCredentialsMode());
++  download_params->set_initiator(download_item_->GetRequestInitiator());
++  if (const std::optional<net::IsolationInfo>& isolation_info =
++          download_item_->GetIsolationInfo();
++      isolation_info.has_value()) {
++    download_params->set_isolation_info(*isolation_info);
++  }
+ 
+   // Subsequent range requests don't need the "If-Range" header.
+   download_params->set_use_if_range(false);
+diff --git a/components/download/internal/common/parallel_download_job_unittest.cc b/components/download/internal/common/parallel_download_job_unittest.cc
+index 2ed2d0566e..8e5ff1c539 100644
+--- a/components/download/internal/common/parallel_download_job_unittest.cc
++++ b/components/download/internal/common/parallel_download_job_unittest.cc
+@@ -4,13 +4,16 @@
+ 
+ #include "components/download/internal/common/parallel_download_job.h"
+ 
++#include <memory>
+ #include <optional>
+ #include <utility>
+ #include <vector>
+ 
+ #include "base/functional/bind.h"
+ #include "base/functional/callback_helpers.h"
++#include "base/memory/scoped_refptr.h"
+ #include "base/run_loop.h"
++#include "base/task/single_thread_task_runner.h"
+ #include "base/test/mock_callback.h"
+ #include "base/test/task_environment.h"
+ #include "components/download/internal/common/parallel_download_utils.h"
+@@ -20,8 +23,19 @@
+ #include "components/download/public/common/download_task_runner.h"
+ #include "components/download/public/common/mock_download_item.h"
+ #include "components/download/public/common/mock_input_stream.h"
++#include "components/download/public/common/url_loader_factory_provider.h"
++#include "mojo/public/cpp/bindings/pending_receiver.h"
++#include "mojo/public/cpp/bindings/pending_remote.h"
++#include "net/base/isolation_info.h"
++#include "net/cookies/site_for_cookies.h"
++#include "net/traffic_annotation/network_traffic_annotation.h"
++#include "services/network/public/cpp/resource_request.h"
++#include "services/network/public/cpp/shared_url_loader_factory.h"
++#include "services/network/public/mojom/fetch_api.mojom-shared.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
++#include "url/gurl.h"
++#include "url/origin.h"
+ 
+ using ::testing::_;
+ using ::testing::NiceMock;
+@@ -49,6 +63,40 @@ class MockDownloadDestinationObserver : public DownloadDestinationObserver {
+   MOCK_METHOD2(CurrentUpdateStatus, void(int64_t, int64_t));
+ };
+ 
++class CapturingSharedURLLoaderFactory : public network::SharedURLLoaderFactory {
++ public:
++  void CreateLoaderAndStart(
++      mojo::PendingReceiver<network::mojom::URLLoader>,
++      int32_t,
++      uint32_t,
++      const network::ResourceRequest& request,
++      mojo::PendingRemote<network::mojom::URLLoaderClient>,
++      const net::MutableNetworkTrafficAnnotationTag&) override {
++    last_request_ = request;
++    if (on_request_) {
++      std::move(on_request_).Run();
++    }
++  }
++  void Clone(mojo::PendingReceiver<network::mojom::URLLoaderFactory>) override {
++  }
++  std::unique_ptr<network::PendingSharedURLLoaderFactory> Clone() override {
++    return nullptr;
++  }
++
++  void set_on_request(base::OnceClosure on_request) {
++    on_request_ = std::move(on_request);
++  }
++  const std::optional<network::ResourceRequest>& last_request() const {
++    return last_request_;
++  }
++
++ private:
++  ~CapturingSharedURLLoaderFactory() override = default;
++
++  base::OnceClosure on_request_;
++  std::optional<network::ResourceRequest> last_request_;
++};
++
+ }  // namespace
+ 
+ class ParallelDownloadJobForTest : public ParallelDownloadJob {
+@@ -149,6 +197,10 @@ class ParallelDownloadJobTest : public testing::Test {
+ 
+   void BuildParallelRequests() { job_->BuildParallelRequests(); }
+ 
++  void CreateRequest(ParallelDownloadJob* job, int64_t offset) {
++    job->CreateRequest(offset);
++  }
++
+   void set_received_slices(const DownloadItem::ReceivedSlices& slices) {
+     received_slices_ = slices;
+   }
+@@ -484,4 +536,70 @@ TEST_F(ParallelDownloadJobTest,
+   DestroyParallelJob();
+ }
+ 
++TEST_F(ParallelDownloadJobTest, CreateRequestPreservesRequestSecurityContext) {
++  const auto task_runner = base::SingleThreadTaskRunner::GetCurrentDefault();
++  ScopedIOTaskRunnerForTesting scoped_io_task_runner(task_runner);
++
++  const GURL kDownloadUrl("https://victim.example/export.bin");
++  const GURL kReferrerUrl("https://attacker.example/page");
++  const base::FilePath kFullPath(FILE_PATH_LITERAL("/tmp/export.bin"));
++  const std::string kLastModified = "Wed, 21 Oct 2026 07:28:00 GMT";
++  const std::string kEtag = "\"anon-1\"";
++  const url::Origin kInitiator =
++      url::Origin::Create(GURL("https://attacker.example"));
++  const std::optional<url::Origin> kOptionalInitiator = kInitiator;
++  const std::optional<net::IsolationInfo> kIsolationInfo =
++      net::IsolationInfo::Create(net::IsolationInfo::RequestType::kOther,
++                                 kInitiator, kInitiator,
++                                 net::SiteForCookies::FromOrigin(kInitiator));
++  const DownloadItem::ReceivedSlices kEmptySlices;
++
++  NiceMock<MockDownloadItem> item;
++  ON_CALL(item, GetURL()).WillByDefault(ReturnRef(kDownloadUrl));
++  ON_CALL(item, GetReferrerUrl()).WillByDefault(ReturnRef(kReferrerUrl));
++  ON_CALL(item, GetFullPath()).WillByDefault(ReturnRef(kFullPath));
++  ON_CALL(item, GetLastModifiedTime()).WillByDefault(ReturnRef(kLastModified));
++  ON_CALL(item, GetETag()).WillByDefault(ReturnRef(kEtag));
++  ON_CALL(item, GetReceivedSlices()).WillByDefault(ReturnRef(kEmptySlices));
++  ON_CALL(item, GetFetchRequestMode())
++      .WillByDefault(Return(network::mojom::RequestMode::kCors));
++  ON_CALL(item, GetCredentialsMode())
++      .WillByDefault(Return(network::mojom::CredentialsMode::kOmit));
++  ON_CALL(item, GetRequestInitiator())
++      .WillByDefault(ReturnRef(kOptionalInitiator));
++  ON_CALL(item, GetIsolationInfo()).WillByDefault(ReturnRef(kIsolationInfo));
++
++  auto factory = base::MakeRefCounted<CapturingSharedURLLoaderFactory>();
++  base::RunLoop run_loop;
++  factory->set_on_request(run_loop.QuitClosure());
++
++  URLLoaderFactoryProvider::URLLoaderFactoryProviderPtr provider(
++      new URLLoaderFactoryProvider(factory),
++      base::OnTaskRunnerDeleter(task_runner));
++  DownloadCreateInfo info;
++  info.offset = 0;
++  info.total_bytes = 200;
++
++  {
++    ParallelDownloadJob job(
++        &item, base::DoNothing(), info, std::move(provider),
++        base::BindRepeating(
++            [](mojo::PendingReceiver<device::mojom::WakeLockProvider>) {}));
++    CreateRequest(&job, /*offset=*/100);
++    run_loop.Run();
++  }
++  task_environment_.RunUntilIdle();
++
++  ASSERT_TRUE(factory->last_request().has_value());
++  const network::ResourceRequest& request = *factory->last_request();
++  EXPECT_EQ(request.mode, network::mojom::RequestMode::kCors);
++  EXPECT_EQ(request.credentials_mode, network::mojom::CredentialsMode::kOmit);
++  EXPECT_EQ(request.request_initiator, kOptionalInitiator);
++  ASSERT_TRUE(request.trusted_params.has_value());
++  EXPECT_TRUE(request.trusted_params->isolation_info.IsEqualForTesting(
++      *kIsolationInfo));
++  EXPECT_TRUE(request.site_for_cookies.IsEquivalent(
++      kIsolationInfo->site_for_cookies()));
++}
++
+ }  // namespace download
+diff --git a/components/download/public/common/download_task_runner.h b/components/download/public/common/download_task_runner.h
+index e144ff19f5..255c2cd826 100644
+--- a/components/download/public/common/download_task_runner.h
++++ b/components/download/public/common/download_task_runner.h
+@@ -5,6 +5,7 @@
+ #ifndef COMPONENTS_DOWNLOAD_PUBLIC_COMMON_DOWNLOAD_TASK_RUNNER_H_
+ #define COMPONENTS_DOWNLOAD_PUBLIC_COMMON_DOWNLOAD_TASK_RUNNER_H_
+ 
++#include "base/memory/scoped_refptr.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/task/single_thread_task_runner.h"
+ #include "components/download/public/common/download_export.h"
+@@ -19,10 +20,25 @@ GetDownloadTaskRunner();
+ COMPONENTS_DOWNLOAD_EXPORT void SetIOTaskRunner(
+     const scoped_refptr<base::SingleThreadTaskRunner>& task_runner);
+ 
+-// Returns the task runner used to save files and do other blocking operations.
++// Returns the task runner used to perform network IO.
+ COMPONENTS_DOWNLOAD_EXPORT scoped_refptr<base::SingleThreadTaskRunner>
+ GetIOTaskRunner();
+ 
++// Temporarily replaces the process-wide network IO task runner for testing and
++// restores the previous value (including null) on destruction.
++class COMPONENTS_DOWNLOAD_EXPORT ScopedIOTaskRunnerForTesting {
++ public:
++  explicit ScopedIOTaskRunnerForTesting(
++      scoped_refptr<base::SingleThreadTaskRunner> task_runner);
++  ScopedIOTaskRunnerForTesting(const ScopedIOTaskRunnerForTesting&) = delete;
++  ScopedIOTaskRunnerForTesting& operator=(const ScopedIOTaskRunnerForTesting&) =
++      delete;
++  ~ScopedIOTaskRunnerForTesting();
++
++ private:
++  scoped_refptr<base::SingleThreadTaskRunner> previous_task_runner_;
++};
++
+ // Sets the task runner for download DB, must be called on UI thread.
+ COMPONENTS_DOWNLOAD_EXPORT void SetDownloadDBTaskRunnerForTesting(
+     const scoped_refptr<base::SequencedTaskRunner>& task_runner);
+-- 
+2.43.0
+
