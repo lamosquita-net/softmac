@@ -1,0 +1,152 @@
+From 1c366c4da2a71d000764a220c0b363144d7ff126 Mon Sep 17 00:00:00 2001
+From: kylechar <kylechar@chromium.org>
+Date: Mon, 23 Nov 2026 10:47:33 -0800
+Subject: [PATCH] [M156] Fail GL access in ExternalVkImageBacking
+
+Original change's description:
+> Fail GL access in ExternalVkImageBacking
+>
+> If ExternalVkImageBacking is created to hold a NativePixmap, which only
+> happens on Fuchsia, don't allow ProduceGL() to return a GL texture.
+> ANGLE doesn't have enough information to import the pixmap to GL
+> correctly.
+>
+> The GL texture is already broken when there is a pixmap so no legitimate
+> clients are using that. Malicious clients could request it so remove the
+> ability. Also move the GpuMemoryBufferHandle to NativePixmap conversion
+> earlier so that the create call fails when NativePixmap creation fails.
+>
+> ExternalVkImageBacking is allowed to be created with USAGE_GLES2 and
+> buffer handle on Fuchsia but ideally we would change clients not to
+> include USAGE_GLES2 and reject it at the factory level as well.
+>
+> Bug: 577371305
+> Change-Id: Ia0fcef661857d4e70d1e433686c40cd595e20207
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8842116
+> Reviewed-by: Vasiliy Telezhnikov <vasilyt@chromium.org>
+> Commit-Queue: Kyle Charbonneau <kylechar@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1749544}
+
+(cherry picked from commit d4d9ca2aa6a98f2bbfc30e7323f96284f65cbb82)
+
+Bug: 588203423,577371305
+Change-Id: Ia0fcef661857d4e70d1e433686c40cd595e20207
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8842721
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2392}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../shared_image/external_vk_image_backing.cc | 46 ++++++++-----------
+ .../shared_image/external_vk_image_backing.h  |  2 +-
+ 2 files changed, 20 insertions(+), 28 deletions(-)
+
+diff --git a/gpu/command_buffer/service/shared_image/external_vk_image_backing.cc b/gpu/command_buffer/service/shared_image/external_vk_image_backing.cc
+index cf2048ce9b..787b5ebdc9 100644
+--- a/gpu/command_buffer/service/shared_image/external_vk_image_backing.cc
++++ b/gpu/command_buffer/service/shared_image/external_vk_image_backing.cc
+@@ -304,11 +304,13 @@ std::unique_ptr<ExternalVkImageBacking> ExternalVkImageBacking::CreateFromGMB(
+     return nullptr;
+   }
+ 
+-  bool use_separate_gl_texture =
+-      ExternalVkImageBacking::UseSeparateGLTexture(context_state.get(), format);
+-  // See the comment on the same check in Create().
+-  if (enable_webgpu_on_vk_via_gl_interop && use_separate_gl_texture) {
+-    DLOG(ERROR) << "Separate GL texture is not supported with WebGPU interop";
++  scoped_refptr<gfx::NativePixmap> pixmap =
++      ui::OzonePlatform::GetInstance()
++          ->GetSurfaceFactoryOzone()
++          ->CreateNativePixmapFromHandle(kNullSurfaceHandle, size, format,
++                                         handle.Clone().native_pixmap_handle());
++  if (!pixmap) {
++    DLOG(ERROR) << "Failed to create NativePixmap from handle.";
+     return nullptr;
+   }
+ 
+@@ -324,7 +326,7 @@ std::unique_ptr<ExternalVkImageBacking> ExternalVkImageBacking::CreateFromGMB(
+                            ? ToVkFormatExternalSampler(format)
+                            : ToVkFormatSinglePlanar(format);
+   auto image = vulkan_implementation->CreateImageFromGpuMemoryHandle(
+-      device_queue, handle.Clone(), size, vk_format, color_space);
++      device_queue, std::move(handle), size, vk_format, color_space);
+   if (!image) {
+     DLOG(ERROR) << "Failed to create VkImage from GpuMemoryHandle.";
+     return nullptr;
+@@ -339,8 +341,8 @@ std::unique_ptr<ExternalVkImageBacking> ExternalVkImageBacking::CreateFromGMB(
+   auto backing = std::make_unique<ExternalVkImageBacking>(
+       base::PassKey<ExternalVkImageBacking>(), mailbox, si_info, estimated_size,
+       std::move(context_state), std::move(textures), command_pool,
+-      use_separate_gl_texture, enable_webgpu_on_vk_via_gl_interop,
+-      std::move(handle), std::move(buffer_usage));
++      /*use_separate_gl_texture=*/false, enable_webgpu_on_vk_via_gl_interop,
++      std::move(pixmap), std::move(buffer_usage));
+   backing->SetCleared();
+   // The imported buffer's content is in the VkImage. Without recording that,
+   // UpdateContent() sees no content bits set at all and copies nothing, so a
+@@ -396,7 +398,7 @@ ExternalVkImageBacking::ExternalVkImageBacking(
+     VulkanCommandPool* command_pool,
+     bool use_separate_gl_texture,
+     bool enable_webgpu_on_vk_via_gl_interop,
+-    gfx::GpuMemoryBufferHandle handle,
++    scoped_refptr<gfx::NativePixmap> pixmap,
+     std::optional<gfx::BufferUsage> buffer_usage)
+     : ClearTrackingSharedImageBacking(mailbox,
+                                       si_info,
+@@ -407,18 +409,8 @@ ExternalVkImageBacking::ExternalVkImageBacking(
+       vk_textures_(std::move(vk_textures)),
+       command_pool_(command_pool),
+       use_separate_gl_texture_(use_separate_gl_texture),
+-      enable_webgpu_on_vk_via_gl_interop_(enable_webgpu_on_vk_via_gl_interop) {
+-#if BUILDFLAG(IS_OZONE)
+-  if (!handle.is_null()) {
+-    // Create a pixmap is there is a valid handle.
+-    pixmap_ = ui::OzonePlatform::GetInstance()
+-                  ->GetSurfaceFactoryOzone()
+-                  ->CreateNativePixmapFromHandle(
+-                      kNullSurfaceHandle, si_info.size, si_info.format,
+-                      std::move(handle).native_pixmap_handle());
+-  }
+-#endif  // BUILDFLAG(IS_OZONE)
+-}
++      enable_webgpu_on_vk_via_gl_interop_(enable_webgpu_on_vk_via_gl_interop),
++      pixmap_(std::move(pixmap)) {}
+ 
+ ExternalVkImageBacking::~ExternalVkImageBacking() {
+   auto semaphores = std::move(read_semaphores_);
+@@ -820,12 +812,12 @@ bool ExternalVkImageBacking::MakeGLContextCurrent() {
+ }
+ 
+ bool ExternalVkImageBacking::ProduceGLTextureInternal(bool is_passthrough) {
+-  // It is not possible to import into GL when using external sampling.
+-  // Short-circuit out if this is requested (it should not be requested in
+-  // production, but might be in fuzzing flows).
+-  if (format().PrefersExternalSampler()) {
+-    LOG(ERROR)
+-        << "Importing textures with external sampling into GL is not possible";
++  // It is not possible to import into GL when using external sampling or when
++  // the backing was created from a GMB. Short-circuit out if this is requested
++  // (it should not be requested in production, but might be in fuzzing flows).
++  if (format().PrefersExternalSampler() || pixmap_) {
++    LOG(ERROR) << "Importing textures with external sampling or created from "
++                  "GMB into GL is not possible";
+     return false;
+   }
+ 
+diff --git a/gpu/command_buffer/service/shared_image/external_vk_image_backing.h b/gpu/command_buffer/service/shared_image/external_vk_image_backing.h
+index 23724ea845..fd66328430 100644
+--- a/gpu/command_buffer/service/shared_image/external_vk_image_backing.h
++++ b/gpu/command_buffer/service/shared_image/external_vk_image_backing.h
+@@ -80,7 +80,7 @@ class GPU_GLES2_EXPORT ExternalVkImageBacking final
+       VulkanCommandPool* command_pool,
+       bool use_separate_gl_texture,
+       bool enable_webgpu_on_vk_via_gl_interop,
+-      gfx::GpuMemoryBufferHandle handle = gfx::GpuMemoryBufferHandle(),
++      scoped_refptr<gfx::NativePixmap> pixmap = nullptr,
+       std::optional<gfx::BufferUsage> buffer_usage = std::nullopt);
+ 
+   ExternalVkImageBacking(const ExternalVkImageBacking&) = delete;
+-- 
+2.43.0
+
