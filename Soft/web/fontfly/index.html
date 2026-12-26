@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FontFly: editor de tipografías para Mac</title>
+<meta name="description" content="Dibuja una tipografía desde cero o abre una que ya tengas: curvas, espacios, kerning, acentos y otros pesos. Para macOS Mojave o posterior.">
+<link rel="icon" href="../favicon.ico">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<style>
+:root { color-scheme: light dark; --papel: #fffdf8; --tinta: #1b1813; --suave: #6a6256; --raya: #e4dccd; --naranja: #ffad2b; --enlace: #8a4b00; --ficha: #fff; }
+@media (prefers-color-scheme: dark) { :root { --papel: #191713; --tinta: #f3ede2; --suave: #aba191; --raya: #3a352c; --enlace: #ffbe57; --ficha: #fbf6ea; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--papel); color: var(--tinta); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+.ancho { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
+h1, h2 { font-family: Didot, "Bodoni 72", "Bodoni MT", Georgia, serif; font-weight: 400; line-height: 1.1; margin: 0; }
+p { margin: 0 0 14px; }
+a { color: var(--enlace); }
+a:focus-visible { outline: 3px solid var(--naranja); outline-offset: 3px; }
+.icono { display: block; background: var(--ficha); border-radius: 22%; padding: 8px; }
+footer { border-top: 1px solid var(--raya); margin-top: 56px; padding: 22px 0 40px; font-size: 14px; color: var(--suave); }
+footer p { margin: 0 0 6px; }
+header { padding: 48px 0 40px; }
+.marca { display: flex; align-items: center; gap: 24px; margin-bottom: 22px; }
+.marca .icono { width: 112px; height: 112px; flex: none; }
+h1 { font-size: 76px; }
+.beta { display: inline-block; font: 600 14px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--naranja); color: #1b1813; border-radius: 4px; padding: 6px 9px; margin-top: 8px; }
+.lema { font-size: 22px; line-height: 1.4; max-width: 34em; margin-bottom: 24px; }
+.boton { display: inline-block; background: var(--naranja); color: #1b1813; text-decoration: none; font-weight: 600; font-size: 18px; padding: 14px 24px; border-radius: 8px; }
+.boton:hover { background: #ffc05c; }
+.bajo { font-size: 15px; color: var(--suave); margin: 12px 0 0; }
+figure { margin: 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--raya); border-radius: 8px; background: #fff; }
+section { margin-top: 64px; }
+h2 { font-size: 38px; margin-bottom: 14px; }
+section > p, section > ul, section > ol { max-width: 40em; }
+section figure { margin-top: 24px; }
+.mas { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; margin: 22px 0 0; }
+.mas div { border-top: 1px solid var(--raya); padding: 16px 0 18px; }
+dt { font-weight: 600; }
+dd { margin: 4px 0 0; color: var(--suave); }
+li { margin-bottom: 8px; }
+ul, ol { padding-left: 1.3em; margin: 0 0 14px; }
+code { font: 13px/1.5 Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  header { padding: 28px 0 32px; }
+  .marca { gap: 16px; }
+  .marca .icono { width: 84px; height: 84px; padding: 6px; }
+  h1 { font-size: 50px; }
+  h2 { font-size: 31px; }
+  .lema { font-size: 19px; }
+  .boton { display: block; text-align: center; }
+  .mas { grid-template-columns: 1fr; }
+  section { margin-top: 48px; }
+}
+</style>
+</head>
+<body>
+<div class="ancho">
+<header>
+<div class="marca">
+<img class="icono" src="icono.png" width="112" height="112" alt="">
+<div><h1>FontFly</h1><span class="beta">0.11 beta</span></div>
+</div>
+<p class="lema">Editor de tipografías para Mac. Dibuja una fuente desde cero, trae tus letras de Illustrator o abre una fuente que ya tengas, incluso las antiguas de Mac.</p>
+<a class="boton" href="descargas/FontFly-0.11.dmg">Descargar FontFly 0.11 (16 MB)</a>
+<p class="bajo">Para macOS Mojave (10.14.4) o posterior. Firmada y comprobada por Apple.</p>
+</header>
+
+<main>
+<figure><img src="editor.png" width="1400" height="985" alt="Editor de letras: la «a» con sus puntos, las líneas de altura y los espacios a cada lado; debajo, la letra entre otras."></figure>
+
+<section>
+<h2>De Illustrator a la fuente</h2>
+<p>Copia una letra en Illustrator, pégala en FontFly y ya está en su sitio: a su tamaño y apoyada en la línea base. Después cambias sus puntos, sus curvas y los espacios de cada lado, y la ves entre otras letras mientras trabajas.</p>
+<p>También puedes dibujarla aquí con la pluma, o traerla de un fichero SVG, PDF o de Illustrator.</p>
+</section>
+
+<section>
+<h2>Todas las letras a la vista</h2>
+<p>Escribe una letra y la tabla te lleva a ella. Los signos difíciles se buscan por su nombre: «acento abierto», «eñe», «euro».</p>
+<figure><img src="tabla.png" loading="lazy" width="1400" height="915" alt="Tabla con las letras de una fuente y, a la derecha, los datos de la elegida."></figure>
+</section>
+
+<section>
+<h2>Kerning con el ratón</h2>
+<p>Escribe un texto, pulsa entre dos letras y arrastra hasta que el hueco te guste. Si ajustas «AV», puedes ajustar a la vez «ÁV», «ÀV» y las demás con acento.</p>
+<figure><img src="kerning.png" loading="lazy" width="1400" height="726" alt="Ventana de kerning con la pareja «AV» elegida y la lista de parejas con sus valores."></figure>
+</section>
+
+<section>
+<h2>Una Bold a partir de la normal</h2>
+<p>Mueve el grosor y la anchura y mira el resultado debajo de la fuente de partida. FontFly crea una fuente aparte y te dice qué letras conviene repasar.</p>
+<figure><img src="peso.png" loading="lazy" width="1400" height="871" alt="La misma frase en el peso normal y en Bold, con los mandos de grosor, anchura y trazos horizontales."></figure>
+</section>
+
+<section>
+<h2>Y además</h2>
+<dl class="mas">
+<div><dt>Letras con acento</dt><dd>Dibujas la letra y el acento sueltos, y monta á, ñ, ü, ç y las demás. Si cambias la letra, cambian con ella.</dd></div>
+<div><dt>Varias versiones de una letra</dt><dd>Se turnan solas al escribir, para que dos letras iguales seguidas no parezcan un sello.</dd></div>
+<div><dt>Ligaduras</dt><dd>Escribe las letras que se unen y dibuja el conjunto.</dd></div>
+<div><dt>Convertir fuentes</dt><dd>Una, varias o una carpeta entera a OTF, TTF, WOFF2 o UFO. Los originales no se tocan.</dd></div>
+<div><dt>Fuentes antiguas</dt><dd>Abre Type 1 de Mac y de PC, Type 3 de Fontographer 2 y 3 y TrueType de Mac, además de OTF, TTF, WOFF, WOFF2 y UFO.</dd></div>
+<div><dt>Copia automática</dt><dd>Guarda aparte lo que aún no has guardado. Si algo se cierra de golpe, te ofrece recuperarlo.</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>Antes de instalarla</h2>
+<ul>
+<li>Es una beta: guarda a menudo y conserva copia de tus trabajos.</li>
+<li>Probada en Mac con procesador Intel, con Mojave y con Sequoia. <strong>Está preparada para los procesadores de Apple (M1 y posteriores), pero ahí todavía no se ha probado.</strong></li>
+<li>Al guardar una fuente OTF o TTF ya hecha se conservan el kerning y las ligaduras fi y fl, pero se pierden otras funciones, como las versalitas. FontFly te avisa al abrirla.</li>
+<li>Todavía no abre los ficheros <code>.fog</code> de Fontographer ni las colecciones <code>.ttc</code>, y no hace fuentes variables.</li>
+</ul>
+<p>Para instalarla, abre el DMG y arrastra FontFly a la carpeta Aplicaciones.</p>
+</section>
+
+<section>
+<h2>Descarga</h2>
+<p><a class="boton" href="descargas/FontFly-0.11.dmg">Descargar FontFly 0.11 (16 MB)</a></p>
+<p class="bajo">SHA-256: <code>f9f3f673b85d39552f86420e5dd5298cad1d3ff4ed3a00663e35fa6cbf7afd0c</code></p>
+<p class="bajo">También en <a href="https://github.com/lamosquita-net/softmac/releases/tag/fontfly-0.11">GitHub</a>, con las notas de la versión. <a href="https://github.com/lamosquita-net/softmac/tree/main/FontFly">Código fuente y manual</a>, con licencia MIT.</p>
+</section>
+</main>
+
+<footer>
+<p>Las capturas usan Linux Libertine, una fuente libre. Las fuentes que hagas con FontFly son tuyas; antes de modificar una ajena, mira si su licencia lo permite.</p>
+<p>Esta página no usa cookies ni carga nada de otros sitios.</p>
+<p><a href="../">lamosquita soft</a></p>
+</footer>
+</div>
+</body>
+</html>

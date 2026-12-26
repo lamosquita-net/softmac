@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lamosquita soft</title>
+<meta name="description" content="Programas de lamosquita para Mac.">
+<link rel="icon" href="favicon.ico">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root { color-scheme: light dark; --papel: #fffdf8; --tinta: #1b1813; --suave: #6a6256; --raya: #e4dccd; --naranja: #ffad2b; --enlace: #8a4b00; --ficha: #fff; }
+@media (prefers-color-scheme: dark) { :root { --papel: #191713; --tinta: #f3ede2; --suave: #aba191; --raya: #3a352c; --enlace: #ffbe57; --ficha: #fbf6ea; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--papel); color: var(--tinta); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+.ancho { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
+h1, h2 { font-family: Didot, "Bodoni 72", "Bodoni MT", Georgia, serif; font-weight: 400; line-height: 1.1; margin: 0; }
+p { margin: 0 0 14px; }
+a { color: var(--enlace); }
+a:focus-visible { outline: 3px solid var(--naranja); outline-offset: 3px; }
+.icono { display: block; background: var(--ficha); border-radius: 22%; padding: 8px; }
+footer { border-top: 1px solid var(--raya); margin-top: 56px; padding: 22px 0 40px; font-size: 14px; color: var(--suave); }
+footer p { margin: 0 0 6px; }
+body { min-height: 100vh; }
+header { padding: 56px 0 36px; }
+h1 { font-size: 54px; margin-bottom: 10px; }
+h2 { font-size: 34px; }
+header p { font-size: 20px; color: var(--suave); }
+.programa { display: flex; align-items: center; gap: 24px; color: inherit; text-decoration: none; border-top: 1px solid var(--raya); padding: 26px 0; }
+.programa:hover h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; text-decoration-color: var(--naranja); }
+.programa .icono { width: 96px; height: 96px; flex: none; }
+.programa p { margin: 6px 0 0; }
+.dato { font-size: 15px; color: var(--suave); }
+footer { margin-top: 0; }
+@media (max-width: 640px) {
+  header { padding: 32px 0 26px; }
+  h1 { font-size: 40px; }
+  .programa { align-items: flex-start; gap: 16px; }
+  .programa .icono { width: 72px; height: 72px; padding: 5px; }
+}
+</style>
+</head>
+<body>
+<div class="ancho">
+<header>
+<h1>lamosquita soft</h1>
+<p>Programas para Mac.</p>
+</header>
+<main>
+<a class="programa" href="fontfly/">
+<img class="icono" src="fontfly/icono.png" width="96" height="96" alt="">
+<div><h2>FontFly</h2>
+<p>Editor de tipografías: dibuja una fuente, ajusta sus espacios o convierte las que ya tienes.</p>
+<p class="dato">0.11 beta, para macOS Mojave o posterior</p></div>
+</a>
+</main>
+<footer>
+<p>Esta página no usa cookies ni carga nada de otros sitios.</p>
+<p><a href="https://github.com/lamosquita-net/softmac">Código en GitHub</a></p>
+</footer>
+</div>
+</body>
+</html>
