@@ -1,0 +1,11 @@
+[Unit]
+Description=soft: mirar cada 30 min si hay algo que publicar
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=30min
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target
