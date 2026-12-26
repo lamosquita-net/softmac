@@ -1,0 +1,8 @@
+[Unit]
+Description=soft: publicar lo fusionado en main
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/soft.conf
+ExecStart=%h/bin/soft-web-auto ejecutar
+Nice=10

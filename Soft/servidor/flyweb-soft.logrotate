@@ -1,0 +1,16 @@
+# /etc/logrotate.d/flyweb-soft (root). Igual que flyweb-ppc.
+/var/log/flyweb/soft.lamosquita.net/*.log {
+    daily
+    rotate 14
+    missingok
+    notifempty
+    compress
+    delaycompress
+    dateext
+    maxsize 500M
+    create 0640 root adm
+    sharedscripts
+    postrotate
+        /usr/sbin/apache2ctl graceful >/dev/null 2>&1 || true
+    endscript
+}
