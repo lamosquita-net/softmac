@@ -118,7 +118,7 @@ disco montado, va a la carpeta «Papelera de FlyShare» de la compartida, y desd
 </div>
 
 <div class="tarjeta">
-<h2><img src="flyfuse.png" width="32" height="32" alt="">FlyFUSE: discos exFAT y NTFS en Leopard</h2>
+<h2><img src="flyfuse.png" width="32" height="32" alt="">FlyFUSE: discos exFAT, NTFS y de Linux en Leopard</h2>
 <p>Leopard no lee los discos exFAT, y los NTFS solo los lee. Con FlyFUSE, al insertar un disco exFAT o NTFS el Finder lo
 monta solo, para leer y escribir. Es nuestro sustituto de MacFUSE, en un único instalador, y también sirve para montar carpetas con FlyShare
 PPC.</p>
@@ -127,21 +127,24 @@ enseña tus discos y los ficheros que se quedaron a medio copiar si quitaste uno
 <p>La 0.5 añade un panel en Preferencias del Sistema para decidir si se montan los discos exFAT y NTFS y si se puede escribir
 en ellos. En la app puedes quitar la escritura en un solo disco. Y la Utilidad de Discos ya ofrece los dos formatos en
 cualquier disco, no solo en los que ya los tenían.</p>
+<p>La 0.6 lee también discos de Linux: ext2, ext3 y ext4. Se montan solos y solo para leer: FlyFUSE no escribe nada en ellos.
+No abre discos cifrados con LUKS, ni LVM, ni RAID.</p>
 <p>Copia a unos 55 MB/s en un disco interno. En una memoria USB, a lo que dé la memoria.</p>
 <p>Para Mac OS X 10.5 Leopard y Sorbet Leopard en PowerPC. Probado en un Power Mac G5 con Sorbet Leopard 10.5.9 con dos
 memorias USB y un disco interno. Las memorias escritas en el G5 se leen bien en Windows.</p>
-<p><a class="boton" href="descargas/FlyFUSE-0.5.dmg">Descargar FlyFUSE 0.5 (2,4 MB)</a></p>
+<p><a class="boton" href="descargas/FlyFUSE-0.6.dmg">Descargar FlyFUSE 0.6 (2,7 MB)</a></p>
 <p class="dato">También en
-<a href="https://github.com/lamosquita-net/softmac/releases/tag/flyfuse-0.5">GitHub</a>, con todo el código fuente.
-Lleva MacFUSE 2.0.3 recompilado (BSD), libfuse (LGPL 2.1), fuse-exfat, exfat-utils y ntfs-3g (GPL).<br>
-SHA-256: <code>2d56e036a92bacfb18ae3de02729401909498522b16da6f1c0a4c426f7a4fce7</code></p>
+<a href="https://github.com/lamosquita-net/softmac/releases/tag/flyfuse-0.6">GitHub</a>, con todo el código fuente.
+Lleva MacFUSE 2.0.3 recompilado (BSD), libfuse (LGPL 2.1), fuse-exfat, exfat-utils y ntfs-3g (GPL) y
+parte de e2fsprogs (LGPL 2 y GPL 2).<br>
+SHA-256: <code>63dd4ea43fa5131fa8b61e5078f96867e58e195f7665b29cd49f5b2345a61176</code></p>
 
 <h3>Cómo instalarlo</h3>
 <ol>
 <li>Expulsa los discos montados con FlyFUSE, MacFUSE o FlyShare, si los hay.</li>
-<li>Abre el archivo <code>FlyFUSE-0.5.dmg</code>, haz doble clic en «Instalar FlyFUSE 0.5» y escribe tu contraseña de
+<li>Abre el archivo <code>FlyFUSE-0.6.dmg</code>, haz doble clic en «Instalar FlyFUSE 0.6» y escribe tu contraseña de
 administrador.</li>
-<li>Reinicia. Desde entonces, los discos exFAT y NTFS se montan al insertarlos.</li>
+<li>Reinicia. Desde entonces, los discos exFAT, NTFS y de Linux se montan al insertarlos.</li>
 </ol>
 
 <h3>Antes de escribir en tus discos</h3>
