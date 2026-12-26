@@ -363,3 +363,30 @@ Prueba con dos personas inventadas, guardando y volviendo a leer:
 16. Planes de Gramps 6.2: <https://gramps.discourse.group/t/whats-in-development-for-gramps-6-2/9641>
 
 De las fuentes 3, 7, 8, 11, 14, 15 y 16 he leído el resumen del buscador, no la página entera. Los números del código, los tamaños, las etiquetas de los paquetes y el ritmo de cambios los he sacado yo de Gramps, PyPI y GitHub.
+
+### Firmar y publicar (0.0.19)
+
+Decidido el 25-12-2026: Alcurnia se publica en GitHub y en los servidores del autor, como el resto de sus aplicaciones. La tienda de Apple queda descartada: sus condiciones chocan con la GPL, y la licencia se hereda de Gramps y no se cambia.
+
+La 0.0.19 no cambia nada de lo que ve quien la usa. Cambia el guion `empaquetar/crear_app.sh`:
+
+1. Lo propio de cada máquina (la carpeta de copias, el certificado) ya no va escrito en el guion. Va en `empaquetar/local.conf`, que no se publica, o en el entorno.
+2. Sin nada, hace lo de siempre: firma local, que solo vale en el Mac donde se crea.
+3. Con `FIRMA` (el certificado «Developer ID Application») firma todas las piezas con sello de tiempo y con la protección que pide Apple («hardened runtime»).
+4. Con `NOTARIA` (un perfil de `notarytool` guardado en el llavero) la manda a certificar a Apple y le pega el sello, para que abra con doble clic en cualquier Mac sin avisos.
+5. Con `DMG=1` hace además la imagen de disco, con el acceso a Aplicaciones y la licencia.
+
+Probado: la aplicación arranca y escribe el PDF con la protección de Apple puesta y sin permisos especiales (`permisos.plist` va vacío). Sin probar: la firma con certificado de verdad y el envío a Apple; eso lo ordena el autor cuando haya una versión más completa.
+
+### Comparar dos ADN en el propio ordenador (0.0.20)
+
+Lo que quedaba pendiente en el punto 7 de «Datos extra y ADN» ya está. El cálculo (`prototipo/comparar.py` y `comparar_mapa.py`, con sus 118 pruebas y sus notas en `COMPARAR-notas.md`) lo ha escrito el autor con otra herramienta. Aquí solo se ha unido a la ventana.
+
+1. En la ventana de ADN, hoja «Parientes por ADN», hay un botón «Comparar dos ADN…». Se eligen (o se sueltan) los dos ficheros en bruto, tal como los da la empresa, y se comparan solos.
+2. La comparación va aparte (`adn._Hilo`), para que la ventana no se quede parada los segundos que tarda.
+3. Sale cuánto comparten, en cuántos tramos, el tramo mayor y qué parentesco puede ser. Con el nombre de la otra persona, «Apuntar en la lista» la deja como un pariente más, con la nota «Comparado en este ordenador». Si ya estaba, se pone al día; no se repite.
+4. Por encima de 3.200 cM se dice «padre, madre o hijo; la misma persona, o un gemelo» (`adn.puede_ser`): al comparar así solo se ve si coinciden por un lado, y un hermano no llega a tanto.
+5. Si alguien mete el fichero en bruto en «Importar fichero…», el aviso ya ofrece compararlo.
+6. Privacidad: los ficheros se leen y no se copian ni se guardan, ni tampoco su ruta. En el árbol solo queda el resultado. Sigue cerrada la red.
+
+Pruebas: `prueba_adn_comparar.py` (27), con ficheros inventados. Sin probar por esta parte: ficheros reales, que solo ha probado el autor por su cuenta.
