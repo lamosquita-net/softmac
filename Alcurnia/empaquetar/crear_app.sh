@@ -22,7 +22,7 @@ cp "$Q"/PySide6/{__init__,_config,_git_pyside_version}.py "$Q"/PySide6/{QtCore,Q
 for l in QtCore QtGui QtWidgets QtDBus; do rsync -a --exclude Headers "$Q/PySide6/Qt/lib/$l.framework" "$S/Qt/lib/"; done
 cp "$Q/PySide6/Qt/plugins/platforms/libqcocoa.dylib" "$S/Qt/plugins/platforms/"; cp "$Q/PySide6/Qt/plugins/styles/libqmacstyle.dylib" "$S/Qt/plugins/styles/"
 cp "$Q"/PySide6/Qt/plugins/imageformats/libq{gif,jpeg,tiff,webp,macheif,macjp2}.dylib "$S/Qt/plugins/imageformats/"; cp "$Q/PySide6/Qt/translations/qtbase_es.qm" "$S/Qt/translations/"
-rsync -a --exclude __pycache__ "$B/nucleo" "$R/"; mkdir "$R/prototipo"; cp "$B"/prototipo/{puente,trazado,exportar,editar,fotos,fuentes,papel,genes,adn,comparar,comparar_mapa,ventana}.py "$R/prototipo/"
+rsync -a --exclude __pycache__ "$B/nucleo" "$R/"; mkdir "$R/prototipo"; cp "$B"/prototipo/{puente,trazado,exportar,editar,fotos,fuentes,papel,genes,adn,comparar,comparar_mapa,haplo,haplo_y,haplo_mt,ventana}.py "$R/prototipo/"
 mkdir "$R/prototipo/ejemplos"; cp "$B/prototipo/ejemplos/"*.gramps "$B/prototipo/ejemplos/"*.ged "$R/prototipo/ejemplos/"
 cp "$B/empaquetar/icono/Alcurnia.icns" "$R/"  # del dibujo del autor; se rehace con icono/hacer_icns.py
 cat > "$A/Info.plist" <<X
@@ -46,8 +46,9 @@ if [ -n "$NOTARIA" ]; then mkdir -p "$W"; T="$W/Alcurnia.zip"; (cd "$D" && ditto
 # El zip va directo a la carpeta de copias; en el Mac solo queda la aplicación. Sin ella, se queda aquí.
 if [ -n "$COPIAS" ] && [ -d "$COPIAS/versiones" ]; then Z="$COPIAS/versiones"; else Z="$D"; echo "AVISO: sin carpeta de copias, el zip queda en $D"; fi
 [ -e "$Z/Alcurnia-$V.zip" ] && { echo "ya existe el zip $V"; exit 1; }
-(cd "$D" && ditto -c -k --keepParent Alcurnia.app "$Z/Alcurnia-$V.zip"); du -sh "$D/Alcurnia.app" "$Z/Alcurnia-$V.zip"
+# La imagen se hace antes que el zip y fuera de la carpeta, para que dentro lleve solo la aplicación, la licencia y el enlace a Aplicaciones.
 if [ -n "$DMG" ]; then G="$Z/Alcurnia-$V.dmg"; [ -e "$G" ] && { echo "ya existe la imagen $V"; exit 1; }
-  ln -s /Applications "$D/Aplicaciones"; hdiutil create -quiet -volname "Alcurnia $V" -srcfolder "$D" -fs HFS+ -format UDZO "$G"
+  mkdir -p "$W"; ln -s /Applications "$D/Aplicaciones"; hdiutil create -quiet -volname "Alcurnia $V" -srcfolder "$D" -fs HFS+ -format UDZO "$W/Alcurnia-$V.dmg"; unlink "$D/Aplicaciones"; mv "$W/Alcurnia-$V.dmg" "$G"
   if [ "$FIRMA" != - ]; then codesign -s "$FIRMA" --timestamp "$G"; fi
   if [ -n "$NOTARIA" ]; then certifica "$G"; xcrun stapler staple "$G"; fi; du -sh "$G"; fi
+(cd "$D" && ditto -c -k --keepParent Alcurnia.app "$Z/Alcurnia-$V.zip"); du -sh "$D/Alcurnia.app" "$Z/Alcurnia-$V.zip"

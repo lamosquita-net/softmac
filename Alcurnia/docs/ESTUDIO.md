@@ -390,3 +390,19 @@ Lo que quedaba pendiente en el punto 7 de «Datos extra y ADN» ya está. El cá
 6. Privacidad: los ficheros se leen y no se copian ni se guardan, ni tampoco su ruta. En el árbol solo queda el resultado. Sigue cerrada la red.
 
 Pruebas: `prueba_adn_comparar.py` (27), con ficheros inventados. Sin probar por esta parte: ficheros reales, que solo ha probado el autor por su cuenta.
+
+### Grupos paterno y materno, en el propio ordenador (0.0.21)
+
+El cálculo (`prototipo/haplo.py`, con sus árboles de referencia `haplo_y.py` y `haplo_mt.py`, sus 220 pruebas y sus notas en `HAPLO-notas.md`) lo ha escrito el autor con otra herramienta, igual que el de comparar. Aquí solo se ha unido a la ventana.
+
+1. En la ventana de ADN, bajo las casillas «Grupo paterno» y «Grupo materno», hay un botón «Sacar los grupos del fichero de ADN…». Se elige (o se suelta) el fichero en bruto y se mira solo.
+2. Va aparte (`adn._Hilo`, el mismo de comparar: con dos ficheros compara, con uno saca los grupos), para que la ventana no se quede parada.
+3. Sale la línea paterna y la materna, con lo seguro que es cada resultado en palabras llanas («bastante seguro», «probable», «poco seguro: no lo des por definitivo»), la explicación de la rama y los avisos del módulo tal cual. La que no se puede saber se dice.
+4. «Poner en la ficha» rellena las dos casillas. La línea que no ha salido no se borra, y lo que ya estaba escrito a mano no se cambia sin preguntar: puede ser más fino que lo que sale de aquí.
+5. Si alguien mete el fichero en bruto en «Importar fichero…», el aviso ya ofrece también sacar los grupos.
+6. Privacidad: el fichero se lee y no se copia ni se guarda, ni tampoco su ruta. En el árbol solo quedan los dos nombres. Sigue cerrada la red.
+7. Observación para el autor del módulo, sin tocarlo: un fichero de texto que no es de ADN no da error; contesta que no trae cromosoma Y ni línea materna. No hace daño (no hay nada que poner en la ficha), pero el mensaje no es el más claro.
+
+Pruebas: `prueba_adn_haplo.py` (24), con ficheros inventados a partir del propio árbol de referencia. Sin probar por esta parte: ficheros reales.
+
+Empaquetado: la imagen de disco se hace ahora antes que el zip y fuera de la carpeta, así que lleva solo la aplicación, la licencia y el enlace a Aplicaciones, también cuando no hay carpeta de copias.

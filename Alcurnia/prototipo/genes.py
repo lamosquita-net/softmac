@@ -30,7 +30,7 @@ EMPRESAS = {
     "Geneanet": "Sirve: la lista de parientes, que se descarga en CSV.",
 }
 OTRA = "Sirve: la lista de parientes, si la tienes en CSV, y los orígenes, copiados de la web."
-NO_SIRVE = "El fichero con tu ADN en bruto (el .zip o .txt grande que da la empresa) no lleva nombres de parientes: sirve para compararlo aquí con el de otra persona, con «Comparar dos ADN…»."
+NO_SIRVE = "El fichero con tu ADN en bruto (el .zip o .txt grande que da la empresa) no lleva nombres de parientes: sirve para compararlo aquí con el de otra persona, con «Comparar dos ADN…», y para sacar de él el grupo paterno y el materno."
 
 
 class Bruto(ValueError):

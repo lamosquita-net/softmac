@@ -199,21 +199,26 @@ def puede_ser(cm):
 
 
 class _Hilo(QThread):
-    """La comparación tarda unos segundos: va aparte para que la ventana no se quede parada."""
+    """Leer los ficheros de ADN tarda: va aparte para que la ventana no se quede parada. Con dos ficheros los compara; con uno, saca sus grupos."""
     listo = Signal(object, str)
 
-    def __init__(self, a, b):
-        super().__init__(); self.a, self.b = a, b
+    def __init__(self, *rutas):
+        super().__init__(); self.rutas = rutas
 
     def run(self):
+        dos = len(self.rutas) == 2
         try:
-            import comparar; self.listo.emit(comparar.compara(self.a, self.b), "")
+            if dos:
+                import comparar; r = comparar.compara(*self.rutas)
+            else:
+                import haplo; r = haplo.haplogrupos(self.rutas[0])
+            self.listo.emit(r, "")
         except ValueError as e:
             self.listo.emit(None, str(e).rstrip(".") + ".")
         except OSError:
-            self.listo.emit(None, "No se puede leer uno de los dos ficheros.")
+            self.listo.emit(None, "No se puede leer uno de los dos ficheros." if dos else "No se puede leer el fichero.")
         except Exception:
-            self.listo.emit(None, "No se han podido comparar estos dos ficheros.")
+            self.listo.emit(None, "No se han podido comparar estos dos ficheros." if dos else "No se ha podido mirar este fichero.")
 
 
 class Comparar(QDialog):
@@ -280,6 +285,59 @@ class Comparar(QDialog):
         super().done(c)
 
 
+SEGURO = {"alta": "bastante seguro", "media": "probable", "baja": "poco seguro: no lo des por definitivo"}
+LINEAS = (("paterno", "Línea paterna (de padre a padre)"), ("materno", "Línea materna (de madre a madre)"))
+
+
+class Grupos(QDialog):
+    """El grupo paterno y el materno, sacados aquí del fichero de ADN en bruto. El fichero no se copia ni se guarda: solo se apunta el resultado."""
+
+    def __init__(self, padre, quien, ruta=""):
+        super().__init__(padre); self.ruta = ""; self.r = None; self.hilo = None; self.setWindowTitle("Grupos paterno y materno"); self.setMinimumWidth(640); self.setAcceptDrops(True); c = QVBoxLayout(self); c.setContentsMargins(24, 20, 24, 16); c.setSpacing(12)
+        c.addWidget(_texto("Elige el fichero de ADN tal como lo da la empresa (el .zip o .txt grande). Aquí se mira a qué gran rama de la humanidad pertenecen su línea paterna y su línea materna."))
+        g = QHBoxLayout(); g.setSpacing(10); c.addLayout(g); self.donde = _texto("Sin elegir"); self.b_elige = _boton("Elegir…", self.elige); g.addWidget(QLabel(f"ADN de {quien}:")); g.addWidget(self.donde, 1); g.addWidget(self.b_elige)
+        self.sale = _texto(); self.sale.setAlignment(Qt.AlignTop); self.sale.setMinimumHeight(self.fontMetrics().lineSpacing() * 9); c.addWidget(self.sale); c.addWidget(_texto("Es una estimación orientativa: estos ficheros traen pocos datos de las dos líneas y solo dan la rama general. El fichero se lee en este ordenador. No se copia, no se guarda y no sale de aquí."))
+        b = QHBoxLayout(); b.addStretch(1); b.addWidget(_boton("Cancelar", self.reject)); self.si = QPushButton("Poner en la ficha"); self.si.setMinimumWidth(180); self.si.setDefault(True); self.si.clicked.connect(self.accept); b.addWidget(self.si); c.addLayout(b); self._mira(); ruta and self.pon(ruta)
+
+    def elige(self):
+        r = QFileDialog.getOpenFileName(self, "Fichero de ADN en bruto", "", SIRVEN)[0]; r and self.pon(r)
+
+    def pon(self, ruta):
+        if self.hilo:
+            return
+        self.ruta = ruta; self.donde.setText(os.path.basename(ruta)); self.r = None; self.hilo = _Hilo(ruta); self.hilo.listo.connect(self._listo); self.setCursor(Qt.BusyCursor); self.sale.setText("Mirando el fichero…"); self.hilo.start(); self._mira()
+
+    def _listo(self, r, mal):
+        self.hilo.wait(); self.hilo = None; self.unsetCursor(); self.r = r
+        if mal:
+            self.sale.setText(mal + "\nElige otro fichero.")
+        else:
+            t = [f"{que}: {r[k]['nombre']} ({SEGURO.get(r[k]['fiabilidad'], 'poco seguro')}).\n{r[k]['explica']}" if r[k] else f"{que}: no se puede saber con este fichero." for k, que in LINEAS]; self.sale.setText("\n\n".join(t + ["\n".join(r["avisos"])] * bool(r["avisos"])))
+        self._mira()
+
+    def _mira(self):
+        libre = not self.hilo; self.b_elige.setEnabled(libre)
+        if libre and not self.ruta:
+            self.sale.setText("Falta elegir el fichero.")
+        self.si.setEnabled(libre and any(self.valor()))
+
+    def valor(self):
+        """El grupo paterno y el materno; vacío el que no se ha podido saber."""
+        return tuple(self.r[k]["nombre"] if self.r and self.r[k] else "" for k, _ in LINEAS)
+
+    def dragEnterEvent(self, e):
+        if not self.hilo and any(u.isLocalFile() for u in e.mimeData().urls()):
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        e.acceptProposedAction(); self.pon(e.mimeData().urls()[0].toLocalFile())
+
+    def done(self, c):
+        if self.hilo:
+            self.hilo.listo.disconnect(self._listo); self.hilo.wait(); self.hilo = None
+        super().done(c)
+
+
 class Importar(QDialog):
     """Las columnas se reconocen solas y solo se enseña el resultado; «Cambiar columnas…» deja corregirlas."""
 
@@ -332,6 +390,7 @@ class Adn(QDialog):
         self.fecha.setPlaceholderText("2019"); self.paterno.setPlaceholderText("Línea del padre: R-M269…"); self.materno.setPlaceholderText("Línea de la madre: H1a…")
         for k, (t, e) in enumerate((("Hecha con:", self.empresa), ("Tipo:", self.clase), ("Grupo paterno:", self.paterno), ("Grupo materno:", self.materno), ("Fecha:", self.fecha), ("", self.privado))):
             g.addWidget(QLabel(t), k // 2, k % 2 * 2, Qt.AlignRight | Qt.AlignVCenter); g.addWidget(e, k // 2, k % 2 * 2 + 1)
+        self.b_grupos = _boton("Sacar los grupos del fichero de ADN…", self.grupos); self.b_grupos.setToolTip("El grupo paterno y el materno, con el fichero de ADN en bruto, aquí mismo y sin subirlo a ninguna web"); g.addWidget(self.b_grupos, 3, 1, 1, 3, Qt.AlignLeft)
         self.que_da = _texto(); c.addWidget(self.que_da); p = QHBoxLayout(); p.setSpacing(8); c.addLayout(p); self.hojitas = QStackedWidget(); c.addWidget(self.hojitas, 1); self.grupo = QButtonGroup(self); self.grupo.idClicked.connect(self.hojitas.setCurrentIndex); self.hojitas.currentChanged.connect(lambda k: self.grupo.button(k) and self.grupo.button(k).setChecked(True))
         for k, t in enumerate(("Orígenes", "Parientes por ADN", "Observaciones")):
             b = _boton(t, lambda: None); b.setCheckable(True); b.setChecked(k == 0); self.grupo.addButton(b, k); p.addWidget(b)
@@ -461,6 +520,8 @@ class Adn(QDialog):
                     self.hojitas.setCurrentIndex(1); self.apunta()
                 elif que is self.aviso.comp:
                     self.compara(ruta)
+                elif que is self.aviso.grupos:
+                    self.grupos(ruta)
             return
         except (ValueError, OSError) as e:
             if _prueba():
@@ -471,8 +532,8 @@ class Adn(QDialog):
 
     def _bruto(self):
         """El fichero que casi todos tienen a mano no sirve aquí: se explica por qué y se ofrece lo que sí se puede hacer."""
-        m = QMessageBox(self); m.setIcon(QMessageBox.Information); m.setText("Este fichero lleva tu ADN en bruto, sin nombres de parientes"); m.setInformativeText("Los parientes los busca la empresa, comparándote con sus otros clientes. Por eso no se pueden sacar de este fichero. No se ha guardado nada.\n\nLo que sí puedes hacer:\n• Compararlo aquí con el fichero de ADN de otra persona, sin subirlo a ninguna web.\n• Pegar tus orígenes, de la web de la empresa.\n• Apuntar a tus parientes, con los cM que compartís.")
-        m.comp = m.addButton("Comparar con otro ADN…", QMessageBox.ActionRole)
+        m = QMessageBox(self); m.setIcon(QMessageBox.Information); m.setText("Este fichero lleva tu ADN en bruto, sin nombres de parientes"); m.setInformativeText("Los parientes los busca la empresa, comparándote con sus otros clientes. Por eso no se pueden sacar de este fichero. No se ha guardado nada.\n\nLo que sí puedes hacer:\n• Compararlo aquí con el fichero de ADN de otra persona, sin subirlo a ninguna web.\n• Sacar de él el grupo paterno y el materno, también aquí.\n• Pegar tus orígenes, de la web de la empresa.\n• Apuntar a tus parientes, con los cM que compartís.")
+        m.comp = m.addButton("Comparar con otro ADN…", QMessageBox.ActionRole); m.grupos = m.addButton("Sacar los grupos…", QMessageBox.ActionRole)
         m.pegar = m.addButton("Pegar orígenes…", QMessageBox.ActionRole); m.mano = m.addButton("Apuntar pariente…", QMessageBox.ActionRole); m.setDefaultButton(m.addButton("Cerrar", QMessageBox.RejectRole)); return m
 
     def compara(self, ruta=""):
@@ -480,6 +541,19 @@ class Adn(QDialog):
         d = self.comparador = Comparar(self, self.arbol.nombre_de(self.h) or "esta persona", ruta)
         if not _prueba() and d.exec() == QDialog.Accepted:
             self.apunta_comparado(d.valor())
+
+    def grupos(self, ruta=""):
+        """Sacar aquí, del fichero de ADN en bruto, el grupo paterno y el materno, y ponerlos en la ficha."""
+        d = self.agrupador = Grupos(self, self.arbol.nombre_de(self.h) or "esta persona", ruta)
+        if not _prueba() and d.exec() == QDialog.Accepted:
+            self.pon_grupos(*d.valor())
+
+    def pon_grupos(self, paterno, materno):
+        """Lo que ya estaba escrito a mano no se pisa sin preguntar: puede ser más fino que lo que sale de aquí."""
+        for e, n, t in ((self.paterno, paterno, "paterno"), (self.materno, materno, "materno")):
+            ya = e.text().strip()
+            if n and ya != n and (not ya or _prueba() or QMessageBox.question(self, "ADN", f"En «Grupo {t}» ya pone {ya}. ¿Lo cambias por {n}?") == QMessageBox.Yes):
+                e.setText(n)
 
     def apunta_comparado(self, x):
         l = genes.mezcla(self.ps[self.k]["gente"], [x])[0]; y = next(z for z in l if llano(z["nombre"]) == llano(x["nombre"]) and z["cm"] == x["cm"]); self.hojitas.setCurrentIndex(1); self.busca.clear(); self.solo.setChecked(False); self._cambia(l, y)
