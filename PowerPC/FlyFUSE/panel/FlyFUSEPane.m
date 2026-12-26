@@ -5,8 +5,11 @@
 #include <sys/wait.h>
 
 #define AJUSTES @"/Library/Application Support/FlyFUSE/ajustes.txt"
-enum { EXFAT_CARGAR, EXFAT_ESCRITURA, NTFS_CARGAR, NTFS_ESCRITURA, N };
-static const char *formato[N] = { "exfat", "exfat", "ntfs", "ntfs" }, *clave[N] = { "cargar", "escritura", "cargar", "escritura" };
+enum { EXFAT_CARGAR, EXFAT_ESCRITURA, NTFS_CARGAR, NTFS_ESCRITURA, EXT4_CARGAR, N };
+static const char *formato[N] = { "exfat", "exfat", "ntfs", "ntfs", "ext4" },
+    *clave[N] = { "cargar", "escritura", "cargar", "escritura", "cargar" };
+/* «cargar» no depende de otro ajuste, y sin su línea vale que sí */
+#define CARGAR(i) (clave[i][0] == 'c')
 
 @interface FlyFUSEPane : NSPreferencePane {
     NSButton *b[N];
@@ -46,14 +49,17 @@ static const char *formato[N] = { "exfat", "exfat", "ntfs", "ntfs" }, *clave[N] 
 - (NSView *)loadMainView
 {
     NSButton *a;
-    [self setMainView:[[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 595, 290)] autorelease]];
-    [self rotulo:@"Discos exFAT" en:NSMakeRect(37, 250, 400, 20) negrita:YES];
-    [self casilla:EXFAT_CARGAR titulo:@"Montar los discos exFAT" en:NSMakePoint(38, 224)];
-    [self casilla:EXFAT_ESCRITURA titulo:@"Permitir escribir en ellos" en:NSMakePoint(58, 200)];
-    [self rotulo:@"Discos NTFS" en:NSMakeRect(37, 162, 400, 20) negrita:YES];
-    [self casilla:NTFS_CARGAR titulo:@"Montar los discos NTFS con FlyFUSE" en:NSMakePoint(38, 136)];
-    [self casilla:NTFS_ESCRITURA titulo:@"Permitir escribir en ellos" en:NSMakePoint(58, 112)];
-    [self rotulo:@"Si quitas la primera marca, los monta Leopard, solo para leer." en:NSMakeRect(57, 90, 500, 17) negrita:NO];
+    [self setMainView:[[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 595, 374)] autorelease]];
+    [self rotulo:@"Discos exFAT" en:NSMakeRect(37, 334, 400, 20) negrita:YES];
+    [self casilla:EXFAT_CARGAR titulo:@"Montar los discos exFAT" en:NSMakePoint(38, 308)];
+    [self casilla:EXFAT_ESCRITURA titulo:@"Permitir escribir en ellos" en:NSMakePoint(58, 284)];
+    [self rotulo:@"Discos NTFS" en:NSMakeRect(37, 246, 400, 20) negrita:YES];
+    [self casilla:NTFS_CARGAR titulo:@"Montar los discos NTFS con FlyFUSE" en:NSMakePoint(38, 220)];
+    [self casilla:NTFS_ESCRITURA titulo:@"Permitir escribir en ellos" en:NSMakePoint(58, 196)];
+    [self rotulo:@"Si quitas la primera marca, los monta Leopard, solo para leer." en:NSMakeRect(57, 174, 500, 17) negrita:NO];
+    [self rotulo:@"Discos de Linux" en:NSMakeRect(37, 136, 400, 20) negrita:YES];
+    [self casilla:EXT4_CARGAR titulo:@"Montar los discos ext2, ext3 y ext4" en:NSMakePoint(38, 110)];
+    [self rotulo:@"Solo para leer: FlyFUSE no escribe nada en ellos." en:NSMakeRect(57, 88, 500, 17) negrita:NO];
     [self rotulo:@"Para impedir la escritura en un solo disco, usa la app FlyFUSE." en:NSMakeRect(37, 28, 370, 17) negrita:NO];
     a = [[[NSButton alloc] initWithFrame:NSMakeRect(420, 18, 150, 32)] autorelease];
     [a setTitle:@"Abrir FlyFUSE"];
@@ -61,7 +67,7 @@ static const char *formato[N] = { "exfat", "exfat", "ntfs", "ntfs" }, *clave[N] 
     [a setTarget:self];
     [a setAction:@selector(abre:)];
     [[self mainView] addSubview:a];
-    rueda = [[[NSProgressIndicator alloc] initWithFrame:NSMakeRect(541, 252, 16, 16)] autorelease];
+    rueda = [[[NSProgressIndicator alloc] initWithFrame:NSMakeRect(541, 336, 16, 16)] autorelease];
     [rueda setStyle:NSProgressIndicatorSpinningStyle];
     [rueda setControlSize:NSSmallControlSize];
     [rueda setDisplayedWhenStopped:NO];
@@ -83,7 +89,7 @@ static const char *formato[N] = { "exfat", "exfat", "ntfs", "ntfs" }, *clave[N] 
     NSString *t = [[NSString stringWithContentsOfFile:AJUSTES encoding:NSUTF8StringEncoding error:NULL] lowercaseString];
     NSArray *l = [t componentsSeparatedByString:@"\n"];
     NSString *s = [NSString stringWithFormat:@"%s %s ", formato[i], clave[i]];
-    if (i == EXFAT_CARGAR || i == NTFS_CARGAR) return ![l containsObject:[s stringByAppendingString:@"no"]];
+    if (CARGAR(i)) return ![l containsObject:[s stringByAppendingString:@"no"]];
     return [l containsObject:[s stringByAppendingString:@"si"]];
 }
 
@@ -92,7 +98,7 @@ static const char *formato[N] = { "exfat", "exfat", "ntfs", "ntfs" }, *clave[N] 
     int i;
     for (i = 0; i < N; i++) {
         [b[i] setState:[self ajuste:i] ? NSOnState : NSOffState];
-        [b[i] setEnabled:i == EXFAT_CARGAR || i == NTFS_CARGAR || [self ajuste:i - 1]];
+        [b[i] setEnabled:CARGAR(i) || [self ajuste:i - 1]];
     }
 }
 
@@ -121,7 +127,7 @@ static const char *formato[N] = { "exfat", "exfat", "ntfs", "ntfs" }, *clave[N] 
     cambiado = i;
     NSBeginAlertSheet(@"Ajuste guardado", @"Aplicar ahora", nil, @"Más tarde", [[self mainView] window], self, NULL,
         @selector(aplica:codigo:info:), NULL, @"Para aplicarlo ahora a los discos %@ conectados, hay que desmontarlos y volver a "
-        @"montarlos. Si no, valdrá la próxima vez que los conectes.", i < NTFS_CARGAR ? @"exFAT" : @"NTFS");
+        @"montarlos. Si no, valdrá la próxima vez que los conectes.", i < NTFS_CARGAR ? @"exFAT" : i < EXT4_CARGAR ? @"NTFS" : @"de Linux");
 }
 
 - (void)aplica:(NSWindow *)v codigo:(int)c info:(void *)n

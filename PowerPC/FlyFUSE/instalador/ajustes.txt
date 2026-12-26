@@ -1,4 +1,5 @@
 # FlyFUSE: ajustes. Los discos exFAT y NTFS se montan para leer y escribir.
+# Los de Linux (ext2, ext3 y ext4), solo para leer.
 # Para montar un tipo de disco solo para leer, cambia «si» por «no» y vuelve a insertar el disco.
 exfat escritura si
 ntfs escritura si

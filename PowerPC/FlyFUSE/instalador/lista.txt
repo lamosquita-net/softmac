@@ -1,8 +1,10 @@
 /Library/Filesystems/fusefs.fs
 /System/Library/Filesystems/exfat.fs
 /System/Library/Filesystems/ntfs-3g.fs
+/System/Library/Filesystems/ext4.fs
 /sbin/mount_exfat
 /sbin/mount_ntfs-3g
+/sbin/mount_ext4
 /usr/local/lib/libfuse.2.dylib
 /usr/local/lib/libfuse.dylib
 /usr/local/lib/libfuse.0.dylib

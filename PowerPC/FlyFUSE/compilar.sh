@@ -1,6 +1,6 @@
 #!/bin/sh
 # FlyFUSE: compila la extension del nucleo, sus herramientas, libfuse
-# y los sistemas de archivos incluidos (exFAT y NTFS)
+# y los sistemas de archivos incluidos (exFAT, NTFS y ext4)
 # para Mac OS X 10.5 PowerPC. Se ejecuta en el propio Mac (Xcode 3.1.x).
 # No instala nada ni borra nada: todo queda en build/ (la anterior pasa a antiguo/).
 set -e
@@ -54,6 +54,19 @@ $C $I -o "$B/exfat/mkexfatfs" fuente/exfat/mkfs/*.c $(ls "$B"/exfat-obj/*.o | gr
 $C $I -o "$B/exfat/exfat.util" sistema/exfat.util.c $(ls "$B"/exfat-obj/*.o | grep -v '/main\.o$') -liconv \
   2>>"$B/exfat.log" || { tail -30 "$B/exfat.log"; exit 1; }
 
+echo "== ext2, ext3 y ext4: libext2fs, de e2fsprogs 1.47.4 (fuente/e2fsprogs)"
+# ext4/generado tiene lo que e2fsprogs genera con configure y make, hecho una vez en un G5
+mkdir -p "$B/ext4-obj" "$B/ext4"
+E=$R/fuente/e2fsprogs
+I4="-DHAVE_CONFIG_H -DDEBUGFS -D_FILE_OFFSET_BITS=64 -D__FreeBSD__=10 -I$R/ext4/generado -I$R/ext4/generado/ext2fs -I$R/ext4 -I$R/comun -I$R/fuente/libfuse/include -I$E/lib -I$E/lib/ext2fs -I$E/lib/et -I$E/e2fsck -I$E/debugfs"
+for f in $E/lib/ext2fs/*.c $E/lib/et/*.c $E/debugfs/*.c $E/e2fsck/*.c ext4/generado/ext2fs/ext2_err.c comun/flyio.c ext4/disco.c ext4/ext4-fuse.c; do
+  $C $I4 -c "$f" -o "$B/ext4-obj/$(basename "$f" .c).o" 2>>"$B/ext4.log" || { tail -30 "$B/ext4.log"; exit 1; }
+done
+$C -Wl,-dead_strip -o "$B/ext4/ext4-fuse" "$B"/ext4-obj/*.o "$B/libfuse.2.dylib" -liconv 2>>"$B/ext4.log" \
+  || { tail -30 "$B/ext4.log"; exit 1; }
+# La sonda del montaje automático: solo lee el superbloque
+$C -o "$B/ext4/ext4.util" ext4/ext4.util.c
+
 echo "== Avisos (sistema/aviso.c y sistema/cortados.c)"
 $C -o "$B/aviso" sistema/aviso.c -framework CoreFoundation
 $C -o "$B/cortados" sistema/cortados.c -framework CoreFoundation
@@ -93,5 +106,5 @@ for p in mkntfs ntfsfix ntfslabel ntfsinfo ntfsls ntfscat; do cp "$B/ntfs-obj/nt
 
 echo "== Resultado"
 S=$B/fusefs.fs/Support
-file "$S/fusefs.kext/Contents/MacOS/fusefs" "$S/load_fusefs" "$S/mount_fusefs" "$B/libfuse.2.dylib" "$B/exfat/mount_exfat" "$B/exfat/exfat.util" "$B/ntfs/ntfs-3g"
-otool -L "$B/exfat/mount_exfat" "$B/exfat/exfat.util" "$B/ntfs/ntfs-3g"
+file "$S/fusefs.kext/Contents/MacOS/fusefs" "$S/load_fusefs" "$S/mount_fusefs" "$B/libfuse.2.dylib" "$B/exfat/mount_exfat" "$B/exfat/exfat.util" "$B/ntfs/ntfs-3g" "$B/ext4/ext4-fuse"
+otool -L "$B/ext4/ext4-fuse" "$B/exfat/mount_exfat" "$B/exfat/exfat.util" "$B/ntfs/ntfs-3g"
