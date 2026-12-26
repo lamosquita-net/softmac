@@ -8,7 +8,7 @@ set -e
 cd "$(dirname "$0")"
 V=$(cat version.txt)
 B=build
-[ -f $B/exfat/exfat.util ] && [ -f $B/ntfs/ntfs-3g ] || { echo "Falta build/: ./compilar.sh"; exit 1; }
+[ -f $B/exfat/exfat.util ] && [ -f $B/ntfs/ntfs-3g ] && [ -f $B/ext4/ext4-fuse ] || { echo "Falta build/: ./compilar.sh"; exit 1; }
 [ -e $B/paquete ] && { mkdir -p antiguo; mv $B/paquete "antiguo/paquete-$(date +%Y%m%d-%H%M%S)"; }
 [ -e $B/dmg ] && { mkdir -p antiguo; mv $B/dmg "antiguo/dmg-$(date +%Y%m%d-%H%M%S)"; }
 # hdiutil no sobrescribe un DMG que ya existe: el anterior también se aparta
@@ -28,14 +28,15 @@ for h in fuse.h fuse_common.h fuse_common_compat.h fuse_compat.h fuse_darwin.h f
 done
 cp fuente/libfuse/include/old/fuse.h "$I/usr/local/include/fuse.h"
 cp $B/libfuse-obj/fuse.pc "$I/usr/local/lib/pkgconfig/fuse.pc"
-# exFAT y NTFS: un bundle por sistema de archivos, como los de Apple, para que el Finder los monte al insertarlos
-for fs in exfat ntfs-3g; do
+# exFAT, NTFS y ext4: un bundle por sistema de archivos, como los de Apple, para que el Finder los monte al insertarlos
+for fs in exfat ntfs-3g ext4; do
     F="$I/System/Library/Filesystems/$fs.fs"
     mkdir -p "$F/Contents/Resources"
     sed "s/VERSION/$V/g" sistema/$fs-Info.plist > "$F/Contents/Info.plist"
     plutil -lint "$F/Contents/Info.plist"
     printf 'fs  ????' > "$F/Contents/PkgInfo"
     cp sistema/mount_$fs "$I/sbin/"
+    [ $fs = ext4 ] && continue                                 # solo se lee: ni formatear ni reparar
     cp sistema/newfs_flyfuse "$F/newfs_$fs"                    # el formato, por el nombre con que se llama
     cp sistema/fsck_flyfuse "$F/fsck_$fs"
     chmod 755 "$F/newfs_$fs" "$F/fsck_$fs"
@@ -43,6 +44,8 @@ done
 cp $B/exfat/exfat.util "$I/System/Library/Filesystems/exfat.fs/"
 cp $B/exfat/mount_exfat "$I/System/Library/Filesystems/exfat.fs/Contents/Resources/exfat-fuse"
 cp $B/exfat/exfatfsck $B/exfat/mkexfatfs "$I/System/Library/Filesystems/exfat.fs/Contents/Resources/"
+cp $B/ext4/ext4.util "$I/System/Library/Filesystems/ext4.fs/"
+cp $B/ext4/ext4-fuse "$I/System/Library/Filesystems/ext4.fs/Contents/Resources/"
 cp sistema/ntfs-3g.util "$I/System/Library/Filesystems/ntfs-3g.fs/"
 cp $B/ntfs/ntfs-3g $B/ntfs/ntfslabel $B/ntfs/mkntfs $B/ntfs/ntfsfix "$I/System/Library/Filesystems/ntfs-3g.fs/Contents/Resources/"
 for p in mkntfs ntfsfix ntfslabel ntfsinfo ntfsls ntfscat; do cp $B/ntfs/$p "$I/usr/local/sbin/"; done

@@ -1,4 +1,4 @@
-/* FlyFUSE.app: los discos exFAT y NTFS conectados, si se puede escribir en cada uno, y los ficheros que se quedaron a medio
+/* FlyFUSE.app: los discos exFAT, NTFS y de Linux conectados, si se puede escribir en cada uno, y los ficheros que se quedaron a medio
  * copiar. Los ajustes de todo el sistema están en el panel (panel/). Mac OS X 10.5 PowerPC, sin nib. No formatea ni borra nada: para formatear abre la Utilidad de Discos.
  * Verificar y reparar lo hace diskutil, que llama a sistema/fsck_flyfuse. */
 #import <Cocoa/Cocoa.h>
@@ -44,6 +44,9 @@ static NSString *tamano(unsigned long long b)
     NSString *s = g >= 1 ? [NSString stringWithFormat:@"%.1f GB", g] : [NSString stringWithFormat:@"%.0f MB", b / 1048576.0];
     return [s stringByReplacingOccurrencesOfString:@"." withString:@","];
 }
+
+/* Los discos ext2, ext3 y ext4 solo se leen: ni escritura, ni verificar, ni reparar */
+static BOOL deLinux(NSDictionary *d) { return [[d objectForKey:@"formato"] isEqual:@"Linux"]; }
 
 @implementation App
 
@@ -110,7 +113,7 @@ static NSString *tamano(unsigned long long b)
         styleMask:NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask backing:NSBackingStoreBuffered defer:NO];
     [ventana setTitle:@"FlyFUSE"];
     [ventana setReleasedWhenClosed:NO];
-    [self rotulo:@"Discos exFAT y NTFS" en:NSMakeRect(17, 527, 300, 20) pequeno:NO];
+    [self rotulo:@"Discos exFAT, NTFS y de Linux" en:NSMakeRect(17, 527, 300, 20) pequeno:NO];
     tDiscos = [self tabla:NSMakeRect(20, 407, 580, 115) columnas:[NSArray arrayWithObjects:@"nombre", @"Nombre", @"190",
         @"formato", @"Formato", @"65", @"tamano", @"Tamaño", @"75", @"estado", @"Estado", @"225", nil]];
     verificar = [self boton:@"Verificar" en:NSMakeRect(14, 370, 110, 32) accion:@selector(verifica:) tipo:0];
@@ -172,7 +175,7 @@ static NSString *tamano(unsigned long long b)
 
 - (void)botones
 {
-    BOOL hay = [self elegido] != nil && !tarea;
+    BOOL hay = [self elegido] != nil && !tarea && !deLinux([self elegido]);
     [verificar setEnabled:hay];
     [reparar setEnabled:hay];
     [mostrar setEnabled:[tFicheros selectedRow] >= 0];
@@ -195,14 +198,14 @@ static NSString *tamano(unsigned long long b)
         k = [(NSDictionary *)DADiskCopyDescription(d) autorelease];
         CFRelease(d);
         tipo = [k objectForKey:(id)kDADiskDescriptionVolumeKindKey];
-        if (![tipo isEqual:@"exfat"] && ![tipo isEqual:@"ntfs-3g"]) continue;
+        if (![tipo isEqual:@"exfat"] && ![tipo isEqual:@"ntfs-3g"] && ![tipo isEqual:@"ext4"]) continue;
         nombre = [k objectForKey:(id)kDADiskDescriptionVolumeNameKey];
         ruta = [[k objectForKey:(id)kDADiskDescriptionVolumePathKey] path];
         if (!ruta) estado = @"Sin montar";
         else if (statfs([ruta fileSystemRepresentation], &sf) == 0 && (sf.f_flags & MNT_RDONLY)) estado = @"Solo lectura";
         else estado = @"Lectura y escritura";
         [discos addObject:[NSDictionary dictionaryWithObjectsAndKeys:f, @"bsd", nombre ? nombre : f, @"nombre",
-            [tipo isEqual:@"exfat"] ? @"exFAT" : @"NTFS", @"formato",
+            [tipo isEqual:@"exfat"] ? @"exFAT" : [tipo isEqual:@"ext4"] ? @"Linux" : @"NTFS", @"formato",
             tamano([[k objectForKey:(id)kDADiskDescriptionMediaSizeKey] unsignedLongLongValue]), @"tamano",
             estado, @"estado", ruta ? ruta : @"", @"ruta", nil]];
     }
@@ -234,7 +237,8 @@ static NSString *tamano(unsigned long long b)
 /* La casilla de escritura, para el disco elegido */
 - (void)escrituraDe:(NSDictionary *)d
 {
-    NSString *m = [self marcaDe:d], *t = @"Elige un disco montado.";
+    NSString *m = deLinux(d) ? nil : [self marcaDe:d];
+    NSString *t = deLinux(d) ? @"Los discos de Linux se montan siempre solo para leer." : @"Elige un disco montado.";
     NSString *a = [[NSString stringWithContentsOfFile:CARPETA @"/ajustes.txt" encoding:NSUTF8StringEncoding error:NULL] lowercaseString];
     BOOL general = d && [[a componentsSeparatedByString:@"\n"] containsObject:
         [[d objectForKey:@"formato"] isEqual:@"exFAT"] ? @"exfat escritura si" : @"ntfs escritura si"];

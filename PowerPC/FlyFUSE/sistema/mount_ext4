@@ -1,0 +1,42 @@
+#!/bin/sh
+# FlyFUSE: mount_ext4. Lo usan el Finder al insertar un disco (DiskArbitration) y «mount -t ext4».
+# Uso: mount_ext4 [-o opciones] dispositivo punto_de_montaje
+# Monta discos ext2, ext3 y ext4 de Linux con ext4-fuse, siempre solo para leer: no escribe nada en ellos.
+F=/System/Library/Filesystems/ext4.fs/Contents/Resources/ext4-fuse
+AVISO=/Library/Filesystems/fusefs.fs/Contents/Resources/aviso
+AJ="/Library/Application Support/FlyFUSE/ajustes.txt"
+ICONO=/Library/Filesystems/fusefs.fs/Contents/Resources/FlyFUSE-disco.icns
+while getopts o: c; do
+  case $c in o) ;; *) echo "uso: mount_ext4 [-o opciones] dispositivo punto_de_montaje" >&2; exit 1;; esac
+done
+shift $((OPTIND - 1))
+[ $# -eq 2 ] || { echo "uso: mount_ext4 [-o opciones] dispositivo punto_de_montaje" >&2; exit 1; }
+# El número de serie, en /var/run/flyfuse: así el panel sabe qué discos son de este formato, sin leerlos
+D=${1##*/}; D=${D#r}
+S=$(dd if="$1" bs=512 skip=2 count=1 2>/dev/null | od -An -tx1 -j104 -N16 | tr -d ' \n')
+mkdir -p /var/run/flyfuse && echo "ext4-$S" > "/var/run/flyfuse/$D"
+grep -qix 'ext4 cargar no' "$AJ" 2>/dev/null && { echo "mount_ext4: los discos de Linux están desactivados en el panel de FlyFUSE" >&2; exit 1; }
+U=$(stat -f %u /dev/console 2>/dev/null); G=$(stat -f %g /dev/console 2>/dev/null)
+N=$(basename "$2" | tr -d ,)
+O="fssubtype=102,uid=${U:-0},gid=${G:-0},local,volname=$N"
+[ -r "$ICONO" ] && O="$O,volicon=$ICONO"
+ANTES=$(stat -f %d "$2")
+E=$("$F" "$1" "$2" "$O" 2>&1); r=$?
+[ -n "$E" ] && echo "$E" >&2
+# En segundo plano: el aviso no retrasa el montaje
+if [ $r -ne 0 ]; then
+  t="Este disco de Linux está dañado o no se deja leer. Revísalo en un Linux."
+  [ $r -eq 2 ] && t="Este disco de Linux usa funciones que FlyFUSE no conoce. Ábrelo en un Linux."
+  "$AVISO" "No se ha podido montar «$N»" "$t" >/dev/null 2>&1 &
+  exit 1
+fi
+# FUSE termina de montar en segundo plano. Hay que esperar: ver mount_exfat
+n=0
+while [ "$(stat -f %d "$2" 2>/dev/null)" = "$ANTES" ]; do
+  n=$((n + 1)); [ $n -gt 100 ] && { echo "no se ha montado en $2" >&2; exit 1; }
+  sleep 0.1
+done
+case "$E" in *DIARIO:*)
+  "$AVISO" "«$N» no se expulsó bien" "Se quitó de un Linux sin expulsar, y lo último que se guardó no se ha podido recuperar. Lo demás se puede leer. Conéctalo a un Linux para arreglarlo." >/dev/null 2>&1 &;;
+esac
+exit 0

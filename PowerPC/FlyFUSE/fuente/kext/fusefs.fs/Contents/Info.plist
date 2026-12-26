@@ -35,6 +35,13 @@
 			<key>FSSubType</key>
 			<integer>101</integer>
 		</dict>
+		<key>Linux</key>
+		<dict>
+			<key>FSName</key>
+			<string>Linux (ext2, ext3, ext4)</string>
+			<key>FSSubType</key>
+			<integer>102</integer>
+		</dict>
 		<key>SMB</key>
 		<dict>
 			<key>FSName</key>

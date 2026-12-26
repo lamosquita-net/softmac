@@ -1,8 +1,8 @@
 # FlyFUSE
 
 Nuestro FUSE para **Mac OS X 10.5 Leopard en PowerPC** (G4 y G5). Permite montar en el Finder sistemas
-de archivos hechos en espacio de usuario: exFAT y NTFS, incluidos, y FlyShare (SMB 2/3), aparte. Todo en
-un único paquete con un instalador sencillo. ext4 está pendiente.
+de archivos hechos en espacio de usuario: exFAT, NTFS y, solo para leer, ext2, ext3 y ext4, incluidos, y FlyShare
+(SMB 2/3), aparte. Todo en un único paquete con un instalador sencillo.
 
 Es una utilidad propia, aparte de FlyWeb.
 
@@ -40,6 +40,11 @@ Cambios hechos hasta ahora sobre la base:
     autoconf 2.61 de Leopard es demasiado viejo para generarlos, así que se hacen una vez en un Mac actual.
   - `ntfs/pkg-config` es un sustituto mínimo, porque Leopard no trae pkg-config. Solo responde por nuestra
     libfuse, y así ntfs-3g se compila con la API de FUSE 2.6.
+
+- **ext2, ext3 y ext4**: `fuente/e2fsprogs` tiene, sin cambios, la parte necesaria de **e2fsprogs 1.47.4** (libext2fs y
+  libe2p, LGPL 2; el repaso del diario, GPL 2 o posterior; libet, MIT), sacada del tarball oficial `e2fsprogs-1.47.4.tar.gz` (sha256
+  `da274408bebbfd13a5a2fc3cfc66e3ffff17c48534673aa67f88d49b99123b96`). `ext4/generado` son los ficheros que crean su
+  `configure` y su `make`, hechos una vez en un G5. El programa que monta (`ext4/ext4-fuse.c`) es nuestro.
 
 Se conservan, para que funcionen los programas hechos para MacFUSE 2: el tipo de sistema de archivos
 `fusefs`, los dispositivos `/dev/fuse*`, los ajustes del núcleo `macfuse.*` y las rutas
@@ -101,6 +106,27 @@ dos clases de imagen de 128 MB:
 Con las dos, montar de solo lectura rechaza escribir, y la batería de pruebas de exFAT da 18 de 18. Después,
 en el Mac actual, `ntfsfix -n` da cada imagen por correcta y `ntfscat` lee los 154 ficheros con la misma
 suma que en el G5.
+
+## ext2, ext3 y ext4
+
+Los discos de Linux se montan **solo para leer**. `compilar.sh` deja `build/ext4/ext4-fuse`:
+
+    ext4-fuse /dev/disk2s1 /punto/de/montaje volname=Nombre
+
+- **No se escribe nada en el disco.** `ext4/disco.c` lo abre solo para leer. Si se quitó de un Linux sin expulsar, lo
+  último está en su diario: se repasa en memoria, con el código de e2fsprogs, y se ve lo mismo que vería Linux después de
+  recuperarlo. Caben 128 MB de cambios. Si no se puede repasar (diario dañado, demasiado grande o en otro disco), se
+  monta sin él y `aviso` lo cuenta.
+- Los usuarios de ese Linux no son los de este Mac: todo se puede leer, como en exFAT y NTFS. No se enseñan los atributos
+  extendidos.
+- Las carpetas y los ficheros cifrados (fscrypt) dan «permiso denegado». Los volúmenes LVM, LUKS y RAID no se abren.
+- Los nombres se enseñan con las tildes como las quiere el Finder. Los que no son UTF-8, con `%XX`.
+- Leopard cuenta el tiempo hasta 2038: las fechas posteriores se enseñan como la última posible.
+
+Probado en un G5 con imágenes hechas en un Mac actual: ext2, ext3, ext4 (bloques de 1 y de 4 KB), `inline_data`,
+`bigalloc` y ext4 sin `extents`. En todas, los 3008 ficheros tienen la misma suma que los originales. Con un diario a
+medias, se ven los mismos ficheros que tras recuperar la imagen con `e2fsck`, y la imagen no cambia. Las 228 imágenes
+dañadas de las pruebas de e2fsprogs se montan o se rechazan sin cerrarse.
 
 ## Velocidad (`comun/flyio.c`)
 
@@ -172,8 +198,8 @@ ofreció reparar al conectarla, y sus ficheros estaban bien.
 
 ## La app (`app/`)
 
-`/Applications/FlyFUSE.app` enseña los discos exFAT y NTFS conectados y si se puede escribir en ellos, los verifica y
-repara con `diskutil`, y lista los ficheros que se quedaron a medio copiar. Esa lista la escribe `sistema/cortados.c` en
+`/Applications/FlyFUSE.app` enseña los discos exFAT, NTFS y de Linux conectados y si se puede escribir en ellos, verifica
+y repara los dos primeros con `diskutil`, y lista los ficheros que se quedaron a medio copiar. Esa lista la escribe `sistema/cortados.c` en
 `/Library/Application Support/FlyFUSE/a-medias-<uid>.txt`, que solo puede leer ese usuario, y la app enseña los que siguen
 en rojo. No formatea: abre la Utilidad de Discos.
 
@@ -187,7 +213,7 @@ vuelve a montar el disco con `panel/aplicar.sh`. `mount_exfat` y `mount_ntfs-3g`
 escribir en él. Los guarda en `ajustes.txt` (`exfat cargar no`, `ntfs escritura si`…) con `ajustes.sh`, que pide la
 contraseña de administrador una vez mientras el panel está abierto. Después ofrece volver a montar los discos conectados.
 
-- Con exFAT desactivado, el disco se reconoce, pero `mount_exfat` no lo monta.
+- Con exFAT o ext4 desactivados, el disco se reconoce, pero `mount_exfat` o `mount_ext4` no lo montan.
 - Con NTFS desactivado, la sonda dice que no lo conoce y lo monta el `ntfs.fs` de Apple, solo para leer.
 
 ## Montaje automático e instalador
@@ -198,12 +224,14 @@ Se ejecuta después de `./compilar.sh`, sin sudo, y no instala nada: deja en `bu
 el instalador, el desinstalador, el Léeme y las licencias.
 
 **Montaje al insertar el disco.** Leopard solo busca sistemas de archivos en `/System/Library/Filesystems`,
-así que el paquete pone allí `exfat.fs` y `ntfs-3g.fs`, con la misma forma que los de Apple:
+así que el paquete pone allí `exfat.fs`, `ntfs-3g.fs` y `ext4.fs`, con la misma forma que los de Apple:
 
 - `exfat.util` y `ntfs-3g.util` (en `sistema/`) son las sondas: DiskArbitration las llama con
   `-p disk2s1`, leen el sector de arranque y, si el disco es suyo, escriben su nombre y salen con
   `FSUR_RECOGNIZED`. Se prueban antes que el `ntfs.fs` de Apple (orden 500 frente a 1000), que solo lee
   NTFS; como exFAT y NTFS comparten el tipo de partición 7, cada sonda rechaza lo que no es suyo.
+- `ext4.util` (`ext4/ext4.util.c`) va primero en las particiones de Linux y la última en las de Windows, porque un disco
+  se puede formatear en ext4 sin cambiar el tipo de su partición.
 - DiskArbitration monta con `mount -t exfat` o `mount -t ntfs-3g`, que llaman a `/sbin/mount_exfat` y
   `/sbin/mount_ntfs-3g` (en `sistema/`). Montan a nombre de quien está delante, como disco local y con
   el nombre del volumen. En los discos internos, que se montan al arrancar sin nadie delante, pueden escribir todos. Esperan a que el disco esté montado de verdad antes de volver: FUSE termina en
@@ -224,12 +252,12 @@ así que el paquete pone allí `exfat.fs` y `ntfs-3g.fs`, con la misma forma que
   se siguen encontrando. ntfs-3g ya lo hacía.
 - **Etiquetas de color en NTFS**: desde la 0.3 se guardan en un fichero `._nombre`, como en exFAT.
 - **Formato en la ventana Información**: el Finder lo busca por número en la tabla `FSPersonalities` de
-  `fusefs.fs` (`Info.plist` y su `InfoPlist.strings`). Los montadores pasan `fssubtype=`: 100 exFAT, 101 NTFS y,
+  `fusefs.fs` (`Info.plist` y su `InfoPlist.strings`). Los montadores pasan `fssubtype=`: 100 exFAT, 101 NTFS, 102 Linux y,
   desde FlyShare PPC, 110 a 115 según la versión de SMB.
 
 **Instalador** (`instalador/`). Un paquete «de carpeta», como el de Sentinel, que solo deja una copia en
 `/Library/Application Support/FlyFUSE/instalar`. Su `postinstall` coloca cada pieza de `lista.txt`
-(FUSE, libfuse con sus cabeceras, los dos bundles, los guiones de montaje y las herramientas de ntfs-3g en
+(FUSE, libfuse con sus cabeceras, los tres bundles, los guiones de montaje y las herramientas de ntfs-3g en
 `/usr/local/sbin`) y, **antes, aparta lo que hubiera en ese sitio** (el MacFUSE de Google u otra FlyFUSE) a
 `/Library/Application Support/FlyFUSE/apartado/<fecha>`. No borra nada. Si hay discos FUSE montados, no
 instala. También aparta, a `restos-volumes/<fecha>`, las carpetas vacías que la 0.1 dejaba en `/Volumes`: solo las

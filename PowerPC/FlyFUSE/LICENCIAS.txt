@@ -44,6 +44,13 @@ Notas de FlyFUSE:
     comun/ y contesta ENOTSUP a los atributos que no admite (src/ntfs-3g.c).
   Se han anadido ademas los ficheros que genera autoreconf (configure,
   Makefile.in y otros), sin cambiar los originales.
+- ext2, ext3 y ext4 (fuente/e2fsprogs) es parte de e2fsprogs 1.47.4, de
+  Theodore Ts'o y otros autores, sin cambios: lib/ext2fs y lib/e2p, con
+  licencia GNU LGPL 2; e2fsck/ y debugfs/, GNU GPL 2 o posterior; lib/et, del
+  MIT, con su propia licencia. Ver fuente/e2fsprogs/NOTICE y la cabecera de
+  cada fichero. En ext4/generado estan los ficheros que genera al compilarse.
+- ext4/ext4.util.c tiene licencia MIT. El resto de ext4/ es de FlyFUSE, con
+  licencia GNU GPL 2 o posterior.
 - comun/ (flyio y diario) y sistema/ son de FlyFUSE. Como forman parte de los
   programas anteriores, se reparten con GNU GPL 2 o posterior.
 - El paquete se llama FlyFUSE y no MacFUSE: la clausula 3 de la licencia de
