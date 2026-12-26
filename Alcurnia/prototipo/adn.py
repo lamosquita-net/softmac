@@ -1,7 +1,7 @@
 """El ADN en la ficha y su ventana: pruebas de cualquier empresa, orígenes y parientes por ADN."""
 import os
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRectF, Qt
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRectF, QThread, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPalette
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QFrame, QSpinBox, QStackedWidget, QTableView, QVBoxLayout, QWidget)
@@ -189,6 +189,97 @@ class Pegar(QDialog):
         l = self.valor(); self.si.setEnabled(bool(l)); self.pie.setText(f"Se entienden {len(l)}: " + ", ".join(f"{n} {_pct(p)}" for n, p in l[:8]) + ("…" if len(l) > 8 else "") if l else "Aún no se entiende ninguna región." if self.t.toPlainText().strip() else "")
 
 
+HECHO_AQUI = "Comparado en este ordenador, con los dos ficheros de ADN."
+SIRVEN = "ADN en bruto (*.zip *.gz *.txt *.csv *.tsv)"
+
+
+def puede_ser(cm):
+    """Al comparar aquí dos ficheros solo se ve si coinciden por un lado: un hermano no pasa de unos 3.000 cM, y padre e hijo no se distinguen de la misma persona."""
+    return ["padre, madre o hijo", "la misma persona, o un gemelo"] if cm >= 3200 else genes.podria(cm)
+
+
+class _Hilo(QThread):
+    """La comparación tarda unos segundos: va aparte para que la ventana no se quede parada."""
+    listo = Signal(object, str)
+
+    def __init__(self, a, b):
+        super().__init__(); self.a, self.b = a, b
+
+    def run(self):
+        try:
+            import comparar; self.listo.emit(comparar.compara(self.a, self.b), "")
+        except ValueError as e:
+            self.listo.emit(None, str(e).rstrip(".") + ".")
+        except OSError:
+            self.listo.emit(None, "No se puede leer uno de los dos ficheros.")
+        except Exception:
+            self.listo.emit(None, "No se han podido comparar estos dos ficheros.")
+
+
+class Comparar(QDialog):
+    """Dos ficheros de ADN en bruto, comparados aquí. No se copian ni se guardan: solo se apunta el resultado."""
+
+    def __init__(self, padre, quien, ruta=""):
+        super().__init__(padre); self.rutas = ["", ""]; self.r = None; self.hilo = None; self.setWindowTitle("Comparar dos ADN"); self.setMinimumWidth(640); self.setAcceptDrops(True); c = QVBoxLayout(self); c.setContentsMargins(24, 20, 24, 16); c.setSpacing(12)
+        c.addWidget(_texto("Elige el fichero de ADN de cada uno, tal como lo da la empresa (el .zip o .txt grande). Se comparan solos y sale cuánto ADN comparten."))
+        g = QGridLayout(); g.setHorizontalSpacing(10); g.setVerticalSpacing(8); g.setColumnStretch(1, 1); c.addLayout(g); self.donde, self.b_elige = [], []
+        for k, t in enumerate((f"ADN de {quien}:", "ADN de la otra persona:")):
+            q = _texto("Sin elegir"); b = _boton("Elegir…", lambda k=k: self.elige(k)); self.donde.append(q); self.b_elige.append(b); g.addWidget(QLabel(t), k, 0, Qt.AlignRight | Qt.AlignVCenter); g.addWidget(q, k, 1); g.addWidget(b, k, 2)
+        self.nombre = QLineEdit(); self.nombre.setPlaceholderText("Para apuntarla en la lista"); self.nombre.textChanged.connect(self._mira); g.addWidget(QLabel("Nombre de la otra persona:"), 2, 0, Qt.AlignRight | Qt.AlignVCenter); g.addWidget(self.nombre, 2, 1, 1, 2)
+        self.sale = _texto(); self.sale.setAlignment(Qt.AlignTop); self.sale.setMinimumHeight(self.fontMetrics().lineSpacing() * 6); c.addWidget(self.sale); c.addWidget(_texto("Los dos ficheros se leen en este ordenador. No se copian, no se guardan y no salen de aquí."))
+        b = QHBoxLayout(); b.addStretch(1); b.addWidget(_boton("Cancelar", self.reject)); self.si = QPushButton("Apuntar en la lista"); self.si.setMinimumWidth(180); self.si.setDefault(True); self.si.clicked.connect(self.accept); b.addWidget(self.si); c.addLayout(b); self._mira(); ruta and self.pon(0, ruta)
+
+    def elige(self, k):
+        r = QFileDialog.getOpenFileName(self, "Fichero de ADN en bruto", "", SIRVEN)[0]; r and self.pon(k, r)
+
+    def pon(self, k, ruta):
+        self.rutas[k] = ruta; self.donde[k].setText(os.path.basename(ruta)); self.r = None; self.lanza()
+
+    def lanza(self):
+        if all(self.rutas) and not self.hilo:
+            self.hilo = _Hilo(*self.rutas); self.hilo.listo.connect(self._listo); self.setCursor(Qt.BusyCursor); self.sale.setText("Comparando… Tarda unos segundos."); self.hilo.start()
+        self._mira()
+
+    def _listo(self, r, mal):
+        self.hilo.wait(); self.hilo = None; self.unsetCursor(); self.r = r
+        if mal:
+            self.sale.setText(mal + "\nElige otro fichero.")
+        elif not r["tramos"]:
+            self.sale.setText("No comparten ningún tramo largo de ADN. No son parientes cercanos; si lo son de lejos, aquí no se ve.")
+        else:
+            n = r["tramos"]; self.sale.setText(f"Comparten {cifra(r['cm_total'], 0 if r['cm_total'] >= 100 else 1)} cM en {cifra(n)} tramo{'s' if n > 1 else ''}. El tramo mayor mide {cifra(r['tramo_mayor'], 1)} cM.\nPuede ser: " + "; ".join(puede_ser(r["cm_total"])) + ".\n" + CORTE)
+        self._mira()
+
+    def _mira(self, *_):
+        libre = not self.hilo
+        for b in self.b_elige:
+            b.setEnabled(libre)
+        if libre and not all(self.rutas):
+            self.sale.setText("Falta elegir " + ("los dos ficheros." if not any(self.rutas) else "el otro fichero."))
+        self.si.setEnabled(libre and bool(self.r and self.r["tramos"]) and bool(self.nombre.text().strip()))
+        if libre and self.r and self.r["tramos"] and not self.nombre.text().strip():
+            self.si.setToolTip("Escribe antes el nombre de la otra persona")
+        else:
+            self.si.setToolTip("")
+
+    def valor(self):
+        return genes.vacio(nombre=" ".join(self.nombre.text().split()), cm=round(self.r["cm_total"], 1), seg=self.r["tramos"], mayor=round(self.r["tramo_mayor"], 1), nota=HECHO_AQUI)
+
+    def dragEnterEvent(self, e):
+        if not self.hilo and any(u.isLocalFile() for u in e.mimeData().urls()):
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        e.acceptProposedAction()
+        for u in e.mimeData().urls()[:2]:
+            self.pon(0 if not self.rutas[0] else 1, u.toLocalFile())
+
+    def done(self, c):
+        if self.hilo:
+            self.hilo.listo.disconnect(self._listo); self.hilo.wait(); self.hilo = None
+        super().done(c)
+
+
 class Importar(QDialog):
     """Las columnas se reconocen solas y solo se enseña el resultado; «Cambiar columnas…» deja corregirlas."""
 
@@ -281,7 +372,7 @@ class Adn(QDialog):
             t.setColumnWidth(k, n * u)
         r.setStretchLastSection(True); c.addWidget(t, 1); self.pie = _texto(); self.pie.setAlignment(Qt.AlignTop); self.pie.setMinimumHeight(self.fontMetrics().lineSpacing() * 4); c.addWidget(self.pie); b = QHBoxLayout(); c.addLayout(b)
         self.b_mano, self.b_arbol, self.b_edita, self.b_quita = (_boton(*x) for x in (("Apuntar a mano…", self.apunta), ("Es del árbol…", self.coloca), ("Corregir…", self.corrige), ("Quitar", self.quita_gente)))
-        b.addWidget(self.b_mano)
+        b.addWidget(self.b_mano); self.b_comp = _boton("Comparar dos ADN…", self.compara); self.b_comp.setToolTip("Con los ficheros de ADN en bruto de dos personas, aquí mismo y sin subirlos a ninguna web"); b.addWidget(self.b_comp)
         b.addStretch(1)
         for x in (self.b_arbol, self.b_edita, self.b_quita):
             b.addWidget(x)
@@ -346,7 +437,7 @@ class Adn(QDialog):
     def _pie(self):
         e = self.elegidos(); x = e[0] if len(e) == 1 else None; n = len(self.tabla.l); self.b_arbol.setEnabled(bool(x)); self.b_arbol.setText("No es esa persona" if x and x["h"] else "Es del árbol…"); self.b_edita.setEnabled(bool(x)); self.b_quita.setEnabled(bool(e))
         if not x:
-            v = len(self.tabla.ver); self.pie.setText("Todavía no hay parientes. Apúntalos a mano, con el nombre y los cM que da la empresa. Si tienes la lista en CSV, impórtala o suéltala aquí." if not n else (f"{cifra(v)} de {cifra(n)} parientes. " if v != n else f"{cifra(n)} parientes. ") + "Elige uno para ver qué puede ser."); return
+            v = len(self.tabla.ver); self.pie.setText("Todavía no hay parientes. Apúntalos a mano, con el nombre y los cM que da la empresa. Si tienes la lista en CSV, impórtala o suéltala aquí. Y si tienes el fichero de ADN de dos personas, compáralos aquí mismo con «Comparar dos ADN…»." if not n else (f"{cifra(v)} de {cifra(n)} parientes. " if v != n else f"{cifra(n)} parientes. ") + "Elige uno para ver qué puede ser."); return
         c = cantidad(x)[0]; t = []; r = genes.podria(c)
         if x["h"]:
             k = genes.parentesco(self.arbol, self.h, x["h"]); t += [f"En el árbol es {self.arbol.nombre_de(x['h'])}" + (f", su {genes.como_se_llama(k, self.arbol.persona(x['h']).sexo)}." if k else "."), genes.encaja(k, c, self.clase.currentData() == "reconstruido")[1]]
@@ -368,6 +459,8 @@ class Adn(QDialog):
                     self.hojitas.setCurrentIndex(0); self.pega()
                 elif que is self.aviso.mano:
                     self.hojitas.setCurrentIndex(1); self.apunta()
+                elif que is self.aviso.comp:
+                    self.compara(ruta)
             return
         except (ValueError, OSError) as e:
             if _prueba():
@@ -378,8 +471,20 @@ class Adn(QDialog):
 
     def _bruto(self):
         """El fichero que casi todos tienen a mano no sirve aquí: se explica por qué y se ofrece lo que sí se puede hacer."""
-        m = QMessageBox(self); m.setIcon(QMessageBox.Information); m.setText("Este fichero lleva tu ADN en bruto, sin nombres de parientes"); m.setInformativeText("Los parientes los busca la empresa, comparándote con sus otros clientes. Por eso no se pueden sacar de este fichero. No se ha guardado nada.\n\nLo que sí puedes hacer con lo que ves en su web:\n• Pegar tus orígenes.\n• Apuntar a tus parientes, con los cM que compartís.")
+        m = QMessageBox(self); m.setIcon(QMessageBox.Information); m.setText("Este fichero lleva tu ADN en bruto, sin nombres de parientes"); m.setInformativeText("Los parientes los busca la empresa, comparándote con sus otros clientes. Por eso no se pueden sacar de este fichero. No se ha guardado nada.\n\nLo que sí puedes hacer:\n• Compararlo aquí con el fichero de ADN de otra persona, sin subirlo a ninguna web.\n• Pegar tus orígenes, de la web de la empresa.\n• Apuntar a tus parientes, con los cM que compartís.")
+        m.comp = m.addButton("Comparar con otro ADN…", QMessageBox.ActionRole)
         m.pegar = m.addButton("Pegar orígenes…", QMessageBox.ActionRole); m.mano = m.addButton("Apuntar pariente…", QMessageBox.ActionRole); m.setDefaultButton(m.addButton("Cerrar", QMessageBox.RejectRole)); return m
+
+    def compara(self, ruta=""):
+        """Comparar aquí dos ficheros de ADN en bruto y apuntar el resultado como un pariente más."""
+        d = self.comparador = Comparar(self, self.arbol.nombre_de(self.h) or "esta persona", ruta)
+        if not _prueba() and d.exec() == QDialog.Accepted:
+            self.apunta_comparado(d.valor())
+
+    def apunta_comparado(self, x):
+        l = genes.mezcla(self.ps[self.k]["gente"], [x])[0]; y = next(z for z in l if llano(z["nombre"]) == llano(x["nombre"]) and z["cm"] == x["cm"]); self.hojitas.setCurrentIndex(1); self.busca.clear(); self.solo.setChecked(False); self._cambia(l, y)
+        if not y["h"] and not _prueba() and self.arbol.buscar(y["nombre"]):
+            self.coloca()
 
     def apunta(self):
         d = Pariente(self, genes.vacio())
