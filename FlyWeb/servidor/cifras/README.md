@@ -21,6 +21,8 @@ Son descargas, no personas.
   pasada: una versión nueva sale en las cifras en menos de una hora tras sus primeras descargas.
 - Guarda `~servidor/.local/state/flyweb-cifras/cifras.csv` y lo publica con `flyweb-desplegar cifras`, que como root
   comprueba que **cada línea es una cifra** antes de copiarla a la web.
+- Otro software (tipos `sw` y `gh`): lee `cifras-software.csv` de `/var/log/flyweb/ppc-descargas` y de `/var/log/flyweb/soft-descargas`
+  (sin IP). Las de soft anotan `programa/fichero`; aquí se quita el programa, así que no cambia `flyweb-desplegar` (root).
 - Página pública: `https://flyweb.lamosquita.net/cifras.html` (`FlyWeb/web/cifras.html` y `cifras.js`, publicadas por
   `flyweb-web-auto`) y datos en bruto en `/cifras.csv`.
 - Los lunes, correo a `admin@lamosquita.net` con la semana y los totales. `flyweb-cifras ver` lo muestra en pantalla.

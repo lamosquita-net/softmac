@@ -24,8 +24,10 @@ WEBLOG=/var/log/flyweb/flyweb.lamosquita.net/apache_access.log
 UPDLOG=/var/log/flyweb/updates/apache_access.log
 APTLOG=/var/log/flyweb/apt/apache_access.log
 APPCAST=/var/www/FlyWeb/updates/stable/appcast.xml
-# Otro software de softmac (hoy, ppc.): lo cuenta ppc-descargas, ya sin IP. sw = desde nuestro servidor; gh = GitHub.
-SWCSV=/var/log/flyweb/ppc-descargas/cifras-software.csv
+# Otro software de softmac (ppc. y soft.): lo cuenta ppc-descargas, ya sin IP. sw = desde nuestro servidor; gh = GitHub.
+# El recuento de soft anota «programa/fichero»; aquí se quita el programa (cifras.csv y flyweb-desplegar solo admiten el
+# nombre del fichero, que ya lleva la versión) y las dos listas se juntan en cifras.csv.
+SWCSV=(/var/log/flyweb/ppc-descargas/cifras-software.csv /var/log/flyweb/soft-descargas/cifras-software.csv)
 SW_LINEA='^[0-9]{4}-[0-9]{2}-[0-9]{2},(sw|gh),[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.(dmg|tar\.gz|dylib),[0-9]{1,9}$'
 AVISO=admin@lamosquita.net
 # Solo en ns2, nunca en el repo: la oficina no cuenta en la web. OFI = fichero local con UN nombre de host (0600, lo pone el HUMANO);
@@ -179,7 +181,9 @@ for d in "$(date -d yesterday +%F)" "$(date +%F)"; do
   grep -v "^$d," "$IPCSV" > "$IPCSV.nuevo" || true; mv "$IPCSV.nuevo" "$IPCSV"
 done
 for i in $(seq 13 -1 0); do contar_dia "$(date -d "$i days ago" +%F)"; done
-[[ -r $SWCSV ]] && { grep -E "$SW_LINEA" "$SWCSV" >> "$CSV" || true; }
+for f in "${SWCSV[@]}"; do
+  [[ -r $f ]] && { sed -E 's#^([0-9-]{10},(sw|gh),)[a-z0-9]+(-[a-z0-9]+)*/#\1#' "$f" | grep -E "$SW_LINEA" >> "$CSV" || true; }
+done
 sudo -n /usr/local/sbin/flyweb-desplegar cifras
 if [[ $(date +%u) == 1 && -n $AVISO ]] && ! grep -qxF "$(date +%G-%V)" "$EST/semanas" 2>/dev/null; then
   { printf 'To: %s\nSubject: [FlyWeb] cifras de la semana %s\nContent-Type: text/plain; charset=utf-8\n\n' "$AVISO" "$(date +%G-%V)"
