@@ -9,6 +9,7 @@ Admite `.dmg`, `.tar.gz` y `.dylib` y nombres de utilidad con guiones; el ficher
 Exige PR fusionado, portada con el enlace y el SHA-256, y fichero con ese SHA-256. No borra ni sustituye descargas.
 
 ## `ppc-descargas` (cada día)
+Lo usa también soft.lamosquita.net como segunda instancia (`PPC_SUBCARPETAS=1`, ver `Soft/servidor/README.md`); sin variables, ppc cuenta igual que siempre.
 Lee el access log de Apache (sin cookies, sin cambiar el vhost) y apunta cada descarga real de `.dmg`, `.tar.gz` o `.dylib`.
 - Cuenta: GET 200 completo, o 206 de la misma IP, User-Agent y fichero que en el día sumen el fichero.
   No cuentan HEAD, 304, descargas cortadas ni las nuestras desde 127.0.0.1. Los bots van aparte.

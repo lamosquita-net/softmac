@@ -28,18 +28,21 @@ Diferencias con ppc, porque aquí hay carpetas y no una lista fija de ficheros:
 - Las fichas y portadas (`.html`) se escriben las últimas, cuando los ficheros que enlazan ya están.
 - Prueba sin red: `python3 -B prueba.py`.
 
-## Recuento de descargas: ampliar `ppc-descargas`, no copiarlo
-Recomiendo **ampliar `ppc-descargas`** y arrancar una segunda instancia (otro `EnvironmentFile`, su propia carpeta de registro
-`/var/log/flyweb/soft-descargas`), no hacer otra copia: la parte delicada (206 por rangos, bots, IP, contador de GitHub) está
-probada y duplicarla obliga a arreglar todo dos veces. Cambios que hacen falta, con ppc igual que hoy por defecto:
-1. `LINEA` y la lista de tamaños: aceptar `/<programa>/descargas/<fichero>` (hoy solo `/descargas/<fichero>`). La clave
-   del fichero sería `<programa>/<fichero>` para que dos programas no choquen.
-2. De dónde salen los prefijos de las releases de GitHub: hoy `PowerPC/web/VERSION` (`VERSION_URL`); en la instancia de soft,
-   `Soft/web/VERSION` (variable de entorno `PPC_VERSION_URL`).
-3. Pruebas nuevas en `PowerPC/servidor/prueba.py` para las dos formas. Se instala en ns2 como el resto (copia `.antes`), y la
-   instancia de ppc debe seguir dando los mismos números.
-Lo preparo en un PR aparte cuando se apruebe esta propuesta; aquí no se toca.
+## Recuento de descargas: `ppc-descargas` ampliado, segunda instancia
+Aprobado por Titín (27-12-2026). Es el mismo guion que cuenta ppc (`PowerPC/servidor/ppc-descargas`), no una copia: la parte
+delicada (206 por rangos, bots, IP, contador de GitHub) es una sola. Con `PPC_SUBCARPETAS=1` cuenta
+`/<programa>/descargas/<fichero>` y anota el fichero como `<programa>/<fichero>` (dos programas no chocan); sin esa variable
+hace exactamente lo de siempre en ppc (`/descargas/<fichero>`), con las mismas cifras. Las releases de GitHub salen de
+`Soft/web/VERSION` (`PPC_VERSION_URL`), sin los prefijos fijos de PowerPC (`PPC_PREFIJOS=`). Pruebas de las dos formas en
+`PowerPC/servidor/prueba.py` (ppc ignora las rutas de soft y soft las de ppc).
+La instancia de soft es `ppc-descargas-soft.service` y `.timer` (03:35, diario; las variables van en la propia unidad;
+`~/.config/soft-descargas.conf` opcional para cambiarlas), registro en `/var/log/flyweb/soft-descargas` (`totales.tsv`,
+`descargas-ip-AAAA.tsv`, `github.tsv`, `cifras-software.csv`).
 El registro no cambia: IP solo para saber si una misma descarga se repite, sin perfiles ni cruces, y no se borra nada.
+**No se arranca hasta que la web lleve el aviso al pie.** Instalación (SERVIDOR-LOCAL, sin sudo; la carpeta del registro es de
+Titín y es la del paso 2 de abajo): copiar `ppc-descargas` actualizado (copia `.antes`), las dos unidades nuevas en
+`~/.config/systemd/user`, `systemctl --user daemon-reload`, `systemctl --user enable --now ppc-descargas-soft.timer`.
+*Deshacer:* `systemctl --user disable --now ppc-descargas-soft.timer`.
 
 ## Lo que tiene que hacer Titín (en este orden)
 Todo en ns2 como `ubuntu` (`ssh ubuntu@ns2.lamosquita.net`), salvo el paso 1. Cada paso dice cómo deshacerlo. Nada de esto lo
