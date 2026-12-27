@@ -1,0 +1,10 @@
+[Unit]
+Description=soft: recuento diario
+
+[Timer]
+OnCalendar=*-*-* 03:35
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=soft: contar las descargas
+
+[Service]
+Type=oneshot
+Environment=PPC_SUBCARPETAS=1 PPC_WEB=/var/www/soft.lamosquita.net PPC_REG=/var/log/flyweb/soft-descargas
+Environment=PPC_LOGS=/var/log/flyweb/soft.lamosquita.net/apache_access.log PPC_PREFIJOS=
+Environment=PPC_VERSION_URL=https://raw.githubusercontent.com/lamosquita-net/softmac/main/Soft/web/VERSION
+EnvironmentFile=-%h/.config/soft-descargas.conf
+ExecStart=%h/bin/ppc-descargas
+Nice=10
