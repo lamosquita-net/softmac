@@ -196,3 +196,4 @@ ba93785d05b41e5e09582174c67145bbc8a2845976ca61056b0391327012d365  chromium/0161-
 abb3b34a0bef4ea900f74b452b0b2b96f2d28658cea35d5d1b87c433befabb21  chromium/0165-M156-Add-nested-declarations-held-by-scope-rules-to-.patch
 98e51516e2277ea6ca0557798e4b82de12ed723ff7bf02c5c002d6d9d3660e31  chromium/0166-M156-MessageCenter-Snapshot-notification-IDs-across-.patch
 404854bfdc04fa41ca0dc0f84a11075199aec02e0c73c48850be05ed60ffb9f7  chromium/0167-M156-Disallow-base-style-reuse-when-animating-color-.patch
+b297fc4c2e50a6a29f76216211a2e0b250253dc10a99b564fc2cd1c9e6696d05  chromium/0168-M156-Media-Remoting-Drain-in-flight-frame-across-flu.patch
