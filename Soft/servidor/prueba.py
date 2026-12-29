@@ -81,6 +81,46 @@ for mala in ("fontfly 1.0 ../FontFly-1.0.dmg " + suma, "FontFly 1.0 FontFly-1.0.
              "fontfly 1.0 FontFly-1.0.dmg " + suma[:-1]):
     repo["VERSION"] = (mala + "\n").encode(); otra()
     assert s.main("ejecutar") == 1, mala
+# --- alcurnia: índice JSON y zips de paneles, mismo guion con otra configuración
+assert not s.ruta_valida("paneles/indice.json") and s.MAX_DESCARGA == 50_000_000
+assert s.fichero_valido("paneles-1.0.zip", "1.0") and not s.fichero_valido("paneles-1.0.zip", "2.0")
+t2 = tempfile.mkdtemp()
+entorno = dict(os.environ)
+os.environ.update(SOFT_CARPETA="Alcurnia/web/", SOFT_SITIO="alcurnia", SOFT_WEB=f"{t2}/web", SOFT_EST=f"{t2}/est",
+                  SOFT_EXTENSIONES="json", SOFT_MAX_DESCARGA="100")
+al = SourceFileLoader("alcurnia_web_auto2", os.path.join(aqui, "soft-web-auto")).load_module()
+os.environ.clear(), os.environ.update(entorno)
+assert al.ruta_valida("paneles/indice.json") == "json" and al.MAX_DESCARGA == 100 and not al.ruta_valida("paneles/x.sh")
+zipb = b"zip de paneles"
+zsuma = hashlib.sha256(zipb).hexdigest()
+repo2 = {"VERSION": b"", "paneles/indice.json": b"{}"}
+
+
+def bajar2(u):
+    if u.endswith("/releases/download/paneles-1.0/paneles-1.0.zip"):
+        return zipb
+    clave = u.split("/Alcurnia/web/", 1)[1] if "/Alcurnia/web/" in u else ""
+    if clave not in repo2:
+        raise urllib.error.HTTPError(u, 404, "no", None, None)
+    return repo2[clave]
+
+
+al.bajar, al.commit_main, al.viene_de_pr = bajar2, (lambda: "b" * 40), (lambda c_, r: True)
+al.arbol = lambda c: [(r, "x" + str(i)) for i, r in enumerate(repo2)]
+otra2 = lambda: os.path.exists(f"{t2}/est/hecho") and os.remove(f"{t2}/est/hecho")
+assert al.main("ejecutar") == 0 and open(f"{t2}/web/paneles/indice.json", "rb").read() == b"{}"  # VERSION vacío: solo la web
+repo2["paneles/indice.json"] = b"{ roto"
+otra2()
+assert al.main("ejecutar") == 1 and open(f"{t2}/web/paneles/indice.json", "rb").read() == b"{}"  # un índice roto no se publica
+repo2["paneles/indice.json"] = f'{{"paneles-1.0.zip": {{"url": "https://alcurnia.lamosquita.net/paneles/descargas/paneles-1.0.zip", "sha256": "{zsuma}"}}}}'.encode()
+repo2["VERSION"] = f"paneles 1.0 paneles-1.0.zip {zsuma}\n".encode()
+otra2()
+assert al.main("ejecutar") == 0 and open(f"{t2}/web/paneles/descargas/paneles-1.0.zip", "rb").read() == zipb
+assert b"paneles-1.0.zip" in open(f"{t2}/web/paneles/indice.json", "rb").read()
+repo2["paneles/indice.json"] = b'{"paneles-1.0.zip": {"sha256": "000"}}'  # el índice no enlaza el zip con su SHA-256
+otra2()
+assert al.main("ejecutar") == 1 and zsuma.encode() in open(f"{t2}/web/paneles/indice.json", "rb").read()
+
 # Otra carpeta del repo para otro sitio (alcurnia) con el mismo guion; valores no válidos, rechazados
 assert s.CARPETA == "Soft/web/" and s.SITIO == "soft"
 entorno = dict(os.environ)

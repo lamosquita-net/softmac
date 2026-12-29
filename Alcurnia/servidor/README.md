@@ -10,21 +10,36 @@ Actualizaciones del motor de genealogía de Alcurnia y lo relacionado, con el mi
 | `alcurnia-web-auto.service` + `.timer` | Cada 30 min publica lo fusionado en `Alcurnia/web/` (el mismo `~/bin/soft-web-auto` que soft, con `SOFT_CARPETA=Alcurnia/web/`, su propio estado y `SOFT_SITIO=alcurnia`). |
 | `ppc-descargas-alcurnia.service` + `.timer` | Recuento diario (03:50) de descargas, el mismo `~/bin/ppc-descargas` en modo `/<programa>/descargas/<fichero>`. Registro en `/var/log/flyweb/alcurnia-descargas`. **No se activa hasta que la web lleve el aviso** (ver «Recuento»). |
 
-## Qué publica `Alcurnia/web/` (hoy no existe en main)
-Igual que `Soft/web/`: una carpeta por programa con `<programa>/index.html`, y `VERSION` con una línea por descarga
-(`<programa> <versión> <fichero> <sha256>`). El fichero se baja de la release de GitHub `<programa>-<versión>` y solo se publica
-con PR fusionado, SHA-256 en la ficha y en la release; nunca borra ni sustituye una descarga. Extensiones de web admitidas:
-html, css, txt, png, jpg, jpeg, svg, ico, webp, gif (los `.js` no se publican solos); descargas: `.dmg`, `.tar.gz`, `.dylib`.
-**Pendiente de saber qué va a publicar Alcurnia** (DMG, fichero de versión, firma, paneles sueltos): si hace falta otra
-extensión o un fichero de versión para el motor (por ejemplo un `.json` o un `.zip`), se amplía en `soft-web-auto` y
-`ppc-descargas` (una sola lista de extensiones cada uno) y en este sitio (`FilesMatch`), en un PR aparte. Sin
-`Alcurnia/web/VERSION` el guion se para con error en cada pasada: **el temporizador no se activa hasta que exista**
-(`Alcurnia/web/index.html` y `VERSION`, aunque `VERSION` esté vacío).
+## Qué publica `Alcurnia/web/`
+Igual que `Soft/web/`: `VERSION` con una línea por descarga (`<programa> <versión> <fichero> <sha256>`); el fichero se baja de
+la release de GitHub `<programa>-<versión>` y solo se publica con PR fusionado, SHA-256 en la ficha y en la release; nunca
+borra ni sustituye una descarga. Extensiones de web admitidas: html, css, txt, png, jpg, jpeg, svg, ico, webp, gif y, solo
+en este sitio, **json** (`SOFT_EXTENSIONES=json`); los `.js` no se publican solos. Descargas: `.dmg`, `.tar.gz`, `.dylib` y
+**zip**. Tope de una descarga: 150 MB aquí (`SOFT_MAX_DESCARGA`; en soft, 50 MB), para el DMG universal (~64 MB).
+- **Programa (DMG):** `alcurnia/index.html` (ficha) y una línea de `VERSION` (`alcurnia 0.1 Alcurnia-0.1.dmg <sha>`); release
+  `alcurnia-0.1`.
+- **Paneles:** `paneles/indice.json` (en el repo, pasa por PR como cualquier web) y, más adelante, dos zips. **Los zips van en
+  una release de GitHub `paneles-<versión>`** (no en el repo: 5-15 MB cada uno y no cambian), con una línea de `VERSION` por zip
+  (`paneles 1.0 paneles-xxx-1.0.zip <sha>`). El publicador los baja, comprueba el SHA-256 contra `VERSION` y los sirve en
+  `paneles/descargas/<fichero>`. El índice hace de ficha: **tiene que nombrar `descargas/<fichero>` y su `sha256` de cada zip**
+  (por ejemplo la URL completa `https://alcurnia.lamosquita.net/paneles/descargas/paneles-xxx-1.0.zip` y `"sha256"`), o el
+  publicador se para sin publicar nada. Orden de publicación: primero los zips, al final el índice, así el índice nunca apunta
+  a un zip que aún no está.
+- **`indice.json` desde el primer día:** este PR lo lleva con `{}` («nada nuevo») y un `VERSION` vacío. Un JSON roto no se
+  publica (el publicador se para con error y deja el anterior), así que quien lo pida recibe siempre uno válido.
+- Sin `Alcurnia/web/index.html` la raíz da 403 (no hay listado de carpetas): la portada la pone quien lleve la web de Alcurnia.
+- Si falta otra extensión o un fichero (firma, otro tipo de panel), se amplía en un PR aparte.
+
+## Vigilantes (fail2ban y CrowdSec)
+No se tocan. El índice existe desde el primer día para que nadie reciba un 404; el resto de lo mirado se le ha dado a
+COORDINACIÓN por mensaje, no se escribe aquí.
 
 ## Recuento
 Igual que en soft: IP solo para saber si una misma descarga se repite, sin cookies ni perfiles, sin compromiso de borrado,
 y la web debe llevar antes el aviso al pie (el de `Soft/web/`). Las cifras sin IP quedan en
-`/var/log/flyweb/alcurnia-descargas/cifras-software.csv`; para que salgan en la tabla pública, `flyweb-cifras` tendría que
+`/var/log/flyweb/alcurnia-descargas/cifras-software.csv`; el índice (`/paneles/indice.json`) no cuenta: solo se cuenta
+`/<programa>/descargas/<fichero>`. Los zips sí se cuentan en el registro, pero no salen en la tabla pública (`flyweb-cifras` solo
+admite dmg, tar.gz y dylib). Para que salgan en la tabla pública, `flyweb-cifras` tendría que
 leer también ese fichero (un cambio de una línea, aparte).
 
 ## Lo que tiene que hacer Titín (en este orden; todo en ns2 como `ubuntu`: `ssh ubuntu@ns2.lamosquita.net`)
@@ -73,8 +88,8 @@ sudo apache2ctl configtest && sudo systemctl reload apache2
 ```bash
 sudo install -m 644 -o root -g root /tmp/flyweb-alcurnia.logrotate /etc/logrotate.d/flyweb-alcurnia
 ```
-*Deshacer:* `sudo rm /etc/logrotate.d/flyweb-alcurnia` (decisión tuya). Si fail2ban o CrowdSec leen los logs por carpeta (no
-por patrón), `/var/log/flyweb/alcurnia.lamosquita.net/` habrá que añadirla ahí: no lo hace ningún agente.
+*Deshacer:* `sudo rm /etc/logrotate.d/flyweb-alcurnia` (decisión tuya). Si fail2ban o CrowdSec tienen que vigilar la
+carpeta nueva, es cosa tuya: no lo hace ningún agente.
 
 **8. Aviso a SERVIDOR-LOCAL.** Instala **sin sudo** el `soft-web-auto` actualizado (el de este PR) y las unidades de
 `alcurnia-web-auto`, comprueba con `soft-web-auto comprobar` y activa el temporizador. Después, desde ns2, de una en una:
