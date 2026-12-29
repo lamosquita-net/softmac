@@ -81,4 +81,18 @@ for mala in ("fontfly 1.0 ../FontFly-1.0.dmg " + suma, "FontFly 1.0 FontFly-1.0.
              "fontfly 1.0 FontFly-1.0.dmg " + suma[:-1]):
     repo["VERSION"] = (mala + "\n").encode(); otra()
     assert s.main("ejecutar") == 1, mala
+# Otra carpeta del repo para otro sitio (alcurnia) con el mismo guion; valores no válidos, rechazados
+assert s.CARPETA == "Soft/web/" and s.SITIO == "soft"
+entorno = dict(os.environ)
+os.environ.update(SOFT_CARPETA="Alcurnia/web/", SOFT_SITIO="alcurnia")
+otro = SourceFileLoader("alcurnia_web_auto", os.path.join(aqui, "soft-web-auto")).load_module()
+assert otro.CARPETA == "Alcurnia/web/" and otro.SITIO == "alcurnia"
+for malo in ("../x/", "Alcurnia/web", "/Alcurnia/", "a b/"):
+    os.environ["SOFT_CARPETA"] = malo
+    try:
+        SourceFileLoader("malo_web_auto", os.path.join(aqui, "soft-web-auto")).load_module()
+        raise AssertionError(malo)
+    except SystemExit:
+        pass
+os.environ.clear(), os.environ.update(entorno)
 print("TODO BIEN")

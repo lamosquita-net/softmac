@@ -19,7 +19,11 @@ El destinatario de los avisos se lee de SOFT_AVISO; sin ella no manda correo.
 import datetime, fcntl, hashlib, json, os, re, subprocess, sys, urllib.error, urllib.request
 
 REPO = "lamosquita-net/softmac"
-CARPETA = "Soft/web/"
+# Una sola copia del guion para varios sitios (soft, alcurnia...): lo que cambia va en variables de entorno.
+CARPETA = os.environ.get("SOFT_CARPETA", "Soft/web/")  # carpeta del repo que se publica, con «/» al final
+SITIO = os.environ.get("SOFT_SITIO", "soft")  # solo para el asunto de los avisos
+if not re.fullmatch(r"[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*/", CARPETA) or not re.fullmatch(r"[a-z0-9-]+", SITIO):
+    sys.exit("SOFT_CARPETA o SOFT_SITIO no válidos")
 WEB = os.environ.get("SOFT_WEB", "/var/www/soft.lamosquita.net")
 EST = os.environ.get("SOFT_EST", os.path.expanduser("~/.local/state/soft-web-auto"))
 AVISO = os.environ.get("SOFT_AVISO", "")
@@ -88,7 +92,7 @@ def escribir(ruta, datos):
 
 
 def arbol(commit):
-    """[(ruta relativa a Soft/web/, SHA del blob)] de todos los ficheros de Soft/web en este commit."""
+    """[(ruta relativa a CARPETA, SHA del blob)] de todos los ficheros de CARPETA (Soft/web/) en este commit."""
     t = api(f"git/trees/{commit}?recursive=1")
     if t.get("truncated"):
         raise Parar("el árbol de GitHub viene truncado")
@@ -141,7 +145,7 @@ def preparar(commit):
         else:
             web.append((ruta, blob))
     if len(web) > 2000:
-        raise Parar("demasiados ficheros en Soft/web")
+        raise Parar(f"demasiados ficheros en {CARPETA}")
     contenidos = {}
     for ruta, _ in web:
         datos = bajar(raiz + ruta)
@@ -190,7 +194,7 @@ def avisar(clave, asunto, cuerpo):
     hechos = os.path.join(EST, "avisados")
     if not AVISO or clave.encode() in (leer(hechos) or b"").splitlines():
         return
-    correo = f"To: {AVISO}\nSubject: [soft web] {asunto}\nContent-Type: text/plain; charset=utf-8\n\n{cuerpo}\n"
+    correo = f"To: {AVISO}\nSubject: [{SITIO} web] {asunto}\nContent-Type: text/plain; charset=utf-8\n\n{cuerpo}\n"
     subprocess.run(["/usr/sbin/sendmail", "-t"], input=correo.encode(), check=True)
     with open(hechos, "a") as f:
         f.write(clave + "\n")

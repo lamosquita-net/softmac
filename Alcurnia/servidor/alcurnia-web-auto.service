@@ -1,0 +1,11 @@
+[Unit]
+Description=alcurnia: publicar lo fusionado en main
+
+[Service]
+Type=oneshot
+# Mismo guion que soft (~/bin/soft-web-auto), con otra carpeta del repo, otro sitio y su propio estado.
+Environment=SOFT_CARPETA=Alcurnia/web/ SOFT_SITIO=alcurnia SOFT_WEB=/var/www/alcurnia.lamosquita.net
+Environment=SOFT_EST=%h/.local/state/alcurnia-web-auto
+EnvironmentFile=-%h/.config/alcurnia.conf
+ExecStart=%h/bin/soft-web-auto ejecutar
+Nice=10
