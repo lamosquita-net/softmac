@@ -65,7 +65,7 @@ c.pon(1, os.path.join(D, "no-existe.txt")); espera(c); es("el que no existe", (c
 # Cerrar a medias no deja nada colgando
 d.compara(F_UNA); c = d.comparador; c.pon(1, F_IGUAL); es("en marcha", bool(c.hilo), True); c.reject(); es("cerrada sin esperar al resultado", (c.hilo, c.r), (None, None)); app.processEvents()
 # El fichero en bruto soltado en «Importar» ofrece compararlo
-d.importa(F_UNA); es("el aviso lo ofrece", (d.aviso.comp.text(), "Compararlo aquí" in d.aviso.informativeText()), ("Comparar con otro ADN…", True))
+d.importa(F_UNA); es("el aviso lo ofrece", (d.aviso.comp.text(), "Compararlo aquí" in d.aviso.informativeText()), ("Comparar…", True))
 # No se ha copiado ni guardado ningún fichero, y en el árbol solo queda el resultado
 es("ningún fichero de ADN nuevo", [n for n in set(os.listdir(D)) - set(antes) if n.endswith((".txt", ".zip", ".gz", ".csv"))], [])
 G.guarda(A, h, d.viejo, d.nuevo()); g = G.lee(A, h)[-1]["gente"]; es("guardado en el árbol", [(y["nombre"], y["seg"], y["nota"]) for y in g], [("Primo Inventado", 1, N.HECHO_AQUI)])

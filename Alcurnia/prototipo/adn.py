@@ -4,7 +4,7 @@ import os
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRectF, QThread, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPalette
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QFrame, QSpinBox, QStackedWidget, QTableView, QVBoxLayout, QWidget)
+                               QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QFrame, QSpinBox, QStackedWidget, QTableView, QVBoxLayout, QWidget)
 
 import genes
 from genes import cantidad, cifra, compartido
@@ -338,6 +338,145 @@ class Grupos(QDialog):
         super().done(c)
 
 
+CALCULADO = "Alcurnia (calculado aquí)"
+ORIENTATIVO = "Es una estimación estadística orientativa: depende de los marcadores de tu fichero y de las poblaciones de referencia. El fichero se lee en este ordenador. No se copia, no se guarda y no sale de aquí."
+SIN_PANEL = "Esta versión todavía no trae el panel de poblaciones. Si tienes uno, ponlo con «Elegir panel…»."
+
+
+class _Tarea(QThread):
+    """Algo lento, aparte, para que la ventana no se quede parada: fn(avance) da el resultado. Se puede parar."""
+    listo = Signal(object, str); va = Signal(float)
+
+    def __init__(self, fn, mal):
+        super().__init__(); self.fn, self.mal, self.para = fn, mal, False
+
+    def _va(self, x):
+        self.va.emit(float(x)); return not self.para
+
+    def run(self):
+        try:
+            self.listo.emit(self.fn(self._va), "")
+        except InterruptedError:
+            self.listo.emit(None, "")
+        except ValueError as e:
+            self.listo.emit(None, str(e).rstrip(".") + ".")
+        except Exception:
+            self.listo.emit(None, self.mal)
+
+
+class Origenes(QDialog):
+    """Los orígenes, calculados aquí con el fichero de ADN en bruto y los paneles de poblaciones. El fichero no se copia ni se guarda: solo se apunta el resultado."""
+
+    def __init__(self, padre, quien, ruta=""):
+        super().__init__(padre); self.ruta = ""; self.r = None; self.hilo = None; self.setWindowTitle("Orígenes calculados aquí"); self.resize(780, 700); self.setAcceptDrops(True); c = QVBoxLayout(self); c.setContentsMargins(24, 20, 24, 16); c.setSpacing(10)
+        c.addWidget(_texto("Elige el fichero de ADN tal como lo da la empresa (el .zip o .txt grande). Se compara aquí con poblaciones de referencia de todo el mundo, y sale a cuáles se parece más."))
+        g = QHBoxLayout(); g.setSpacing(10); c.addLayout(g); self.donde = _texto("Sin elegir"); self.b_elige = _boton("Elegir…", self.elige); g.addWidget(QLabel(f"ADN de {quien}:")); g.addWidget(self.donde, 1); g.addWidget(self.b_elige)
+        self.barra = QProgressBar(); self.barra.setRange(0, 100); self.barra.setTextVisible(False); self.barra.setFixedHeight(8); self.barra.hide(); c.addWidget(self.barra); self.sale = _texto(); c.addWidget(self.sale)
+        self.zona = QScrollArea(); self.zona.setWidgetResizable(True); self.zona.setFrameShape(QFrame.NoFrame); c.addWidget(self.zona, 1); c.addWidget(_texto(ORIENTATIVO))
+        p = QHBoxLayout(); p.setSpacing(14); c.addLayout(p); self.que_panel = _texto(); p.addWidget(self.que_panel, 1); self.b_panel, self.b_nuevo, self.b_fuentes = (_boton(*x) for x in (("Elegir panel…", self.elige_panel), ("Buscar actualizaciones de paneles", self.actualiza), ("Fuentes…", self.fuentes)))
+        for b in (self.b_panel, self.b_nuevo, self.b_fuentes):
+            b.setProperty("enlace", True); b.setFlat(True); b.setCursor(Qt.PointingHandCursor); p.addWidget(b)
+        self.b_nuevo.setToolTip("Solo entonces se conecta a internet, para bajar un fichero público. No se envía nada de tu árbol ni de tu ADN.")
+        b = QHBoxLayout(); b.addStretch(1); b.addWidget(_boton("Cancelar", self.reject)); self.si = QPushButton("Guardar en la ficha"); self.si.setMinimumWidth(180); self.si.setDefault(True); self.si.clicked.connect(self.accept); b.addWidget(self.si); c.addLayout(b); self._paneles(); ruta and self.pon(ruta)
+
+    # Los paneles
+    def _paneles(self):
+        import paneles
+        self.pa, self.pv = paneles.busca("actual"), paneles.busca("antiguo"); self.que_panel.setText(" · ".join(f"{x['nombre']}, versión {x['version']}" for _, x in (self.pa, self.pv) if x) if self.pa[0] else SIN_PANEL); self._mira()
+
+    def elige_panel(self):
+        r = QFileDialog.getOpenFileName(self, "Panel de poblaciones", "", "Paneles (*.zip)")[0]; r and self.pon_panel(r)
+
+    def pon_panel(self, ruta):
+        import paneles
+        try:
+            clase = paneles.instala(ruta)
+        except (ValueError, OSError) as e:
+            self.sale.setText(f"{e}." if isinstance(e, ValueError) else "No se ha podido guardar el panel."); return
+        self._paneles(); self.sale.setText("Puesto el panel de poblaciones " + ("antiguas." if clase == "antiguo" else "actuales."))
+
+    def actualiza(self):
+        if self.hilo or not _prueba() and QMessageBox.question(self, "Paneles de poblaciones", "Alcurnia se va a conectar a internet solo para mirar si hay paneles más nuevos y bajarlos. No se envía nada de tu árbol ni de tu ADN. ¿Seguir?") != QMessageBox.Yes:
+            return
+        import paneles
+        self._lanza(lambda _: paneles.pon_al_dia(), "No se ha podido conectar para mirar si hay paneles más nuevos.", self._al_dia, "Mirando si hay paneles más nuevos…")
+
+    def _al_dia(self, l, mal):
+        self._fin(); self._paneles(); self.sale.setText(mal or ("Puestos al día: " + " y ".join("poblaciones " + ("antiguas" if x == "antiguo" else "actuales") for x in l) + "." if l else "Ya tienes los paneles más nuevos."))
+
+    def texto_fuentes(self):
+        return "\n\n".join(f"{x['nombre']}, versión {x['version']} ({x['fecha']})\n" + "\n".join(f"• {f['nombre']}. {f['version']}. {f['licencia']}.\n  {f['cita']}" for f in x["fuentes"]) for _, x in (self.pa, self.pv) if x) or SIN_PANEL
+
+    def fuentes(self):
+        m = QMessageBox(self); m.setIcon(QMessageBox.Information); m.setText("De dónde salen las poblaciones de referencia"); m.setInformativeText(self.texto_fuentes()); m.exec()
+
+    # El cálculo
+    def elige(self):
+        r = QFileDialog.getOpenFileName(self, "Fichero de ADN en bruto", "", SIRVEN)[0]; r and self.pon(r)
+
+    def pon(self, ruta):
+        if self.hilo or not self.pa[0]:
+            return
+        import ancestria
+        self.ruta = ruta; self.donde.setText(os.path.basename(ruta)); self.r = None; self.zona.setWidget(QWidget()); a, v = self.pa[0], self.pv[0] or None
+        self._lanza(lambda va: ancestria.analiza(ruta, a, v, va), "No se ha podido mirar este fichero.", self._listo, "Calculando… Tarda unos segundos.")
+
+    def _lanza(self, fn, mal, al_acabar, que):
+        self.hilo = _Tarea(fn, mal); self.hilo.va.connect(lambda x: self.barra.setValue(int(x * 100))); self.hilo.listo.connect(al_acabar); self.al_acabar = al_acabar; self.barra.setValue(0); self.barra.show(); self.setCursor(Qt.BusyCursor); self.sale.setText(que); self.hilo.start(); self._mira()
+
+    def _fin(self):
+        self.hilo.wait(); self.hilo = None; self.unsetCursor(); self.barra.hide()
+
+    def _listo(self, r, mal):
+        self._fin(); self.r = r
+        if mal or not r:
+            self.sale.setText((mal or "Parado.") + "\nElige otro fichero.")
+        elif not r["componentes"]:
+            self.sale.setText("\n".join(r["avisos"]) or "Con este fichero no se pueden calcular los orígenes.")
+        else:
+            self.sale.setText(f"Han coincidido {cifra(r['marcadores'])} de los {cifra(r['de'])} marcadores del panel."); self._pinta(r)
+        self._mira()
+
+    def _pinta(self, r):
+        w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 8, 0); v.setSpacing(6); o = self.valor()[0]; v.addWidget(_texto("Orígenes", True)); v.addWidget(Barra(o)); g = QGridLayout(); g.setHorizontalSpacing(8); g.setVerticalSpacing(3); g.setColumnStretch(1, 1); v.addLayout(g)
+        for i, (n, p) in enumerate(o):
+            g.addWidget(Punto(i), i, 0); g.addWidget(_texto(n), i, 1); g.addWidget(QLabel(_pct(p)), i, 2, Qt.AlignRight)
+        for que, l in (("Poblaciones de hoy más parecidas", r["cercanas"]), ("Poblaciones antiguas más parecidas", r["antiguas"] or [])):
+            if l:
+                v.addSpacing(8); v.addWidget(_texto(que, True)); v.addWidget(_texto("\n".join(f"{k + 1}. {x['nombre']}" + " (" + "; ".join(t for t in (x.get("zona"), x.get("epoca")) if t) + ")" for k, x in enumerate(l))))
+        if r["avisos"]:
+            v.addSpacing(8); v.addWidget(_texto("\n".join(r["avisos"])))
+        v.addStretch(1); self.zona.setWidget(w)
+
+    def _mira(self):
+        libre = not self.hilo; self.b_elige.setEnabled(libre and bool(self.pa[0]))
+        for b in (self.b_panel, self.b_nuevo):
+            b.setEnabled(libre)
+        if libre and not self.ruta and not self.sale.text():
+            self.sale.setText("Falta elegir el fichero." if self.pa[0] else "")
+        self.si.setEnabled(libre and bool(self.r and self.r["componentes"]))
+
+    def valor(self):
+        """Los orígenes y la nota que se guardan en la ficha. Del fichero no se guarda nada más."""
+        r = self.r; t = [f"Calculado en este ordenador con el fichero de ADN en bruto. Panel: {r['panel']['nombre']}, versión {r['panel']['version']}. Es una estimación orientativa."]
+        for que, l in (("Poblaciones de hoy más parecidas", r["cercanas"]), ("Poblaciones antiguas más parecidas", r["antiguas"] or [])):
+            if l:
+                t.append(que + ": " + "; ".join(x["nombre"] for x in l[:5]) + ".")
+        return [(n, p) for n, p in r["componentes"] if p >= 0.1], "\n".join(t)
+
+    def dragEnterEvent(self, e):
+        if not self.hilo and any(u.isLocalFile() for u in e.mimeData().urls()):
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        e.acceptProposedAction(); self.pon(e.mimeData().urls()[0].toLocalFile())
+
+    def done(self, c):
+        if self.hilo:
+            self.hilo.para = True; self.hilo.listo.disconnect(self.al_acabar); self.hilo.wait(); self.hilo = None
+        super().done(c)
+
+
 class Importar(QDialog):
     """Las columnas se reconocen solas y solo se enseña el resultado; «Cambiar columnas…» deja corregirlas."""
 
@@ -379,7 +518,8 @@ class Adn(QDialog):
         w = QWidget(); c = QVBoxLayout(w); c.setContentsMargins(0, 0, 0, 0); c.setSpacing(12); c.addWidget(_texto("¿De dónde es la prueba?", True)); g = QGridLayout(); g.setSpacing(8); g.setColumnStretch(3, 1); c.addLayout(g); self.empresas = {}
         for k, e in enumerate(list(genes.EMPRESAS) + ["Otra empresa"]):
             b = self.empresas[e] = _boton(e, lambda e=e: self.anade("" if e == "Otra empresa" else e)); b.setMinimumWidth(170); g.addWidget(b, k // 3, k % 3)
-        c.addSpacing(10); c.addWidget(_texto("¿No es una prueba de laboratorio?", True)); self.rehecho = _boton("ADN reconstruido con el de sus parientes", lambda: self.anade("", "reconstruido")); c.addWidget(self.rehecho, 0, Qt.AlignLeft); c.addWidget(_texto("Para quien no pudo hacerse la prueba y su ADN se ha calculado, en parte, con el de sus hijos, hermanos u otros parientes. Se guarda aparte y siempre se dice que es reconstruido.")); c.addStretch(1); return w
+        c.addSpacing(10); c.addWidget(_texto("¿No es una prueba de laboratorio?", True)); self.rehecho = _boton("ADN reconstruido con el de sus parientes", lambda: self.anade("", "reconstruido")); c.addWidget(self.rehecho, 0, Qt.AlignLeft); c.addWidget(_texto("Para quien no pudo hacerse la prueba y su ADN se ha calculado, en parte, con el de sus hijos, hermanos u otros parientes. Se guarda aparte y siempre se dice que es reconstruido."))
+        c.addSpacing(10); c.addWidget(_texto("¿Tienes el fichero de ADN en bruto?", True)); self.b_calc0 = _boton("Calcular los orígenes aquí…", self.origenes); c.addWidget(self.b_calc0, 0, Qt.AlignLeft); c.addWidget(_texto("Con el .zip o .txt grande que da la empresa, Alcurnia calcula en este ordenador a qué poblaciones del mundo se parece. No se sube a ninguna web.")); c.addStretch(1); return w
 
     # Una prueba
     def _hoja(self):
@@ -399,7 +539,7 @@ class Adn(QDialog):
 
     def _h_origenes(self):
         w = QWidget(); c = QVBoxLayout(w); c.setContentsMargins(0, 6, 0, 0); c.setSpacing(8); z = QScrollArea(); z.setWidgetResizable(True); z.setFrameShape(QFrame.NoFrame); d = QWidget(); self.caja_o = QVBoxLayout(d); self.caja_o.setSpacing(6); self.caja_o.setContentsMargins(0, 0, 8, 0); self.caja_o.addStretch(1); z.setWidget(d); c.addWidget(z, 1); self.suma = _texto(); c.addWidget(self.suma)
-        b = QHBoxLayout(); b.addWidget(_boton("Añadir región", lambda: self._region("", None).setFocus())); b.addWidget(_boton("Pegar de la web…", self.pega)); b.addStretch(1); c.addLayout(b); self.regiones = []; return w
+        b = QHBoxLayout(); b.addWidget(_boton("Añadir región", lambda: self._region("", None).setFocus())); b.addWidget(_boton("Pegar de la web…", self.pega)); self.b_calc = _boton("Calcular aquí con el fichero de ADN…", self.origenes); self.b_calc.setToolTip("Los orígenes, con el fichero de ADN en bruto, aquí mismo y sin subirlo a ninguna web. Se guardan aparte de los de la empresa."); b.addWidget(self.b_calc); b.addStretch(1); c.addLayout(b); self.regiones = []; return w
 
     def _region(self, n, p):
         w = QWidget(); g = QHBoxLayout(w); g.setContentsMargins(0, 0, 0, 0); a, b = QLineEdit(n), QLineEdit("" if p is None else f"{p:.4f}".rstrip("0").rstrip(".").replace(".", ",")); a.setPlaceholderText("Región"); b.setPlaceholderText("%"); b.setFixedWidth(90); b.setAlignment(Qt.AlignRight); fila = dict(w=w, n=a, p=b, x=(n, p), era=b.text())
@@ -522,6 +662,8 @@ class Adn(QDialog):
                     self.compara(ruta)
                 elif que is self.aviso.grupos:
                     self.grupos(ruta)
+                elif que is self.aviso.calc:
+                    self.origenes(ruta)
             return
         except (ValueError, OSError) as e:
             if _prueba():
@@ -532,8 +674,8 @@ class Adn(QDialog):
 
     def _bruto(self):
         """El fichero que casi todos tienen a mano no sirve aquí: se explica por qué y se ofrece lo que sí se puede hacer."""
-        m = QMessageBox(self); m.setIcon(QMessageBox.Information); m.setText("Este fichero lleva tu ADN en bruto, sin nombres de parientes"); m.setInformativeText("Los parientes los busca la empresa, comparándote con sus otros clientes. Por eso no se pueden sacar de este fichero. No se ha guardado nada.\n\nLo que sí puedes hacer:\n• Compararlo aquí con el fichero de ADN de otra persona, sin subirlo a ninguna web.\n• Sacar de él el grupo paterno y el materno, también aquí.\n• Pegar tus orígenes, de la web de la empresa.\n• Apuntar a tus parientes, con los cM que compartís.")
-        m.comp = m.addButton("Comparar con otro ADN…", QMessageBox.ActionRole); m.grupos = m.addButton("Sacar los grupos…", QMessageBox.ActionRole)
+        m = QMessageBox(self); m.setIcon(QMessageBox.Information); m.setText("Este fichero lleva tu ADN en bruto, sin nombres de parientes"); m.setInformativeText("Los parientes los busca la empresa, comparándote con sus otros clientes. Por eso no se pueden sacar de este fichero. No se ha guardado nada.\n\nLo que sí puedes hacer:\n• Compararlo aquí con el fichero de ADN de otra persona, sin subirlo a ninguna web.\n• Sacar de él el grupo paterno y el materno, también aquí.\n• Calcular con él tus orígenes, también aquí. O pegar los que te da la web de la empresa.\n• Apuntar a tus parientes, con los cM que compartís.")
+        m.comp = m.addButton("Comparar…", QMessageBox.ActionRole); m.grupos = m.addButton("Sacar grupos…", QMessageBox.ActionRole); m.calc = m.addButton("Calcular orígenes…", QMessageBox.ActionRole)
         m.pegar = m.addButton("Pegar orígenes…", QMessageBox.ActionRole); m.mano = m.addButton("Apuntar pariente…", QMessageBox.ActionRole); m.setDefaultButton(m.addButton("Cerrar", QMessageBox.RejectRole)); return m
 
     def compara(self, ruta=""):
@@ -541,6 +683,19 @@ class Adn(QDialog):
         d = self.comparador = Comparar(self, self.arbol.nombre_de(self.h) or "esta persona", ruta)
         if not _prueba() and d.exec() == QDialog.Accepted:
             self.apunta_comparado(d.valor())
+
+    def origenes(self, ruta=""):
+        """Calcular aquí los orígenes con el fichero de ADN en bruto, y guardarlos como una prueba aparte."""
+        d = self.calculador = Origenes(self, self.arbol.nombre_de(self.h) or "esta persona", ruta)
+        if not _prueba() and d.exec() == QDialog.Accepted:
+            self.pon_origenes(*d.valor())
+
+    def pon_origenes(self, origenes, nota):
+        """Van a su propia prueba, «Alcurnia (calculado aquí)», para no mezclarse con los que da cada empresa. Si ya estaba, se pone al día."""
+        self._recoge(); self.k = -1; k = next((k for k, x in enumerate(self.ps) if x["empresa"] == CALCULADO), None)
+        if k is None:
+            self.ps.append(genes.prueba(CALCULADO)); k = len(self.ps) - 1
+        self.ps[k].update(origenes=list(origenes), notas=nota); self._pinta(k); self.hojitas.setCurrentIndex(0)
 
     def grupos(self, ruta=""):
         """Sacar aquí, del fichero de ADN en bruto, el grupo paterno y el materno, y ponerlos en la ficha."""

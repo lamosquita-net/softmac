@@ -83,7 +83,7 @@ c.pon(os.path.join(D, "no-existe.txt")); espera(c); es("el que no existe", (c.r,
 c = grupos(d); c.pon(F_EL); es("en marcha", bool(c.hilo), True); c.reject(); es("cerrada sin esperar al resultado", (c.hilo, c.r), (None, None)); app.processEvents()
 # Llega con el fichero ya puesto, y el aviso del bruto lo ofrece
 c = grupos(d, F_EL); espera(c); es("llega puesto y lo mira solo", (c.donde.text(), c.valor()), ("el.txt", ("R1b", "H"))); c.reject()
-d.importa(F_EL); es("el aviso lo ofrece", (d.aviso.grupos.text(), "el grupo paterno y el materno" in d.aviso.informativeText()), ("Sacar los grupos…", True)); d.aviso.setAttribute(Qt.WA_DontShowOnScreen); d.aviso.show(); foto(d.aviso, "36-bruto-con-grupos"); d.aviso.close()
+d.importa(F_EL); es("el aviso lo ofrece", (d.aviso.grupos.text(), "el grupo paterno y el materno" in d.aviso.informativeText()), ("Sacar grupos…", True)); d.aviso.setAttribute(Qt.WA_DontShowOnScreen); d.aviso.show(); foto(d.aviso, "36-bruto-con-grupos"); d.aviso.close()
 # No se ha copiado ni guardado ningún fichero, y en el árbol solo quedan los dos nombres
 es("ningún fichero nuevo", sorted(os.listdir(D)) == antes or [n for n in set(os.listdir(D)) - set(antes) if n.endswith((".txt", ".zip", ".gz", ".csv"))], True if sorted(os.listdir(D)) == antes else [])
 G.guarda(A, h, d.viejo, d.nuevo()); x = G.lee(A, h)[-1]; es("guardado en el árbol", (x["empresa"], x["paterno"], x["materno"]), ("23andMe", "R1b", "U5"))
