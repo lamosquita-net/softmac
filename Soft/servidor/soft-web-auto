@@ -19,11 +19,21 @@ El destinatario de los avisos se lee de SOFT_AVISO; sin ella no manda correo.
 import datetime, fcntl, hashlib, json, os, re, subprocess, sys, urllib.error, urllib.request
 
 REPO = "lamosquita-net/softmac"
-CARPETA = "Soft/web/"
+# Una sola copia del guion para varios sitios (soft, alcurnia...): lo que cambia va en variables de entorno.
+CARPETA = os.environ.get("SOFT_CARPETA", "Soft/web/")  # carpeta del repo que se publica, con «/» al final
+SITIO = os.environ.get("SOFT_SITIO", "soft")  # solo para el asunto de los avisos
+if not re.fullmatch(r"[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*/", CARPETA) or not re.fullmatch(r"[a-z0-9-]+", SITIO):
+    sys.exit("SOFT_CARPETA o SOFT_SITIO no válidos")
 WEB = os.environ.get("SOFT_WEB", "/var/www/soft.lamosquita.net")
 EST = os.environ.get("SOFT_EST", os.path.expanduser("~/.local/state/soft-web-auto"))
 AVISO = os.environ.get("SOFT_AVISO", "")
 EXTENSIONES = {"html", "css", "txt", "png", "jpg", "jpeg", "svg", "ico", "webp", "gif"}
+# Extensiones de web de más, por sitio (alcurnia: json). Solo letras y números, separadas por comas.
+EXTENSIONES |= {x for x in os.environ.get("SOFT_EXTENSIONES", "").lower().split(",") if re.fullmatch(r"[a-z0-9]+", x)}
+# Extensiones de descarga de las releases: por defecto las de soft; alcurnia añade zip (paneles).
+DESCARGAS = ["dmg", "tar.gz", "dylib"] + [x for x in os.environ.get("SOFT_DESCARGAS_EXTRA", "").lower().split(",") if re.fullmatch(r"[a-z0-9]+", x)]
+EXT_DESCARGA = "|".join(re.escape(x) for x in DESCARGAS)
+MAX_DESCARGA = int(os.environ.get("SOFT_MAX_DESCARGA", "50000000"))  # bytes de una descarga (DMG, zip...) de una release
 MAX_WEB = 5_000_000
 MAX_CAMBIOS = 60  # ficheros de web cambiados por pasada; más, se para (la API de GitHub sin token tiene límite)
 PROGRAMA = r"[a-z0-9]+(-[a-z0-9]+)*"
@@ -37,8 +47,8 @@ class Parar(Exception):
 def bajar(url):
     pet = urllib.request.Request(url, headers={"User-Agent": "soft-web-auto"})
     with urllib.request.urlopen(pet, timeout=60) as r:
-        datos = r.read(50_000_001)
-    if len(datos) > 50_000_000:
+        datos = r.read(MAX_DESCARGA + 1)
+    if len(datos) > MAX_DESCARGA:
         raise Parar(f"{url}: demasiado grande")
     return datos
 
@@ -88,7 +98,7 @@ def escribir(ruta, datos):
 
 
 def arbol(commit):
-    """[(ruta relativa a Soft/web/, SHA del blob)] de todos los ficheros de Soft/web en este commit."""
+    """[(ruta relativa a CARPETA, SHA del blob)] de todos los ficheros de CARPETA (Soft/web/) en este commit."""
     t = api(f"git/trees/{commit}?recursive=1")
     if t.get("truncated"):
         raise Parar("el árbol de GitHub viene truncado")
@@ -109,12 +119,32 @@ def ruta_valida(ruta):
 
 def fichero_valido(fichero, version):
     """Nombre sin rutas ni rarezas que acaba en -<versión> y una extensión admitida (como ppc y el recuento)."""
-    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.(dmg|tar\.gz|dylib)", fichero)
-                and re.search(f"-{re.escape(version)}\\.(dmg|tar\\.gz|dylib)$", fichero))
+    return bool(re.fullmatch(rf"[A-Za-z0-9][A-Za-z0-9._-]{{0,60}}\.({EXT_DESCARGA})", fichero)
+                and re.search(rf"-{re.escape(version)}\.({EXT_DESCARGA})$", fichero))
 
 
 def verificados():
     return {tuple(l.split(" ", 1)) for l in (leer(os.path.join(EST, "verificados")) or b"").decode().splitlines() if " " in l}
+
+
+def comprobar_indice(ruta, indice, version):
+    """Índice de paneles: {"actual": {"fichero", "version", "fecha", "sha256"}, "antiguo": {...}} (o {}). Cada entrada tiene que
+    estar en VERSION con ese fichero y ese SHA-256, y la última línea de VERSION del programa (la más nueva; las viejas
+    se quedan en VERSION y el índice solo nombra dos) tiene que tener su entrada. «version» es la lista [(fichero, sha256)]."""
+    if not isinstance(indice, dict) or not all(isinstance(v, dict) for v in indice.values()):
+        raise Parar(f"{ruta}: tiene que ser un objeto de objetos (actual, antiguo)")
+    entradas = {}
+    for clave, e in indice.items():
+        f, x = e.get("fichero"), e.get("sha256")
+        if not isinstance(f, str) or not re.fullmatch(NOMBRE, f) or not isinstance(x, str) or not re.fullmatch(r"[0-9a-f]{64}", x):
+            raise Parar(f"{ruta}: «{clave}» sin un «fichero» (nombre sin barras) y un «sha256» válidos")
+        entradas[f] = x
+    if any(dict(version).get(f) != x for f, x in entradas.items()):
+        raise Parar(f"{ruta} nombra un fichero que no está en VERSION con ese SHA-256")
+    if version and version[-1][0] not in entradas:
+        raise Parar(f"{ruta} no nombra {version[-1][0]}, la última línea de VERSION")
+    if version and entradas[version[-1][0]] != version[-1][1]:
+        raise Parar(f"{ruta}: SHA-256 de {version[-1][0]} distinto al de VERSION")
 
 
 def preparar(commit):
@@ -141,19 +171,28 @@ def preparar(commit):
         else:
             web.append((ruta, blob))
     if len(web) > 2000:
-        raise Parar("demasiados ficheros en Soft/web")
+        raise Parar(f"demasiados ficheros en {CARPETA}")
     contenidos = {}
     for ruta, _ in web:
         datos = bajar(raiz + ruta)
         if len(datos) > MAX_WEB:
             raise Parar(f"{ruta}: más de {MAX_WEB} bytes")
+        if ruta.endswith(".json"):  # un índice roto lo recibiría quien lo pida: no se publica
+            try:
+                json.loads(datos.decode())
+            except ValueError:
+                raise Parar(f"{ruta} no es JSON válido")
         contenidos[ruta] = datos
+    for ruta, datos in contenidos.items():
+        if ruta.endswith("/indice.json") and ruta.count("/") == 1:
+            comprobar_indice(ruta, json.loads(datos.decode()), [(f, x) for p, _, f, x in utiles if p == ruta.split("/")[0]])
     cambios = []
     for programa, version, fichero, suma in utiles:
+        # La ficha es <programa>/index.html; sin ella, vale el índice <programa>/indice.json (ya comprobado arriba).
         ficha = contenidos.get(f"{programa}/index.html")
-        if ficha is None:
-            raise Parar(f"{programa}: no hay {CARPETA}{programa}/index.html")
-        if f"descargas/{fichero}".encode() not in ficha or suma.encode() not in ficha:
+        if ficha is None and f"{programa}/indice.json" not in contenidos:
+            raise Parar(f"{programa}: no hay {CARPETA}{programa}/index.html ni indice.json")
+        if ficha is not None and (f"descargas/{fichero}".encode() not in ficha or suma.encode() not in ficha):
             raise Parar(f"la ficha de {programa} no enlaza {fichero} con su SHA-256")
         destino = f"{programa}/descargas/{fichero}"
         hay = leer(os.path.join(WEB, destino))
@@ -173,8 +212,8 @@ def preparar(commit):
             continue
         if not viene_de_pr(commit, CARPETA + ruta):
             raise Parar(f"{CARPETA}{ruta} no llegó a main por un PR fusionado")
-    # Las fichas y portadas (html) van al final: los ficheros que enlazan ya están.
-    cambios += sorted(((r, contenidos[r]) for r, _ in nuevos), key=lambda x: (x[0].endswith(".html"), x[0]))
+    # Las fichas, portadas (html) e índices (json) van al final: los ficheros que enlazan ya están.
+    cambios += sorted(((r, contenidos[r]) for r, _ in nuevos), key=lambda x: (x[0].endswith((".html", ".json")), x[0]))
     preparar.verificar = [(r, b) for r, b in nuevos]
     return cambios, saltados
 
@@ -190,7 +229,7 @@ def avisar(clave, asunto, cuerpo):
     hechos = os.path.join(EST, "avisados")
     if not AVISO or clave.encode() in (leer(hechos) or b"").splitlines():
         return
-    correo = f"To: {AVISO}\nSubject: [soft web] {asunto}\nContent-Type: text/plain; charset=utf-8\n\n{cuerpo}\n"
+    correo = f"To: {AVISO}\nSubject: [{SITIO} web] {asunto}\nContent-Type: text/plain; charset=utf-8\n\n{cuerpo}\n"
     subprocess.run(["/usr/sbin/sendmail", "-t"], input=correo.encode(), check=True)
     with open(hechos, "a") as f:
         f.write(clave + "\n")

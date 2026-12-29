@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Cuenta las descargas reales (.dmg, .tar.gz y .dylib) de ppc.lamosquita.net a partir del access log de Apache.
+"""Cuenta las descargas reales (.dmg, .tar.gz, .dylib y .zip) de ppc.lamosquita.net a partir del access log de Apache.
 
-Corre una vez al día en ns2 como «servidor». Procesa los días ya cerrados que aún no ha contado.
+Corre una vez al día en ns2 como «servidor». Sin configuración cuenta ppc (/descargas/<fichero>). Con PPC_SUBCARPETAS=1
+cuenta /<programa>/descargas/<fichero> (soft.lamosquita.net); el fichero se anota entonces como «<programa>/<fichero>».
+Variables: PPC_LOGS, PPC_WEB, PPC_REG, PPC_VERSION_URL (VERSION de donde salen los prefijos de las releases de GitHub),
+PPC_PREFIJOS (prefijos fijos separados por comas; vacío = ninguno). Procesa los días ya cerrados que aún no ha contado.
 Descarga real: GET con 200 completo, o 206 de la misma IP, User-Agent y fichero que sumen el fichero en el día.
 Salida, en PPC_REG:
   descargas-ip-AAAA.tsv  una línea por descarga (fecha, fichero, IP, User-Agent, bytes, bot), un fichero por año;
@@ -18,12 +21,16 @@ REG = os.environ.get("PPC_REG", "/var/log/flyweb/ppc-descargas")
 API = "https://api.github.com/repos/lamosquita-net/softmac/releases?per_page=100"
 CABECERA = ["#dia", "fichero", "descargas", "ips_unicas", "bots", "GitHub (sin IP)"]
 # Releases de Soft PowerMac que se cuentan en GitHub, por el principio de su etiqueta. Las de FlyWeb no.
-PREFIJOS = ("ratong5-", "libsqlite3-", "sentinel-")  # base; se le suman las utilidades de PowerPC/web/VERSION
-VERSION_URL = "https://raw.githubusercontent.com/lamosquita-net/softmac/main/PowerPC/web/VERSION"
-FICHERO = r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.(?:dmg|tar\.gz|dylib)"  # lo mismo admiten flyweb-cifras y flyweb-desplegar
+PREFIJOS = ("ratong5-", "libsqlite3-", "sentinel-")  # base; se le suman las utilidades de VERSION
+if "PPC_PREFIJOS" in os.environ:
+    PREFIJOS = tuple(x for x in os.environ["PPC_PREFIJOS"].split(",") if x)
+VERSION_URL = os.environ.get("PPC_VERSION_URL", "https://raw.githubusercontent.com/lamosquita-net/softmac/main/PowerPC/web/VERSION")
+SUB = os.environ.get("PPC_SUBCARPETAS") == "1"  # soft: /<programa>/descargas/<fichero>
+PROGRAMA = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+FICHERO = r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.(?:dmg|tar\.gz|dylib|zip)"  # lo mismo admiten flyweb-cifras y flyweb-desplegar
 PROPIAS = {"127.0.0.1", "::1"}  # nuestras comprobaciones desde ns2
 BOT = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|go-http|okhttp|libwww|scan|preview|headless|^-?$", re.I)
-LINEA = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "GET /descargas/(' + FICHERO + r')(?:\?\S*)? [^"]*" '
+LINEA = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "GET /' + (f"({PROGRAMA})/" if SUB else "()") + 'descargas/(' + FICHERO + r')(?:\?\S*)? [^"]*" '
                    r'(200|206) (\d+) "(?:\\.|[^"\\])*" "((?:\\.|[^"\\])*)"')
 
 
@@ -41,7 +48,8 @@ def descargas(entradas, tam, desde, hoy):
         m = LINEA.match(l)
         if not m:
             continue
-        ip, cuando, fich, estado, n, ua = m.groups()
+        ip, cuando, prog, fich, estado, n, ua = m.groups()
+        fich = f"{prog}/{fich}" if prog else fich
         t = datetime.datetime.strptime(cuando, "%d/%b/%Y:%H:%M:%S %z")
         if ip in PROPIAS or not desde < t.date().isoformat() < hoy or fich not in tam:
             continue
@@ -90,6 +98,19 @@ def prefijos():
     return tuple(sorted(res))
 
 
+def tamanos(web):
+    """{clave: bytes} de los ficheros que se pueden descargar. Clave: fichero (ppc) o programa/fichero (soft)."""
+    if not SUB:
+        d = os.path.join(web, "descargas")
+        return {f: os.path.getsize(os.path.join(d, f)) for f in os.listdir(d) if re.fullmatch(FICHERO, f)}
+    res = {}
+    for prog in os.listdir(web):
+        d = os.path.join(web, prog, "descargas")
+        if re.fullmatch(PROGRAMA, prog) and os.path.isdir(d):
+            res.update({f"{prog}/{f}": os.path.getsize(os.path.join(d, f)) for f in os.listdir(d) if re.fullmatch(FICHERO, f)})
+    return res
+
+
 def github():
     """{fichero: download_count} de las releases de PREFIJOS; None si GitHub no contesta.
     Solo los ficheros que acaban en -<versión de la etiqueta>.<extensión>: los sueltos sin versión no cuentan."""
@@ -102,8 +123,9 @@ def github():
                 if rel["tag_name"].startswith(pref) and not rel["draft"]:
                     for a in rel["assets"]:
                         version = re.escape(rel["tag_name"].rsplit("-", 1)[1])
-                        if re.fullmatch(FICHERO, a["name"]) and re.search(f"-{version}\\.(?:dmg|tar\\.gz|dylib)$", a["name"]):
-                            res[a["name"]] += int(a["download_count"])
+                        if re.fullmatch(FICHERO, a["name"]) and re.search(f"-{version}\\.(?:dmg|tar\\.gz|dylib|zip)$", a["name"]):
+                            clave = rel["tag_name"].rsplit("-", 1)[0] + "/" + a["name"] if SUB else a["name"]
+                            res[clave] += int(a["download_count"])
             return dict(res)
     except (OSError, ValueError, KeyError, TypeError) as e:
         print(f"GitHub no contesta: {e}", file=sys.stderr)
@@ -133,8 +155,7 @@ def main(hoy=None):
     ayer = (hoy - datetime.timedelta(days=1)).isoformat()
     estado = leer("ultimo-dia")
     desde = estado[0][0] if estado else ""
-    d = os.path.join(WEB, "descargas")
-    tam = {f: os.path.getsize(os.path.join(d, f)) for f in os.listdir(d) if re.fullmatch(FICHERO, f)}
+    tam = tamanos(WEB)
     nuevas = descargas(lineas(LOGS), tam, desde, hoy.isoformat())
     detalle = [[t.isoformat(), f, ip, ua, str(n), "bot" if BOT.search(ua) else "no"] for t, f, ip, ua, n in nuevas]
     dias = {x[0][:10] for x in detalle}
