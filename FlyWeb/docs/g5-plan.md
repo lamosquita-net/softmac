@@ -75,7 +75,7 @@ un G5 [V: documentación].
 | Memoria | **Máximo 4 GB por proceso** | Sin ese techo |
 | Objective-C | **Entorno antiguo**: las clases hay que escribirlas de otra forma | Entorno moderno |
 
-Los dos puntos débiles son asumibles [I]: con varios procesos, los 12 GB del G5 se reparten; Chromium 116 aún se publicaba para
+Los dos puntos débiles son asumibles [I]: con varios procesos, los 14 GB del G5 (dato de codeG5) se reparten; Chromium 116 aún se publicaba para
 Windows de 32 bits, así que Blink y V8 admiten ese tamaño; y la capa Cocoa la escribimos mínima.
 
 **64 bits queda como plan B.** Se pasa a él solo si el bloque 5 demuestra que las webs de la batería no caben en 4 GB.
@@ -225,8 +225,12 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
 
 ## 10. Lo que no sé todavía
 
-- **Del G5**, preguntado a codeG5 y pendiente: versión y extensiones de OpenGL y GLSL, memoria ejecutable para el JIT, disco y RAM libres y
-  velocidad de red con la 7,1. **El 29-12 no respondía en la red**, apagado o desconectado. Nada de esto impide abrir el bloque 1.
+- **Del G5, sin medir todavía** (respuesta de codeG5): memoria ejecutable para el JIT, versión y extensiones de OpenGL y GLSL, espacio de
+  direcciones real por proceso, RAM libre y velocidad de red con la 7,1. codeG5 tiene escritos los programas, que prueban 32 y
+  64 bits; los pasa cuando Titín encienda el G5. La memoria ejecutable en 32 bits es el dato que más pesa: el bloque 2 la necesita.
+  Nada de esto impide abrir el bloque 1.
+- **Lo ya sabido:** 825,79 GB libres en el SSD (26-12). Todo lo nuestro se ha compilado en el propio G5 con gcc-4.2, casi todo en 32
+  bits. No hay cadena cruzada ni SDK 10.5 en la 7,1. El sistema solo habla TLS 1.0.
 - Si los parches ajenos funcionan en **Sorbet** 10.5.9. Sus autores hablan de 10.5.8 y 10.6.
 - Si clang compila Objective-C para el entorno antiguo de 32 bits.
 - Qué parte de `mjsunit` pasa el V8 13.6 público en un G5: solo consta «validado».
