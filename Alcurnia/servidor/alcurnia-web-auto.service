@@ -1,0 +1,12 @@
+[Unit]
+Description=alcurnia: publicar lo fusionado en main
+
+[Service]
+Type=oneshot
+# Mismo guion que soft (~/bin/soft-web-auto), con otra carpeta del repo, otro sitio y su propio estado.
+Environment=SOFT_CARPETA=Alcurnia/web/ SOFT_SITIO=alcurnia SOFT_WEB=/var/www/alcurnia.lamosquita.net
+# json: el índice de paneles. 150 MB: el DMG universal (~64 MB) y los zips de paneles pasan del tope de 50 MB de soft.
+Environment=SOFT_EST=%h/.local/state/alcurnia-web-auto SOFT_EXTENSIONES=json SOFT_DESCARGAS_EXTRA=zip SOFT_MAX_DESCARGA=150000000
+EnvironmentFile=-%h/.config/alcurnia.conf
+ExecStart=%h/bin/soft-web-auto ejecutar
+Nice=10

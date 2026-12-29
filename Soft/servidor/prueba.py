@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Pruebas sin red ni servidor de soft-web-auto: python3 -B prueba.py"""
-import hashlib, os, tempfile, urllib.error
+import hashlib, json, os, tempfile, urllib.error
 from importlib.machinery import SourceFileLoader
 
 aqui = os.path.dirname(os.path.abspath(__file__))
@@ -81,4 +81,106 @@ for mala in ("fontfly 1.0 ../FontFly-1.0.dmg " + suma, "FontFly 1.0 FontFly-1.0.
              "fontfly 1.0 FontFly-1.0.dmg " + suma[:-1]):
     repo["VERSION"] = (mala + "\n").encode(); otra()
     assert s.main("ejecutar") == 1, mala
+# --- alcurnia: índice JSON y zips de paneles, mismo guion con otra configuración
+assert not s.ruta_valida("paneles/indice.json") and s.MAX_DESCARGA == 50_000_000
+assert not s.fichero_valido("paneles-1.0.zip", "1.0")  # soft no admite zips
+t2 = tempfile.mkdtemp()
+entorno = dict(os.environ)
+os.environ.update(SOFT_CARPETA="Alcurnia/web/", SOFT_SITIO="alcurnia", SOFT_WEB=f"{t2}/web", SOFT_EST=f"{t2}/est",
+                  SOFT_EXTENSIONES="json", SOFT_DESCARGAS_EXTRA="zip", SOFT_MAX_DESCARGA="100")
+al = SourceFileLoader("alcurnia_web_auto2", os.path.join(aqui, "soft-web-auto")).load_module()
+os.environ.clear(), os.environ.update(entorno)
+assert al.fichero_valido("paneles-1.0.zip", "1.0") and not al.fichero_valido("paneles-1.0.zip", "2.0") and not al.fichero_valido("x-1.0.exe", "1.0")
+assert al.ruta_valida("paneles/indice.json") == "json" and al.MAX_DESCARGA == 100 and not al.ruta_valida("paneles/x.sh")
+zipb = b"zip de paneles"
+zsuma = hashlib.sha256(zipb).hexdigest()
+repo2 = {"VERSION": b"", "paneles/indice.json": b"{}"}
+
+
+def bajar2(u):
+    if u.endswith("/releases/download/paneles-1.0/paneles-1.0.zip"):
+        return zipb
+    clave = u.split("/Alcurnia/web/", 1)[1] if "/Alcurnia/web/" in u else ""
+    if clave not in repo2:
+        raise urllib.error.HTTPError(u, 404, "no", None, None)
+    return repo2[clave]
+
+
+al.bajar, al.commit_main, al.viene_de_pr = bajar2, (lambda: "b" * 40), (lambda c_, r: True)
+al.arbol = lambda c: [(r, "x" + str(i)) for i, r in enumerate(repo2)]
+otra2 = lambda: os.path.exists(f"{t2}/est/hecho") and os.remove(f"{t2}/est/hecho")
+assert al.main("ejecutar") == 0 and open(f"{t2}/web/paneles/indice.json", "rb").read() == b"{}"  # VERSION vacío: solo la web
+repo2["paneles/indice.json"] = b"{ roto"
+otra2()
+assert al.main("ejecutar") == 1 and open(f"{t2}/web/paneles/indice.json", "rb").read() == b"{}"  # un índice roto no se publica
+def indice(**e):
+    return json.dumps({k: {"fichero": f, "version": v, "fecha": "2026-12-30", "sha256": x} for k, (f, v, x) in e.items()}).encode()
+
+
+repo2["paneles/indice.json"] = indice(actual=("paneles-1.0.zip", "1.0", zsuma))
+repo2["VERSION"] = f"paneles 1.0 paneles-1.0.zip {zsuma}\n".encode()
+otra2()
+assert al.main("ejecutar") == 0 and open(f"{t2}/web/paneles/descargas/paneles-1.0.zip", "rb").read() == zipb
+assert b"paneles-1.0.zip" in open(f"{t2}/web/paneles/indice.json", "rb").read()
+bueno = open(f"{t2}/web/paneles/indice.json", "rb").read()
+for malo in (indice(actual=("paneles-1.0.zip", "1.0", "0" * 64)),            # SHA-256 distinto al de VERSION
+             indice(actual=("otro-1.0.zip", "1.0", zsuma)),                  # fichero que no está en VERSION
+             indice(actual=("a/b-1.0.zip", "1.0", zsuma)),                   # nombre con barras
+             b"{}",                                                          # el zip nuevo no se anuncia
+             b'[1]', b'{"actual": "x"}'):                                    # estructura que no es la de la aplicación
+    repo2["paneles/indice.json"] = malo
+    otra2()
+    assert al.main("ejecutar") == 1 and open(f"{t2}/web/paneles/indice.json", "rb").read() == bueno, malo
+# Segunda versión: el índice nombra la nueva (actual) y la anterior (antiguo); VERSION conserva las dos
+zb2 = b"zip 2"
+zs2 = hashlib.sha256(zb2).hexdigest()
+bajar2_antes = bajar2
+al.bajar = lambda u: zb2 if u.endswith("/releases/download/paneles-2.0/paneles-2.0.zip") else bajar2_antes(u)
+repo2["VERSION"] += f"paneles 2.0 paneles-2.0.zip {zs2}\n".encode()
+repo2["paneles/indice.json"] = indice(actual=("paneles-2.0.zip", "2.0", zs2), antiguo=("paneles-1.0.zip", "1.0", zsuma))
+otra2()
+assert al.main("ejecutar") == 0 and os.path.exists(f"{t2}/web/paneles/descargas/paneles-2.0.zip")
+# Tercera: el índice ya solo nombra dos y VERSION tiene tres líneas: sigue valiendo
+zb3 = b"zip 3"
+zs3 = hashlib.sha256(zb3).hexdigest()
+al.bajar = lambda u: zb3 if u.endswith("/releases/download/paneles-3.0/paneles-3.0.zip") else (zb2 if u.endswith("paneles-2.0.zip") else bajar2_antes(u))
+repo2["VERSION"] += f"paneles 3.0 paneles-3.0.zip {zs3}\n".encode()
+repo2["paneles/indice.json"] = indice(actual=("paneles-3.0.zip", "3.0", zs3), antiguo=("paneles-2.0.zip", "2.0", zs2))
+otra2()
+assert al.main("ejecutar") == 0 and os.path.exists(f"{t2}/web/paneles/descargas/paneles-3.0.zip")
+
+# La web mínima real de Alcurnia/web (portada, VERSION vacío, indice.json con {}) se publica entera el primer día
+raiz = os.path.join(aqui, "..", "..", "Alcurnia", "web")
+real = {}
+for d, _, fs in os.walk(raiz):
+    for f in fs:
+        real[os.path.relpath(os.path.join(d, f), raiz)] = open(os.path.join(d, f), "rb").read()
+assert real["VERSION"] == b"" and real["paneles/indice.json"].strip() == b"{}" and b"<h1>Alcurnia</h1>" in real["index.html"]
+t3 = tempfile.mkdtemp()
+entorno = dict(os.environ)
+os.environ.update(SOFT_CARPETA="Alcurnia/web/", SOFT_SITIO="alcurnia", SOFT_WEB=f"{t3}/web", SOFT_EST=f"{t3}/est",
+                  SOFT_EXTENSIONES="json", SOFT_DESCARGAS_EXTRA="zip")
+re3 = SourceFileLoader("alcurnia_web_auto3", os.path.join(aqui, "soft-web-auto")).load_module()
+os.environ.clear(), os.environ.update(entorno)
+re3.bajar = lambda u: real[u.split("/Alcurnia/web/", 1)[1]] if u.split("/Alcurnia/web/", 1)[1] in real else (_ for _ in ()).throw(urllib.error.HTTPError(u, 404, "no", None, None))
+re3.commit_main, re3.viene_de_pr = (lambda: "c" * 40), (lambda c_, r: True)
+re3.arbol = lambda c: [(r, "y" + str(i)) for i, r in enumerate(real)]
+assert re3.main("ejecutar") == 0
+assert sorted(os.path.relpath(os.path.join(d, f), f"{t3}/web") for d, _, fs in os.walk(f"{t3}/web") for f in fs) == ["index.html", "paneles/indice.json"]
+assert "README.md" in open(f"{t3}/est/registro.log").read()  # el README no se publica y se anota
+
+# Otra carpeta del repo para otro sitio (alcurnia) con el mismo guion; valores no válidos, rechazados
+assert s.CARPETA == "Soft/web/" and s.SITIO == "soft"
+entorno = dict(os.environ)
+os.environ.update(SOFT_CARPETA="Alcurnia/web/", SOFT_SITIO="alcurnia")
+otro = SourceFileLoader("alcurnia_web_auto", os.path.join(aqui, "soft-web-auto")).load_module()
+assert otro.CARPETA == "Alcurnia/web/" and otro.SITIO == "alcurnia"
+for malo in ("../x/", "Alcurnia/web", "/Alcurnia/", "a b/"):
+    os.environ["SOFT_CARPETA"] = malo
+    try:
+        SourceFileLoader("malo_web_auto", os.path.join(aqui, "soft-web-auto")).load_module()
+        raise AssertionError(malo)
+    except SystemExit:
+        pass
+os.environ.clear(), os.environ.update(entorno)
 print("TODO BIEN")

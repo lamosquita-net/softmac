@@ -39,9 +39,9 @@ c.main(datetime.date(2027, 6, 2))  # GitHub caído: no se pierde el contador
 assert c.leer("github.tsv") == [["A-1.0.dmg", "9"]]
 
 # .tar.gz y .dylib cuentan igual; otra extensión, no
-for f in ("lib-x-3.7.12.tar.gz", "libz.0.dylib", "nota.txt"):
+for f in ("lib-x-3.7.12.tar.gz", "libz.0.dylib", "paneles-1.0.zip", "nota.txt", "indice.json"):
     open(f"{t}/web/descargas/{f}", "wb").write(b"x" * 10)
-    assert bool(c.LINEA.match(l("198.51.100.9", 200, 400).replace("A-1.0.dmg", f))) == (f != "nota.txt"), f
+    assert bool(c.LINEA.match(l("198.51.100.9", 200, 400).replace("A-1.0.dmg", f))) == (f not in ("nota.txt", "indice.json")), f
 
 dmg = b"dmg nuevo"
 suma = hashlib.sha256(dmg).hexdigest()
@@ -103,7 +103,7 @@ log = [ls("/fontfly/descargas/F-1.0.dmg", "198.51.100.1"), ls("/fontfly/descarga
        ls("/fontfly/descargas/F-1.0.dmg", "198.51.100.3", 206, 600), ls("/fontfly/descargas/F-1.0.dmg", "198.51.100.4", ua="Googlebot"),
        ls("/fontfly/descargas/F-1.0.dmg", "127.0.0.1"), ls("/fontfly/descargas/F-1.0.dmg", "198.51.100.5", 200, 500),
        ls("/descargas/F-1.0.dmg", "198.51.100.6"), ls("/nada/descargas/F-1.0.dmg", "198.51.100.7"),
-       ls("/Fontfly/descargas/F-1.0.dmg", "198.51.100.8")]
+       ls("/Fontfly/descargas/F-1.0.dmg", "198.51.100.8"), ls("/fontfly/indice.json", "198.51.100.9", 200, 2)]  # un índice no es descarga
 open(f"{ts}/access.log", "w").write("".join(log))
 assert s2.tamanos(f"{ts}/web") == {"fontfly/F-1.0.dmg": 1000, "otro/F-1.0.dmg": 1000}, s2.tamanos(f"{ts}/web")
 s2.github = lambda: {"fontfly/F-1.0.dmg": 4}
