@@ -390,3 +390,34 @@ Lo que quedaba pendiente en el punto 7 de «Datos extra y ADN» ya está. El cá
 6. Privacidad: los ficheros se leen y no se copian ni se guardan, ni tampoco su ruta. En el árbol solo queda el resultado. Sigue cerrada la red.
 
 Pruebas: `prueba_adn_comparar.py` (27), con ficheros inventados. Sin probar por esta parte: ficheros reales, que solo ha probado el autor por su cuenta.
+
+### Grupos paterno y materno, en el propio ordenador (0.0.21)
+
+El cálculo (`prototipo/haplo.py`, con sus árboles de referencia `haplo_y.py` y `haplo_mt.py`, sus 220 pruebas y sus notas en `HAPLO-notas.md`) lo ha escrito el autor con otra herramienta, igual que el de comparar. Aquí solo se ha unido a la ventana.
+
+1. En la ventana de ADN, bajo las casillas «Grupo paterno» y «Grupo materno», hay un botón «Sacar los grupos del fichero de ADN…». Se elige (o se suelta) el fichero en bruto y se mira solo.
+2. Va aparte (`adn._Hilo`, el mismo de comparar: con dos ficheros compara, con uno saca los grupos), para que la ventana no se quede parada.
+3. Sale la línea paterna y la materna, con lo seguro que es cada resultado en palabras llanas («bastante seguro», «probable», «poco seguro: no lo des por definitivo»), la explicación de la rama y los avisos del módulo tal cual. La que no se puede saber se dice.
+4. «Poner en la ficha» rellena las dos casillas. La línea que no ha salido no se borra, y lo que ya estaba escrito a mano no se cambia sin preguntar: puede ser más fino que lo que sale de aquí.
+5. Si alguien mete el fichero en bruto en «Importar fichero…», el aviso ya ofrece también sacar los grupos.
+6. Privacidad: el fichero se lee y no se copia ni se guarda, ni tampoco su ruta. En el árbol solo quedan los dos nombres. Sigue cerrada la red.
+7. Observación para el autor del módulo, sin tocarlo: un fichero de texto que no es de ADN no da error; contesta que no trae cromosoma Y ni línea materna. No hace daño (no hay nada que poner en la ficha), pero el mensaje no es el más claro.
+
+Pruebas: `prueba_adn_haplo.py` (24), con ficheros inventados a partir del propio árbol de referencia. Sin probar por esta parte: ficheros reales.
+
+Empaquetado: la imagen de disco se hace ahora antes que el zip y fuera de la carpeta, así que lleva solo la aplicación, la licencia y el enlace a Aplicaciones, también cuando no hay carpeta de copias.
+
+### Orígenes calculados en el propio ordenador (0.0.23 y 0.0.24)
+
+El cálculo (`prototipo/ancestria.py`, con su catálogo `ancestria_paneles.py`, sus 315 pruebas y sus notas en `ANCESTRIA-notas.md`) lo ha escrito el autor con otra herramienta, igual que los de comparar y de los grupos. Aquí solo se ha unido a la ventana. Todavía no hay paneles de poblaciones de verdad: hasta que el autor los fabrique, la ventana dice que faltan y deja poner uno a mano.
+
+1. En la ventana de ADN, en «Orígenes», hay un botón «Calcular aquí con el fichero de ADN…» (y otro igual cuando la persona aún no tiene ninguna prueba). Abre la ventanita «Orígenes calculados aquí»: se elige o se suelta el fichero en bruto y se calcula solo.
+2. Va aparte (`adn._Tarea`), con una barra que avanza, y se puede cerrar a medias: el cálculo se para.
+3. Sale el reparto por zonas del mundo con su barra de colores, las poblaciones de hoy más parecidas y, si hay panel antiguo, las antiguas con su época. Los avisos del módulo salen tal cual, y siempre se dice que es una estimación orientativa.
+4. «Guardar en la ficha» lo apunta como una prueba aparte, «Alcurnia (calculado aquí)», para no mezclarlo con lo que da cada empresa. Si se calcula otra vez, esa prueba se pone al día: no se repite.
+5. Paneles (`prototipo/paneles.py`): vienen dentro de la aplicación (`prototipo/paneles/`). Si en la carpeta de datos (`paneles/`) hay uno propio que no es más viejo, se usa ese. «Elegir panel…» guarda como propio un `.zip` elegido a mano, después de comprobar que es un panel. El que hubiera se aparta a `paneles/anteriores/`: no se borra.
+6. «Buscar actualizaciones de paneles» es lo único de Alcurnia que toca internet, y solo al pulsarlo y decir que sí. Pide una lista (`indice.json`) a la dirección `paneles.DE_FABRICA`, baja lo que sea más nuevo, comprueba su huella SHA-256 contra la de la lista y que es un panel de la clase que toca, y solo entonces lo instala. No envía nada. Usa el `curl` del propio Mac, que ya trae los certificados. Nunca se conecta al abrir la ventana ni al calcular.
+7. Lista que espera en el servidor, `indice.json`: `{"actual": {"fichero": "….zip", "version": "…", "fecha": "AAAA-MM-DD", "sha256": "…"}, "antiguo": {…}}`. «Más nuevo» se decide por la fecha de la cabecera del panel. Desde la 0.0.24 los `.zip` se piden en la carpeta `descargas/`, al lado de la lista, y su nombre publicado empieza por letra o número y acaba en `-<versión>.zip` (por ejemplo `paneles-actual-1.0.zip`); al instalarlo se guarda con el nombre de dentro.
+8. Privacidad: el fichero de ADN se lee y no se copia ni se guarda, ni tampoco su ruta. En el árbol solo quedan los porcentajes y una nota con el panel usado y las poblaciones más parecidas.
+
+Pruebas: `prueba_adn_ancestria.py` (76), con paneles y ADN inventados y un servidor de mentira. Sin probar: paneles de verdad (no existen aún), ficheros de ADN reales y la descarga desde el servidor de verdad (no existe aún).
