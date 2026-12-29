@@ -1,0 +1,233 @@
+# FlyWeb en el Power Mac G5: plan por bloques (ARQUITECTURA, 29-12-2026)
+
+Encargo de Titín: llevar FlyWeb al G5 con Leopard, por bloques y con un equipo. La decisión está tomada; aquí va el cómo.
+Sustituye la conclusión de [`g5-viabilidad.md`](g5-viabilidad.md) (20-10), que descartaba portar un motor. La máquina está
+descrita en [`PowerPC/docs/entorno.md`](../../PowerPC/docs/entorno.md).
+
+**Cómo leerlo.** [V] = visto en el código o la documentación de origen, sin ejecutarlo. [I] = deducción mía. Lo que no lleva
+marca es propuesta. Para este plan no se ha descargado, compilado ni ejecutado nada, y no se ha entrado en el G5.
+
+## 1. Resumen
+
+1. **Se parte de nuestro FlyWeb 1.15.2**: base Chromium 116 con el motor web al nivel de Chrome 131. Es más moderno que
+   Aurora (117) y su base no obliga a usar Rust.
+2. **Se compila en 32 bits (`ppc`), no en 64.** Cambia lo que decía la nota de arranque. El motivo: ya existe un V8
+   moderno con JIT para Darwin PowerPC, público, con licencia BSD y probado en un G5 según su autor, y es de 32 bits. También
+   son de 32 bits el LLVM y el Rust modernos para Leopard.
+3. **El bloque 2 (V8) sigue siendo el que decide**, pero ya no parte de cero.
+4. **Para empezar bastan dos agentes:** codeG5, que ya existe, y uno nuevo para la cadena de compilación.
+5. **No hay fecha.** No tenemos ninguna medida nuestra de un porte así. La primera estimación honrada saldrá al cerrar el
+   bloque 2.
+
+**Lo que decide Titín:** §9.
+
+## 2. Motor y versión de partida
+
+| Opción | A favor | En contra | Veredicto |
+|---|---|---|---|
+| **FlyWeb 1.15.2** (`nube/motor-131-anchor-f16`: base 116.0.5845.188, Blink de nivel 131, V8 13.1.201.22) | Nuestro; nivel web 131; arreglos de seguridad hasta el 21-10-2026; Rust apagado en Mac | Su V8 ya no trae PowerPC de 32 bits: hay que aplicarle parches | **Partida** |
+| FlyWeb 1.13 (nivel 129, V8 12.9) | Su V8 aún trae `ppc` de 32 bits de origen | Dos niveles web menos | **Reserva**, si la V8 13.1 se resiste |
+| FlyWeb 3.x (base 156) | Nuestro motor vigente | Rust obligatorio desde la 121 y un sistema mucho más moderno que el 10.5 | No |
+| Chromium 117 limpio, como Aurora | Existe un caso que dice funcionar | Sin su código no ahorra nada, y es más viejo que lo nuestro | No |
+| WebKit de runlevel5 (`ppc64-be`) | JIT y WebAssembly big-endian, activo en octubre | Es WebKitGTK para Linux de 64 bits: falta toda la parte de Mac. No sería FlyWeb | Consulta |
+| Firefox de runlevel5 | JIT para el 970 y dibujo big-endian | Linux de 64 bits; Gecko moderno exige mucho Rust | Consulta, sobre todo AltiVec y colores |
+
+**Rust**
+- Chromium 116 lo tiene **apagado en Mac**: `enable_rust` lleva `!is_mac` en `build/config/rust.gni` [V]. Es obligatorio desde
+  la 121, según el anuncio a los empaquetadores (leído solo como resultado de búsqueda).
+- brave-core 1.57.64 usa una cadena propia (`third_party/rust-toolchain`) [V]. **No he encontrado qué versión exacta de Rust
+  lleva.** Queda para el bloque R.
+- De sus componentes en Rust, FlyWeb necesita el bloqueador (`adblock` 0.7). Los de Wallet, Rewards, News, P3A y VPN no entran.
+
+**Los parches de electron-ppc64** son solo para Linux little-endian y POWER8 [V]. No resuelven el orden de bytes, y el 970 no
+tiene VSX. Sirven como lista de los ficheros que hay que tocar: crashpad, libvpx, libaom, FFmpeg, BoringSSL y WebRTC.
+
+## 3. Lo que ya existe y cambia el plan
+
+**[`macos-powerpc/powerpc-ports`](https://github.com/macos-powerpc/powerpc-ports)** (BSD de 3 cláusulas, activo a diario) [V]:
+
+| Pieza | Qué trae | Para qué nos sirve |
+|---|---|---|
+| `lang/v8-12.4`, `v8-13.6`, `v8-14.6` | V8 para Darwin `ppc` de 32 bits con TurboFan y WebAssembly: 53, 62 y 72 parches. Los comentarios llaman a las series 12.4 y 13.6 «validadas en G5» | Bloque 2: nuestra 13.1 cae entre las dos |
+| `graphics/skia` (148) | Colores big-endian, CoreText de 10.5 y arreglos para el OpenGL de 10.5.8 | Bloque 4 |
+| `graphics/angle` | Sin Metal, con CGL y arreglos big-endian. Avisa de que en 10.5 está sin probar | Bloque 4 |
+| `devel/boringssl`, `abseil`, `icu`, `multimedia/ffmpeg8`, `libvpx`, `dav1d` | Versiones recientes | Bloques 3 y 6 |
+
+Sus límites, dichos por el autor en los propios ficheros [V]:
+- Liftoff está apagado (todo el WebAssembly pasa por TurboFan), no hay SIMD de WebAssembly y fallan algunos atómicos con hilos.
+- Maglev en 32 bits está «derivado estáticamente» y apagado hasta probarlo en una máquina real.
+- El objetivo del proyecto es 10.6; el soporte de 10.5 está en desuso, «aunque debería funcionar».
+- Se compila en el propio PowerPC y con GCC, no en cruzado.
+
+**[`cmstuberg/llvm-darwin-ppc`](https://github.com/cmstuberg/llvm-darwin-ppc)** (Apache 2.0 con la excepción de LLVM): clang 22 y 23
+como compilador cruzado desde un Mac actual para 10.5, con C++20, AltiVec y `-arch ppc970`. **Rechaza ppc64 a propósito** y no
+trae enlazador para el Mac moderno. Del mismo autor, **`rust-darwin-ppc`**: Rust 1.94 y 1.100, también de 32 bits y probado en
+un G5 [V: documentación].
+
+### Por qué 32 bits
+
+| | 32 bits (`ppc`) | 64 bits (`ppc64`) |
+|---|---|---|
+| V8 | Port público, con JIT | IBM lo mantiene para AIX; falta Darwin. Desde la 13.0 no quedan en su macroensamblador las comprobaciones de procesadores anteriores a POWER9 que tenía la 12.9: habría que reponer lo del 970 |
+| Compilador | LLVM 22/23 cruzado y GCC 15 | Solo GCC, y sin probar en cruzado |
+| Rust | Hay | No hemos encontrado |
+| Sistema | Es como ya compilamos nuestras utilidades | Cocoa necesita nuestra `libsqlite3` |
+| Memoria | **Máximo 4 GB por proceso** | Sin ese techo |
+| Objective-C | **Entorno antiguo**: las clases hay que escribirlas de otra forma | Entorno moderno |
+
+Los dos puntos débiles son asumibles [I]: con varios procesos, los 12 GB del G5 se reparten; Chromium 116 aún se publicaba para
+Windows de 32 bits, así que Blink y V8 admiten ese tamaño; y la capa Cocoa la escribimos mínima.
+
+**64 bits queda como plan B.** Se pasa a él solo si el bloque 5 demuestra que las webs de la batería no caben en 4 GB.
+
+## 4. Aurora
+
+- **No hemos encontrado su código, ni parches, ni licencia.** Busqué en la web y en GitHub, y el artículo de Low End Mac no lo
+  menciona. Quedan sin leer los hilos de Reddit y MacRumors, que rechazan la lectura automática: los puede abrir Titín.
+- El autor aparece como u/ButtonClean9403. Necesita una `libsqlite3` con ppc64, así que **es de 64 bits** [I].
+- Dice llevar Maglev. El V8 de Chromium 117 no lo tenía para PowerPC [V], así que lo escribió o lo trajo de una versión posterior.
+- Sin licencia no se copia ni se desmonta nada. Sirve para comparar, y para preguntar.
+
+**Borrador para el autor** (lo manda Titín, si quiere, y firma como «lamosquita»):
+
+> Hi! We maintain FlyWeb, an open-source Chromium/Brave fork for old Macs, and we want to bring it to the G5 on Leopard.
+> Aurora is impressive work. A few questions, if you don't mind:
+> 1. Is the source, or a patch set, available or planned? Under which licence?
+> 2. Which compiler, linker and SDK do you use? Do you build on the G5 or cross-compile?
+> 3. Did you start from V8's AIX/ppc64 port? Did you write the Maglev backend yourself?
+> 4. Is it multi-process? Is there any sandbox?
+> 5. What was the hardest part, and what would you do differently?
+> We would gladly share our patches and credit your work.
+
+**También conviene escribir a los autores de `powerpc-ports` y `llvm-darwin-ppc`**: publican su trabajo con licencia libre y
+es probable que ya sepan qué falla en 10.5. Preguntas: qué pruebas pasa su V8 13.6 en un G5 con 10.5.8, si la han compilado con
+clang y si alguien ha enlazado para PowerPC desde un Mac moderno.
+
+## 5. Cadena de compilación en la 7,1
+
+`powerpc-apple-darwin9`, y no `powerpc64`, por lo dicho en §3.
+
+| Eslabón | Propuesta | Estado |
+|---|---|---|
+| SDK | `MacOSX10.5.sdk` del Xcode 3.1.4 del G5. Lo copia codeG5; no va al repositorio, que es público | Existe en el G5; no lo he encontrado en la 7,1 |
+| Compilador C/C++ | clang 23 de `llvm-darwin-ppc` | Seguro según su autor; aquí sin probar |
+| Segundo compilador | GCC 15 cruzado, de la rama de Iain Sandoe | **Dudoso** en cruzado. Hace falta: el V8 público está probado con GCC |
+| Biblioteca de C++ | libstdc++ de GCC 15 (GPL con excepción: se puede distribuir) | **Dudoso**: Chromium usa su propia libc++; hay que apagarla |
+| **Enlazador** | `ld64` y `cctools` con PowerPC, compilados para la 7,1 (`iains/darwin-xtools` o los de powerpc-ports) | **El más dudoso.** El autor del LLVM dice que no existe para macOS moderno y enlaza en el PowerPC |
+| Saltos largos | Un salto de PowerPC alcanza ±32 MB y Blink ocupa más. El enlazador tiene que insertar puentes | **Dudoso**: se prueba en el bloque 1 con un binario grande de mentira |
+| Objective-C | clang o GCC con el entorno antiguo de 32 bits | **Dudoso**: la documentación que he leído no lo menciona |
+| Bloques y `libdispatch` | No existen en 10.5. Se sustituyen por hilos | Conocido: la versión de 10.5 de Skia ya lo hace |
+| Variables por hilo | Emuladas | Seguro según su autor; más lento |
+| **Snapshot de V8** | **No se puede generar en la 7,1**: V8 no lo admite para big-endian y exige ejecutar `mksnapshot` en la máquina de destino [V: `gni/snapshot_toolchain.gni`] | Paso obligado por el G5 en cada cambio de V8: se manda el programa, se ejecuta y se recoge el resultado |
+
+La norma de no compilar en el G5 se cumple: allí solo se **ejecuta** `mksnapshot`. Si el enlazador falla en la 7,1, las salidas
+son, por orden: enlazar en el PC con Ubuntu, y después en el G5. Esta última no aguantará Blink entero [I]: un enlazador de 32
+bits tampoco pasa de 4 GB.
+
+## 6. Los bloques, corregidos
+
+| Bloque | Qué entra | Depende de | Se cierra cuando | Se para si |
+|---|---|---|---|---|
+| **0. Medir** | Batería de 20 webs, TLS y OpenGL en el G5 con el navegador actual y PowerFox. Aurora, solo si Titín acepta ejecutarla | G5 encendido | Hay tabla de webs, tiempos, memoria y datos de la gráfica | Nunca: no bloquea a los demás |
+| **1. Cadena** | SDK, clang, GCC, libstdc++ y enlazador en la 7,1 | — | Corren en el G5, compilados **y enlazados** en la 7,1: C++20 con excepciones e hilos; una ventana Cocoa; un binario de más de 64 MB de código con saltos de punta a punta | Ni la 7,1 ni Ubuntu consiguen enlazar el binario grande |
+| **2. V8** | Primero la 13.6 pública **tal cual**, para probar la cadena; luego nuestra 13.1 | 1 | `d8` supera en el G5 `mjsunit` y las pruebas de WebAssembly, con lista cerrada de fallos admitidos. Con JIT es claramente más rápida que sin él | **Decide el proyecto.** Si la 13.6 falla con los dos compiladores, o el JIT no es fiable, se para y se cuenta |
+| **3. Base y red** | `base/`, PartitionAlloc, Mojo, BoringSSL, ICU, `net/` en 10.5 | 1 | `base_unittests` con lista de fallos conocida y una página bajada por HTTPS con TLS 1.3 | Mojo no funciona entre dos procesos en 10.5: se replantea con uno solo |
+| **4. Dibujo** | Skia por software y después OpenGL 2.1 con ANGLE | 1 | Una página de prueba, idéntica a la referencia de la 7,1 dentro de la tolerancia, con los colores bien. Medida a pantalla completa, 2560×1440 | OpenGL no va: se sigue por software. Si ni así se desplaza con soltura, se cuenta |
+| **5. Blink** | `content_shell` 1.15.2, un proceso y luego varios | 2, 3 y 4 | Abre la batería y gana al mejor navegador del bloque 0 en webs que funcionan | No supera a PowerFox, o la memoria no cabe en 4 GB por proceso (plan B) |
+| **R. Bloqueador** | `adblock` 0.7 con el Rust de 32 bits; reserva, Rust → WebAssembly → C (`w2c2`) | 1 | Mismas decisiones que en la 7,1 sobre la misma lista de URL | No bloquea: el bloque 5 no lo necesita |
+| **6. FlyWeb** | Interfaz, brave-core, vídeo y sonido, actualizaciones | 5 y R | FlyWeb arranca, navega con bloqueador y reproduce vídeo a 360p | Según lo medido |
+
+**Cambios respecto a la nota:** el bloque 1 exige enlazar algo grande, porque es donde puede romperse todo; el 2 empieza por un
+port ajeno sin tocar, para no confundir fallos de la cadena con fallos nuestros; el bloqueador sale del bloque 6 porque puede
+adelantarse.
+
+**En paralelo:** el 0 con el 1. Cerrado el 1, pueden avanzar a la vez 2, 3, 4 y R. Hay dos cuellos de botella:
+una compilación a la vez en la 7,1, compartida con LOCAL, y una sesión SSH a la vez en el G5. Por eso recomiendo abrir primero solo
+el 2, que es el que decide, y no gastar en 3, 4 y R hasta que `d8` corra con JIT.
+
+**La V8 definitiva** se elige al empezar el bloque 2, después de probar en papel cómo encajan los parches:
+1. Nuestra 13.1 con la serie de la 13.6. Es la preferida: no toca Blink.
+2. La 13.6 bajo nuestro Blink. Más trabajo de unión, pero Node 24 la mantiene hasta abril de 2028 y de ahí llegan arreglos.
+3. FlyWeb 1.13 y su V8 12.9 con la serie de la 12.4.
+
+## 7. Equipo
+
+| Agente | Bloque | Modelo y esfuerzo | Empieza |
+|---|---|---|---|
+| **codeG5** (existe) | 0, y todo lo que se ejecute en el G5. Es el único que entra por SSH | El que tiene | Ya |
+| **G5-CADENA** (nuevo, en la 7,1) | 1, y después mantiene la cadena | Opus, medio | Con el sí a las descargas |
+| **G5-V8** | 2 | Opus, alto: un fallo del JIT es difícil de ver y caro de encontrar | Al cerrar el 1 |
+| **G5-BASE** | 3 | Opus, medio | `d8` corre con JIT |
+| **G5-DIBUJO** | 4 | Opus, medio | `d8` corre con JIT |
+| **G5-RUST** | R | Sonnet, medio: tarea acotada, con prueba clara | Cuando haya hueco de compilación |
+| **G5-BLINK** | 5 y 6 | Opus, alto | Cerrados 2, 3 y 4 |
+| **ARQUITECTURA** | Revisa al cerrar cada bloque y decide seguir o parar | A demanda | — |
+
+**Primera fase: solo codeG5 y G5-CADENA.** Los modelos siguen la regla 9 del tablero (lo que cuesta un error). Si G5-V8 se
+atasca varias veces en lo mismo, se sube de modelo para esa tarea, no para toda la sesión.
+
+Reglas para todos: `df -h` antes de compilar; en el G5, nada de `rm` ni cambios del sistema; licencia comprobada antes de copiar
+una línea; y cada bloque deja su relevo escrito.
+
+## 8. Disco, riesgos y seguridad
+
+**Disco.** El 29-12 había 590 GiB libres en la 7,1. Bases conocidas: el árbol de FlyWeb sobre la 116 ocupaba 100–150 GB
+(`CLAUDE.md`), y Chromium en el PC con Ubuntu, 41 GB (30 de fuentes y 12 de compilación). Cabe todo. Lo que ocupan LLVM y GCC no
+lo hemos medido: G5-CADENA lo anota. No he encontrado un árbol de Chromium 116 en los discos que miré: habrá que bajarlo en el
+bloque 3. Lo terminado va a googledrive.
+
+**Estimaciones.** No las hay para el total. Lo único medido es una compilación de Chromium en Ubuntu, 1 h 40 min, y mide el
+tiempo de máquina, no el de arreglar errores. Al cerrar el bloque 1 se sabrá cuánto tarda una vuelta
+completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, cuántos parches ajenos sirven sin tocarlos.
+
+| Riesgo | Señal temprana | Respuesta |
+|---|---|---|
+| No se puede enlazar en la 7,1 | Bloque 1 | Ubuntu; después, el G5 |
+| clang genera mal código para PowerPC | Fallos en `d8` que GCC no da | Compilar ese módulo con GCC |
+| El código de 2023 no compila con clang 23 | Bloques 2 y 3 | Probar clang 22 o parchear |
+| La GeForce 6600 LE (128 MB) no puede con 2560×1440 | Bloque 0 | Dibujo por software o ventana menor. Otra gráfica, solo si Titín quiere |
+| Un proyecto ajeno desaparece | — | Guardar copia de los parches con su licencia y versión exacta |
+| Es lento aunque funcione | Bloques 2 y 5 | El criterio es ganar a PowerFox, no a un Mac moderno |
+
+**Seguridad: es el punto más débil y no se resuelve del todo.**
+- **Motor:** la 1.15.2 tiene arreglos hasta el 21-10-2026. Desde entonces portamos para bases nuevas, así que nace con agujeros
+  conocidos. Antes de que lo use nadie, SEGURIDAD-PORTES tiene que listar lo que falta en V8, Blink, Skia y códecs.
+- **JIT nuevo:** muy poca gente lo ha probado. Un fallo suyo puede ser una vulnerabilidad que nadie más tiene.
+- **Sistema:** Leopard no recibe arreglos desde hace muchos años. Aunque haya aislamiento de procesos, quien salga del navegador
+  encuentra un sistema abierto.
+- **Lo que sí ayuda:** red con BoringSSL propio y certificados al día, en lugar de los de Leopard; bloqueador activo; varios procesos;
+  y un interruptor de «sin JIT» por sitio.
+- **Propuesta:** tratarlo como versión de laboratorio. Nada de bancos, correo principal ni contraseñas importantes, y el aviso
+  escrito en la propia aplicación. No se publica sin una decisión expresa de Titín.
+
+**Licencias** (se comprueban otra vez fichero a fichero al copiar):
+
+| Origen | Licencia | Uso |
+|---|---|---|
+| powerpc-ports, V8, Skia, ANGLE | BSD | Se puede copiar, citando |
+| LLVM | Apache 2.0 con excepción | Se puede |
+| rust-darwin-ppc | MIT o Apache | Se puede |
+| GCC (compilador) y su libstdc++ | GPL 3; la biblioteca, con excepción | El compilador no se distribuye; la biblioteca sí se puede |
+| darwin-xtools (enlazador) | GitHub no declara ninguna: leer sus ficheros | Solo como herramienta; no se distribuye |
+| PowerFox (UXP), Firefox | MPL 2.0 | Se puede; el fichero sigue siendo MPL y se publica |
+| WebKit | LGPL y BSD mezcladas | Solo consulta, salvo ficheros BSD |
+| Aurora | Desconocida | **Nada** |
+
+## 9. Lo que decide Titín
+
+1. **32 bits en lugar de 64.** Recomiendo que sí.
+2. **Abrir G5-CADENA** y permitirle descargar: `llvm-darwin-ppc` y su LLVM; GCC 15 de Iain Sandoe; `darwin-xtools`; el repositorio
+   `powerpc-ports`; y Node 24.22.3 (57 MB), de donde sale la V8 13.6. Los tamaños de los demás, antes de bajarlos.
+3. **Copiar el SDK 10.5** del G5 a la 7,1.
+4. **Si se ejecuta Aurora en el G5.** Es un binario sin código de un desconocido. Recomiendo que no, al menos hasta que conteste el
+   autor: el plan no la necesita.
+5. **Si escribe a los autores** (§4).
+
+## 10. Lo que no sé todavía
+
+- **Del G5**, preguntado a codeG5 y pendiente: versión y extensiones de OpenGL y GLSL, memoria ejecutable para el JIT, disco y RAM libres y
+  velocidad de red con la 7,1. **El 29-12 no respondía en la red**, apagado o desconectado. Nada de esto impide abrir el bloque 1.
+- Si los parches ajenos funcionan en **Sorbet** 10.5.9. Sus autores hablan de 10.5.8 y 10.6.
+- Si clang compila Objective-C para el entorno antiguo de 32 bits.
+- Qué parte de `mjsunit` pasa el V8 13.6 público en un G5: solo consta «validado».
+- Si Mojo y el aislamiento de procesos funcionan en 10.5.
