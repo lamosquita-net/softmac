@@ -27,7 +27,7 @@ en este sitio, **json** (`SOFT_EXTENSIONES=json`); los `.js` no se publican solo
   a un zip que aún no está.
 - **`indice.json` desde el primer día:** este PR lo lleva con `{}` («nada nuevo») y un `VERSION` vacío. Un JSON roto no se
   publica (el publicador se para con error y deja el anterior), así que quien lo pida recibe siempre uno válido.
-- Sin `Alcurnia/web/index.html` la raíz da 403 (no hay listado de carpetas): la portada la pone quien lleve la web de Alcurnia.
+- `Alcurnia/web/index.html` es una portada provisional («Alcurnia, programa de genealogía. Las descargas llegarán aquí»): la definitiva la hará el agente de Alcurnia. `/paneles` y `/paneles/` redirigen a ella.
 - Si falta otra extensión o un fichero (firma, otro tipo de panel), se amplía en un PR aparte.
 
 ## Vigilantes (fail2ban y CrowdSec)
@@ -72,26 +72,32 @@ sudo install -m 644 -o root -g root /tmp/alcurnia.lamosquita.net.conf /etc/apach
 Si `configtest` no dice `Syntax OK`, no recarga: parar y avisar. *Deshacer:*
 `sudo a2dissite alcurnia.lamosquita.net && sudo systemctl reload apache2`.
 
-**5. Certificado (Let's Encrypt, por webroot).**
-```bash
-sudo certbot certonly --webroot -w /var/www/alcurnia.lamosquita.net -d alcurnia.lamosquita.net
-```
-Debe terminar con «Successfully received certificate». Si falla, parar y pegar el error. *Deshacer:* el paso 4 (el certificado
-se queda; quitarlo, `sudo certbot delete --cert-name alcurnia.lamosquita.net`, borra ficheros: decisión tuya).
-
-**6. Sitio HTTPS: comprobar y recargar.**
-```bash
-sudo apache2ctl configtest && sudo systemctl reload apache2
-```
-
-**7. Rotación de logs.**
+**5. Rotación de logs.**
 ```bash
 sudo install -m 644 -o root -g root /tmp/flyweb-alcurnia.logrotate /etc/logrotate.d/flyweb-alcurnia
 ```
 *Deshacer:* `sudo rm /etc/logrotate.d/flyweb-alcurnia` (decisión tuya). Si fail2ban o CrowdSec tienen que vigilar la
 carpeta nueva, es cosa tuya: no lo hace ningún agente.
 
-**8. Aviso a SERVIDOR-LOCAL.** Instala **sin sudo** el `soft-web-auto` actualizado (el de este PR) y las unidades de
-`alcurnia-web-auto`, comprueba con `soft-web-auto comprobar` y activa el temporizador. Después, desde ns2, de una en una:
-la portada (cuando exista), el puerto 80, el certificado. El recuento (`ppc-descargas-alcurnia`) se activa aparte, con el
-aviso ya publicado. *Deshacer:* `systemctl --user disable --now alcurnia-web-auto.timer`.
+**6. PARAR y avisar a SERVIDOR-LOCAL (sin sudo, no hay que teclear nada).** Aquí SERVIDOR-LOCAL instala el `soft-web-auto`
+actualizado (el de este PR) y las unidades de `alcurnia-web-auto` en ns2, crea `~/.config/alcurnia.conf` con `SOFT_AVISO`
+(el servicio de alcurnia no lee `soft.conf`: sin ese fichero no llegan avisos), comprueba con `soft-web-auto comprobar`, lanza la
+primera publicación y activa el temporizador. Publica la portada, `paneles/indice.json` con `{}` y nada más. **No sigas hasta
+que SERVIDOR-LOCAL diga que la web está publicada**: el 443 todavía no existe y así, cuando se abra, ya hay portada y nadie
+recibe un 403 ni un 404. Hasta entonces, no abras `alcurnia.lamosquita.net` en el navegador (los vigilantes del servidor cuentan los errores).
+*Deshacer:* `systemctl --user disable --now alcurnia-web-auto.timer`.
+
+**7. Certificado (Let's Encrypt, por webroot).** Con la web ya publicada.
+```bash
+sudo certbot certonly --webroot -w /var/www/alcurnia.lamosquita.net -d alcurnia.lamosquita.net
+```
+Debe terminar con «Successfully received certificate». Si falla, parar y pegar el error. *Deshacer:* el paso 4 (el certificado
+se queda; quitarlo, `sudo certbot delete --cert-name alcurnia.lamosquita.net`, borra ficheros: decisión tuya).
+
+**8. Abrir el HTTPS: comprobar y recargar.**
+```bash
+sudo apache2ctl configtest && sudo systemctl reload apache2
+```
+Después SERVIDOR-LOCAL comprueba desde ns2, de una en una: la portada, `/paneles/indice.json` (`{}`), el puerto 80 y el
+certificado. A partir de ahí ya se puede abrir en el navegador. El recuento (`ppc-descargas-alcurnia`) se activa aparte,
+cuando la web lleve el aviso.

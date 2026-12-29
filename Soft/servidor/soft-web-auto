@@ -30,6 +30,9 @@ AVISO = os.environ.get("SOFT_AVISO", "")
 EXTENSIONES = {"html", "css", "txt", "png", "jpg", "jpeg", "svg", "ico", "webp", "gif"}
 # Extensiones de web de más, por sitio (alcurnia: json). Solo letras y números, separadas por comas.
 EXTENSIONES |= {x for x in os.environ.get("SOFT_EXTENSIONES", "").lower().split(",") if re.fullmatch(r"[a-z0-9]+", x)}
+# Extensiones de descarga de las releases: por defecto las de soft; alcurnia añade zip (paneles).
+DESCARGAS = ["dmg", "tar.gz", "dylib"] + [x for x in os.environ.get("SOFT_DESCARGAS_EXTRA", "").lower().split(",") if re.fullmatch(r"[a-z0-9]+", x)]
+EXT_DESCARGA = "|".join(re.escape(x) for x in DESCARGAS)
 MAX_DESCARGA = int(os.environ.get("SOFT_MAX_DESCARGA", "50000000"))  # bytes de una descarga (DMG, zip...) de una release
 MAX_WEB = 5_000_000
 MAX_CAMBIOS = 60  # ficheros de web cambiados por pasada; más, se para (la API de GitHub sin token tiene límite)
@@ -116,8 +119,8 @@ def ruta_valida(ruta):
 
 def fichero_valido(fichero, version):
     """Nombre sin rutas ni rarezas que acaba en -<versión> y una extensión admitida (como ppc y el recuento)."""
-    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.(dmg|tar\.gz|dylib|zip)", fichero)
-                and re.search(f"-{re.escape(version)}\\.(dmg|tar\\.gz|dylib|zip)$", fichero))
+    return bool(re.fullmatch(rf"[A-Za-z0-9][A-Za-z0-9._-]{{0,60}}\.({EXT_DESCARGA})", fichero)
+                and re.search(rf"-{re.escape(version)}\.({EXT_DESCARGA})$", fichero))
 
 
 def verificados():

@@ -83,13 +83,14 @@ for mala in ("fontfly 1.0 ../FontFly-1.0.dmg " + suma, "FontFly 1.0 FontFly-1.0.
     assert s.main("ejecutar") == 1, mala
 # --- alcurnia: índice JSON y zips de paneles, mismo guion con otra configuración
 assert not s.ruta_valida("paneles/indice.json") and s.MAX_DESCARGA == 50_000_000
-assert s.fichero_valido("paneles-1.0.zip", "1.0") and not s.fichero_valido("paneles-1.0.zip", "2.0")
+assert not s.fichero_valido("paneles-1.0.zip", "1.0")  # soft no admite zips
 t2 = tempfile.mkdtemp()
 entorno = dict(os.environ)
 os.environ.update(SOFT_CARPETA="Alcurnia/web/", SOFT_SITIO="alcurnia", SOFT_WEB=f"{t2}/web", SOFT_EST=f"{t2}/est",
-                  SOFT_EXTENSIONES="json", SOFT_MAX_DESCARGA="100")
+                  SOFT_EXTENSIONES="json", SOFT_DESCARGAS_EXTRA="zip", SOFT_MAX_DESCARGA="100")
 al = SourceFileLoader("alcurnia_web_auto2", os.path.join(aqui, "soft-web-auto")).load_module()
 os.environ.clear(), os.environ.update(entorno)
+assert al.fichero_valido("paneles-1.0.zip", "1.0") and not al.fichero_valido("paneles-1.0.zip", "2.0") and not al.fichero_valido("x-1.0.exe", "1.0")
 assert al.ruta_valida("paneles/indice.json") == "json" and al.MAX_DESCARGA == 100 and not al.ruta_valida("paneles/x.sh")
 zipb = b"zip de paneles"
 zsuma = hashlib.sha256(zipb).hexdigest()
@@ -120,6 +121,26 @@ assert b"paneles-1.0.zip" in open(f"{t2}/web/paneles/indice.json", "rb").read()
 repo2["paneles/indice.json"] = b'{"paneles-1.0.zip": {"sha256": "000"}}'  # el índice no enlaza el zip con su SHA-256
 otra2()
 assert al.main("ejecutar") == 1 and zsuma.encode() in open(f"{t2}/web/paneles/indice.json", "rb").read()
+
+# La web mínima real de Alcurnia/web (portada, VERSION vacío, indice.json con {}) se publica entera el primer día
+raiz = os.path.join(aqui, "..", "..", "Alcurnia", "web")
+real = {}
+for d, _, fs in os.walk(raiz):
+    for f in fs:
+        real[os.path.relpath(os.path.join(d, f), raiz)] = open(os.path.join(d, f), "rb").read()
+assert real["VERSION"] == b"" and real["paneles/indice.json"].strip() == b"{}" and b"<h1>Alcurnia</h1>" in real["index.html"]
+t3 = tempfile.mkdtemp()
+entorno = dict(os.environ)
+os.environ.update(SOFT_CARPETA="Alcurnia/web/", SOFT_SITIO="alcurnia", SOFT_WEB=f"{t3}/web", SOFT_EST=f"{t3}/est",
+                  SOFT_EXTENSIONES="json", SOFT_DESCARGAS_EXTRA="zip")
+re3 = SourceFileLoader("alcurnia_web_auto3", os.path.join(aqui, "soft-web-auto")).load_module()
+os.environ.clear(), os.environ.update(entorno)
+re3.bajar = lambda u: real[u.split("/Alcurnia/web/", 1)[1]] if u.split("/Alcurnia/web/", 1)[1] in real else (_ for _ in ()).throw(urllib.error.HTTPError(u, 404, "no", None, None))
+re3.commit_main, re3.viene_de_pr = (lambda: "c" * 40), (lambda c_, r: True)
+re3.arbol = lambda c: [(r, "y" + str(i)) for i, r in enumerate(real)]
+assert re3.main("ejecutar") == 0
+assert sorted(os.path.relpath(os.path.join(d, f), f"{t3}/web") for d, _, fs in os.walk(f"{t3}/web") for f in fs) == ["index.html", "paneles/indice.json"]
+assert "README.md" in open(f"{t3}/est/registro.log").read()  # el README no se publica y se anota
 
 # Otra carpeta del repo para otro sitio (alcurnia) con el mismo guion; valores no válidos, rechazados
 assert s.CARPETA == "Soft/web/" and s.SITIO == "soft"
