@@ -127,6 +127,26 @@ def verificados():
     return {tuple(l.split(" ", 1)) for l in (leer(os.path.join(EST, "verificados")) or b"").decode().splitlines() if " " in l}
 
 
+def comprobar_indice(ruta, indice, version):
+    """Índice de paneles: {"actual": {"fichero", "version", "fecha", "sha256"}, "antiguo": {...}} (o {}). Cada entrada tiene que
+    estar en VERSION con ese fichero y ese SHA-256, y la última línea de VERSION del programa (la más nueva; las viejas
+    se quedan en VERSION y el índice solo nombra dos) tiene que tener su entrada. «version» es la lista [(fichero, sha256)]."""
+    if not isinstance(indice, dict) or not all(isinstance(v, dict) for v in indice.values()):
+        raise Parar(f"{ruta}: tiene que ser un objeto de objetos (actual, antiguo)")
+    entradas = {}
+    for clave, e in indice.items():
+        f, x = e.get("fichero"), e.get("sha256")
+        if not isinstance(f, str) or not re.fullmatch(NOMBRE, f) or not isinstance(x, str) or not re.fullmatch(r"[0-9a-f]{64}", x):
+            raise Parar(f"{ruta}: «{clave}» sin un «fichero» (nombre sin barras) y un «sha256» válidos")
+        entradas[f] = x
+    if any(dict(version).get(f) != x for f, x in entradas.items()):
+        raise Parar(f"{ruta} nombra un fichero que no está en VERSION con ese SHA-256")
+    if version and version[-1][0] not in entradas:
+        raise Parar(f"{ruta} no nombra {version[-1][0]}, la última línea de VERSION")
+    if version and entradas[version[-1][0]] != version[-1][1]:
+        raise Parar(f"{ruta}: SHA-256 de {version[-1][0]} distinto al de VERSION")
+
+
 def preparar(commit):
     """Devuelve ([(destino relativo, contenido)] de lo que cambia, [saltados]); no escribe nada."""
     raiz = f"https://raw.githubusercontent.com/{REPO}/{commit}/{CARPETA}"
@@ -163,14 +183,17 @@ def preparar(commit):
             except ValueError:
                 raise Parar(f"{ruta} no es JSON válido")
         contenidos[ruta] = datos
+    for ruta, datos in contenidos.items():
+        if ruta.endswith("/indice.json") and ruta.count("/") == 1:
+            comprobar_indice(ruta, json.loads(datos.decode()), [(f, x) for p, _, f, x in utiles if p == ruta.split("/")[0]])
     cambios = []
     for programa, version, fichero, suma in utiles:
-        # La ficha es <programa>/index.html o, si no hay, el índice <programa>/indice.json (paneles de Alcurnia).
-        ficha = contenidos.get(f"{programa}/index.html", contenidos.get(f"{programa}/indice.json"))
-        if ficha is None:
+        # La ficha es <programa>/index.html; sin ella, vale el índice <programa>/indice.json (ya comprobado arriba).
+        ficha = contenidos.get(f"{programa}/index.html")
+        if ficha is None and f"{programa}/indice.json" not in contenidos:
             raise Parar(f"{programa}: no hay {CARPETA}{programa}/index.html ni indice.json")
-        if f"descargas/{fichero}".encode() not in ficha or suma.encode() not in ficha:
-            raise Parar(f"la ficha (o el índice) de {programa} no enlaza {fichero} con su SHA-256")
+        if ficha is not None and (f"descargas/{fichero}".encode() not in ficha or suma.encode() not in ficha):
+            raise Parar(f"la ficha de {programa} no enlaza {fichero} con su SHA-256")
         destino = f"{programa}/descargas/{fichero}"
         hay = leer(os.path.join(WEB, destino))
         if hay is None:

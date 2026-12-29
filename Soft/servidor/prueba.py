@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Pruebas sin red ni servidor de soft-web-auto: python3 -B prueba.py"""
-import hashlib, os, tempfile, urllib.error
+import hashlib, json, os, tempfile, urllib.error
 from importlib.machinery import SourceFileLoader
 
 aqui = os.path.dirname(os.path.abspath(__file__))
@@ -113,14 +113,41 @@ assert al.main("ejecutar") == 0 and open(f"{t2}/web/paneles/indice.json", "rb").
 repo2["paneles/indice.json"] = b"{ roto"
 otra2()
 assert al.main("ejecutar") == 1 and open(f"{t2}/web/paneles/indice.json", "rb").read() == b"{}"  # un índice roto no se publica
-repo2["paneles/indice.json"] = f'{{"paneles-1.0.zip": {{"url": "https://alcurnia.lamosquita.net/paneles/descargas/paneles-1.0.zip", "sha256": "{zsuma}"}}}}'.encode()
+def indice(**e):
+    return json.dumps({k: {"fichero": f, "version": v, "fecha": "2026-12-30", "sha256": x} for k, (f, v, x) in e.items()}).encode()
+
+
+repo2["paneles/indice.json"] = indice(actual=("paneles-1.0.zip", "1.0", zsuma))
 repo2["VERSION"] = f"paneles 1.0 paneles-1.0.zip {zsuma}\n".encode()
 otra2()
 assert al.main("ejecutar") == 0 and open(f"{t2}/web/paneles/descargas/paneles-1.0.zip", "rb").read() == zipb
 assert b"paneles-1.0.zip" in open(f"{t2}/web/paneles/indice.json", "rb").read()
-repo2["paneles/indice.json"] = b'{"paneles-1.0.zip": {"sha256": "000"}}'  # el índice no enlaza el zip con su SHA-256
+bueno = open(f"{t2}/web/paneles/indice.json", "rb").read()
+for malo in (indice(actual=("paneles-1.0.zip", "1.0", "0" * 64)),            # SHA-256 distinto al de VERSION
+             indice(actual=("otro-1.0.zip", "1.0", zsuma)),                  # fichero que no está en VERSION
+             indice(actual=("a/b-1.0.zip", "1.0", zsuma)),                   # nombre con barras
+             b"{}",                                                          # el zip nuevo no se anuncia
+             b'[1]', b'{"actual": "x"}'):                                    # estructura que no es la de la aplicación
+    repo2["paneles/indice.json"] = malo
+    otra2()
+    assert al.main("ejecutar") == 1 and open(f"{t2}/web/paneles/indice.json", "rb").read() == bueno, malo
+# Segunda versión: el índice nombra la nueva (actual) y la anterior (antiguo); VERSION conserva las dos
+zb2 = b"zip 2"
+zs2 = hashlib.sha256(zb2).hexdigest()
+bajar2_antes = bajar2
+al.bajar = lambda u: zb2 if u.endswith("/releases/download/paneles-2.0/paneles-2.0.zip") else bajar2_antes(u)
+repo2["VERSION"] += f"paneles 2.0 paneles-2.0.zip {zs2}\n".encode()
+repo2["paneles/indice.json"] = indice(actual=("paneles-2.0.zip", "2.0", zs2), antiguo=("paneles-1.0.zip", "1.0", zsuma))
 otra2()
-assert al.main("ejecutar") == 1 and zsuma.encode() in open(f"{t2}/web/paneles/indice.json", "rb").read()
+assert al.main("ejecutar") == 0 and os.path.exists(f"{t2}/web/paneles/descargas/paneles-2.0.zip")
+# Tercera: el índice ya solo nombra dos y VERSION tiene tres líneas: sigue valiendo
+zb3 = b"zip 3"
+zs3 = hashlib.sha256(zb3).hexdigest()
+al.bajar = lambda u: zb3 if u.endswith("/releases/download/paneles-3.0/paneles-3.0.zip") else (zb2 if u.endswith("paneles-2.0.zip") else bajar2_antes(u))
+repo2["VERSION"] += f"paneles 3.0 paneles-3.0.zip {zs3}\n".encode()
+repo2["paneles/indice.json"] = indice(actual=("paneles-3.0.zip", "3.0", zs3), antiguo=("paneles-2.0.zip", "2.0", zs2))
+otra2()
+assert al.main("ejecutar") == 0 and os.path.exists(f"{t2}/web/paneles/descargas/paneles-3.0.zip")
 
 # La web mínima real de Alcurnia/web (portada, VERSION vacío, indice.json con {}) se publica entera el primer día
 raiz = os.path.join(aqui, "..", "..", "Alcurnia", "web")

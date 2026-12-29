@@ -20,11 +20,11 @@ en este sitio, **json** (`SOFT_EXTENSIONES=json`); los `.js` no se publican solo
   `alcurnia-0.1`.
 - **Paneles:** `paneles/indice.json` (en el repo, pasa por PR como cualquier web) y, más adelante, dos zips. **Los zips van en
   una release de GitHub `paneles-<versión>`** (no en el repo: 5-15 MB cada uno y no cambian), con una línea de `VERSION` por zip
-  (`paneles 1.0 paneles-xxx-1.0.zip <sha>`). El publicador los baja, comprueba el SHA-256 contra `VERSION` y los sirve en
-  `paneles/descargas/<fichero>`. El índice hace de ficha: **tiene que nombrar `descargas/<fichero>` y su `sha256` de cada zip**
-  (por ejemplo la URL completa `https://alcurnia.lamosquita.net/paneles/descargas/paneles-xxx-1.0.zip` y `"sha256"`), o el
-  publicador se para sin publicar nada. Orden de publicación: primero los zips, al final el índice, así el índice nunca apunta
-  a un zip que aún no está.
+  (`paneles 1.0 paneles-xxx-1.0.zip <sha>`, las nuevas al final). El publicador los baja, comprueba el SHA-256 contra `VERSION` y
+  los sirve en `paneles/descargas/<fichero>`. El índice tiene el formato que lee la aplicación
+  (`{"actual": {"fichero", "version", "fecha", "sha256"}, "antiguo": {…}}`, ver `Alcurnia/web/README.md`) y se comprueba su
+  estructura: cada entrada está en `VERSION` con ese fichero y ese SHA-256, y la última línea de `VERSION` está en el índice;
+  si no, no se publica nada. Orden de publicación: primero los zips, al final el índice.
 - **`indice.json` desde el primer día:** este PR lo lleva con `{}` («nada nuevo») y un `VERSION` vacío. Un JSON roto no se
   publica (el publicador se para con error y deja el anterior), así que quien lo pida recibe siempre uno válido.
 - `Alcurnia/web/index.html` es una portada provisional («Alcurnia, programa de genealogía. Las descargas llegarán aquí»): la definitiva la hará el agente de Alcurnia. `/paneles` y `/paneles/` redirigen a ella.
@@ -95,6 +95,7 @@ Debe terminar con «Successfully received certificate». Si falla, parar y pegar
 se queda; quitarlo, `sudo certbot delete --cert-name alcurnia.lamosquita.net`, borra ficheros: decisión tuya).
 
 **8. Abrir el HTTPS: comprobar y recargar.**
+(Los avisos del publicador solo llegan si existe `~/.config/alcurnia.conf` con `SOFT_AVISO`; lo crea SERVIDOR-LOCAL en el paso 6.)
 ```bash
 sudo apache2ctl configtest && sudo systemctl reload apache2
 ```
