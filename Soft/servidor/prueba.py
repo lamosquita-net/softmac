@@ -182,5 +182,47 @@ for malo in ("../x/", "Alcurnia/web", "/Alcurnia/", "a b/"):
         raise AssertionError(malo)
     except SystemExit:
         pass
+
+# FlyFUSE para Mac: etiqueta de la release (flyfusemac) distinta de la carpeta de la web (flyfuse), con un quinto campo en VERSION.
+ffb = b"dmg de flyfuse mac"
+ffs = hashlib.sha256(ffb).hexdigest()
+dmg, dmg0 = b"dmg de fontfly", dmg  # FontFly sigue como estaba
+repo3 = {
+    "VERSION": f"fontfly 1.0 FontFly-1.0.dmg {suma}\nflyfusemac 1.0 FlyFUSE-1.0.dmg {ffs} flyfuse\n".encode(),
+    "fontfly/index.html": f"descargas/FontFly-1.0.dmg {suma}".encode(),
+    "flyfuse/index.html": f"descargas/FlyFUSE-1.0.dmg {ffs}".encode(),
+}
+urls3 = []
+
+
+def bajar3(u):
+    urls3.append(u)
+    if u.endswith("/releases/download/flyfusemac-1.0/FlyFUSE-1.0.dmg"):
+        return ffb
+    if u.endswith("/releases/download/fontfly-1.0/FontFly-1.0.dmg"):
+        return dmg
+    clave = u.split("/Soft/web/", 1)[1] if "/Soft/web/" in u else ""
+    if clave not in repo3:
+        raise urllib.error.HTTPError(u, 404, "no", None, None)
+    return repo3[clave]
+
+
+s.bajar = bajar3
+s.arbol = lambda c: [(r, "c" + str(i)) for i, r in enumerate(repo3) if r != "VERSION"] + [("VERSION", "cv")]
+otra()
+assert s.main("ejecutar") == 0
+assert open(f"{t}/web/flyfuse/descargas/FlyFUSE-1.0.dmg", "rb").read() == ffb  # carpeta flyfuse, no flyfusemac
+assert not os.path.exists(f"{t}/web/flyfusemac") and open(f"{t}/web/fontfly/descargas/FontFly-1.0.dmg", "rb").read() == dmg
+assert any(u.endswith("/releases/download/flyfusemac-1.0/FlyFUSE-1.0.dmg") for u in urls3)  # la release lleva la etiqueta
+assert not any("/flyfuse-1.0/" in u for u in urls3)
+# Sin quinto campo, todo igual que antes: la carpeta es el primer campo. Un quinto campo raro, o seis campos, paran.
+for mala in (f"flyfusemac 1.0 FlyFUSE-1.0.dmg {ffs} Flyfuse", f"flyfusemac 1.0 FlyFUSE-1.0.dmg {ffs} flyfuse x", f"flyfusemac 1.0 FlyFUSE-1.0.dmg {ffs} ../x"):
+    repo3["VERSION"] = (mala + "\n").encode(); otra()
+    assert s.main("ejecutar") == 1, mala
+# La ficha de la carpeta (no la de la etiqueta) es la que debe enlazar el fichero.
+repo3["VERSION"] = f"flyfusemac 1.0 FlyFUSE-1.0.dmg {ffs} flyfuse\n".encode()
+repo3["flyfuse/index.html"] = b"sin enlace"; otra()
+assert s.main("ejecutar") == 1
+dmg = dmg0
 os.environ.clear(), os.environ.update(entorno)
 print("TODO BIEN")

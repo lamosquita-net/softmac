@@ -5,7 +5,7 @@ como el usuario `servidor`, en unidades de usuario y sin sudo. No toca `ppc-web-
 
 ## Disposición de `Soft/web` en main
 ```
-Soft/web/VERSION                      <programa> <versión> <fichero> <sha256>   (una línea por descarga)
+Soft/web/VERSION                      <programa> <versión> <fichero> <sha256> [<carpeta>]   (una línea por descarga)
 Soft/web/index.html                   portada de soft.lamosquita.net
 Soft/web/<programa>/index.html        ficha del programa (enlaza descargas/<fichero> y su SHA-256)
 Soft/web/<programa>/…                 imágenes, CSS, texto de esa ficha
@@ -96,3 +96,9 @@ si se aprueba el recuento, la segunda instancia de `ppc-descargas`. *Deshacer:* 
 
 Comprobaciones al final (las hace el agente desde ns2, de una en una): `https://soft.lamosquita.net/` da 200, el puerto 80
 redirige, el certificado es el nuevo, y una descarga de prueba da 200 con su SHA-256.
+
+**Etiqueta distinta de la carpeta.** El primer campo de `VERSION` es la etiqueta de la release (`<programa>-<versión>`); la carpeta
+de la web es ese mismo nombre, salvo que se ponga otra en un quinto campo opcional. FlyFUSE para Mac:
+`flyfusemac 1.0 FlyFUSE-1.0.dmg <sha256> flyfuse` → release `flyfusemac-1.0`, web `/flyfuse/`, descarga `/flyfuse/descargas/FlyFUSE-1.0.dmg`.
+La etiqueta no puede empezar por `flyfuse-`: `ppc-descargas` cuenta para PowerPC todas las que lo hacen.
+Al sacar un `FlyFUSE-ppc-<v>` nuevo hay que actualizar a la vez `PowerPC/web/VERSION` y los enlaces de `PowerPC/web/index.html`.
