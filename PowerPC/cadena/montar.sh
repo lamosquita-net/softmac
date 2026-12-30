@@ -60,7 +60,7 @@ paso_xtools() { # ld64, as, ar, lipo, otool… para ppc y ppc64
   local bi=$G5/fuentes/darwin-xtools-7e5dec82/ld64/src/ld/passes/branch_island.cpp
   perl -0pi -e 's/(maxDistanceBetweenIslands\(const.*?)30\*1024\*1024/${1}24*1024*1024/s unless /24\*1024\*1024/' "$bi"
   $LENTO cmake -G Ninja -S "$G5/fuentes/darwin-xtools-7e5dec82" -B "$G5/obra/xtools" \
-    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$CADENA" \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$CADENA/xtools" \
     -DCMAKE_CXX_FLAGS="-std=gnu++98 -U__STRICT_ANSI__" -DXTOOLS_HOST_IS_64B=YES -DPACKAGE_VERSION=flyweb-g5
   $LENTO ninja -C "$G5/obra/xtools" -j "$JOBS" install
 }
@@ -90,10 +90,10 @@ abre_sdk() {
   mv "$(find "$G5/sdk/abriendo" -maxdepth 4 -type d -name MacOSX10.5.sdk | head -1)" "$SDK"
 }
 
-paso_alias() { # GCC busca las herramientas con el nombre del destino delante
-  local d=$CADENA/powerpc-apple-darwin9/bin h; mkdir -p "$d"
+paso_alias() { # GCC las busca con el nombre del destino delante. Sin prefijo no van al PATH: taparían las del Mac.
+  local d=$CADENA/powerpc-apple-darwin9/bin h; mkdir -p "$d" "$CADENA/bin"
   for h in ar as ld nm ranlib strip lipo otool libtool install_name_tool; do
-    ln -sf "../../bin/$h" "$d/$h"; ln -sf "$h" "$CADENA/bin/powerpc-apple-darwin9-$h"
+    ln -sf "../../xtools/bin/$h" "$d/$h"; ln -sf "../xtools/bin/$h" "$CADENA/bin/powerpc-apple-darwin9-$h"
   done
   ln -sf ../../llvm/bin/dsymutil "$d/dsymutil"; ln -sf ../llvm/bin/dsymutil "$CADENA/bin/powerpc-apple-darwin9-dsymutil"
 }
@@ -110,7 +110,6 @@ paso_prerrequisitos() { # GMP, MPFR y MPC (LGPL), las versiones y sha512 que fij
 paso_gcc() { # C, C++, Objective-C y Objective-C++; ppc por defecto y ppc64 como multilib
   mkdir -p "$G5/obra/gcc"; cd "$G5/obra/gcc"
   export PATH="$CADENA/bin:$PATH"
-  # darwin9 no tiene libtool ni ld modernos: que todo salga de $CADENA
   [ -f Makefile ] || $LENTO "$G5/fuentes/gcc-15-1cd019ef/configure" --prefix="$CADENA" --target=powerpc-apple-darwin9 \
     --with-sysroot="$SDK" --with-as="$CADENA/bin/powerpc-apple-darwin9-as" --with-ld="$CADENA/bin/powerpc-apple-darwin9-ld" \
     --enable-languages=c,c++,objc,obj-c++ --disable-nls --disable-bootstrap --without-isl --without-zstd \
@@ -121,4 +120,5 @@ paso_gcc() { # C, C++, Objective-C y Objective-C++; ppc por defecto y ppc64 como
 }
 
 if [ $# -eq 0 ]; then set -- bajar abrir xtools sdk llvm alias prerrequisitos gcc; fi
-for paso; do echo "== $paso $(date '+%H:%M:%S')"; ( "paso_$paso" ) || { echo "FALLA el paso $paso"; exit 1; }; done
+for paso; do echo "== $paso $(date '+%H:%M:%S')"; set +e; ( set -e; "paso_$paso" ); r=$?; set -e  # con «||» bash ignoraría set -e dentro del paso
+  [ $r = 0 ] || { echo "FALLA el paso $paso"; exit 1; }; done

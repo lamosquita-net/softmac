@@ -1,0 +1,25 @@
+--- a/llvm/lib/Object/MachOObjectFile.cpp
++++ b/llvm/lib/Object/MachOObjectFile.cpp
+@@ -2897,20 +2897,18 @@
+   case MachO::CPU_TYPE_POWERPC:
+     switch (CPUSubType & ~MachO::CPU_SUBTYPE_MASK) {
+     case MachO::CPU_SUBTYPE_POWERPC_ALL:
++    default: // 750, 7400, 970...: same architecture, so dsymutil can read them.
+       if (ArchFlag)
+         *ArchFlag = "ppc";
+       return Triple("ppc-apple-darwin");
+-    default:
+-      return Triple();
+     }
+   case MachO::CPU_TYPE_POWERPC64:
+     switch (CPUSubType & ~MachO::CPU_SUBTYPE_MASK) {
+     case MachO::CPU_SUBTYPE_POWERPC_ALL:
++    default: // 750, 7400, 970...: same architecture, so dsymutil can read them.
+       if (ArchFlag)
+         *ArchFlag = "ppc64";
+       return Triple("ppc64-apple-darwin");
+-    default:
+-      return Triple();
+     }
+   case MachO::CPU_TYPE_RISCV:
+     switch (CPUSubType & ~MachO::CPU_SUBTYPE_MASK) {
