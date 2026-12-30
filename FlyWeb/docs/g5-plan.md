@@ -29,8 +29,8 @@ marca es propuesta. [M] = medido por codeG5 en el G5 el 30-12-2026 (§4.1).
 
 | Opción | A favor | En contra | Veredicto |
 |---|---|---|---|
-| **FlyWeb 1.15.2** (`nube/motor-131-anchor-f16`: base 116.0.5845.188, Blink de nivel 131, V8 13.1.201.22) | Nuestro; nivel web 131; arreglos de seguridad hasta el 21-10-2026; Rust apagado en Mac | Su V8 ya no trae PowerPC de 32 bits: hay que aplicarle parches | **Partida** |
-| FlyWeb 1.13 (nivel 129, V8 12.9) | Su V8 aún trae `ppc` de 32 bits de origen | Dos niveles web menos | **Reserva**, si la V8 13.1 se resiste |
+| **FlyWeb 1.15.2** (`nube/motor-131-anchor-f16`: base 116.0.5845.188, Blink de nivel 131, V8 13.1.201.22) | Nuestro; nivel web 131; arreglos de seguridad hasta el 21-10-2026; Rust apagado en Mac | Su V8 no trae PowerPC de 32 bits | **Partida, con la V8 13.6** en lugar de la 13.1 (§6.0) |
+| FlyWeb 1.13 (nivel 129, V8 12.9) | Su V8 aún trae `ppc` de 32 bits de origen | Dos niveles web menos | **Reserva**, si la V8 13.6 no entra bajo nuestro Blink |
 | FlyWeb 3.x (base 156) | Nuestro motor vigente | Rust obligatorio desde la 121 y un sistema mucho más moderno que el 10.5 | No |
 | Chromium 117 limpio, como Aurora | Existe un caso que dice funcionar | Sin su código no ahorra nada, y es más viejo que lo nuestro | No |
 | WebKit de runlevel5 (`ppc64-be`) | JIT y WebAssembly big-endian, activo en octubre | Es WebKitGTK para Linux de 64 bits: falta toda la parte de Mac. No sería FlyWeb | Consulta |
@@ -123,7 +123,7 @@ Medido por codeG5 el 30-12, una sola pasada de cada cosa. Sus notas y salidas co
 | Atómico de 64 bits del sistema | El SDK no lo declara | Sí | En 32 bits, por `libatomic` |
 
 **La reserva de memoria de Aurora no nos afecta en 32 bits.** Casi todos sus procesos de página reservan unos 2,3 GB de direcciones. En V8, la zona
-de código reservada solo es obligatoria en 64 bits; en 32 vale 0 [V: `globals.h` de la 13.1]. Falta confirmarlo en Blink.
+de código reservada solo es obligatoria en 64 bits; en 32 vale 0 [V: `globals.h` de la 13.1 y la 13.6]. Falta confirmarlo en Blink.
 
 **Orden de bytes: trabajo nuevo en los bloques 2, 4 y 5.** Los dos navegadores que funcionan en el G5 enseñan a JavaScript los
 números con el byte bajo primero (little-endian), como un PC. El V8 público hace lo contrario **a propósito**: su prueba
@@ -186,7 +186,7 @@ bits tampoco pasa de 4 GB.
 |---|---|---|---|---|
 | **0. Medir** | Batería de 20 webs, TLS y OpenGL en el G5 con el navegador actual y PowerFox. También Aurora, con las condiciones de §9 | G5 encendido | **Hecho en lo principal** (§4.1). Faltan Speedometer, la interfaz a mano y el sonido | Nunca: no bloquea a los demás |
 | **1. Cadena** | SDK, clang, GCC, libstdc++ y enlazador en la 7,1 | — | Corren en el G5, compilados **y enlazados** en la 7,1: C++20 con excepciones e hilos; una ventana Cocoa; un binario de más de 64 MB de código con saltos de punta a punta | Ni la 7,1 ni Ubuntu consiguen enlazar el binario grande |
-| **2. V8** | Primero la 13.6 pública **tal cual**, para probar la cadena; luego nuestra 13.1 | 1 | `d8` supera en el G5 `mjsunit` y las pruebas de WebAssembly, con lista cerrada de fallos admitidos. Con JIT es claramente más rápida que sin él, y se compara con las cifras de Aurora (§4.1). Los *typed arrays* salen en little-endian | **Decide el proyecto.** Si la 13.6 falla con los dos compiladores, o el JIT no es fiable, se para y se cuenta |
+| **2. V8** | La 13.6 pública, para probar la cadena (**hecho**), y sobre ella lo que falta (§6.0) | 1 | `d8` supera en el G5 `mjsunit` y las pruebas de WebAssembly, con lista cerrada de fallos admitidos. Con JIT es claramente más rápida que sin él, y se compara con las cifras de Aurora (§4.1). Los *typed arrays* salen en little-endian | **Decide el proyecto.** Si la 13.6 falla con los dos compiladores, o el JIT no es fiable, se para y se cuenta |
 | **3. Base y red** | `base/`, PartitionAlloc, Mojo, BoringSSL, ICU, `net/` en 10.5 | 1 | `base_unittests` con lista de fallos conocida y una página bajada por HTTPS con TLS 1.3 | Mojo no funciona entre dos procesos en 10.5: se replantea con uno solo |
 | **4. Dibujo** | Skia por software, a trozos, y la composición con OpenGL 2.0, sola o con ANGLE | 1 | Una página de prueba, idéntica a la referencia de la 7,1 dentro de la tolerancia, con los colores bien. Medida a pantalla completa, 2560×1440 | OpenGL no va: se sigue por software. Si ni así se desplaza con soltura, se cuenta |
 | **5. Blink** | `content_shell` 1.15.2, un proceso y luego varios | 2, 3 y 4 | Abre las mismas 18 webs que Aurora, en tiempos parecidos o mejores, y alguna que Aurora no pueda por ser más antigua | Queda claramente por detrás de Aurora sin arreglo a la vista. Si lo que falla es el espacio por proceso (unos 3,2 GB), se adelanta la fase 2 |
@@ -201,10 +201,61 @@ adelantarse.
 una compilación a la vez en la 7,1, compartida con LOCAL, y una sesión SSH a la vez en el G5. Por eso recomiendo abrir primero solo
 el 2, que es el que decide, y no gastar en 3, 4 y R hasta que `d8` corra con JIT.
 
-**La V8 definitiva** se elige al empezar el bloque 2, después de probar en papel cómo encajan los parches:
-1. Nuestra 13.1 con la serie de la 13.6. Es la preferida: no toca Blink.
-2. La 13.6 bajo nuestro Blink. Más trabajo de unión, pero Node 24 la mantiene hasta abril de 2028 y de ahí llegan arreglos.
-3. FlyWeb 1.13 y su V8 12.9 con la serie de la 12.4.
+### 6.0. Bloque 2: qué se ha cumplido y con qué V8 se sigue (30-12-2026)
+
+Resultados: [`PowerPC/v8/README.md`](../../PowerPC/v8/README.md). Diseño:
+[`estudio-little-endian-y-13.1.md`](../../PowerPC/v8/docs/estudio-little-endian-y-13.1.md).
+
+**Se sigue adelante. El bloque no está cerrado.** Lo que podía parar el proyecto era que no hubiera un JIT que funcionase en 32 bits, y lo
+hay: es mucho más rápido que sin él y del orden de Aurora. Pero su fiabilidad está probada a medias.
+
+**Para cerrarlo falta:**
+1. *Typed arrays* en little-endian, con pruebas cruzadas entre JavaScript y WebAssembly.
+2. Que ninguna web pueda cerrar el proceso con los atómicos de WebAssembly. JSPI, apagado.
+3. **Un segundo `d8` de comprobación**, con `verify-heap`, `slow-asserts` y `debug-code`. De las 190 pruebas que «piden opciones que no lleva»,
+   70 son de Maglev y dan igual, pero **88 piden esas tres** y vigilan justo el recolector y el JIT. No han corrido.
+4. Repasar todos los `bool` de C++ que lee el código generado: ya han salido dos tandas de fallos callados por sus 4 bytes.
+5. test262 comparado con la misma V8 en la 7,1, la batería oficial de WebAssembly repetida y una prueba larga de memoria.
+6. Saber por qué `atomics-stress` no acaba: lento o bloqueado no es lo mismo.
+
+No bloquean: SIMD, JSON más lento con JIT, `--prof`, los desnormales ni `wasm-to-js-tierup`.
+
+**V8 13.6, no 13.1.** Tres motivos:
+- **Ya funciona en el G5.** En la 13.1 chocan 160 trozos, los peores en el selector y el generador, donde un error no se ve al compilar.
+- **La unión con Blink ya la hicimos** en la 2.x, sobre la base 128. De la 13.1 a la 13.6, brave-core solo tocó unos 12 ficheros fuera de V8:
+
+  | Paso | Commit | Fuera de V8 |
+  |---|---|---|
+  | 13.2 | `d10597e6eec` | `thread_state.cc` y `main_thread_scheduler_impl.cc` |
+  | 13.4 | `ab0e1d27ab9`, `fa6ccf3c763` | simdutf, fast_float y dos IDL de WebGL (**se caía al ejecutar**, no al compilar) |
+  | 13.5 | `7df1ac0a94d` | Nada en Blink; un parche de V8 porque el Perfetto antiguo no tiene `NamedTrack` |
+  | 13.6 | `670f8fa1`, `8bec0800e4` | `CppHeap` al crear el isolate: 8 ficheros de gin y Blink. El segundo arregla la caída de los *workers* |
+
+- **Lleva más arreglos nuestros:** `local/250-arreglos` tiene 195 parches de V8, sin contar pruebas, y la 1.15.2, 63. Parte son de Maglev, que aquí no se usa.
+
+**Quién la mantiene, sin adornos:** ninguna de las dos recibe ya arreglos nuestros. Node 24 publica versiones con la 13.6 hasta abril de 2028, pero
+arregla lo que importa a Node, no todo lo que importa a un navegador. SEGURIDAD-PORTES tendría que revisar lo posterior a la 2.5.0.
+La versión declarada a las webs sigue siendo la 131.
+
+**Lo que falta medir es la base 116**, más antigua que la 128. Se mide en la 7,1, **para Intel y sin el G5**:
+- **No con `-fsyntax-only` en `bindings/` y `platform/`:** se dejaría fuera gin, *workers*, WebGL y el inspector, pide igualmente generar el código
+  intermedio, y no vería las caídas al ejecutar, y dos de los problemas de la tabla fueron de esos.
+- **Sí `content_shell` para Intel:** la 1.15.2, con la V8, los parches de V8 y los commits de la tabla. Primera pasada con `-k 0` para contar errores;
+  después, arreglar, enlazar y abrir páginas con WebGL, *workers* y WebAssembly.
+- **Hace falta:** el árbol de la 116 con nuestro brave-core y su clang. El SDK 13.3 ya está en la 7,1. Descarga: el paquete oficial de Chromium
+  116 son 1,5 GB comprimidos; con `gclient` es más. Ocupa 100–150 GB con la compilación (`CLAUDE.md`), y hay 467 GiB libres.
+- **No se tira:** ese árbol es el de los bloques 3 y 5.
+- **Se vuelve a hablar si** aparece un cambio de fondo en Blink que no esté en la tabla. Entonces se compara con adaptar la 13.1.
+
+**Interruptor `V8_TYPED_ARRAYS_LITTLE_ENDIAN`: aprobado**, independiente de PowerPC y de 32 bits. Al estudio se le añade:
+- **Todo o nada.** Con unas capas invertidas y otras no, los datos salen mal sin avisar. No se entrega a medias.
+- Orden: pruebas; después intérprete y C++ con `--no-opt` en verde; después TurboFan; y al final `Atomics`.
+- En C++, comprobar también `includes`, `indexOf`, `Float16Array` y las copias desde *arrays* normales.
+- Los atómicos de 64 bits de JavaScript y de WebAssembly tienen que usar **el mismo mecanismo**: si uno va con cerrojo y el otro no, dejan de ser atómicos entre sí.
+
+**`fctidz` y `fcfid`: después de los *typed arrays*,** con interruptor `V8_PPC_970` apagado por defecto. Solo usan registros de coma flotante, así que valen en
+32 bits. Lo prometedor es `fctidz`, que evita la rutina aparte. `fcfid` ganará menos: el dato pasa por memoria igual [I]. Antes de tocar V8, una prueba
+pequeña en C, que sirve también para la lectura de `Float64` invertido, porque el coste es el mismo: guardar en dos mitades y cargar entero.
 
 ### 6.1. Fase 2: 64 bits
 
@@ -215,7 +266,7 @@ Va **después del bloque 5**, cuando haya algo que funcione con qué comparar. E
 | Pieza | Situación | Trabajo |
 |---|---|---|
 | **V8 para Darwin `ppc64`** | El código de 64 bits existe para Linux y AIX. No hemos encontrado ningún port público para Darwin | Unir ese código con la parte de Darwin de los parches de 32 bits, y adaptar a Darwin las convenciones de llamada de 64 bits |
-| **Lo del 970 en ese V8** | La 13.1 da por hecho un POWER8. Un ejemplo: limpia la caché de instrucciones con una sola `icbi`, y en el G5 hay que ir línea a línea [V: `cpu-ppc.cc` y parche 0014] | Reponer las alternativas que tenía la 12.9. Los parches de 32 bits ya marcan muchos de los sitios |
+| **Lo del 970 en ese V8** | La 13.6, como la 13.1, da por hecho un POWER8. Un ejemplo: limpia la caché de instrucciones con una sola `icbi`, y en el G5 hay que ir línea a línea [V: `cpu-ppc.cc` y parche 0014] | Reponer las alternativas que tenía la 12.9. Los parches de 32 bits ya marcan muchos de los sitios |
 | **Compilador** | `llvm-darwin-ppc` rechaza `ppc64`. GCC sí: `powerpc-ports` publica paquetes `ppc64` para Leopard en G5, según su web. Sin probar en cruzado | GCC para todo, o reponer `ppc64` en el LLVM. Blink con GCC es la parte más incierta [I] |
 | **Rust** | Ninguno para Darwin `ppc64`: el de cmstuberg es de 32 bits | El bloqueador, por la vía Rust → WebAssembly → C, que solo pide un compilador de C |
 | **Sistema** | Cocoa en 64 bits ya arranca en nuestro G5, gracias a nuestra `libsqlite3`. OpenGL, igual que en 32. Faltan QuickTime y QTKit, y Quartz no carga [M] | Vídeo con FFmpeg, sin QuickTime. En otro Sorbet sin ese arreglo, FlyWeb de 64 bits no arrancaría |
@@ -272,8 +323,8 @@ barata: pasarle el `d8` del bloque 2. En [`PowerPC/README.md`](../../PowerPC/REA
 | **codeG5** (existe) | 0, y todo lo que se ejecute en el G5. Es el único que entra por SSH | El que tiene | Ya |
 | **G5-CADENA** (nuevo, en la 7,1) | 1, y después mantiene la cadena | Opus, medio | Arrancando (30-12) |
 | **G5-V8** | 2 | Opus, alto: un fallo del JIT es difícil de ver y caro de encontrar | Al cerrar el 1 |
-| **G5-BASE** | 3 | Opus, medio | `d8` corre con JIT |
-| **G5-DIBUJO** | 4 | Opus, medio | `d8` corre con JIT |
+| **G5-BASE** | La medición de §6.0 en Intel, y después el 3 | Opus, medio | Ya |
+| **G5-DIBUJO** | 4 | Opus, medio | Pasado el `d8` de comprobación (§6.0) |
 | **G5-RUST** | R | Sonnet, medio: tarea acotada, con prueba clara | Cuando haya hueco de compilación |
 | **G5-BLINK** | 5 y 6 | Opus, alto | Cerrados 2, 3 y 4 |
 | **Fase 2** | 64 bits (§6.1) | G5-V8 y G5-CADENA hacen el paso 1; el resto se decide con sus números | Cerrado el 5 |
@@ -350,5 +401,5 @@ Sobre el punto 4: no pidió la contraseña de administrador. Sigue siendo un bin
 - Si Blink en 32 bits reserva algún trozo grande de direcciones por su cuenta.
 - Si los parches ajenos funcionan en **Sorbet** 10.5.9. Sus autores hablan de 10.5.8 y 10.6.
 - Si clang compila Objective-C para el entorno antiguo de 32 bits.
-- Qué parte de `mjsunit` pasa el V8 13.6 público en un G5: solo consta «validado».
+- Cuánto cuesta poner la V8 13.6 bajo nuestro Blink sobre la base 116 (§6.0).
 - Si Mojo y el aislamiento de procesos funcionan en 10.5.
