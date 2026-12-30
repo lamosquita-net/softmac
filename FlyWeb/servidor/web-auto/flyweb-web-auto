@@ -36,7 +36,7 @@ JS="js/mosca.js js/cifras.js"
 CLAVE_ED25519=I+N32uIF9KsQFRt2rt+qcYZKjEqMOyZ0PbUtam80xkw=      # FlyWeb/servidor/actualizaciones/clave-publica.txt
 AVISO=admin@lamosquita.net                                     # vacío = sin correo
 case $MODO in comprobar|ejecutar) ;; *) echo "uso: flyweb-web-auto comprobar|ejecutar" >&2; exit 2 ;; esac
-CLAVE="" V_CORTA="?" JS_MAL=""
+CLAVE="" V_CORTA="?" JS_MAL="" JS_CLAVE="" JS_VISTOS=si
 EST=$HOME/.local/state/flyweb-web-auto; mkdir -p "$EST"
 REG=$EST/registro.log
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
@@ -49,7 +49,13 @@ avisar () {  # avisar <clave única> <asunto> <cuerpo>: un correo por clave, no 
   printf 'To: %s\nSubject: [FlyWeb web] %s\nContent-Type: text/plain; charset=utf-8\n\n%s\n\n-- flyweb-web-auto en ns2 (SV.6)\n' \
     "$AVISO" "$2" "$3" | /usr/sbin/sendmail -t && echo "$1" >> "$EST/avisados"
 }
-parar () { log "PARADO: $1"; avisar "parado:$CLAVE:$1" "no se publica $V_CORTA" "$1"; exit 1; }
+# olvidar <prefijo>: quita de los avisados las claves que empiezan así, para que ese caso vuelva a avisar si se repite.
+olvidar () {
+  [[ $MODO == ejecutar && -f $EST/avisados ]] || return 0
+  awk -v p="$1" 'index($0, p) != 1' "$EST/avisados" > "$EST/avisados.nuevo" && mv "$EST/avisados.nuevo" "$EST/avisados"
+}
+# parar <motivo> [clave]: sin clave, un correo por commit y motivo; con ella, uno por clave aunque cambie el commit.
+parar () { log "PARADO: $1"; avisar "${2:-parado:$CLAVE:$1}" "no se publica $V_CORTA" "$1"; exit 1; }
 # viene_de_pr <ruta>: el último commit que tocó <ruta> en $C llegó a main por un PR fusionado.
 viene_de_pr () {
   local x
@@ -143,17 +149,22 @@ for f in $FICHEROS; do
 done
 for f in $JS; do
   n=${f//\//_}
-  curl -fsSL --proto =https -o "$tmp/$n" "$RAW/$C/FlyWeb/web/$f" || { log "no se pudo bajar $f de $C"; continue; }
+  curl -fsSL --proto =https -o "$tmp/$n" "$RAW/$C/FlyWeb/web/$f" || { log "no se pudo bajar $f de $C"; JS_VISTOS=no; continue; }
   s=$(sha256sum "$tmp/$n" | cut -d' ' -f1)
   if [[ ! -f $WEB/$f || $(sha256sum "$WEB/$f" | cut -d' ' -f1) != "$s" ]]; then
     log "JS distinto del de main: $f (main $s)"
     [[ $MODO == comprobar ]] && echo "JS que el HUMANO tiene que instalar a mano: $f ($s)"
     JS_MAL+="$f "
+    h=no-esta; [[ ! -f $WEB/$f ]] || h=$(sha256sum "$WEB/$f" | cut -d' ' -f1)
+    JS_CLAVE+="$f:$s:$h "
   fi
 done
 # Las páginas llevan el integrity (SRI) del JS de main: publicarlas con el JS viejo en el servidor rompería el script
 # (cifras.html se quedaría vacía). Se espera a que el HUMANO instale el JS; el DMG y lo demás, en la pasada siguiente.
-[[ -z $JS_MAL ]] || parar "JS distinto del de main ($C): ${JS_MAL% }. Los JS no se publican solos: si el cambio de main es bueno, instálalo a mano en js/ (root:root 0644); si no has cambiado nada, alguien ha tocado el servidor. No se publica nada hasta que coincida"
+# Un solo correo por pareja de ficheros (el de main y el del servidor), aunque main cambie en otra cosa; si cambia
+# cualquiera de los dos, otro correo. Cuando todo coincide se olvida, para avisar si vuelve a pasar.
+[[ -z $JS_MAL ]] || parar "JS distinto del de main ($C): ${JS_MAL% }. Los JS no se publican solos: si el cambio de main es bueno, instálalo a mano en js/ (root:root 0644); si no has cambiado nada, alguien ha tocado el servidor. No se publica nada hasta que coincida. Este aviso no se repite mientras no cambie ninguno de los dos ficheros" "js:$JS_CLAVE"
+[[ $JS_VISTOS == no ]] || olvidar "js:"
 grep -qF "descargas/$DMG" "$tmp/index.html" && grep -qF "$SHA" "$tmp/index.html" \
   || parar "la portada de $C no enlaza $DMG con su SHA-256"
 viene_de_pr FlyWeb/web/VERSION || parar "FlyWeb/web/VERSION no llegó a main por un PR fusionado (¿push directo?)"

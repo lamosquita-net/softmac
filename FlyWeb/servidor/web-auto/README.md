@@ -120,6 +120,8 @@ CSP impiden que otro fichero de la web se ejecute como script.
 - `flyweb-web-auto` compara en cada pasada los JS del servidor con los de `main` y, si no coinciden, **para** (no
   publica nada, ni páginas ni DMG) y avisa por correo; no los toca. Si publicara la página con el `integrity` nuevo y
   el JS viejo, el navegador no ejecutaría el script (`cifras.html` se quedaría vacía).
+- El aviso llega **una vez** por cada pareja de ficheros (el de `main` y el del servidor), aunque `main` cambie en otra
+  cosa. Si cambia cualquiera de los dos, o si ya coincidían y vuelven a ser distintos, llega otro correo.
 - Cambiar un JS: PR (con el `integrity` nuevo en la página) → fusionar → el HUMANO lo instala a mano → la pasada
   siguiente publica las páginas.
 
