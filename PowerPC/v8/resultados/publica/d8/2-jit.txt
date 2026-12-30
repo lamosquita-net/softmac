@@ -1,0 +1,9 @@
+[manually marking 0x24d9a089 <JSFunction f (sfi = 0x24d99ff1)> for optimization to TURBOFAN_JS, ConcurrencyMode::kSynchronous]
+[compiling method 0x24d9a089 <JSFunction f (sfi = 0x24d99ff1)> (target TURBOFAN_JS), mode: ConcurrencyMode::kSynchronous]
+[completed compiling 0x24d9a089 <JSFunction f (sfi = 0x24d99ff1)> (target TURBOFAN_JS) - took 0.180, 7.778, 0.229 ms]
+optimizada: 48, estado 1010001
+
+real	0m0.066s
+user	0m0.017s
+sys	0m0.047s
+estado=0

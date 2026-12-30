@@ -1,0 +1,12 @@
+criba de primos 2 M: 173 ms, suma 148933
+matrices 120x120 double: 71 ms, suma 10583370
+ordenar 200 k: 497 ms, suma 2157945492
+clases y Map: 127 ms, suma 445748416
+regexp y texto: 76 ms, suma 1400118890
+JSON ida y vuelta: 228 ms, suma 1345510
+BigInt 2^20000: 89 ms, suma 6021
+
+real	0m1.332s
+user	0m1.321s
+sys	0m0.162s
+estado=0

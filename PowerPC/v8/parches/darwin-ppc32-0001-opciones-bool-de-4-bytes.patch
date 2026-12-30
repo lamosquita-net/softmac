@@ -1,0 +1,121 @@
+De 32 bits en Darwin/PowerPC (ABI de Apple: bool ocupa 4 bytes). No depende del 970 ni de 10.5.
+
+El código generado lee las opciones de V8 como 1 byte (LoadRuntimeFlag, LoadU8 en builtins-ppc.cc). En big-endian ese byte es siempre 0 y toda
+opción consultada parece apagada. Efectos vistos en mjsunit: Array.from y Array.of no llaman al constructor que reciben, "linear" no sale en
+RegExp.flags y el código generado y C++ no están de acuerdo sobre script_context_mutable_heap_number.
+El 0037 de powerpc-ports arregla lo mismo en dos variables de Debug. Aquí la referencia apunta al último byte, que es el que lleva el valor.
+Donde bool ocupa 1 byte no cambia nada. Se aplica después de los 62 de powerpc-ports, con: patch -p1, desde la carpeta que contiene v8/.
+
+--- a/v8/src/codegen/external-reference.cc
++++ b/v8/src/codegen/external-reference.cc
+@@ -283,6 +283,19 @@
+   return ExternalReference(isolate);
+ }
+ 
++namespace {
++// Generated code reads C++ bools with one-byte loads. Where bool is wider and
++// the target is big-endian (32-bit Darwin/PowerPC: four bytes), the value is
++// in the last byte; the first one always reads as zero.
++Address BoolByteAddress(const void* address) {
++#ifdef V8_TARGET_BIG_ENDIAN
++  return reinterpret_cast<Address>(address) + sizeof(bool) - 1;
++#else
++  return reinterpret_cast<Address>(address);
++#endif
++}
++}  // namespace
++
+ ExternalReference ExternalReference::isolate_address() {
+   return ExternalReference(IsolateFieldId::kIsolateAddress);
+ }
+@@ -589,7 +602,8 @@
+ }
+ 
+ ExternalReference ExternalReference::force_slow_path(Isolate* isolate) {
+-  return ExternalReference(isolate->force_slow_path_address());
++  return ExternalReference(
++      BoolByteAddress(isolate->force_slow_path_address()));
+ }
+ 
+ FUNCTION_REFERENCE(new_deoptimizer_function, Deoptimizer::New)
+@@ -870,17 +884,17 @@
+ 
+ ExternalReference
+ ExternalReference::address_of_mock_arraybuffer_allocator_flag() {
+-  return ExternalReference(&v8_flags.mock_arraybuffer_allocator);
++  return ExternalReference(BoolByteAddress(&v8_flags.mock_arraybuffer_allocator));
+ }
+ 
+ // TODO(jgruber): Update the other extrefs pointing at v8_flags. addresses to be
+ // called address_of_FLAG_foo (easier grep-ability).
+ ExternalReference ExternalReference::address_of_log_or_trace_osr() {
+-  return ExternalReference(&v8_flags.log_or_trace_osr);
++  return ExternalReference(BoolByteAddress(&v8_flags.log_or_trace_osr));
+ }
+ 
+ ExternalReference ExternalReference::address_of_builtin_subclassing_flag() {
+-  return ExternalReference(&v8_flags.builtin_subclassing);
++  return ExternalReference(BoolByteAddress(&v8_flags.builtin_subclassing));
+ }
+ 
+ ExternalReference ExternalReference::address_of_runtime_stats_flag() {
+@@ -888,22 +902,22 @@
+ }
+ 
+ ExternalReference ExternalReference::address_of_shared_string_table_flag() {
+-  return ExternalReference(&v8_flags.shared_string_table);
++  return ExternalReference(BoolByteAddress(&v8_flags.shared_string_table));
+ }
+ 
+ #ifdef V8_ENABLE_CET_SHADOW_STACK
+ ExternalReference ExternalReference::address_of_cet_compatible_flag() {
+-  return ExternalReference(&v8_flags.cet_compatible);
++  return ExternalReference(BoolByteAddress(&v8_flags.cet_compatible));
+ }
+ #endif  // V8_ENABLE_CET_SHADOW_STACK
+ 
+ ExternalReference ExternalReference::script_context_mutable_heap_number_flag() {
+-  return ExternalReference(&v8_flags.script_context_mutable_heap_number);
++  return ExternalReference(BoolByteAddress(&v8_flags.script_context_mutable_heap_number));
+ }
+ 
+ ExternalReference ExternalReference::additive_safe_int_feedback_flag() {
+ #ifdef V8_TARGET_ARCH_64_BIT
+-  return ExternalReference(&v8_flags.additive_safe_int_feedback);
++  return ExternalReference(BoolByteAddress(&v8_flags.additive_safe_int_feedback));
+ #else
+   return ExternalReference();
+ #endif  // V8_TARGET_ARCH_64_BIT
+@@ -911,7 +925,7 @@
+ 
+ ExternalReference ExternalReference::script_context_mutable_heap_int32_flag() {
+ #ifdef SUPPORT_SCRIPT_CONTEXT_MUTABLE_HEAP_INT32
+-  return ExternalReference(&v8_flags.script_context_mutable_heap_int32);
++  return ExternalReference(BoolByteAddress(&v8_flags.script_context_mutable_heap_int32));
+ #else
+   return ExternalReference();
+ #endif  // SUPPORT_SCRIPT_CONTEXT_MUTABLE_HEAP_INT32
+@@ -1005,7 +1019,7 @@
+ 
+ ExternalReference ExternalReference::supports_wasm_simd_128_address() {
+   return ExternalReference(
+-      reinterpret_cast<Address>(&CpuFeatures::supports_wasm_simd_128_));
++      BoolByteAddress(&CpuFeatures::supports_wasm_simd_128_));
+ }
+ 
+ ExternalReference ExternalReference::address_of_wasm_double_2_power_52() {
+@@ -1035,12 +1049,12 @@
+ 
+ ExternalReference ExternalReference::supports_cetss_address() {
+   return ExternalReference(
+-      reinterpret_cast<Address>(&CpuFeatures::supports_cetss_));
++      BoolByteAddress(&CpuFeatures::supports_cetss_));
+ }
+ 
+ ExternalReference
+ ExternalReference::address_of_enable_experimental_regexp_engine() {
+-  return ExternalReference(&v8_flags.enable_experimental_regexp_engine);
++  return ExternalReference(BoolByteAddress(&v8_flags.enable_experimental_regexp_engine));
+ }
+ 
+ namespace {

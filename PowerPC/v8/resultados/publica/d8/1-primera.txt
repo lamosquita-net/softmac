@@ -1,0 +1,6 @@
+hola desde el G5, V8 13.6.233.17, 6*7=42
+
+real	0m0.075s
+user	0m0.013s
+sys	0m0.042s
+estado=0

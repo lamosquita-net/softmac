@@ -1,0 +1,138 @@
+RUN  arith-basic
+PASS 1+2
+PASS 0.1+0.2
+PASS 5.5%2
+PASS 2+0.5
+RUN  toint32
+PASS 0x123456789&0xffffffff
+PASS 3735928559|0
+PASS (-3735928559)|0
+PASS 1e15|0
+PASS 4e9>>>0
+RUN  math-round
+PASS floor(2.5)
+PASS floor(-2.5)
+PASS ceil(2.5)
+PASS ceil(-2.5)
+PASS round(2.5)
+PASS round(-2.5)
+PASS round(-0.5) is -0
+PASS trunc(2.9)
+PASS trunc(-2.9)
+PASS clz32(1)
+RUN  math-fround
+PASS fround(1.5)
+PASS fround(2^31)
+PASS fround(2^24+1)
+PASS fround(4e9>>>0)
+RUN  math-transcendental
+PASS sqrt(2)
+PASS sin(1)
+PASS exp(1)
+PASS log(10)
+PASS pow(2,3)
+PASS pow(2,3.5)
+RUN  number-format
+PASS deadbeef.toString(16)
+PASS parseFloat
+PASS String(1e21)
+RUN  dataview-bytereverse
+PASS getUint32 BE after LE set
+PASS getUint32 LE after LE set
+PASS getUint32 LE after BE set
+RUN  typedarray-be
+PASS Float64 BE byte0
+PASS Int32Array negative
+PASS Uint32Array 4e9
+RUN  bigint-pairs
+PASS 2n**64n
+PASS bigint hex
+RUN  string-regexp-json
+PASS regexp capture
+PASS unicode length
+PASS toUpperCase
+PASS json roundtrip
+RUN  turbofan-hot
+PASS hot murmur3('test')
+PASS hot imul(-1,7)
+PASS hot add overflow
+PASS hot mix(12345)
+PASS hot fround
+RUN  wasm-i32
+PASS wasm add(2,3)
+PASS wasm add(-5,7)
+PASS wasm add wraps
+PASS wasm add warm
+RUN  wasm-i64-pairs
+PASS wasm mul64 cross-half
+PASS wasm mul64 signs
+PASS wasm mul64 shifted
+RUN  wasm-i64-memory
+PASS wasm i64.load of data segment
+PASS wasm i64.store seen by DataView
+PASS wasm i64.store low word
+PASS wasm i64.store high word
+PASS wasm i64.load of DataView write
+PASS wasm i64 global init
+PASS wasm i64 global seen by JS
+PASS wasm i64 global.set seen by JS
+PASS wasm i64 global round trip
+RUN  wasm-simd-reject
+PASS wasm simd rejected
+RUN  wasm-memory64
+PASS memory64 validates
+PASS memory64 memory.size
+RUN  v8-13.6-deps
+PASS ascii flatten length
+PASS ascii charCode
+PASS one-byte with high tail
+PASS isWellFormed
+PASS toWellFormed
+PASS json 15
+PASS json 16
+PASS json 17
+PASS json 64
+PASS json 65 with tail quote
+PASS json escape at 16
+PASS json control char
+PASS json non-ascii passthrough
+PASS json object
+PASS toSorted
+PASS Object.groupBy
+PASS Set.union
+PASS iterator helpers
+PASS Promise.withResolvers
+PASS regexp v flag
+PASS Array.fromAsync exists
+RUN  intl
+PASS Intl present
+PASS NumberFormat en-US
+PASS NumberFormat BigInt
+PASS DateTimeFormat UTC
+PASS PluralRules en
+PASS ListFormat en
+PASS Segmenter words
+PASS getCanonicalLocales
+PASS Collator numeric
+PASS toLowerCase ascii fast path
+PASS toUpperCase sharp s
+PASS toLocaleLowerCase tr
+PASS toLocaleLowerCase en
+PASS normalize NFD
+PASS normalize NFC
+PASS localeCompare a<B
+PASS \p{Lu} A
+PASS \p{Lu} a
+PASS \p{Script=Greek}
+PASS /iu long s folds to s
+PASS /i long s does not
+PASS /iu kelvin sign folds to k
+RUN  microtasks-async (draining via Builtins_JSRunMicrotasksEntry now)
+== sync checks done; if it dies past this line, microtask entry is the culprit ==
+PASS microtask order
+== 112/112 checks passed — ALL PASS ==
+
+real	0m0.456s
+user	0m0.294s
+sys	0m0.086s
+estado=0

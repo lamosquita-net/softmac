@@ -1,0 +1,31 @@
+  2.4 /Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor
+  1.5 /Applications/Utilities/Activity Monitor.app/Contents/Resources/pmTool
+  0.3 bash
+  0.1 /System/Library/CoreServices/Dock.app/Contents/MacOS/Dock
+%CPU COMM
+== libre: 16:01  up  4:32, 1 user, load averages: 0.42 0.97 1.70
+2647 307 308 309 308 308 308 308 309 308 308 309 308 308 308 309 308 308 308 308 308 308 2632 308 308 307 308 308 309 309 307 308 308 307 2622 309 315 308 359 2631 
+== sin-segundo-plano: 16:02  up  4:32, 1 user, load averages: 0.78 1.01 1.69
+308 308 309 310 308 308 308 308 308 308 
+== sin-osr-concurrente: 16:02  up  4:32, 1 user, load averages: 0.80 1.01 1.69
+307 307 307 307 307 307 307 307 308 308 
+== carga2: 16:02  up  4:32, 1 user, load averages: 0.80 1.01 1.69
+3911 3502 3519 3814 415 3728 3707 3588 3481 3645 3568 3391 
+== carga4: 16:02  up  4:33, 1 user, load averages: 2.08 1.32 1.77
+476 466 470 530 4958 4764 5033 4797 
+== carga4-sin-segundo-plano: 16:03  up  4:33, 1 user, load averages: 2.97 1.58 1.85
+466 471 489 461 
+diagnostico-1/orden.sh: line 6: 92835 Terminated              ( while :; do
+    :;
+done )
+== libre-otra-vez: 16:03  up  4:33, 1 user, load averages: 3.13 1.63 1.87
+308 309 309 309 309 335 2661 308 308 308 
+== prof
+diagnostico-1/orden.sh: line 22: 92952 Bus error               ../d8 --test test/mjsunit/mjsunit.js test/mjsunit/wasm/interrupt-worker-with-perf.js --prof --logfile=../salida/v8.log > ../salida/prof-$i.txt 2>&1
+prof 1 estado 138
+diagnostico-1/orden.sh: line 22: 92953 Bus error               ../d8 --test test/mjsunit/mjsunit.js test/mjsunit/wasm/interrupt-worker-with-perf.js --prof --logfile=../salida/v8.log > ../salida/prof-$i.txt 2>&1
+prof 2 estado 138
+diagnostico-1/orden.sh: line 22: 92954 Bus error               ../d8 --test test/mjsunit/mjsunit.js test/mjsunit/wasm/interrupt-worker-with-perf.js --prof --logfile=../salida/v8.log > ../salida/prof-$i.txt 2>&1
+prof 3 estado 138
+diagnostico-1/orden.sh: line 26: 92955 Bus error               ../d8 --prof --logfile=../salida/v8b.log ../salida/uno.js > ../salida/prof-simple.txt 2>&1
+prof simple estado 138
