@@ -1,0 +1,19 @@
+sizeof(void*)=4 sizeof(bool)=4 __cplusplus=202002 compilador=15.3.0
+BIEN  std::endian::native==std::endian::big
+BIEN  std::bit_cast<unsigned>(1.0f)==0x3f800000u
+BIEN  n==970
+BIEN  destruidos==101
+BIEN  ok
+BIEN  ok
+BIEN  dynamic_cast<Hija*>(p.get())&&p->v()==2
+BIEN  s==160000
+BIEN  a==160000*0x100000001LL
+control-sin-arreglo malloc: *** error for object 0x4: Non-aligned pointer being freed
+*** set a breakpoint in malloc_error_break to debug
+control-sin-arreglo malloc: *** error for object 0x200134: Non-aligned pointer being freed
+*** set a breakpoint in malloc_error_break to debug
+control-sin-arreglo malloc: *** error for object 0x4: Non-aligned pointer being freed
+*** set a breakpoint in malloc_error_break to debug
+control-sin-arreglo malloc: *** error for object 0x200144: Non-aligned pointer being freed
+*** set a breakpoint in malloc_error_break to debug
+salida=138

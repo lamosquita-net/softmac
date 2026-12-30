@@ -1,0 +1,132 @@
+Wed Dec 30 13:25:02 CET 2026
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+== 1-cpp20-clang
+4f2b379efc1c8bd40aeebd8caba1f34c
+sizeof(void*)=4 sizeof(bool)=4 __cplusplus=202002 compilador=Clang 23.1.8
+BIEN  std::endian::native==std::endian::big
+BIEN  std::bit_cast<unsigned>(1.0f)==0x3f800000u
+BIEN  n==970
+BIEN  destruidos==101
+BIEN  ok
+BIEN  ok
+BIEN  dynamic_cast<Hija*>(p.get())&&p->v()==2
+BIEN  s==160000
+BIEN  a==160000*0x100000001LL
+BIEN  otro==8&&por_hilo==7
+BIEN  c=="hilo2"&&cadena_hilo=="hilo"
+BIEN  n==5
+BIEN  ok
+BIEN  n==1
+BIEN  s==220
+BIEN  std::format("{:08x} {:.3f} {}",0xCAFEu,3.14159,"G5")=="0000cafe 3.142 G5"
+BIEN  g.sig()==9
+BIEN  m.begin()->first=="a"
+BIEN  doble(21LL)==42
+BIEN  x/d==81985283229ULL||x/d*d+x%d==x
+BIEN  (long double)1/3*3==1.0L
+BIEN  antes==2
+BIEN  corruptos==0
+BIEN  creados-creados0==400
+BIEN  vivos==antes
+BIEN  por_clave==200
+BIEN  std::this_thread::get_id()!=std::thread::id()
+RESULTADO 1-cpp20: BIEN (0 fallos)
+        2.00 real         0.62 user         2.06 sys
+salida=0
+== 1-cpp20-gcc
+c91a72eda59a950d377b36db91497b05
+sizeof(void*)=4 sizeof(bool)=4 __cplusplus=202002 compilador=15.3.0
+BIEN  std::endian::native==std::endian::big
+BIEN  std::bit_cast<unsigned>(1.0f)==0x3f800000u
+BIEN  n==970
+BIEN  destruidos==101
+BIEN  ok
+BIEN  ok
+BIEN  dynamic_cast<Hija*>(p.get())&&p->v()==2
+BIEN  s==160000
+BIEN  a==160000*0x100000001LL
+BIEN  otro==8&&por_hilo==7
+BIEN  c=="hilo2"&&cadena_hilo=="hilo"
+BIEN  n==5
+BIEN  ok
+BIEN  n==1
+BIEN  s==220
+BIEN  std::format("{:08x} {:.3f} {}",0xCAFEu,3.14159,"G5")=="0000cafe 3.142 G5"
+BIEN  g.sig()==9
+BIEN  m.begin()->first=="a"
+BIEN  doble(21LL)==42
+BIEN  x/d==81985283229ULL||x/d*d+x%d==x
+BIEN  (long double)1/3*3==1.0L
+BIEN  antes==2
+BIEN  corruptos==0
+BIEN  creados-creados0==400
+BIEN  vivos==antes
+BIEN  por_clave==200
+BIEN  std::this_thread::get_id()!=std::thread::id()
+RESULTADO 1-cpp20: BIEN (0 fallos)
+        1.97 real         0.67 user         2.03 sys
+salida=0
+== 2-cocoa-clang.app/Contents/MacOS/2-cocoa
+17c656f174d13950d87d40ab5f88a244
+sizeof(void*)=4 AppKit 949.5
+BIEN  objc_getClass("Vista")!=nil
+BIEN  [ventana isVisible]
+BIEN  [vista veces]>0
+BIEN  [[vista saludo] isEqualToString:@"hola"]
+BIEN  [vista conformsToProtocol:@protocol(Saluda)]
+píxel izquierdo 0.00 0.00 1.00, derecho 1.00 0.00 0.00
+BIEN  [i blueComponent]>.7&&[i redComponent]<.4
+BIEN  [d redComponent]>.7&&[d blueComponent]<.4
+BIEN  excepcion_objc()==11
+BIEN  objc_anidada()==70264
+BIEN  excepcion_cpp()==1
+BIEN  v.size()==1000&&v[999]=="999"
+BIEN  r.size.width==400
+RESULTADO 2-cocoa: BIEN (0 fallos)
+        4.47 real         0.17 user         0.09 sys
+salida=0
+== 2-cocoa-gcc.app/Contents/MacOS/2-cocoa
+46ee3235aa4f409f71cba15c38eebf8f
+sizeof(void*)=4 AppKit 949.5
+BIEN  objc_getClass("Vista")!=nil
+BIEN  [ventana isVisible]
+BIEN  [vista veces]>0
+BIEN  [[vista saludo] isEqualToString:@"hola"]
+BIEN  [vista conformsToProtocol:@protocol(Saluda)]
+píxel izquierdo 0.00 0.00 1.00, derecho 1.00 0.00 0.00
+BIEN  [i blueComponent]>.7&&[i redComponent]<.4
+BIEN  [d redComponent]>.7&&[d blueComponent]<.4
+BIEN  excepcion_objc()==11
+BIEN  objc_anidada()==70264
+BIEN  excepcion_cpp()==1
+BIEN  v.size()==1000&&v[999]=="999"
+BIEN  r.size.width==400
+RESULTADO 2-cocoa: BIEN (0 fallos)
+        4.32 real         0.17 user         0.09 sys
+salida=0
+== 3-grande-clang
+a174e175ba0d048ea19754b1a6b2e687
+distancia entre la función cercana y la lejana: 117.1 MB
+BIEN  900000 llamadas, total 829355cf, esperado 829355cf, 0.811 s
+lejos llamó a cerca y volvió
+capturada: lanzada lejos con 5
+BIEN  excepción de punta a punta 0
+capturada: de lejos a cerca
+BIEN  excepción de punta a punta 1
+RESULTADO 3-grande: BIEN (0 fallos)
+        0.92 real         0.48 user         0.38 sys
+salida=0
+== 3-grande-gcc
+fd1427a6f4d62cd2a6dafdc2b1994278
+distancia entre la función cercana y la lejana: 117.1 MB
+BIEN  900000 llamadas, total 829355cf, esperado 829355cf, 0.803 s
+lejos llamó a cerca y volvió
+capturada: lanzada lejos con 5
+BIEN  excepción de punta a punta 0
+capturada: de lejos a cerca
+BIEN  excepción de punta a punta 1
+RESULTADO 3-grande: BIEN (0 fallos)
+        0.90 real         0.48 user         0.37 sys
+salida=0

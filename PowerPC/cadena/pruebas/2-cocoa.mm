@@ -23,7 +23,7 @@ static int fallos;
 @end
 @interface Vista (Extra) <Saluda> @end
 @implementation Vista (Extra) - (NSString*)saludo { return @"hola"; } @end
-// En funciones separadas: GCC 15 se cierra si una sola mezcla @try con try (objc_eh_runtime_type), porque el entorno antiguo usa setjmp.
+// @try y try van en funciones separadas: mezclados compilan, pero no se han probado en el G5 (el entorno antiguo usa setjmp).
 static int excepcion_objc(){ int n=0; @try{ [NSException raise:@"MiExcepcion" format:@"num %d",7]; }@catch(NSException *e){ n=[[e name] isEqualToString:@"MiExcepcion"]; }@finally{ n+=10; } return n; }
 static void lanza(int k){ @try{ if(k) [NSException raise:@"Dentro" format:@"%d",k]; }@finally{ if(k>1) [NSException raise:@"Finally" format:@"x"]; } }
 static int objc_anidada(){ volatile int n=0; for(int k=0;k<1000;k++){ @try{ @try{ lanza(k%3); n+=1; }@catch(NSException *e){ if(k%3==2&&[[e name] isEqualToString:@"Finally"]) n+=10; @throw; } }@catch(id e){ n+=100; } } return n; }  // 334*1 + 666*100 + 333*10

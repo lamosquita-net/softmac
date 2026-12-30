@@ -3,21 +3,26 @@
 Compila **y enlaza** en la MacPro7,1 (macOS 15, x86_64) para `powerpc-apple-darwin9` (Leopard 10.5, 32 bits). No instala nada en
 el sistema. El plan está en [`FlyWeb/docs/g5-plan.md`](../../FlyWeb/docs/g5-plan.md).
 
-**Estado (30-12-2026).** La cadena está completa y `montar.sh` la rehace desde cero (comprobado en una carpeta vacía, solo con las
-descargas y el SDK ya puestos). En el G5 (Leopard 10.5.9):
+**Estado (30-12-2026).** La cadena está completa y `montar.sh` la rehace desde cero (comprobado en una
+carpeta vacía, solo con las descargas y el SDK puestos; el último cambio, el de las rutas, con el paso `gcc` repetido entero). En el G5 (Leopard 10.5.9):
 
 | Prueba | GCC 15 | clang 23 |
 |---|---|---|
 | 0. C, Objective-C y 117 MB con 900.000 llamadas ([`lote1-g5.txt`](resultados/lote1-g5.txt)) | — | Bien |
-| 1. C++20: excepciones, hilos, variables por hilo, atómicos de 64 bits | @1G@ | @1C@ |
-| 2. Ventana Cocoa con el entorno Objective-C antiguo, mezclada con C++20 | @2G@ | @2C@ |
-| 3. 117 MB con saltos y excepciones de punta a punta | @3G@ | @3C@ |
+| 1. C++20: excepciones, hilos, variables por hilo, atómicos de 64 bits | Bien | Bien |
+| 2. Ventana Cocoa con el entorno Objective-C antiguo, mezclada con C++20 | Bien | Bien |
+| 3. 117 MB con saltos y excepciones de punta a punta | Bien | Bien |
+
+Los programas que pasaron en el G5 son de antes de quitar las rutas locales; con el guion definitivo salen las mismas instrucciones.
+Salida completa de las pruebas 1 a 3: [`lote4-g5.txt`](resultados/lote4-g5.txt), sin quejas de `malloc`. Como control, la prueba 1 con la
+biblioteca sin arreglar falla ([`control-g5.txt`](resultados/control-g5.txt)). La ventana la comprueba el propio programa (visible y con sus
+colores en su sitio); no hay captura.
 
 | Pieza | Origen y versión | Licencia | Estado en la 7,1 |
 |---|---|---|---|
 | Enlazador, ensamblador, `ar`, `lipo`, `otool` | `iains/darwin-xtools` 0.7.0r1 (`7e5dec82`): ld64-236.3 y cctools-855 | APSL 2.0 y otras; solo herramienta | Compila; ppc y ppc64 |
-| clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) + 2 nuestros (`parches/`) | Apache 2.0 con excepción | Compila, 12 min; solo ppc |
-| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila; ppc y ppc64 (ppc64 sin probar en el G5) |
+| clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) + 3 nuestros (`parches/`) | Apache 2.0 con excepción | Compila, 12 min; solo ppc |
+| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila, con dos retoques (`parches/gcc-retoques.py`); ppc y ppc64 (ppc64 sin probar en el G5) |
 | SDK 10.5 | Xcode 3.1.4 del G5, lo copia codeG5. **Nunca al repositorio** | Apple | Copiado, 11.976 entradas; se apartan sus dos enlaces absolutos |
 | GMP 6.2.1, MPFR 4.1.0, MPC 1.2.1 | gcc.gnu.org, con el sha512 de `contrib/prerequisites.sha512` | LGPL 3 (GMP también GPL 2); solo para compilar GCC | Compiladas dentro de GCC |
 
@@ -26,7 +31,7 @@ La rama que GitHub muestra por defecto en darwin-xtools (2.2.4) no es la buena: 
 ## Uso
 - `./montar.sh` lo hace todo en `$G5` (por defecto `~/proyectos/softmac/temp/g5-cadena`); `./montar.sh xtools llvm` repite pasos sueltos.
   Las descargas van con versión y suma fijas. El SDK hay que dejarlo antes en `$G5/sdk/MacOSX10.5.sdk`.
-- Desde cero, con 24 procesos y `nice 19`: 33 min (clang 12, GCC con sus bibliotecas 19). Descargas, 0,4 GB; todo, 9,7 GB; lo instalado, 0,7 GB.
+- Desde cero, con 24 procesos y `nice 19`: 31 min (clang 12, GCC con sus bibliotecas 17). Descargas, 0,4 GB; todo, 9,7 GB; lo instalado, 0,7 GB.
 - `ppc-clang` y `ppc-clang++` compilan (`-c`). Para enlazar, siempre el `g++` de la cadena, aunque el código sea de clang:
 
 ```
@@ -67,8 +72,18 @@ contrasta con el `.s`):
   `-fobjc-runtime=macosx-fragile-10.5`; `ppc-clang` ya lo pone.
 - **`dsymutil` no leía binarios `ppc7400` ni `ppc970`**, y GCC lo llama al configurar sus bibliotecas («C compiler cannot create
   executables»). `parches/llvm-23-macho-subtipos-ppc.patch`. En ppc64 no puede: `dsymutil-g5` avisa y sigue.
-- **GCC se cerraba con cualquier `catch` de C++ en un `.mm`** (`objc_eh_runtime_type`) con el entorno antiguo. Lo corrige `montar.sh` en
-  `paso_gcc`, sin copiar código GPL aquí. Queda sin probar mezclar `@try` y `try` en una misma función: mejor en funciones aparte.
+- **GCC se cerraba con cualquier `catch` de C++ en un `.mm`** (`objc_eh_runtime_type`) con el entorno antiguo. Lo corrige
+  `parches/gcc-retoques.py`, que edita la copia descargada para no traer código GPL aquí.
+- **Las variables `thread_local` con destructor corrompían memoria al morir cada hilo**, con los dos compiladores, porque la biblioteca
+  es la misma. GCC guarda esas variables con una clave de hilo, y Leopard limpia las claves en orden: la memoria se liberaba antes de
+  llamar a los destructores (`malloc: *** Non-aligned pointer being freed`). Ahora se libera dos vueltas después (`gcc-retoques.py`).
+  El programa podía acabar «bien» y con la memoria dañada: en las salidas del G5 hay que buscar siempre `malloc: ***`.
+- **Un programa de clang moría en el primer `@try`**: clang reservaba 18 enteros para `setjmp` y PowerPC de 32 bits necesita 192.
+  `parches/llvm-23-objc-setjmp-ppc.patch`.
+- Mezclar `@try` y `try` en una misma función ya compila con los dos, pero **no se ha ejecutado en el G5**: mejor en funciones aparte.
+- **La ruta de esta máquina, con el nombre del usuario, quedaba dentro de cada programa.** La metía libstdc++; `montar.sh` la quita con
+  `-ffile-prefix-map`. El enlazador también la apunta en los símbolos de depuración: **todo lo que se publique tiene que pasar antes por
+  `powerpc-apple-darwin9-strip`**. Comprobado con `grep -a` en las seis pruebas. `strings -a` no enseña esas rutas: no sirve para esto.
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - Las herramientas de PowerPC no pueden ir en el PATH sin prefijo: tapan `ar` y `ranlib` del Mac y rompen GCC.
 

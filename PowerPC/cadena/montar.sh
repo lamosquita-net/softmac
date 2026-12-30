@@ -112,11 +112,14 @@ paso_gcc() { # C, C++, Objective-C y Objective-C++; ppc por defecto y ppc64 como
   python3 -I "$AQUI/parches/gcc-retoques.py" "$G5/fuentes/gcc-15-1cd019ef"
   mkdir -p "$G5/obra/gcc"; cd "$G5/obra/gcc"
   export PATH="$CADENA/bin:$PATH"
+  # Sin esto, libstdc++ mete la ruta de esta máquina (con el nombre del usuario) dentro de cada programa.
+  local LIMPIA="-g -O2 -ffile-prefix-map=$G5=."
   [ -f Makefile ] || $LENTO "$G5/fuentes/gcc-15-1cd019ef/configure" --prefix="$CADENA" --target=powerpc-apple-darwin9 \
     --with-sysroot="$SDK" --with-as="$CADENA/bin/powerpc-apple-darwin9-as" --with-ld="$CADENA/bin/powerpc-apple-darwin9-ld" \
     --enable-languages=c,c++,objc,obj-c++ --disable-nls --disable-bootstrap --without-isl --without-zstd \
     --disable-libsanitizer --disable-libgomp --disable-libitm --disable-libssp --disable-libquadmath \
-    --enable-checking=release --with-pkgversion="FlyWeb G5"
+    --enable-checking=release --with-pkgversion="FlyWeb G5" \
+    CFLAGS_FOR_TARGET="$LIMPIA" CXXFLAGS_FOR_TARGET="$LIMPIA"
   $LENTO make -j "$JOBS"
   $LENTO make install
 }

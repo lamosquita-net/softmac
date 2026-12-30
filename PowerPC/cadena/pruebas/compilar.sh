@@ -23,9 +23,9 @@ for k in gcc clang; do
   m=$S/2-cocoa-$k.app/Contents; mkdir -p "$m/MacOS"; mv "$S/2-cocoa-$k" "$m/MacOS/2-cocoa"
   printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleExecutable</key><string>2-cocoa</string><key>CFBundleIdentifier</key><string>net.lamosquita.g5.prueba2</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><string>1</string></dict></plist>\n' > "$m/Info.plist"
 done
-cat > "$S/lote3.sh" <<'L'
+cat > "$S/lote.sh" <<'L'
 #!/bin/bash
-# G5-CADENA, lote 3. Solo ejecuta los programas de esta carpeta. La prueba 2 enseña una ventana 4 s: hace falta la sesión gráfica abierta.
-cd "$(dirname "$0")"; { date; sw_vers; for p in 1-cpp20-* 2-cocoa-*.app/Contents/MacOS/2-cocoa 3-grande-*; do echo "== $p"; md5 -q "$p"; /usr/bin/time "./$p"; echo "salida=$?"; done; } > salida-lote3.txt 2>&1; grep -E '^==|RESULTADO|FALLO|salida=|malloc: \*\*\*|terminated' salida-lote3.txt; echo "quejas de malloc: $(grep -c 'malloc: \*\*\*' salida-lote3.txt)"
+# G5-CADENA. Solo ejecuta los programas de esta carpeta. La prueba 2 enseña una ventana 4 s: hace falta la sesión gráfica abierta.
+cd "$(dirname "$0")"; { date; sw_vers; for p in 1-cpp20-* 2-cocoa-*.app/Contents/MacOS/2-cocoa 3-grande-*; do echo "== $p"; md5 -q "$p"; /usr/bin/time "./$p"; echo "salida=$?"; done; } > salida-lote.txt 2>&1; grep -E '^==|RESULTADO|FALLO|salida=|malloc: \*\*\*|terminated' salida-lote.txt; echo "quejas de malloc: $(grep -c 'malloc: \*\*\*' salida-lote.txt)"
 L
-chmod +x "$S/lote3.sh"; ls -l "$S"
+chmod +x "$S/lote.sh"; ls -l "$S"
