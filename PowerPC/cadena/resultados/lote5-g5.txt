@@ -1,9 +1,9 @@
-Wed Dec 30 13:25:02 CET 2026
+Wed Dec 30 14:18:08 CET 2026
 ProductName:	Mac OS X
 ProductVersion:	10.5.9
 BuildVersion:	9L31b
 == 1-cpp20-clang
-4f2b379efc1c8bd40aeebd8caba1f34c
+c8d68c00c3b7822f9e1f7adef562ffc0
 sizeof(void*)=4 sizeof(bool)=4 __cplusplus=202002 compilador=Clang 23.1.8
 BIEN  std::endian::native==std::endian::big
 BIEN  std::bit_cast<unsigned>(1.0f)==0x3f800000u
@@ -33,10 +33,10 @@ BIEN  vivos==antes
 BIEN  por_clave==200
 BIEN  std::this_thread::get_id()!=std::thread::id()
 RESULTADO 1-cpp20: BIEN (0 fallos)
-        2.00 real         0.62 user         2.06 sys
+        1.95 real         0.64 user         2.00 sys
 salida=0
 == 1-cpp20-gcc
-c91a72eda59a950d377b36db91497b05
+c8b66a8ce02c48cc7c6ceb1d2084c527
 sizeof(void*)=4 sizeof(bool)=4 __cplusplus=202002 compilador=15.3.0
 BIEN  std::endian::native==std::endian::big
 BIEN  std::bit_cast<unsigned>(1.0f)==0x3f800000u
@@ -66,10 +66,10 @@ BIEN  vivos==antes
 BIEN  por_clave==200
 BIEN  std::this_thread::get_id()!=std::thread::id()
 RESULTADO 1-cpp20: BIEN (0 fallos)
-        1.97 real         0.67 user         2.03 sys
+        2.04 real         0.68 user         2.11 sys
 salida=0
 == 2-cocoa-clang.app/Contents/MacOS/2-cocoa
-17c656f174d13950d87d40ab5f88a244
+11d0a2ff40b7046d46a536f95d0a7c27
 sizeof(void*)=4 AppKit 949.5
 BIEN  objc_getClass("Vista")!=nil
 BIEN  [ventana isVisible]
@@ -88,7 +88,7 @@ RESULTADO 2-cocoa: BIEN (0 fallos)
         4.47 real         0.17 user         0.09 sys
 salida=0
 == 2-cocoa-gcc.app/Contents/MacOS/2-cocoa
-46ee3235aa4f409f71cba15c38eebf8f
+17d9dc15c61ed599fbff41ef4799ff0b
 sizeof(void*)=4 AppKit 949.5
 BIEN  objc_getClass("Vista")!=nil
 BIEN  [ventana isVisible]
@@ -104,12 +104,12 @@ BIEN  excepcion_cpp()==1
 BIEN  v.size()==1000&&v[999]=="999"
 BIEN  r.size.width==400
 RESULTADO 2-cocoa: BIEN (0 fallos)
-        4.32 real         0.17 user         0.09 sys
+        4.31 real         0.17 user         0.09 sys
 salida=0
 == 3-grande-clang
-a174e175ba0d048ea19754b1a6b2e687
+f203dd65bc61379624b58336fe0accd9
 distancia entre la función cercana y la lejana: 117.1 MB
-BIEN  900000 llamadas, total 829355cf, esperado 829355cf, 0.811 s
+BIEN  900000 llamadas, total 829355cf, esperado 829355cf, 0.809 s
 lejos llamó a cerca y volvió
 capturada: lanzada lejos con 5
 BIEN  excepción de punta a punta 0
@@ -119,14 +119,14 @@ RESULTADO 3-grande: BIEN (0 fallos)
         0.92 real         0.48 user         0.38 sys
 salida=0
 == 3-grande-gcc
-fd1427a6f4d62cd2a6dafdc2b1994278
+726533854abc75082dde647c1604c7e7
 distancia entre la función cercana y la lejana: 117.1 MB
-BIEN  900000 llamadas, total 829355cf, esperado 829355cf, 0.803 s
+BIEN  900000 llamadas, total 829355cf, esperado 829355cf, 0.809 s
 lejos llamó a cerca y volvió
 capturada: lanzada lejos con 5
 BIEN  excepción de punta a punta 0
 capturada: de lejos a cerca
 BIEN  excepción de punta a punta 1
 RESULTADO 3-grande: BIEN (0 fallos)
-        0.90 real         0.48 user         0.37 sys
+        0.92 real         0.48 user         0.38 sys
 salida=0

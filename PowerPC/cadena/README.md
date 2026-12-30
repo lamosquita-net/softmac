@@ -13,8 +13,8 @@ carpeta vacía, solo con las descargas y el SDK puestos; el último cambio, el d
 | 2. Ventana Cocoa con el entorno Objective-C antiguo, mezclada con C++20 | Bien | Bien |
 | 3. 117 MB con saltos y excepciones de punta a punta | Bien | Bien |
 
-Los programas que pasaron en el G5 son de antes de quitar las rutas locales; con el guion definitivo salen las mismas instrucciones.
-Salida completa de las pruebas 1 a 3: [`lote4-g5.txt`](resultados/lote4-g5.txt), sin quejas de `malloc`. Como control, la prueba 1 con la
+Los programas ejecutados en el G5 son los que produce el guion definitivo.
+Salida completa de las pruebas 1 a 3: [`lote5-g5.txt`](resultados/lote5-g5.txt), sin quejas de `malloc`. Como control, la prueba 1 con la
 biblioteca sin arreglar falla ([`control-g5.txt`](resultados/control-g5.txt)). La ventana la comprueba el propio programa (visible y con sus
 colores en su sitio); no hay captura.
 
@@ -36,7 +36,8 @@ La rama que GitHub muestra por defecto en darwin-xtools (2.2.4) no es la buena: 
 
 ```
 ppc-clang++ -std=c++20 -O2 -c a.cc -o a.o
-powerpc-apple-darwin9-g++ -mmacosx-version-min=10.5 -o a a.o -static-libstdc++ -static-libgcc -Wl,-exported_symbols_list,exporta.txt
+powerpc-apple-darwin9-g++ -mmacosx-version-min=10.5 -o a a.o -nodefaultrpaths -static-libstdc++ -static-libgcc -Wl,-exported_symbols_list,exporta.txt
+powerpc-apple-darwin9-strip -S a
 ```
 
 - `pruebas/compilar.sh carpeta` deja las pruebas y el guion que las ejecuta en el G5.
@@ -82,8 +83,10 @@ contrasta con el `.s`):
   `parches/llvm-23-objc-setjmp-ppc.patch`.
 - Mezclar `@try` y `try` en una misma función ya compila con los dos, pero **no se ha ejecutado en el G5**: mejor en funciones aparte.
 - **La ruta de esta máquina, con el nombre del usuario, quedaba dentro de cada programa.** La metía libstdc++; `montar.sh` la quita con
-  `-ffile-prefix-map`. El enlazador también la apunta en los símbolos de depuración: **todo lo que se publique tiene que pasar antes por
-  `powerpc-apple-darwin9-strip`**. Comprobado con `grep -a` en las seis pruebas. `strings -a` no enseña esas rutas: no sirve para esto.
+  `-ffile-prefix-map`. Quedan dos sitios más, que dependen de cómo se enlace: las rutas de búsqueda que añade GCC (`LC_RPATH`), que se
+  evitan con `-nodefaultrpaths`, y los símbolos de depuración, que se quitan con `powerpc-apple-darwin9-strip -S`. **Todo lo que se
+  publique necesita las dos cosas.** `pruebas/compilar.sh` las usa y falla si queda alguna ruta. Se busca con `grep -a`; `strings -a` no
+  enseña todas.
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - Las herramientas de PowerPC no pueden ir en el PATH sin prefijo: tapan `ar` y `ranlib` del Mac y rompen GCC.
 
