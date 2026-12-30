@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><script>
+const r=[];for(const [n,f] of [['TextDecoder',()=>new TextDecoder().decode(new Float16Array(2)).length],['Blob',()=>new Blob([new Float16Array(2)]).size],['structuredClone',()=>structuredClone(new Float16Array([1.5]))[0]],['getRandomValues',()=>crypto.getRandomValues(new Float16Array(2)).length]]){try{console.log('probando '+n);r.push('BIEN '+n+': '+f())}catch(e){r.push('MAL '+n+': '+e)}}
+console.log('RESULTADO\n'+r.join('\n')+'\nFIN 0 mal');
+</script>

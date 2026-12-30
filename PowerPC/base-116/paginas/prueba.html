@@ -1,0 +1,37 @@
+<!doctype html><meta charset=utf-8><title>G5-BASE</title><body><pre id=r></pre><script>
+// Cada prueba acaba en BIEN/MAL; la última línea dice FIN. content_shell --run-web-tests no hace falta: --dump-dom.
+const L=[]; const pon=(n,ok,d='')=>{L.push((ok?'BIEN ':'MAL ')+n+(d?': '+d:'')); r.textContent=L.join('\n')};
+const caso=async(n,f)=>{try{const d=await Promise.race([f(),new Promise((_,x)=>setTimeout(()=>x('sin respuesta en 8 s'),8000))]);pon(n,true,String(d??''))}catch(e){pon(n,false,String(e&&e.stack||e))}};
+const di=(c,m)=>{if(!c)throw new Error(m)};
+const dibuja=(gl,v2)=>{const s=(t,c)=>{const o=gl.createShader(t);gl.shaderSource(o,c);gl.compileShader(o);di(gl.getShaderParameter(o,gl.COMPILE_STATUS),gl.getShaderInfoLog(o));return o};
+ const p=gl.createProgram();gl.attachShader(p,s(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'));gl.attachShader(p,s(gl.FRAGMENT_SHADER,'precision mediump float;uniform vec4 c;uniform mat4 m;void main(){gl_FragColor=m*c;}'));gl.linkProgram(p);di(gl.getProgramParameter(p,gl.LINK_STATUS),'enlace');gl.useProgram(p);
+ const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);
+ // Sobrecargas de WebGL: bufferData, bufferSubData, texImage2D, uniform*v (las que tiraban la 2.3.0).
+ gl.bufferData(gl.ARRAY_BUFFER,64,gl.STATIC_DRAW);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array([-1,-1]));
+ if(v2)gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([9,9,-1,-1,3,-1,-1,3]),gl.STATIC_DRAW,2,6);
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,2,2,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(16));gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,document.createElement('canvas'));
+ const c=gl.getUniformLocation(p,'c'),m=gl.getUniformLocation(p,'m');const I=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+ gl.enableVertexAttribArray(0);gl.vertexAttribPointer(gl.getAttribLocation(p,'a'),2,gl.FLOAT,false,0,0);
+ for(let i=0;i<20000;i++){gl.uniform4fv(c,i&1?[0,1,0,1]:new Float32Array([0,1,0,1]));gl.uniformMatrix4fv(m,false,I);if(v2&&!(i%100))gl.uniform4fv(c,new Float32Array([5,0,1,0,1]),1,4)}
+ gl.drawArrays(gl.TRIANGLES,0,3);const px=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);di(px[1]==255&&px[0]==0,'pixel '+px);di(!gl.getError(),'error GL');return gl.getParameter(gl.VERSION)};
+const fib=new Uint8Array([0,97,115,109,1,0,0,0,1,6,1,96,1,127,1,127,3,2,1,0,7,7,1,3,102,105,98,0,0,10,30,1,28,0,32,0,65,2,72,4,127,32,0,5,32,0,65,1,107,16,0,32,0,65,2,107,16,0,106,11,11]);
+const obrero=(src,o)=>{const w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})),o);return new Promise((s,x)=>{w.onmessage=e=>{s(e.data);w.terminate()};w.onerror=e=>x(e.message||'error del worker')})};
+(async()=>{
+ await caso('javascript',()=>{let s=0;for(let i=0;i<3e7;i++)s=(s+i*3)|0;class A{#x=1;get x(){return this.#x}};di(new A().x==1);return s+' '+navigator.userAgent.match(/Chrome\/[\d.]+/)});
+ await caso('webgl1',()=>dibuja(document.createElement('canvas').getContext('webgl'),false));
+ await caso('webgl2',()=>dibuja(document.createElement('canvas').getContext('webgl2'),true));
+ await caso('wasm síncrono',()=>{const i=new WebAssembly.Instance(new WebAssembly.Module(fib));di(i.exports.fib(25)==75025,'fib');return 'fib(25)'});
+ await caso('wasm streaming',async()=>{const x=await WebAssembly.instantiateStreaming(new Response(fib,{headers:{'content-type':'application/wasm'}}));di(x.instance.exports.fib(20)==6765);return 'fib(20)'});
+ await caso('worker',()=>obrero('let a=[];for(let i=0;i<2e5;i++)a.push({i});postMessage("objetos "+a.length)'));
+ await caso('worker módulo con wasm',()=>obrero(`const i=await WebAssembly.instantiate(new Uint8Array([${fib}]));postMessage(i.instance.exports.fib(20))`,{type:'module'}));
+ await caso('60 workers que nacen y mueren',async()=>{for(let k=0;k<6;k++)await Promise.all(Array.from({length:10},()=>obrero('postMessage(new Array(1e5).fill({}).length)')));return 60});
+ await caso('worker con OffscreenCanvas',()=>obrero('const g=new OffscreenCanvas(8,8).getContext("webgl");g.clearColor(0,1,0,1);g.clear(g.COLOR_BUFFER_BIT);const p=new Uint8Array(4);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,p);postMessage(p.join())'));
+ await caso('audioworklet',async()=>{const a=new OfflineAudioContext(1,4410,44100);await a.audioWorklet.addModule(URL.createObjectURL(new Blob(['registerProcessor("p",class extends AudioWorkletProcessor{process(i,o){o[0][0].fill(.5);return true}})'],{type:'text/javascript'})));new AudioWorkletNode(a,'p').connect(a.destination);const b=await a.startRendering();di(b.getChannelData(0)[4000]==.5);return 'ok'});
+ await caso('fetch, streams y texto',async()=>{const t=await new Response(new Blob(['ñandú €😀'.repeat(5000)])).text();di(t.length==45000,'largo '+t.length);const s=new Response('abc').body.pipeThrough(new CompressionStream('gzip'));di((await new Response(s).arrayBuffer()).byteLength>10);return 'ok'});
+ await caso('structuredClone, WeakRef y Float16Array',()=>{const c=structuredClone({m:new Map([[1,new Date(0)]]),b:new Uint8Array(4)});di(c.m.get(1).getTime()==0);new WeakRef({});return 'Float16Array '+typeof Float16Array});
+ await caso('DOM con recolección',()=>{for(let k=0;k<60;k++){const d=document.createElement('div');d.innerHTML='<p><b>x</b></p>'.repeat(500);document.body.append(d);d.querySelectorAll('b').forEach(e=>e.onclick=()=>d);d.remove()}return 'ok'});
+ await caso('iframe',()=>new Promise(s=>{const f=document.createElement('iframe');f.srcdoc='<script>parent.postMessage("hola","*")<\/script>';addEventListener('message',e=>s(e.data));document.body.append(f)}));
+ await caso('indexedDB',()=>new Promise((s,x)=>{const q=indexedDB.open('p',1);q.onupgradeneeded=()=>q.result.createObjectStore('o');q.onerror=()=>x(q.error);q.onsuccess=()=>{const t=q.result.transaction('o','readwrite').objectStore('o');t.put({a:1},1);t.get(1).onsuccess=e=>s(e.target.result.a)}}));
+ L.push('FIN '+L.filter(x=>x.startsWith('MAL')).length+' mal');r.textContent=L.join('\n');console.log('RESULTADO\n'+r.textContent);document.title='FIN';
+})();
+</script>

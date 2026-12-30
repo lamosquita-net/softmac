@@ -1,0 +1,24 @@
+# content_shell de FlyWeb 1.15.2 para Intel, sin símbolos. Como el «Static» de build.sh, sin //brave entero (gn --root-target).
+target_cpu = "x64"
+is_debug = false
+is_component_build = false
+is_official_build = false
+dcheck_always_on = false
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+enable_dsyms = false
+chrome_pgo_phase = 0
+enable_nacl = false
+enable_rust = true
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+enable_widevine = false
+disable_fieldtrial_testing_config = true
+v8_deprecation_warnings = false
+v8_imminent_deprecation_warnings = false
+enable_brave_page_graph = true
+enable_brave_page_graph_webapi_probes = false
+# gn lee ficheros de Brave que nombran Rust; nada de content_shell lo compila (si pasara, fallaría por no existir).
+rust_sysroot_absolute = "/no-hay-rust"
+rustc_version = "ninguna"
