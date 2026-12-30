@@ -24,10 +24,15 @@ for k in gcc clang; do
   m=$S/2-cocoa-$k.app/Contents; mkdir -p "$m/MacOS"; mv "$S/2-cocoa-$k" "$m/MacOS/2-cocoa"
   printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleExecutable</key><string>2-cocoa</string><key>CFBundleIdentifier</key><string>net.lamosquita.g5.prueba2</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><string>1</string></dict></plist>\n' > "$m/Info.plist"
 done
+# Prueba 4 (solo GCC): direcciones que perdían su parte alta con -mcpu=970. Se mira el ensamblador y además se ejecuta.
+"$T-gcc" -mmacosx-version-min=10.5 -O2 -mcpu=970 -S "$P/4-direcciones.c" -o "$O/4.s"
+awk '/^[^\t ]/{split("",c)} /lo16\(/{r=$0; sub(/.*\(/,"",r); sub(/\).*/,"",r); if(r in c){print "FALLO: dirección sin parte alta:" $0; m=1}}
+  {split($2,a,","); delete c[a[1]]} $1=="li"&&a[2]=="0"{c[a[1]]=1} END{exit m}' "$O/4.s"
+"$T-gcc" -mmacosx-version-min=10.5 -nodefaultrpaths -static-libgcc -o "$S/4-direcciones-gcc" "$O/4.s"; "$T-strip" -S "$S/4-direcciones-gcc"
 cat > "$S/lote.sh" <<'L'
 #!/bin/bash
 # G5-CADENA. Solo ejecuta los programas de esta carpeta. La prueba 2 enseña una ventana 4 s: hace falta la sesión gráfica abierta.
-cd "$(dirname "$0")"; { date; sw_vers; for p in 1-cpp20-* 2-cocoa-*.app/Contents/MacOS/2-cocoa 3-grande-*; do echo "== $p"; md5 -q "$p"; /usr/bin/time "./$p"; echo "salida=$?"; done; } > salida-lote.txt 2>&1; grep -E '^==|RESULTADO|FALLO|salida=|malloc: \*\*\*|terminated' salida-lote.txt; echo "quejas de malloc: $(grep -c 'malloc: \*\*\*' salida-lote.txt)"
+cd "$(dirname "$0")"; { date; sw_vers; for p in 1-cpp20-* 2-cocoa-*.app/Contents/MacOS/2-cocoa 3-grande-* 4-*; do echo "== $p"; md5 -q "$p"; /usr/bin/time "./$p"; echo "salida=$?"; done; } > salida-lote.txt 2>&1; grep -E '^==|RESULTADO|FALLO|salida=|malloc: \*\*\*|terminated' salida-lote.txt; echo "quejas de malloc: $(grep -c 'malloc: \*\*\*' salida-lote.txt)"
 L
 chmod +x "$S/lote.sh"; ls -l "$S"
 if LC_ALL=C grep -a -r -l "$HOME" "$S"; then echo "FALLO: esos ficheros llevan rutas de esta máquina"; exit 1; fi
