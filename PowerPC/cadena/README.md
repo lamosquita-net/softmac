@@ -22,7 +22,7 @@ colores en su sitio); no hay captura.
 |---|---|---|---|
 | Enlazador, ensamblador, `ar`, `lipo`, `otool` | `iains/darwin-xtools` 0.7.0r1 (`7e5dec82`): ld64-236.3 y cctools-855 | APSL 2.0 y otras; solo herramienta | Compila; ppc y ppc64 |
 | clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) + 3 nuestros (`parches/`) | Apache 2.0 con excepción | Compila, 12 min; solo ppc |
-| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila, con dos retoques (`parches/gcc-retoques.py`); ppc y ppc64 (ppc64 sin probar en el G5) |
+| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila, con tres retoques (`parches/gcc-retoques.py`); ppc y ppc64 (ppc64 sin probar en el G5) |
 | SDK 10.5 | Xcode 3.1.4 del G5, lo copia codeG5. **Nunca al repositorio** | Apple | Copiado, 11.976 entradas; se apartan sus dos enlaces absolutos |
 | GMP 6.2.1, MPFR 4.1.0, MPC 1.2.1 | gcc.gnu.org, con el sha512 de `contrib/prerequisites.sha512` | LGPL 3 (GMP también GPL 2); solo para compilar GCC | Compiladas dentro de GCC |
 
@@ -90,6 +90,12 @@ contrasta con el `.s`):
 - **`std::isnan`, `std::isinf`, `std::signbit` y compañía no compilaban con C++11 ni posteriores.** Lo encontró G5-V8. `dsymutil` se caía en
   una prueba de configure (recursión infinita del enlazador paralelo, el de serie en LLVM 23) y GCC lo tomaba por un «no». `dsymutil-g5`
   usa el clásico, y `montar.sh` para si alguna herramienta se cae al configurar GCC.
+- **Con `-mcpu=970` (o `G5`) en 32 bits, GCC leía algunas constantes de una dirección equivocada**, sin avisar (`li r9,0` donde tocaba
+  `addis r9,r31,ha16(…)`). Lo encontró G5-V8. Esa opción activa `-mpowerpc64`, y entonces una llamada estropea la mitad alta de r14-r31;
+  el pase PRE lo contaba en una de sus dos cuentas y en la otra no. Es el [PR97497](https://gcc.gnu.org/PR97497) de GCC, corregido en su rama
+  principal (`4a56ba8c8ec2`) y no en la 15.3. Ese arreglo no cubre las llamadas a funciones `const`; el nuestro (`gcc-retoques.py`), sí.
+  En 3.000 programas al azar, con `-O2` y `-O3`: antes fallaban unos 90; ahora ninguno. Sin esa opción, y en 64 bits, el código que genera
+  es idéntico al de antes. `pruebas/4-direcciones.c` lo vigila y `compilar.sh` falla si vuelve. Con una cadena sin este arreglo: `-fno-gcse`.
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - Las herramientas de PowerPC no pueden ir en el PATH sin prefijo: tapan `ar` y `ranlib` del Mac y rompen GCC.
 

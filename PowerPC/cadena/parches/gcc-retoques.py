@@ -35,3 +35,42 @@ cambia("libgcc/emutls.c","vueltas",[
  "  pointer size = arr->size;\n  pointer i;\n\n  if (arr->vueltas < 2)\n    {\n      arr->vueltas++;\n      __gthread_setspecific (emutls_key, ptr);\n      return;\n    }\n",1),
 ("calloc (size + 1, sizeof (void *))","calloc (size + 2, sizeof (void *))",1),
 ("(size + 1) * sizeof (void *)","(size + 2) * sizeof (void *)",1)])
+
+# 3. Con -mcpu=970 en 32 bits (que activa -mpowerpc64) una llamada estropea la mitad alta de r14-r31. El pase PRE lo tenía en cuenta
+#    en una de sus dos cuentas y en la otra no, y perdía la parte alta de algunas direcciones: «li r9,0» en vez de «addis r9,r31,ha16(…)».
+#    Es el PR97497 de GCC, corregido en su rama principal (4a56ba8c8ec2) pero no en la 15.3.
+cambia("gcc/gcse-common.cc","function-abi.h",[
+('#include "df.h"\n','#include "df.h"\n#include "regs.h"\n#include "function-abi.h"\n',1),
+("	    bitmap_clear_bit (bmap[DF_REF_BB (def)->index], indx);\n	}\n",
+"""	    bitmap_clear_bit (bmap[DF_REF_BB (def)->index], indx);
+
+	  bool a_medias = false;
+	  if (HARD_REGISTER_P (x))
+	    for (int k = 0; k < NUM_ABI_IDS && !a_medias; k++)
+	      if (function_abis[k].initialized_p ())
+		a_medias = overlaps_hard_reg_set_p
+		  (function_abis[k].full_and_partial_reg_clobbers ()
+		   & ~function_abis[k].full_reg_clobbers (),
+		   GET_MODE (x), REGNO (x));
+	  if (a_medias)
+	    {
+	      bitmap_iterator bi;
+	      unsigned bb_index;
+	      EXECUTE_IF_SET_IN_BITMAP (blocks_with_calls, 0, bb_index, bi)
+		bitmap_clear_bit (bmap[bb_index], indx);
+	    }
+	}
+""",1)])
+#    El arreglo oficial no cuenta las llamadas a funciones «const» (muchas de matemáticas lo son) y con ellas el fallo seguía. Aquí sí.
+cambia("gcc/gcse.cc","const_calls_too",[(
+"		record_last_reg_set_info (insn, regno);\n\n	      if (! RTL_CONST_OR_PURE_CALL_P (insn)\n",
+"""		record_last_reg_set_info (insn, regno);
+
+	      /* const_calls_too: compute_transp needs these calls too.  */
+	      if (!hard_reg_set_empty_p
+		    (callee_clobbers
+		     & ~insn_callee_abi (insn).full_reg_clobbers ()))
+		bitmap_set_bit (blocks_with_calls, current_bb->index);
+
+	      if (! RTL_CONST_OR_PURE_CALL_P (insn)
+""",1)])
