@@ -3,7 +3,7 @@
 cd "$(dirname "$0")" || exit 1; ulimit -c 0; mkdir -p salida
 if [ ! -f salida/rapido.txt ]; then
   { ./d8 d8-smoke.js; echo "estado=$?"; } > salida/humo.txt 2>&1; tail -3 salida/humo.txt
-  for m in "--no-opt" "" "--always-turbofan" "--jitless"; do for p in typed-arrays-le atomicos-wasm; do
+  for m in "--no-opt" "" "--always-turbofan" "--jitless"; do for p in indices-altos typed-arrays-le atomicos-wasm; do
     [ "$m$p" = "--jitlessatomicos-wasm" ] && continue   # sin JIT no hay WebAssembly
     echo "== $p.js $m"; ./d8 $m $p.js > salida/$p$m.txt 2>&1; echo "estado=$?" >> salida/$p$m.txt; tail -4 salida/$p$m.txt | cut -c1-300
   done; done 2>&1 | tee salida/rapido-parcial.txt

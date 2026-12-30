@@ -118,6 +118,11 @@ WebAssembly se bajan de `storage.googleapis.com/v8-wasm-spec-tests/` con el nomb
 - `parches/darwin-ppc32-0001-opciones-bool-de-4-bytes.patch`: lo de **Darwin en PowerPC de 32 bits**. Ahí `bool` ocupa 4 bytes y el código
   generado lee solo el primero, así que toda opción de V8 que consulta parece apagada. Efecto visible: `Array.from.call(MiClase, …)` y
   `Array.of` no llaman a `MiClase`. El parche 0037 del port arregla lo mismo en otras dos variables. Convendría mandárselo a su autor.
+  Repasados los demás `bool` de C++ que lee el código generado: no queda ninguno más.
+- `-fno-strict-aliasing` en `guiones/g5-gcc.cmake`: V8 lee el mismo dato con tipos distintos y necesita esta opción. Chromium y Node la ponen; el
+  CMake del port, no. Sin ella GCC puede romper `String::SlowAsIntegerIndex`, que convierte texto en índice: `"4294967294"` salía 4. Se vio en el
+  `d8` de comprobación (`i in a` daba `false` desde 2^31); el normal acertaba porque GCC expandía ahí la función. Conviene avisar al autor del port.
+- `parches/comprobacion-0001-verificadores-en-cmake.patch`: opción `V8_COMPROBACION`, apagada, que compila V8 con todas sus comprobaciones internas.
 - `pruebas/pruebas-32bits-ppc.patch`: lo de **32 bits**. Dice al corredor de V8 que `ppc` es de 32 bits, para que salte las pruebas que piden más de 2 GB.
 - No se usa ninguna instrucción específica del 970.
 - El clon de los gemelos pierde un `static_assert` sobre el tamaño del puntero, que no se cumple en una máquina de 64 bits.
