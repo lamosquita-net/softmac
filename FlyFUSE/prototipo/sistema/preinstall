@@ -1,0 +1,8 @@
+#!/bin/sh
+# No se instala con un disco abierto con FlyFUSE: se cambiaría el programa que lo está usando. Avisa y espera a que se expulse; si se cancela, no se instala nada.
+[ "${3:-/}" = / ] || exit 0
+abierto(){ mount | grep -qE '^(/dev/)?disk[0-9s]+(@FlyFUSE:|/).* \(nfs|\(fly(ntfs|ext)[,)]'; }
+n=0; while abierto; do n=$((n+1)); U=$(stat -f %u /dev/console 2>/dev/null)
+ if [ -z "$U" ] || [ "$U" = 0 ] || [ $n -gt 20 ]; then echo "Expulsa antes los discos abiertos con FlyFUSE" >&2; exit 1; fi
+ launchctl asuser "$U" sudo -u "#$U" osascript -e 'display dialog "Hay un disco abierto con FlyFUSE. Expúlsalo en el Finder y pulsa Continuar." with title "FlyFUSE" buttons {"Cancelar", "Continuar"} default button "Continuar" cancel button "Cancelar" with icon caution giving up after 600' >/dev/null 2>&1 || { echo "Instalación cancelada: hay un disco abierto con FlyFUSE" >&2; exit 1; }
+done; exit 0

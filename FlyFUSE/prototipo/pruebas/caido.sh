@@ -1,0 +1,4 @@
+#!/bin/bash
+# Nuestro servidor muere de golpe (KILL) con un fichero a medio copiar. ¿Cuándo da error y cuándo desaparece el volumen? Solo imágenes propias.
+. "$(dirname "$0")/montar.sh"; export FLY=$2 FV_RAPIDO=1; libre "$1"; montar "$1" -w || exit 1; T=$SECONDS; ( while :; do head -c 1000000 /dev/zero; sleep .2; done 2>/dev/null > "$MP/caido-$$"; echo "copia cortada a los $((SECONDS-T)) s" ) & sleep 3; kill -9 $SRV; T=$SECONDS
+( ls "$MP" 2>&1 >/dev/null | tail -1 | cut -c1-60; echo "ls contesta a los $((SECONDS-T)) s" ) & for i in $(seq 200); do mount | grep -q " $MP " || break; sleep .5; done; mount | grep -q " $MP " && { echo "MAL sigue montado"; umount -f "$MP"; } || echo "BIEN expulsado a los $((SECONDS-T)) s"; sleep 3; jobs -r | wc -l; kill $(jobs -p) 2>/dev/null; /usr/local/sbin/e2fsck -fn "$1" | tail -3

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- FSMediaTypes va vacío a propósito: así macOS nunca ofrece un disco a FlyFUSE conectado; solo se monta con una orden explícita. -->
+<plist version="1.0"><dict>
+	<key>CFBundleDevelopmentRegion</key><string>es</string>
+	<key>CFBundleDisplayName</key><string>FlyFUSE ext4</string>
+	<key>CFBundleExecutable</key><string>FlyFUSEEXT</string>
+	<key>CFBundleIdentifier</key><string>net.lamosquita.flyfuse.ext</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleName</key><string>FlyFUSEEXT</string>
+	<key>CFBundlePackageType</key><string>XPC!</string>
+	<key>CFBundleShortVersionString</key><string>0.0</string>
+	<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>LSMinimumSystemVersion</key><string>15.4</string>
+	<key>EXAppExtensionAttributes</key><dict>
+		<key>EXExtensionPointIdentifier</key><string>com.apple.fskit.fsmodule</string>
+		<key>FSActivateOptionSyntax</key><dict><key>shortOptions</key><string>g:m:o:u:</string></dict>
+		<key>FSMediaTypes</key><dict/>
+		<key>FSPersonalities</key><dict><key>EXT</key><dict>
+			<key>FSName</key><string>ext2, ext3 y ext4 (FlyFUSE)</string>
+			<key>FSfileObjectsAreCaseSensitive</key><true/>
+		</dict></dict>
+		<key>FSRequiresSecurityScopedPathURLResources</key><false/>
+		<key>FSShortName</key><string>flyext</string>
+		<key>FSSupportsBlockResources</key><true/>
+		<key>FSSupportsGenericURLResources</key><false/>
+		<key>FSSupportsPathURLs</key><false/>
+		<key>FSSupportsServerURLs</key><false/>
+	</dict>
+</dict></plist>

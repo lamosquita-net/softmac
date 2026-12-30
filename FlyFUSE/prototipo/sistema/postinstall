@@ -1,0 +1,9 @@
+#!/bin/sh
+# Crea los ajustes la primera vez, con todo desactivado: se activa en el panel. Si ya existen, no se tocan.
+D="${3%/}/Library/Application Support/FlyFUSE"; F="$D/ajustes.txt"
+mkdir -p "$D" && chown root:admin "$D" && chmod 755 "$D" || exit 1
+if [ ! -e "$F" ]; then printf '# FlyFUSE: lo cambia su panel en Preferencias (Ajustes) del Sistema\nntfs activo no\nntfs escritura si\next activo no\next escritura si\n' > "$F" || exit 1; chown root:admin "$F"; chmod 664 "$F"; fi
+# storagekitd guarda la lista de formatos desde que arranca: sin esto, los nuestros no salen en la Utilidad de Discos hasta reiniciar. Se le pide que acabe
+# (no se le mata) y macOS lo vuelve a arrancar al usarlo. No, si se está trabajando con un disco: entonces salen al reiniciar.
+if [ "${3:-/}" = / ] && ! pgrep -x 'Disk Utility' >/dev/null && ! pgrep '^(newfs_|fsck_|asr$|diskutil$)' >/dev/null; then /usr/bin/killall -TERM storagekitd 2>/dev/null; fi
+exit 0

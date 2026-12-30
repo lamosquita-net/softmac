@@ -1,0 +1,35 @@
+FlyFUSE 1.0
+
+Abre, copia, formatea, verifica y repara discos de Windows (NTFS) y de Linux
+(ext2, ext3 y ext4) desde el Finder y la Utilidad de Discos.
+
+INSTALAR
+1. Expulsa los discos que tengas abiertos con una versión anterior de FlyFUSE
+   y cierra la Utilidad de Discos.
+2. Abre FlyFUSE-1.0.pkg y elige los formatos que quieras.
+3. Los formatos quedan desactivados. Actívalos en Preferencias (o Ajustes) del
+   Sistema > FlyFUSE.
+4. En macOS 15.4 o posterior, activa también los módulos «FlyFUSE NTFS» y
+   «FlyFUSE ext» en Ajustes del Sistema > General > Ítems de inicio y
+   extensiones > Extensiones del sistema de archivos. Sin ese paso los discos
+   también se abren, pero por el mismo camino que en los sistemas anteriores.
+5. Vuelve a conectar el disco.
+
+Si «NTFS (FlyFUSE)» no sale en la Utilidad de Discos, reinicia el Mac.
+
+FUNCIONA EN
+macOS 10.14 (Mojave) o posterior, con procesador Intel o de Apple. Probado en
+Mojave y en macOS 15 con Intel. En procesadores de Apple (M1 y posteriores) y
+en los sistemas intermedios debería funcionar, pero todavía no lo hemos probado.
+
+ANTES DE USARLO
+Ten siempre copia de lo que haya en los discos y expúlsalos antes de quitarlos.
+
+DESINSTALAR
+Expulsa los discos y escribe en Terminal:
+sudo sh /Library/PreferencePanes/FlyFUSE.prefPane/Contents/Resources/desinstalar.sh
+Lo lleva todo a la Papelera. Después, reinicia.
+
+LICENCIA
+Software libre, GPL 2 o posterior (Licencia.txt). Usa ntfs-3g y e2fsprogs.
+Código: https://github.com/lamosquita-net/softmac/tree/main/FlyFUSE

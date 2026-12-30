@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="1">
+<title>FlyFUSE @V@</title><options customize="always" require-scripts="false" hostArchitectures="x86_64,arm64"/><domains enable_localSystem="true"/>
+<volume-check><allowed-os-versions><os-version min="10.14"/></allowed-os-versions></volume-check><welcome file="leeme.html" mime-type="text/html"/>
+<background file="fondo.png" mime-type="image/png" alignment="bottomleft" scaling="none"/><background-darkAqua file="fondo.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+<choices-outline><line choice="panel"/><line choice="ntfs"/><line choice="ext"/>
+<line choice="app"/><!-- APP-FSKIT -->
+</choices-outline>
+<choice id="panel" title="Panel de FlyFUSE" description="Para activar y desactivar cada formato." start_enabled="false" start_selected="true"><pkg-ref id="net.lamosquita.flyfuse.pkg.panel"/></choice>
+<choice id="ntfs" title="NTFS (Windows)" description="Abrir, formatear, verificar y reparar discos NTFS." start_selected="true"><pkg-ref id="net.lamosquita.flyfuse.pkg.ntfs"/></choice>
+<choice id="ext" title="ext2, ext3 y ext4 (Linux)" description="Abrir, formatear, verificar y reparar discos de Linux." start_selected="true"><pkg-ref id="net.lamosquita.flyfuse.pkg.ext"/></choice>
+<pkg-ref id="net.lamosquita.flyfuse.pkg.panel" version="@V@">panel.pkg</pkg-ref><pkg-ref id="net.lamosquita.flyfuse.pkg.ntfs" version="@V@">ntfs.pkg</pkg-ref><pkg-ref id="net.lamosquita.flyfuse.pkg.ext" version="@V@">ext.pkg</pkg-ref>
+<script>function nuevo(){ return system.compareVersions(system.version.ProductVersion,'15.4')>=0; }</script><!-- APP-FSKIT -->
+<choice id="app" title="Módulos para macOS 15.4 y posteriores" description="La aplicación FlyFUSE, con los módulos que usa el sistema de discos de Apple." start_enabled="false" start_selected="nuevo()" start_visible="nuevo()"><pkg-ref id="net.lamosquita.flyfuse.pkg.app"/></choice><!-- APP-FSKIT -->
+<pkg-ref id="net.lamosquita.flyfuse.pkg.app" version="@V@">app.pkg</pkg-ref><!-- APP-FSKIT -->
+</installer-gui-script>

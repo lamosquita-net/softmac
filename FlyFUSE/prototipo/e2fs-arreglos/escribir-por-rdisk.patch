@@ -1,0 +1,125 @@
+--- e2fsprogs-1.47.4/lib/ext2fs/ext2fsP.h	2026-03-06 18:17:36
++++ ../e2fsprogs-1.47.4/lib/ext2fs/ext2fsP.h	2026-12-30 12:13:46
+@@ -17,9 +17,11 @@
+ 
+ #define EXT2FS_MAX_NESTED_LINKS  8
+ 
++#define BMAP_LATER_ZERO	0x4000	/* FlyFUSE, see bmap.c */
++
+ static inline int ext2fsP_is_disk_device(mode_t mode)
+ {
+-#if defined(__FreeBSD__) || defined(__FreeBSD_kernel__)
++#if defined(__FreeBSD__) || defined(__FreeBSD_kernel__) || defined(__APPLE__)
+ 	return S_ISBLK(mode) || S_ISCHR(mode);
+ #else
+ 	return S_ISBLK(mode);
+--- e2fsprogs-1.47.4/lib/ext2fs/unix_io.c	2026-03-06 18:17:36
++++ ../e2fsprogs-1.47.4/lib/ext2fs/unix_io.c	2026-12-30 11:57:56
+@@ -71,6 +71,9 @@
+ 
+ #undef ALIGN_DEBUG
+ 
++#ifdef __APPLE__
++#include <sys/disk.h>
++#endif
+ #include "ext2_fs.h"
+ #include "ext2fs.h"
+ #include "ext2fsP.h"
+@@ -975,6 +978,17 @@
+ 	 */
+ 	if (!io->align)
+ 		io->align = 512;
++#endif
++
++#if defined(__APPLE__)
++	/* FlyFUSE: /dev/rdiskN only takes whole sectors, but it is many times
++	 * faster than /dev/diskN, which macOS splits into 4 KB requests. */
++	if (S_ISCHR(st.st_mode)) {
++		uint32_t bs = 0;
++
++		if (ioctl(data->dev, DKIOCGETBLOCKSIZE, &bs) == 0 && bs)
++			io->align = bs;
++	}
+ #endif
+ 
+ #if defined(__FreeBSD__) || defined(__FreeBSD_kernel__)
+--- e2fsprogs-1.47.4/lib/ext2fs/bmap.c	2026-03-06 18:17:36
++++ ../e2fsprogs-1.47.4/lib/ext2fs/bmap.c	2026-12-30 12:13:46
+@@ -33,6 +33,8 @@
+ 
+ #define inode_bmap(inode, nr) ((inode)->i_block[(nr)])
+ 
++/* FlyFUSE: BMAP_LATER_ZERO, data block that ext2fs_fallocate() zeroes itself, in large
++ * writes; never passed down for indirect blocks. */
+ static _BMAP_INLINE_ errcode_t block_ind_bmap(ext2_filsys fs, int flags,
+ 					      blk_t ind, char *block_buf,
+ 					      int *blocks_alloc,
+@@ -68,7 +70,13 @@
+ 
+ 	if (!b && (flags & BMAP_ALLOC)) {
+ 		b = nr ? ext2fs_le32_to_cpu(((blk_t *)block_buf)[nr - 1]) : ind;
+-		retval = ext2fs_alloc_block(fs, b,
++		if ((flags & BMAP_LATER_ZERO) && fs->block_map &&
++		    !fs->get_alloc_block && !fs->get_alloc_block2) {
++			retval = ext2fs_new_block(fs, b, 0, &b);
++			if (!retval)
++				ext2fs_block_alloc_stats2(fs, b, +1);
++		} else
++			retval = ext2fs_alloc_block(fs, b,
+ 					    block_buf + fs->blocksize, &b);
+ 		if (retval)
+ 			return retval;
+@@ -101,7 +109,7 @@
+ 
+ 	addr_per_block = (blk_t) fs->blocksize >> 2;
+ 
+-	retval = block_ind_bmap(fs, flags & ~BMAP_SET, dind, block_buf,
++	retval = block_ind_bmap(fs, flags & ~(BMAP_SET | BMAP_LATER_ZERO), dind, block_buf,
+ 				blocks_alloc, nr / addr_per_block, &b);
+ 	if (retval)
+ 		return retval;
+@@ -121,7 +129,7 @@
+ 
+ 	addr_per_block = (blk_t) fs->blocksize >> 2;
+ 
+-	retval = block_dind_bmap(fs, flags & ~BMAP_SET, tind, block_buf,
++	retval = block_dind_bmap(fs, flags & ~(BMAP_SET | BMAP_LATER_ZERO), tind, block_buf,
+ 				 blocks_alloc, nr / addr_per_block, &b);
+ 	if (retval)
+ 		return retval;
+--- e2fsprogs-1.47.4/lib/ext2fs/fallocate.c	2026-03-06 18:17:36
++++ ../e2fsprogs-1.47.4/lib/ext2fs/fallocate.c	2026-12-30 12:14:08
+@@ -17,6 +17,7 @@
+ 
+ #include "ext2_fs.h"
+ #include "ext2fs.h"
++#include "ext2fsP.h"
+ #define min(a, b) ((a) < (b) ? (a) : (b))
+ 
+ #undef DEBUG
+@@ -848,7 +849,10 @@
+ 		if (x)
+ 			continue;
+ 
+-		err = ext2fs_bmap2(fs, ino, inode, NULL, BMAP_ALLOC,
++		/* FlyFUSE: with ZERO_BLOCKS they are zeroed below, together */
++		err = ext2fs_bmap2(fs, ino, inode, NULL, BMAP_ALLOC |
++				   ((flags & EXT2_FALLOCATE_ZERO_BLOCKS) ?
++				    BMAP_LATER_ZERO : 0),
+ 				   blk, 0, &x);
+ 		if (err)
+ 			goto errout;
+@@ -873,7 +877,11 @@
+ 	if (inode == &inode_buf)
+ 		ext2fs_write_inode(fs, ino, inode);
+ errout:
+-	if (zero_len)
+-		ext2fs_zero_blocks2(fs, zero_blk, zero_len, NULL, NULL);
++	if (zero_len) {
++		errcode_t err2 = ext2fs_zero_blocks2(fs, zero_blk, zero_len,
++						     NULL, NULL);
++		if (!err)
++			err = err2;
++	}
+ 	return err;
+ }

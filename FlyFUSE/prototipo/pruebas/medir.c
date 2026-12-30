@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Mide el motor sin Finder ni montaje, sobre una imagen: MB/s y nº de operaciones de disco por tamaño de bloque. */
 #include <stdio.h>
 #include <stdlib.h>

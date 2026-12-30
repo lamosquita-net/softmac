@@ -1,45 +1,75 @@
-# FlyFUSE para Mac Intel
+# FlyFUSE para Mac
 
-Para leer y **escribir** desde el Finder en discos de Windows (**NTFS**) y de Linux (**ext2, ext3 y ext4**), sin instalar macFUSE ni
-extensiones del núcleo.
+Lee y **escribe** discos de Windows (**NTFS**) y de Linux (**ext2, ext3 y ext4**) desde el Finder, y los formatea, verifica y repara desde
+la Utilidad de Discos. Sin macFUSE y sin extensiones del núcleo.
 
-> **En estudio.** Todavía no hay nada que instalar. No uses el prototipo con discos de verdad: solo se ha probado con imágenes de disco.
+**[Descargar FlyFUSE 1.0](https://github.com/lamosquita-net/softmac/releases/tag/flyfusemac-1.0)** · macOS 10.14 (Mojave) o posterior · firmado y notarizado por Apple
 
-## Estado
+> Ten siempre copia de lo que haya en tus discos, y expúlsalos antes de quitarlos.
 
-| Parte | Cómo está |
-|---|---|
-| NTFS, leer y escribir | Prototipo. Pasa 19 de 19 pruebas con imágenes, montadas con el servidor local |
-| Conexión por **FSKit** (macOS 15.4 o posterior) | Módulo de solo lectura. Compila, **sin ejecutar**: necesita firma |
-| Conexión por **servidor local** (para Mojave) | Funciona en macOS 15. Compila para 10.14, **sin probar** allí |
-| ext2/3/4 | Solo estudiado |
-| Apple Silicon | Compila, **sin probar** |
+## Qué se ha probado
 
-El porqué de cada decisión, las medidas y las fases están en [`docs/ESTUDIO.md`](docs/ESTUDIO.md).
+| Sistema | Procesador | Cómo está |
+|---|---|---|
+| macOS 10.14 Mojave | Intel | Probado con USB en NTFS y ext4 |
+| macOS 15 Sequoia | Intel | NTFS, probado con USB. ext, con imágenes de disco |
+| De 10.15 a 14, y 26 | Intel | Debería funcionar. **Sin probar** |
+| Cualquiera | Apple (M1 y posteriores) | Compilado. Debería funcionar. **Sin probar** |
 
-## Qué comparte con la versión PowerPC
+Si algo falla, cuéntalo en [Issues](https://github.com/lamosquita-net/softmac/issues).
 
-[`PowerPC/FlyFUSE`](../PowerPC/FlyFUSE/) es la versión para Leopard, y funciona de otra manera: usa una extensión del núcleo. De momento las dos
-comparten los fuentes de ntfs-3g. La idea es que compartan también `prototipo/nucleo`: motores, avisos de seguridad y reglas de solo lectura.
+## Instalar
 
-## Compilar y probar
+1. Expulsa los discos que tengas abiertos con una versión anterior y cierra la Utilidad de Discos.
+2. Abre `FlyFUSE-1.0.pkg` y elige los formatos.
+3. Actívalos en Preferencias (o Ajustes) del Sistema → FlyFUSE. Al instalar quedan desactivados.
+4. En macOS 15.4 o posterior, activa también «FlyFUSE NTFS» y «FlyFUSE ext» en Ajustes del Sistema → General → Ítems de inicio y
+   extensiones → Extensiones del sistema de archivos.
+5. Conecta el disco.
+
+Si los formatos no salen en la Utilidad de Discos, reinicia. Si usas otro programa para el mismo formato, deja activado solo uno.
+
+**Desinstalar:** expulsa los discos, ejecuta esto y reinicia. Lo lleva todo a la Papelera.
+
+    sudo sh /Library/PreferencePanes/FlyFUSE.prefPane/Contents/Resources/desinstalar.sh
+
+## Cómo funciona
+
+- **macOS 15.4 o posterior:** módulos **FSKit**, la vía de Apple para esto. Si no están activados, usa la siguiente.
+- **Sistemas anteriores:** un servidor NFS dentro del propio Mac, que no sale de él.
+- En los dos casos, el mismo motor: ntfs-3g para NTFS y uno propio para ext2/3/4.
+
+En NTFS los cambios de la estructura del disco pasan por un diario propio. Si el disco se quita de golpe, se repara solo al volver a
+conectarlo; lo que se estaba copiando se puede perder. Si Windows lo dejó hibernado o sin cerrar, se abre solo para leer.
+
+No abre discos cifrados con BitLocker ni LUKS.
+
+[`docs/ESTUDIO.md`](docs/ESTUDIO.md) es el estudio inicial, de antes de la 1.0.
+
+## Compilar
 
 Hace falta Xcode con el SDK de macOS 15.4 o posterior, y la carpeta `PowerPC/FlyFUSE/fuente/ntfs-3g` de este repositorio.
 
-    prototipo/compilar.sh                 # todo queda en build/; no instala ni firma nada
-    prototipo/pruebas/funcional.sh        # 19 pruebas; crea y monta una imagen propia
-    prototipo/pruebas/peligro.sh          # hibernación y corte a media escritura
-    prototipo/pruebas/velocidad.sh 1024   # velocidad montado, con 1 GB; necesita unos 10 GB libres
-    prototipo/pruebas/dispositivo.sh      # vía con memoria intermedia frente a vía directa
+    prototipo/compilar.sh                                    # ntfs-3g, motores y módulos. Todo queda en build/
+    prototipo/compilar-e2fs.sh e2fsprogs-1.47.4.tar.gz       # mke2fs y e2fsck, con nuestro arreglo; el .tar.gz, de kernel.org
+    prototipo/fskit/hacer-app.sh 1.0 build/1.0               # FlyFUSE.app con los dos módulos, sin firmar
+    prototipo/sistema/hacer-paquete.sh 1.0                   # el instalador, sin firmar y sin la app
 
-| Carpeta | Qué es |
+Para incluir la app hay que firmarla con un perfil de Apple para FSKit: `fskit/firmar-app.sh` y `FLYFUSE_APP=… hacer-paquete.sh`.
+
+| Carpeta de `prototipo/` | Qué es |
 |---|---|
-| `prototipo/nucleo` | Interfaz común (`flyvol.h`) y motor NTFS |
-| `prototipo/nfs` | Servidor local. Solo escucha en `127.0.0.1`, pero acepta a cualquier programa del mismo Mac: solo para pruebas |
-| `prototipo/fskit` | Módulo FSKit |
-| `prototipo/pruebas` | Baterías de pruebas y medidas |
+| `nucleo` | Los motores NTFS y ext2/3/4, con una interfaz común |
+| `fskit` | Los módulos FSKit y su aplicación |
+| `nfs`, `comun` | El servidor local y el acceso al disco |
+| `sistema`, `panel`, `recursos` | Paquetes de formato, instalador y panel de ajustes |
+| `ntfs-3g-arreglos`, `e2fs-arreglos` | Nuestros cambios en ntfs-3g y e2fsprogs |
+| `pruebas` | Pruebas y medidas. Usan imágenes de disco, no discos de verdad |
+
+[`PowerPC/FlyFUSE`](../PowerPC/FlyFUSE/) es la versión para Leopard, con sus propias descargas (`FlyFUSE-ppc`).
 
 ## Licencia
 
-**GPL 2 o posterior** ([`LICENSE`](LICENSE)), la de [ntfs-3g](https://github.com/tuxera/ntfs-3g), de Tuxera y otros autores, que se usa sin modificar.
-macFUSE, Paragon, Windows y NTFS son marcas de sus dueños; FlyFUSE no tiene relación con ellos.
+**GPL 2 o posterior** ([`LICENSE`](LICENSE)). Usa [ntfs-3g](https://github.com/tuxera/ntfs-3g), de Tuxera y otros autores, y
+[e2fsprogs 1.47.4](https://e2fsprogs.sourceforge.net), de Theodore Ts'o y otros, con los cambios de las carpetas de arreglos.
+macFUSE, Windows y NTFS son marcas de sus dueños; FlyFUSE no tiene relación con ellos.
