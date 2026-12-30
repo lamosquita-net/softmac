@@ -3,14 +3,17 @@
 Compila **y enlaza** en la MacPro7,1 (macOS 15, x86_64) para `powerpc-apple-darwin9` (Leopard 10.5, 32 bits). No instala nada en
 el sistema. El plan está en [`FlyWeb/docs/g5-plan.md`](../../FlyWeb/docs/g5-plan.md).
 
-**Estado (30-12-2026): EN OBRAS.** Nada se ha ejecutado todavía en el G5.
+**Estado (30-12-2026): EN OBRAS.** Ejecutado en el G5 (Leopard 10.5.9), compilado y enlazado en la 7,1 con clang: C, Objective-C con
+Cocoa y un binario de 117 MB con 900.000 llamadas de punta a punta. Los tres bien: [`resultados/lote1-g5.txt`](resultados/lote1-g5.txt).
+Faltan las pruebas con C++20.
 
 | Pieza | Origen y versión | Licencia | Estado en la 7,1 |
 |---|---|---|---|
 | Enlazador, ensamblador, `ar`, `lipo`, `otool` | `iains/darwin-xtools` 0.7.0r1 (`7e5dec82`): ld64-236.3 y cctools-855 | APSL 2.0 y otras; solo herramienta | Compila; ppc y ppc64 |
-| clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) | Apache 2.0 con excepción | Compilando |
-| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Faltan GMP, MPFR y MPC (permiso pedido) |
-| SDK 10.5 | Xcode 3.1.4 del G5, lo copia codeG5. **Nunca al repositorio** | Apple | Pendiente |
+| clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) + 2 nuestros (`parches/`) | Apache 2.0 con excepción | Compila, 12 min; solo ppc |
+| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila C en ppc y ppc64; bibliotecas en curso |
+| SDK 10.5 | Xcode 3.1.4 del G5, lo copia codeG5. **Nunca al repositorio** | Apple | Copiado, 11.976 entradas; se apartan sus dos enlaces absolutos |
+| GMP 6.2.1, MPFR 4.1.0, MPC 1.2.1 | gcc.gnu.org, con el sha512 de `contrib/prerequisites.sha512` | LGPL 3 (GMP también GPL 2); solo para compilar GCC | Compiladas dentro de GCC |
 
 La rama que GitHub muestra por defecto en darwin-xtools (2.2.4) no es la buena: la 0.7.0r1, de julio de 2026, es la que cubre 10.5–10.8.
 
@@ -36,6 +39,15 @@ contrasta con el `.s`):
 
 - `-static` no sirve: deriva a `ld_classic`, que no se compila en 64 bits. No nos hace falta.
 - Si algún día no bastara: `-mlongcall` de GCC evita los puentes a cambio de código más grande.
+
+## Fallos encontrados y arreglados
+- **clang se cerraba con cualquier clase Objective-C que hereda variables** (`FieldOffset == CharUnits::Zero()`), o sea, casi todo
+  Cocoa. `parches/llvm-23-objc-ivars-heredadas.patch`.
+- **clang usa el entorno Objective-C moderno si no se le dice otra cosa**, y Leopard de 32 bits no lo tiene. Hace falta
+  `-fobjc-runtime=macosx-fragile-10.5`; `ppc-clang` ya lo pone.
+- **`dsymutil` no leía binarios `ppc7400` ni `ppc970`**, y GCC lo llama al configurar sus bibliotecas («C compiler cannot create
+  executables»). `parches/llvm-23-macho-subtipos-ppc.patch`. En ppc64 no puede: `dsymutil-g5` avisa y sigue.
+- Las herramientas de PowerPC no pueden ir en el PATH sin prefijo: tapan `ar` y `ranlib` del Mac y rompen GCC.
 
 ## G4, G5 y 64 bits
 - Por defecto `ppc7400`: corre en G4 y G5. Solo `G5_CPU=ppc970` (o `-mcpu=970`) ata el binario al G5.
