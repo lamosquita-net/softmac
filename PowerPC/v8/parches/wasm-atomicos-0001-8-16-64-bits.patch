@@ -1,0 +1,215 @@
+--- a/v8/src/codegen/external-reference.cc
++++ b/v8/src/codegen/external-reference.cc
+@@ -658,6 +658,7 @@
+ FUNCTION_REFERENCE(wasm_float32_to_float16, wasm::float32_to_float16_wrapper)
+ FUNCTION_REFERENCE(wasm_int64_div, wasm::int64_div_wrapper)
+ FUNCTION_REFERENCE(wasm_int64_mod, wasm::int64_mod_wrapper)
++FUNCTION_REFERENCE(wasm_atomic_op, wasm::atomic_op_wrapper)
+ FUNCTION_REFERENCE(wasm_uint64_div, wasm::uint64_div_wrapper)
+ FUNCTION_REFERENCE(wasm_uint64_mod, wasm::uint64_mod_wrapper)
+ FUNCTION_REFERENCE(wasm_word32_ctz, base::bits::CountTrailingZeros<uint32_t>)
+--- a/v8/src/codegen/external-reference.h
++++ b/v8/src/codegen/external-reference.h
+@@ -300,6 +300,7 @@
+   IF_WASM(V, wasm_float32_to_float16, "wasm::float32_to_float16_wrapper")      \
+   IF_WASM(V, wasm_int64_div, "wasm::int64_div")                                \
+   IF_WASM(V, wasm_int64_mod, "wasm::int64_mod")                                \
++  IF_WASM(V, wasm_atomic_op, "wasm::atomic_op_wrapper")                        \
+   IF_WASM(V, wasm_int64_to_float32, "wasm::int64_to_float32_wrapper")          \
+   IF_WASM(V, wasm_int64_to_float64, "wasm::int64_to_float64_wrapper")          \
+   IF_WASM(V, wasm_uint64_div, "wasm::uint64_div")                              \
+--- a/v8/src/wasm/turboshaft-graph-interface.cc
++++ b/v8/src/wasm/turboshaft-graph-interface.cc
+@@ -34,6 +34,7 @@
+ #include "src/wasm/jump-table-assembler.h"
+ #include "src/wasm/memory-tracing.h"
+ #include "src/wasm/wasm-engine.h"
++#include "src/wasm/wasm-external-refs.h"
+ #include "src/wasm/wasm-linkage.h"
+ #include "src/wasm/wasm-objects-inl.h"
+ #include "src/wasm/wasm-objects.h"
+@@ -4108,6 +4109,70 @@
+         bounds_check_result == compiler::BoundsCheckResult::kTrapHandler
+             ? MemoryAccessKind::kProtectedByTrapHandler
+             : MemoryAccessKind::kNormal;
++
++#if V8_TARGET_ARCH_PPC
++    // lwarx and stwcx. reserve a whole word and nothing else: ppc32 has no
++    // 64-bit atomics, and those of 8 and 16 bits came with POWER7. Both go
++    // through C++, like the ones of JavaScript.
++    if (info.memory_rep.SizeInBytes() == 8 ||
++        (info.op_type == kBinop && info.memory_rep.SizeInBytes() < 4)) {
++      wasm::AtomicCallOp call_op;
++      switch (info.op_type) {
++        case kLoad:
++          call_op = wasm::AtomicCallOp::kLoad;
++          break;
++        case kStore:
++          call_op = wasm::AtomicCallOp::kStore;
++          break;
++        case kBinop:
++          switch (info.bin_op) {
++#define CASE(Name)                            \
++  case Binop::k##Name:                        \
++    call_op = wasm::AtomicCallOp::k##Name;    \
++    break;
++            CASE(Add)
++            CASE(Sub)
++            CASE(And)
++            CASE(Or)
++            CASE(Xor)
++            CASE(Exchange)
++            CASE(CompareExchange)
++#undef CASE
++          }
++          break;
++      }
++      const bool is_64 = info.in_out_rep == RegisterRepresentation::Word64();
++      const MemoryRepresentation rep = MemoryRepresentation::Uint64();
++      V<WordPtr> data = __ StackSlot(2 * rep.SizeInBytes(), rep.SizeInBytes());
++      auto store_operand = [&](OpIndex value, int offset) {
++        V<Word64> wide = is_64 ? V<Word64>::Cast(value)
++                               : __ ChangeUint32ToUint64(V<Word32>::Cast(value));
++        __ Store(data, wide, StoreOp::Kind::RawAligned(), rep,
++                 compiler::WriteBarrierKind::kNoWriteBarrier, offset);
++      };
++      if (info.op_type == kBinop &&
++          info.bin_op == Binop::kCompareExchange) {
++        store_operand(args[2].op, 0);
++        store_operand(args[1].op, rep.SizeInBytes());
++      } else if (info.op_type != kLoad) {
++        store_operand(args[1].op, 0);
++      }
++      MachineType sig_types[] = {MachineType::Pointer(), MachineType::Pointer(),
++                                 MachineType::Uint32(), MachineType::Uint32()};
++      MachineSignature sig(0, 4, sig_types);
++      V<WordPtr> address =
++          __ WordPtrAdd(MemBuffer(imm.memory->index, imm.offset), index);
++      CallC(&sig, ExternalReference::wasm_atomic_op(),
++            {data, address, __ Word32Constant(static_cast<uint32_t>(call_op)),
++             __ Word32Constant(info.memory_rep.SizeInBytes())});
++      if (info.op_type != kStore) {
++        V<Word64> old = __ Load(data, LoadOp::Kind::RawAligned(), rep);
++        result->op = is_64 ? OpIndex{old}
++                           : OpIndex{__ TruncateWord64ToWord32(old)};
++      }
++      return;
++    }
++#endif  // V8_TARGET_ARCH_PPC
+ 
+     if (info.op_type == kBinop) {
+       if (info.bin_op == Binop::kCompareExchange) {
+--- a/v8/src/wasm/wasm-external-refs.cc
++++ b/v8/src/wasm/wasm-external-refs.cc
+@@ -309,6 +309,92 @@
+   return 1;
+ }
+ 
++namespace {
++
++// WebAssembly memory is little-endian.
++template <typename T>
++T AtomicBytes(T value) {
++#if V8_TARGET_BIG_ENDIAN
++  return base::bits::ReverseBytes(value);
++#else
++  return value;
++#endif
++}
++
++// GCC and Clang warn that 64-bit atomics on a 32-bit target are slow.
++#pragma GCC diagnostic push
++#pragma GCC diagnostic ignored "-Wpragmas"
++#pragma GCC diagnostic ignored "-Watomic-alignment"
++
++template <typename T>
++uint64_t AtomicOp(T* memory, AtomicCallOp op, T operand, T expected) {
++  static constexpr int kOrder = __ATOMIC_SEQ_CST;
++  const T raw = AtomicBytes(operand);
++  switch (op) {
++    case AtomicCallOp::kLoad:
++      return AtomicBytes(__atomic_load_n(memory, kOrder));
++    case AtomicCallOp::kStore:
++      __atomic_store_n(memory, raw, kOrder);
++      return 0;
++    case AtomicCallOp::kAnd:
++      return AtomicBytes(__atomic_fetch_and(memory, raw, kOrder));
++    case AtomicCallOp::kOr:
++      return AtomicBytes(__atomic_fetch_or(memory, raw, kOrder));
++    case AtomicCallOp::kXor:
++      return AtomicBytes(__atomic_fetch_xor(memory, raw, kOrder));
++    case AtomicCallOp::kExchange:
++      return AtomicBytes(__atomic_exchange_n(memory, raw, kOrder));
++    case AtomicCallOp::kCompareExchange: {
++      T seen = AtomicBytes(expected);
++      __atomic_compare_exchange_n(memory, &seen, raw, false, kOrder, kOrder);
++      return AtomicBytes(seen);
++    }
++    case AtomicCallOp::kSub:
++      operand = static_cast<T>(T{0} - operand);
++      [[fallthrough]];
++    case AtomicCallOp::kAdd: {
++      // Carries do not work on reversed bytes.
++      T seen = __atomic_load_n(memory, kOrder);
++      while (!__atomic_compare_exchange_n(
++          memory, &seen,
++          AtomicBytes(static_cast<T>(AtomicBytes(seen) + operand)), false,
++          kOrder, kOrder)) {
++      }
++      return AtomicBytes(seen);
++    }
++  }
++  UNREACHABLE();
++}
++
++#pragma GCC diagnostic pop
++
++template <typename T>
++void AtomicOpOnData(Address data, Address memory, AtomicCallOp op) {
++  DCHECK(IsAligned(memory, sizeof(T)));
++  uint64_t result = AtomicOp<T>(
++      reinterpret_cast<T*>(memory), op,
++      static_cast<T>(ReadUnalignedValue<uint64_t>(data)),
++      static_cast<T>(ReadUnalignedValue<uint64_t>(data + sizeof(uint64_t))));
++  WriteUnalignedValue<uint64_t>(data, result);
++}
++
++}  // namespace
++
++void atomic_op_wrapper(Address data, Address memory, uint32_t op,
++                       uint32_t size) {
++  AtomicCallOp call_op = static_cast<AtomicCallOp>(op);
++  switch (size) {
++    case 1:
++      return AtomicOpOnData<uint8_t>(data, memory, call_op);
++    case 2:
++      return AtomicOpOnData<uint16_t>(data, memory, call_op);
++    case 8:
++      return AtomicOpOnData<uint64_t>(data, memory, call_op);
++    default:
++      UNREACHABLE();
++  }
++}
++
+ int32_t int64_mod_wrapper(Address data) {
+   int64_t dividend = ReadUnalignedValue<int64_t>(data);
+   int64_t divisor = ReadUnalignedValue<int64_t>(data + sizeof(dividend));
+--- a/v8/src/wasm/wasm-external-refs.h
++++ b/v8/src/wasm/wasm-external-refs.h
+@@ -74,6 +74,16 @@
+ 
+ V8_EXPORT_PRIVATE int32_t uint64_mod_wrapper(Address data);
+ 
++// Atomic memory accesses of a size that the target cannot reserve, see
++// WasmGraphBuilder's AtomicOp. {data} holds two native uint64_t: the operand
++// (the new value for kCompareExchange), overwritten with the old value, and the
++// expected value. {op} is an AtomicCallOp, {size} is in bytes.
++enum class AtomicCallOp : uint32_t {
++  kLoad, kStore, kAdd, kSub, kAnd, kOr, kXor, kExchange, kCompareExchange
++};
++V8_EXPORT_PRIVATE void atomic_op_wrapper(Address data, Address memory,
++                                         uint32_t op, uint32_t size);
++
+ V8_EXPORT_PRIVATE uint32_t word32_rol_wrapper(uint32_t input, uint32_t shift);
+ 
+ V8_EXPORT_PRIVATE uint32_t word32_ror_wrapper(uint32_t input, uint32_t shift);
