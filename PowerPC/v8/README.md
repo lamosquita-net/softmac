@@ -110,7 +110,7 @@ Ordenar 200.000 números baja de 501 a 441 ms con el 970, pero sube a 567 sin é
 pruebas generales queda igual. **Recomendación: encender `V8_PPC_970` en FlyWeb para el G5.** Todo en [`resultados/velocidad/`](resultados/velocidad/).
 
 Calculan bien las dos: [`pruebas/conversiones-exactas.js`](pruebas/conversiones-exactas.js) da 394.584 de 394.584 en los tres modos con JIT y
-228.072 de 228.072 sin él. Las cifras de typed arrays de la versión anterior de este documento eran peores en parte por la propia medida: V8
+228.072 de 228.072 sin él. `mjsunit` (7.285, sin dos muy lentas) y WebAssembly oficial (345) dan, prueba a prueba, lo mismo que la V8 anterior. Las cifras de typed arrays de la versión anterior de este documento eran peores en parte por la propia medida: V8
 comparte entre funciones de igual texto lo que aprende de los tipos, y el acceso se medía mezclado.
 
 Leopard conserva los 64 bits de los registros en un proceso de 32 bits cuando llega una señal (`pruebas/senales970.c`: r0 y r5 a r10, más de 100.000
