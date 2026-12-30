@@ -36,11 +36,13 @@ Si los formatos no salen en la Utilidad de Discos, reinicia. Si usas otro progra
 ## Cómo funciona
 
 - **macOS 15.4 o posterior:** módulos **FSKit**, la vía de Apple para esto. Si no están activados, usa la siguiente.
-- **Sistemas anteriores:** un servidor NFS dentro del propio Mac, que no sale de él.
+- **Sistemas anteriores:** un servidor NFS que solo escucha dentro del propio Mac. Exige una clave al azar, distinta en
+  cada montaje, que no se da por el puerto: otro usuario del Mac no puede entrar por ahí (`pruebas/ajeno.py`).
 - En los dos casos, el mismo motor: ntfs-3g para NTFS y uno propio para ext2/3/4.
 
-En NTFS los cambios de la estructura del disco pasan por un diario propio. Si el disco se quita de golpe, se repara solo al volver a
-conectarlo; lo que se estaba copiando se puede perder. Si Windows lo dejó hibernado o sin cerrar, se abre solo para leer.
+En NTFS los cambios de la estructura del disco pasan por un diario propio. ext3 y ext4 usan el suyo; ext2 no tiene, y se repara con
+`e2fsck`. Si el disco se quita de golpe, se repara al volver a conectarlo; lo que se estaba copiando se puede perder. En NTFS se ha
+probado quitando un USB de verdad; en ext, simulando el corte con imágenes. Si Windows lo dejó hibernado o sin cerrar, se abre solo para leer.
 
 No abre discos cifrados con BitLocker ni LUKS.
 

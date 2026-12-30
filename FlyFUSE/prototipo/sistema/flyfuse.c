@@ -153,16 +153,20 @@ static int revisa(int c, char **a)
 /* Monta el puente como hace mount_nfs, pero declarando de dónde viene (NFS_MATTR_MNTFROM): macOS toma como nombre del volumen lo que hay tras la última
  * barra, así que se declara «disk4s1@FlyFUSE:/Nombre». No puede empezar por /dev/: el gestor de discos buscaría un disco que se llamase así, con nombre y
  * todo, y el Finder no podría expulsarlo (0.4). Con «/dev/disk4s1» a secas expulsa bien, pero el volumen se llama «disk4s1». Los atributos van en orden. */
+#ifndef FV_ROOT
+#define FV_ROOT 5u      /* la de flyvol.h, igual en los dos motores */
+#endif
 static uint32_t xb[1024]; static int xn;
 static void x32(uint32_t v){ if(xn<1024) xb[xn++]=htonl(v); }
 static void xs(const char *t){ uint32_t l=(uint32_t)strlen(t); x32(l); if(xn+(l+3)/4<=1024){ memcpy(xb+xn,t,l); xn+=(l+3)/4; } }
-static int monta_nfs(const char *d, const char *pto, int pu, int fl)
+static int monta_nfs(const char *d, const char *pto, int pu, uint64_t llave, int fl)
 {
-	uint32_t m[NFS_MATTR_BITMAP_LEN]={0}; static const int at[]={NFS_MATTR_FLAGS,NFS_MATTR_NFS_VERSION,NFS_MATTR_READ_SIZE,NFS_MATTR_WRITE_SIZE,NFS_MATTR_READAHEAD,NFS_MATTR_LOCK_MODE,NFS_MATTR_SOCKET_TYPE,NFS_MATTR_NFS_PORT,NFS_MATTR_MOUNT_PORT,NFS_MATTR_REQUEST_TIMEOUT,NFS_MATTR_DEAD_TIMEOUT,NFS_MATTR_FS_LOCATIONS,NFS_MATTR_MNTFLAGS,NFS_MATTR_MNTFROM};
+	uint32_t m[NFS_MATTR_BITMAP_LEN]={0}; static const int at[]={NFS_MATTR_FLAGS,NFS_MATTR_NFS_VERSION,NFS_MATTR_READ_SIZE,NFS_MATTR_WRITE_SIZE,NFS_MATTR_READAHEAD,NFS_MATTR_LOCK_MODE,NFS_MATTR_SOCKET_TYPE,NFS_MATTR_NFS_PORT,NFS_MATTR_MOUNT_PORT,NFS_MATTR_REQUEST_TIMEOUT,NFS_MATTR_DEAD_TIMEOUT,NFS_MATTR_FH,NFS_MATTR_FS_LOCATIONS,NFS_MATTR_MNTFLAGS,NFS_MATTR_MNTFROM};
 	for(size_t i=0;i<sizeof at/sizeof *at;i++) m[at[i]/32]|=1u<<(at[i]%32);
 	xn=0; memset(xb,0,sizeof xb); x32(NFS_ARGSVERSION_XDR); x32(0); x32(NFS_XDRARGS_VERSION_0); x32(NFS_MATTR_BITMAP_LEN); for(int i=0;i<NFS_MATTR_BITMAP_LEN;i++) x32(m[i]); int al=xn; x32(0);
 	uint32_t si=1u<<NFS_MFLAG_INTR|1u<<NFS_MFLAG_RDIRPLUS|1u<<NFS_MFLAG_CALLUMNT; x32(1); x32(si|1u<<NFS_MFLAG_SOFT|1u<<NFS_MFLAG_RESVPORT); x32(1); x32(si);
 	x32(3); x32(1<<20); x32(1<<20); x32(16); x32(NFS_LOCK_MODE_LOCAL); xs("tcp"); x32(pu); x32(pu); x32(5); x32(0); x32(45); x32(0);
+	uint64_t fh[2]={llave,FV_ROOT}; x32(16); memcpy(xb+xn,fh,16); xn+=4;      /* la raíz, tal como la escribe flynfs: así el núcleo no la pide por la red, donde podría pedirla otro */
 	x32(1); x32(1); xs("127.0.0.1"); x32(1); xs("127.0.0.1"); x32(0); x32(0); x32(0);      /* un sitio, un servidor con una dirección, la raíz */
 	x32(fl); char de[PATH_MAX+80]; const char *q=strrchr(d,'/'); snprintf(de,sizeof de,"%s@FlyFUSE:%s",q?q+1:d,strrchr(pto,'/')); xs(de); xb[al]=htonl((xn-al-1)*4); xb[1]=htonl(xn*4); return xn<1024&&!mount("nfs",pto,fl,xb)?0:errno?errno:E2BIG;
 }
@@ -195,15 +199,15 @@ static int monta(int c, char **a)
 		os_log(OS_LOG_DEFAULT,"FlyFUSE: FSKit no ha podido (o el módulo no está activado en Ajustes); se monta por NFS"); fprintf(stderr,"FlyFUSE: el módulo no está activado en Ajustes o no ha podido; se monta por NFS\n"); }
 	/* El puente NFS, que solo escucha dentro de este Mac. Escribe su puerto cuando ya tiene el disco abierto. */
 	char pto[PATH_MAX], u[16], g[16]; if(!realpath(m,pto)){ perror(m); return 1; } struct stat s; if(stat("/dev/console",&s)) return 1; snprintf(u,16,"%u",s.st_uid); snprintf(g,16,"%u",s.st_gid);
-	setenv("FLY_PUNTO",pto,1); setenv("FLY_UID",u,1); setenv("FLY_GID",g,1); setenv("FV_RAPIDO","1",1); setenv("FLY_ICONO",junto("FlyFUSE.icns"),1); int e=1, pu=0; pid_t h=0;
+	setenv("FLY_PUNTO",pto,1); setenv("FLY_UID",u,1); setenv("FLY_GID",g,1); setenv("FV_RAPIDO","1",1); setenv("FLY_ICONO",junto("FlyFUSE.icns"),1); int e=1, pu=0; pid_t h=0; uint64_t llave=0;
 	for(int v=0;v<2&&!pu;v++){ if(!v&&ro) continue; int t[2]; if(pipe(t)) return 1; h=fork(); if(!h){ int n=open("/dev/null",O_RDWR); dup2(n,0); dup2(t[1],1); dup2(n,2); for(int i=3;i<64;i++) close(i); char *w[]={junto("flynfs"),d,v?NULL:"-w",NULL}; execv(w[0],w); _exit(1); }      /* si no se deja escribir (sucio, hibernado), solo para leer */
-		close(t[1]); char b[16]=""; ssize_t k=h>0?read(t[0],b,15):0; close(t[0]); if(k>0) pu=atoi(b); if(!pu) waitpid(h,NULL,0); else if(v) ro=1; }
+		close(t[1]); char b[40]=""; int k=0; ssize_t z; while(h>0&&k<39&&!strchr(b,'\n')&&(z=read(t[0],b+k,39-k))>0) k+=z; close(t[0]); if(sscanf(b,"%d %llx",&pu,&llave)!=2) pu=0; if(!pu) waitpid(h,NULL,0); else if(v) ro=1; }
 	if(!pu){ fprintf(stderr,"FlyFUSE: no se puede abrir %s\n",d); return 1; }
 	if(!geteuid()&&s.st_uid){      /* lo monta quien está delante, para que pueda expulsarlo; un vigilante queda para quitar la carpeta de /Volumes */
 		if(!strncmp(pto,"/Volumes/",9)&&!fork()){ setsid(); int n=open("/dev/null",O_RDWR); for(int i=0;i<3;i++) dup2(n,i); for(int i=3;i<64;i++) close(i); while(!kill(h,0)) sleep(1); rmdir(pto); _exit(0); }
 		struct stat q; if(!stat(pto,&q)&&q.st_uid!=s.st_uid) chown(pto,s.st_uid,s.st_gid); if(setgid(s.st_gid)||setuid(s.st_uid)) return 1; }
-	int fl=MNT_NOSUID|MNT_NODEV|(ro?MNT_RDONLY:0)|(strstr(op,"nobrowse")?MNT_DONTBROWSE:0)|(strstr(op,"noowners")?MNT_IGNORE_OWNERSHIP:0); errno=0; if(!(e=monta_nfs(d,pto,pu,fl))){ kill(h,SIGUSR1); return 0; }
-	fprintf(stderr,"FlyFUSE: mount: %s; se prueba con mount_nfs\n",strerror(e));
+	int fl=MNT_NOSUID|MNT_NODEV|(ro?MNT_RDONLY:0)|(strstr(op,"nobrowse")?MNT_DONTBROWSE:0)|(strstr(op,"noowners")?MNT_IGNORE_OWNERSHIP:0); errno=0; if(!(e=monta_nfs(d,pto,pu,llave,fl))){ kill(h,SIGUSR1); return 0; }
+	fprintf(stderr,"FlyFUSE: mount: %s; se prueba con mount_nfs\n",strerror(e)); kill(h,SIGUSR2); usleep(50000);
 	char nf[700]; snprintf(nf,sizeof nf,"vers=3,tcp,port=%d,mountport=%d,hard,intr,timeo=50,deadtimeout=45,nolocks,locallocks,rsize=1048576,wsize=1048576,readahead=16,rdirplus,noresvport,nosuid,nodev%s%s",pu,pu,ro?",rdonly":"",op);
 	char *w[]={"/sbin/mount_nfs","-o",nf,"127.0.0.1:/",pto,NULL}; e=corre(w); kill(h,e?SIGTERM:SIGUSR1); return e;
 }

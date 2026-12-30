@@ -34,7 +34,7 @@ static flyvol *V; static int RW,RAPIDO; /* RAPIDO: un vaciado cada 2 s en vez de
 static struct flyio *FIO; static int CERROJO=-1; static pthread_rwlock_t vivo=PTHREAD_RWLOCK_INITIALIZER; /* al terminar se coge para siempre: nadie toca el volumen mientras se cierra */
 static void *latido(void*x){ for(;;){ sleep(2); pthread_rwlock_rdlock(&vivo); if(!FIO||fv_entrega(V)<0) fv_sync(V); else flyio_sync(FIO); pthread_rwlock_unlock(&vivo); } return x; }
 static int GIRA=100; /* µs */
-static uint64_t LLAVE=0x464c59465553ULL, VERF; static const char *PUNTO; static _Atomic int dado, corte, visto; static void ya(int x){ (void)x; visto=1; corte=1; } static uint32_t UID,GID;
+static uint64_t LLAVE=0x464c59465553ULL, VERF; static const char *PUNTO; static _Atomic int dado, corte, visto; static void ya(int x){ (void)x; visto=1; corte=1; } static void una(int x){ (void)x; dado=0; } static uint32_t UID,GID;
 /* Acabar: cualquier hilo o señal escribe en este tubo y main cierra el volumen. Con sigwait, la señal podía caer en un hilo del sistema y matar el proceso sin cerrar. */
 static int FIN[2]; static void acaba(int x){ int e=errno; (void)x; char c=1; (void)!write(FIN[1],&c,1); errno=e; }
  static uint64_t ops[22],tie[22];
@@ -173,11 +173,12 @@ static void *mientras(void*x){ uint64_t antes=0, cambio=clock_gettime_nsec_np(CL
 	if(montado()) visto=1; if(visto&&!ap){ ap=1; apunta(); } if(!montado()) { uint64_t n=0; for(int k=0;k<22;k++) n+=ops[k]; if(n!=antes){ antes=n; cambio=t; } if(visto||(n&&t-cambio>5000000000ULL)||t-ini>60000000000ULL){ acaba(0); return x; } }
 	if(!visto||t<rapido) usleep(20000); else for(int k=0;k<50&&!corte;k++) usleep(20000); } }
 int main(int c,char**a){ if(c<2||pipe(FIN)) return 2; if(getenv("FV_GIRA")) GIRA=atoi(getenv("FV_GIRA")); RW=c>2&&!strcmp(a[2],"-w"); RAPIDO=RW&&getenv("FV_RAPIDO"); int e=abre(a[1],RW); if(e){ fprintf(stderr,"no se abre%s: %s\n",RW?" para escribir":"",strerror(e)); return 1; }
-	/* FLY_PUNTO: lo ha lanzado mount_flyfuse_X. Se acaba solo cuando ese volumen se desmonta; la llave de los ficheros es al azar y solo se da una
-	 * vez, a quien monta: otro usuario de este Mac no puede pedirla. Con el disco ya abierto, deja de ser root. */
-	if((PUNTO=getenv("FLY_PUNTO"))){ signal(SIGUSR1,ya); const char *ic=getenv("FLY_ICONO"); if(ic) icono(ic); arc4random_buf(&LLAVE,8); setsid(); if(chdir("/")) return 1; const char *u=getenv("FLY_UID"), *g=getenv("FLY_GID"); if(!getuid()&&u&&g&&atoi(u)&&(setgroups(0,NULL)||setgid(atoi(g))||setuid(atoi(u)))) return 1; }
+	/* FLY_PUNTO: lo ha lanzado mount_flyfuse_X. Se acaba solo cuando ese volumen se desmonta. La llave de los ficheros es al azar y NO se da por la red:
+	 * va por la tubería a quien monta, que se la pasa al núcleo. Hasta la 1.0 se daba al primero que la pidiera, y otro usuario del Mac podía adelantarse.
+	 * SIGUSR2 (solo si hay que recurrir a mount_nfs, que la pide): se da una vez. Con el disco ya abierto, deja de ser root. */
+	if((PUNTO=getenv("FLY_PUNTO"))){ signal(SIGUSR1,ya); dado=1; signal(SIGUSR2,una); const char *ic=getenv("FLY_ICONO"); if(ic) icono(ic); arc4random_buf(&LLAVE,8); setsid(); if(chdir("/")) return 1; const char *u=getenv("FLY_UID"), *g=getenv("FLY_GID"); if(!getuid()&&u&&g&&atoi(u)&&(setgroups(0,NULL)||setgid(atoi(g))||setuid(atoi(u)))) return 1; }
 	UID=getuid();GID=getgid(); arc4random_buf(&VERF,8); signal(SIGPIPE,SIG_IGN); struct sigaction sa={.sa_handler=acaba,.sa_flags=SA_RESTART}; sigaction(SIGTERM,&sa,NULL); sigaction(SIGINT,&sa,NULL);
-	int s=socket(AF_INET,SOCK_STREAM,0); struct sockaddr_in d={.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_LOOPBACK)}; socklen_t l=sizeof d; if(bind(s,(void*)&d,l)||listen(s,8)) return 1; getsockname(s,(void*)&d,&l); printf("%d\n",ntohs(d.sin_port)); fflush(stdout);
+	int s=socket(AF_INET,SOCK_STREAM,0); struct sockaddr_in d={.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_LOOPBACK)}; socklen_t l=sizeof d; if(bind(s,(void*)&d,l)||listen(s,8)) return 1; getsockname(s,(void*)&d,&l); printf("%d",ntohs(d.sin_port)); if(PUNTO) printf(" %016llx",LLAVE); puts(""); fflush(stdout);
 	extern void *aceptar(void*); pthread_t t; cerrado=dispatch_semaphore_create(0); if(!strncmp(a[1],"/dev/disk",9)) strlcpy(DISCO,a[1]+5,sizeof DISCO); if(PUNTO) pthread_create(&t,NULL,mientras,NULL); if(RAPIDO&&!AGRUPADO) pthread_create(&t,NULL,latido,NULL); pthread_create(&t,NULL,aceptar,(void*)(intptr_t)s); char fin; while(read(FIN[0],&fin,1)<0&&errno==EINTR); pthread_rwlock_wrlock(&vivo);
 	fv_counters k; fv_get_counters(V,&k,0); fprintf(stderr,"NFS: getattr %llu lookup %llu access %llu read %llu write %llu create %llu readdir %llu+%llu commit %llu | disco: %llu lecturas %llu escrituras\n",ops[1],ops[3],ops[4],ops[6],ops[7],ops[8],ops[16],ops[17],ops[21],k.reads,k.writes);
 	fprintf(stderr,"µs por petición:"); for(int j=0;j<22;j++) if(ops[j]) fprintf(stderr," %d:%.0f",j,tie[j]/1e3/ops[j]); fputs("\n",stderr);
