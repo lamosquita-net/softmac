@@ -34,6 +34,17 @@ struct Gen{ struct promise_type{ int x=0; Gen get_return_object(){return{std::co
 static Gen cuenta(){ for(int i=1;;i++) co_yield i*i; }
 static thread_local int por_hilo=7;
 static thread_local std::string cadena_hilo="hilo";
+// Destructores por hilo: si la memoria ya se ha liberado, la marca no está. Uno usa otra variable por hilo al morir, y una
+// clave de pthread normal también usa una thread_local desde su destructor.
+static std::atomic<int> vivos{0}, corruptos{0}, por_clave{0};
+struct Marcado{ unsigned m=0x600D600D; std::string s=std::string(100,'x'); Marcado(){vivos++;}
+  ~Marcado(){ if(m!=0x600D600D||s.size()!=100||s[99]!='x') corruptos++; m=0xDEAD; vivos--; } };
+static thread_local Marcado marcado1; static thread_local Marcado marcado2;
+struct Usa{ ~Usa(){ if(marcado1.m!=0x600D600D) corruptos++; marcado2.s[0]='x'; } };
+static thread_local Usa usa;
+static thread_local int valor_clave=5;
+static pthread_key_t clave;
+static void fin_clave(void*){ if(valor_clave==6) por_clave++; else corruptos++; }
 int main(){
   setvbuf(stdout,nullptr,_IOLBF,0);
   printf("sizeof(void*)=%zu sizeof(bool)=%zu __cplusplus=%ld compilador=%s\n",sizeof(void*),sizeof(bool),long(__cplusplus),__VERSION__);
@@ -57,5 +68,7 @@ int main(){
   { std::map<std::string,int> m{{"b",2},{"a",1}}; VER(m.begin()->first=="a"); }
   VER(doble(21LL)==42);
   { unsigned long long x=0x0123456789abcdefULL; volatile unsigned long long d=1000003; VER(x/d==81985283229ULL||x/d*d+x%d==x); VER((long double)1/3*3==1.0L); }
+  { pthread_key_create(&clave,fin_clave); for(int r=0;r<20;r++){ std::vector<std::thread> t; for(int i=0;i<10;i++) t.emplace_back([]{ marcado1.s[1]='x'; (void)&usa; Usa&u=usa; asm volatile(""::"r"(&u)); valor_clave=6; pthread_setspecific(clave,&clave); }); for(auto&x:t) x.join(); }
+    VER(corruptos==0); VER(vivos==0); VER(por_clave==200); }
   VER(std::this_thread::get_id()!=std::thread::id());
   printf("RESULTADO 1-cpp20: %s (%d fallos)\n",fallos?"FALLO":"BIEN",fallos); return fallos!=0; }

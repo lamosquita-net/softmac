@@ -109,10 +109,7 @@ paso_prerrequisitos() { # GMP, MPFR y MPC (LGPL), las versiones y sha512 que fij
 }
 
 paso_gcc() { # C, C++, Objective-C y Objective-C++; ppc por defecto y ppc64 como multilib
-  # GCC 15 se cierra con cualquier catch de C++ en un .mm del entorno antiguo (objc_eh_runtime_type): un gcc_unreachable
-  # corta antes de la rama que los atiende. Se dejan pasar los tipos que no son objetos de Objective-C.
-  local o=$G5/fuentes/gcc-15-1cd019ef/gcc/objc/objc-next-runtime-abi-01.cc
-  perl -0pi -e 's/(\nobjc_eh_runtime_type \(tree type\)\n\{.*?)  gcc_unreachable \(\);\n/$1#ifdef OBJCPLUS\n  if (type != error_mark_node \&\& !(POINTER_TYPE_P (type) \&\& (objc_is_object_id (TREE_TYPE (type)) || TYPED_OBJECT (TREE_TYPE (type)))))\n    return build_eh_type_type (type);\n#endif\n  gcc_unreachable ();\n/s unless /#ifdef OBJCPLUS\n  if \(type != error_mark_node/' "$o"
+  python3 -I "$AQUI/parches/gcc-retoques.py" "$G5/fuentes/gcc-15-1cd019ef"
   mkdir -p "$G5/obra/gcc"; cd "$G5/obra/gcc"
   export PATH="$CADENA/bin:$PATH"
   [ -f Makefile ] || $LENTO "$G5/fuentes/gcc-15-1cd019ef/configure" --prefix="$CADENA" --target=powerpc-apple-darwin9 \

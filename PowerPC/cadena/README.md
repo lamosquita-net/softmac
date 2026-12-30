@@ -3,22 +3,42 @@
 Compila **y enlaza** en la MacPro7,1 (macOS 15, x86_64) para `powerpc-apple-darwin9` (Leopard 10.5, 32 bits). No instala nada en
 el sistema. El plan está en [`FlyWeb/docs/g5-plan.md`](../../FlyWeb/docs/g5-plan.md).
 
-**Estado (30-12-2026): EN OBRAS.** Ejecutado en el G5 (Leopard 10.5.9), compilado y enlazado en la 7,1 con clang: C, Objective-C con
-Cocoa y un binario de 117 MB con 900.000 llamadas de punta a punta. Los tres bien: [`resultados/lote1-g5.txt`](resultados/lote1-g5.txt).
-Faltan las pruebas con C++20.
+**Estado (30-12-2026).** La cadena está completa y `montar.sh` la rehace desde cero (comprobado en una carpeta vacía, solo con las
+descargas y el SDK ya puestos). En el G5 (Leopard 10.5.9):
+
+| Prueba | GCC 15 | clang 23 |
+|---|---|---|
+| 0. C, Objective-C y 117 MB con 900.000 llamadas ([`lote1-g5.txt`](resultados/lote1-g5.txt)) | — | Bien |
+| 1. C++20: excepciones, hilos, variables por hilo, atómicos de 64 bits | @1G@ | @1C@ |
+| 2. Ventana Cocoa con el entorno Objective-C antiguo, mezclada con C++20 | @2G@ | @2C@ |
+| 3. 117 MB con saltos y excepciones de punta a punta | @3G@ | @3C@ |
 
 | Pieza | Origen y versión | Licencia | Estado en la 7,1 |
 |---|---|---|---|
 | Enlazador, ensamblador, `ar`, `lipo`, `otool` | `iains/darwin-xtools` 0.7.0r1 (`7e5dec82`): ld64-236.3 y cctools-855 | APSL 2.0 y otras; solo herramienta | Compila; ppc y ppc64 |
 | clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) + 2 nuestros (`parches/`) | Apache 2.0 con excepción | Compila, 12 min; solo ppc |
-| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila C en ppc y ppc64; bibliotecas en curso |
+| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila; ppc y ppc64 (ppc64 sin probar en el G5) |
 | SDK 10.5 | Xcode 3.1.4 del G5, lo copia codeG5. **Nunca al repositorio** | Apple | Copiado, 11.976 entradas; se apartan sus dos enlaces absolutos |
 | GMP 6.2.1, MPFR 4.1.0, MPC 1.2.1 | gcc.gnu.org, con el sha512 de `contrib/prerequisites.sha512` | LGPL 3 (GMP también GPL 2); solo para compilar GCC | Compiladas dentro de GCC |
 
 La rama que GitHub muestra por defecto en darwin-xtools (2.2.4) no es la buena: la 0.7.0r1, de julio de 2026, es la que cubre 10.5–10.8.
 
 ## Uso
-`./montar.sh` lo hace todo; `./montar.sh xtools llvm` repite pasos sueltos. Las descargas van con versión y sha256 fijos.
+- `./montar.sh` lo hace todo en `$G5` (por defecto `~/proyectos/softmac/temp/g5-cadena`); `./montar.sh xtools llvm` repite pasos sueltos.
+  Las descargas van con versión y suma fijas. El SDK hay que dejarlo antes en `$G5/sdk/MacOSX10.5.sdk`.
+- Desde cero, con 24 procesos y `nice 19`: 33 min (clang 12, GCC con sus bibliotecas 19). Descargas, 0,4 GB; todo, 9,7 GB; lo instalado, 0,7 GB.
+- `ppc-clang` y `ppc-clang++` compilan (`-c`). Para enlazar, siempre el `g++` de la cadena, aunque el código sea de clang:
+
+```
+ppc-clang++ -std=c++20 -O2 -c a.cc -o a.o
+powerpc-apple-darwin9-g++ -mmacosx-version-min=10.5 -o a a.o -static-libstdc++ -static-libgcc -Wl,-exported_symbols_list,exporta.txt
+```
+
+- `pruebas/compilar.sh carpeta` deja las pruebas y el guion que las ejecuta en el G5.
+
+**Cómo enlazar C++.** CoreFoundation carga en 10.5 la `libstdc++` vieja de Apple, y dyld mezclaría sus símbolos con los de GCC 15. Por eso
+los programas llevan `libstdc++` y `libgcc` dentro y solo exportan `main`. `libatomic` hay que darla por su ruta (`libatomic.a`): con
+`-latomic` entra la dinámica, con una ruta de la 7,1 que en el G5 no existe.
 
 ## Saltos largos
 Un salto de PowerPC alcanza ±32 MB. El enlazador inserta grupos de puentes. **Hallazgo:** tal como viene, los pone cada 30 MB y deja
@@ -47,8 +67,21 @@ contrasta con el `.s`):
   `-fobjc-runtime=macosx-fragile-10.5`; `ppc-clang` ya lo pone.
 - **`dsymutil` no leía binarios `ppc7400` ni `ppc970`**, y GCC lo llama al configurar sus bibliotecas («C compiler cannot create
   executables»). `parches/llvm-23-macho-subtipos-ppc.patch`. En ppc64 no puede: `dsymutil-g5` avisa y sigue.
+- **GCC se cerraba con cualquier `catch` de C++ en un `.mm`** (`objc_eh_runtime_type`) con el entorno antiguo. Lo corrige `montar.sh` en
+  `paso_gcc`, sin copiar código GPL aquí. Queda sin probar mezclar `@try` y `try` en una misma función: mejor en funciones aparte.
+- `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - Las herramientas de PowerPC no pueden ir en el PATH sin prefijo: tapan `ar` y `ranlib` del Mac y rompen GCC.
 
 ## G4, G5 y 64 bits
-- Por defecto `ppc7400`: corre en G4 y G5. Solo `G5_CPU=ppc970` (o `-mcpu=970`) ata el binario al G5.
-- El enlazador, el ensamblador y el multilib de GCC admiten ppc64. El clang de cmstuberg lo rechaza a propósito.
+- GCC y clang marcan los binarios como `ppc7400`, así que en principio sirven en G4 y G5. No se ha probado en un G4.
+- Atan el resultado al G5: `G5_CPU=ppc970` en los envoltorios, `-mcpu=970` y `-mcpu=G5` en GCC, y cualquier ensamblador con
+  instrucciones del 970 o de 64 bits.
+- ppc64: enlazador, ensamblador y GCC (multilib) lo admiten. El clang de cmstuberg lo rechaza a propósito y `dsymutil` no lo lee.
+
+## Para el bloque 2 (V8)
+- Descargados y comprobados, sin usar: `powerpc-ports` (`ff1d2c3b`) y Node 24.22.3.
+- Un fichero que incluye toda la biblioteca estándar (`-std=c++20 -O2`): GCC 8,1 s y 467 MB; clang 7,5 s y 275 MB.
+- Enlazar 245 MB (133 de código y 2,9 millones de puentes) lleva unos 15-23 s; con la separación de origen, 1,6 GB de memoria.
+- Leído en el CMake de V8 13.6 de `powerpc-ports`, sin ejecutarlo: a mitad de la construcción corren **cuatro** programas que saldrían para
+  ppc: `gen-regexp-special-case`, `bytecode_builtins_list_generator`, `torque` y, después, `mksnapshot`. Serían dos paradas por el G5 en
+  una construcción limpia. `CMAKE_CROSSCOMPILING_EMULATOR` puede servir para preparar el lote y seguir con los resultados.

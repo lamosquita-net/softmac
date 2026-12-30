@@ -25,6 +25,8 @@ static int fallos;
 @implementation Vista (Extra) - (NSString*)saludo { return @"hola"; } @end
 // En funciones separadas: GCC 15 se cierra si una sola mezcla @try con try (objc_eh_runtime_type), porque el entorno antiguo usa setjmp.
 static int excepcion_objc(){ int n=0; @try{ [NSException raise:@"MiExcepcion" format:@"num %d",7]; }@catch(NSException *e){ n=[[e name] isEqualToString:@"MiExcepcion"]; }@finally{ n+=10; } return n; }
+static void lanza(int k){ @try{ if(k) [NSException raise:@"Dentro" format:@"%d",k]; }@finally{ if(k>1) [NSException raise:@"Finally" format:@"x"]; } }
+static int objc_anidada(){ volatile int n=0; for(int k=0;k<1000;k++){ @try{ @try{ lanza(k%3); n+=1; }@catch(NSException *e){ if(k%3==2&&[[e name] isEqualToString:@"Finally"]) n+=10; @throw; } }@catch(id e){ n+=100; } } return n; }  // 334*1 + 666*100 + 333*10
 static int excepcion_cpp(){ int m=0; try{ throw std::runtime_error("cpp"); }catch(const std::exception&e){ m=std::string(e.what())=="cpp"; } return m; }
 @interface Jefe : NSObject { Vista *vista; NSWindow *ventana; } @end
 @implementation Jefe
@@ -39,7 +41,7 @@ static int excepcion_cpp(){ int m=0; try{ throw std::runtime_error("cpp"); }catc
   NSColor *i=[[b colorAtX:50 y:20] colorUsingColorSpaceName:NSDeviceRGBColorSpace],*d=[[b colorAtX:350 y:20] colorUsingColorSpaceName:NSDeviceRGBColorSpace];
   printf("píxel izquierdo %.2f %.2f %.2f, derecho %.2f %.2f %.2f\n",[i redComponent],[i greenComponent],[i blueComponent],[d redComponent],[d greenComponent],[d blueComponent]);
   VER([i blueComponent]>.7&&[i redComponent]<.4); VER([d redComponent]>.7&&[d blueComponent]<.4);
-  VER(excepcion_objc()==11); VER(excepcion_cpp()==1);
+  VER(excepcion_objc()==11); VER(objc_anidada()==70264); VER(excepcion_cpp()==1);
   std::vector<std::string> v; std::thread t([&]{ NSAutoreleasePool *p=[NSAutoreleasePool new]; for(int k=0;k<1000;k++) v.push_back([[NSString stringWithFormat:@"%d",k] UTF8String]); [p release]; }); t.join(); VER(v.size()==1000&&v[999]=="999");
   NSRect r=[[vista valueForKey:@"frame"] rectValue]; VER(r.size.width==400);
   [self performSelector:@selector(fin) withObject:nil afterDelay:3.0]; }
