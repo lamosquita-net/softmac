@@ -61,8 +61,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       const pref = m[1]
       let id = pref.toLowerCase().replace(/-?ppc$/, '')
       let titulo = pref.replace(/-?PPC$/i, '')
-      if (/^flyfuse-mac$/i.test(pref)) { id = 'flyfuse-b-mac'; titulo = 'FlyFUSE para Mac Intel y Apple' } else if (/^flyfuse$/i.test(pref)) { id = 'flyfuse-a-ppc'; titulo = 'FlyFUSE para PowerPC (Leopard)' }
-      return { id, titulo, ver: m[2].split('.').map(Number), nombre: base.replace(/-(?=[0-9]+(\.[0-9]+)*$)/, ' ') }
+      const ver = m[2].split('.').map(Number)
+      // FlyFUSE: los del G5 son FlyFUSE-ppc-… y los que salieron antes de ese nombre (0.1 a 0.6); los demás, los de Mac.
+      if (/^flyfuse(-ppc)?$/i.test(pref)) {
+        const ppc = /ppc$/i.test(pref) || (ver[0] === 0 && (ver[1] ?? 0) <= 6)
+        id = ppc ? 'flyfuse-b-ppc' : 'flyfuse-a-mac'
+        titulo = ppc ? 'FlyFUSE para PowerPC (Leopard)' : 'FlyFUSE para Mac (macOS 10.14 o posterior)'
+      }
+      return { id, titulo, ver, nombre: base.replace(/-(?=[0-9]+(\.[0-9]+)*$)/, ' ') }
     }
     const grupos = {}
     for (const f of Object.keys(sw)) {
