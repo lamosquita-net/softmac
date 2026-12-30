@@ -3,7 +3,9 @@
 
 Corre en ns2 como «servidor» (dueño de la web: no usa sudo). Hecho a partir de ppc-web-auto, sin tocarlo.
 Disposición de Soft/web: una carpeta por programa, <programa>/index.html con la ficha, y las descargas en
-<programa>/descargas/. VERSION: una línea por descarga, «<programa> <versión> <fichero> <sha256>».
+<programa>/descargas/. VERSION: una línea por descarga, «<programa> <versión> <fichero> <sha256> [<carpeta>]».
+El primer campo es la etiqueta de la release (<programa>-<versión>); la carpeta de la web es ese mismo nombre salvo que
+se indique otra en un quinto campo (FlyFUSE para Mac: etiqueta flyfusemac, carpeta flyfuse).
 Garantías (las de ppc-web-auto):
   - cada fichero cambiado llegó a main por un PR fusionado;
   - la ficha del programa enlaza descargas/<fichero> con su SHA-256, y el fichero bajado de la release
@@ -156,11 +158,11 @@ def preparar(commit):
         if not linea.strip():
             continue
         c = linea.split()
-        if len(c) != 4 or not re.fullmatch(PROGRAMA, c[0]) \
+        if len(c) not in (4, 5) or not re.fullmatch(PROGRAMA, c[0]) or (len(c) == 5 and not re.fullmatch(PROGRAMA, c[4])) \
                 or not re.fullmatch(r"[0-9]+(\.[0-9]+){1,3}", c[1]) \
                 or not fichero_valido(c[2], c[1]) or not re.fullmatch(r"[0-9a-f]{64}", c[3]):
             raise Parar(f"línea rara en VERSION: {linea}")
-        utiles.append(c)
+        utiles.append(c[:4] + [c[4] if len(c) == 5 else c[0]])  # al final, la carpeta de la web
     saltados, web = [], []
     for ruta, blob in arbol(commit):
         if ruta == "VERSION":
@@ -185,9 +187,9 @@ def preparar(commit):
         contenidos[ruta] = datos
     for ruta, datos in contenidos.items():
         if ruta.endswith("/indice.json") and ruta.count("/") == 1:
-            comprobar_indice(ruta, json.loads(datos.decode()), [(f, x) for p, _, f, x in utiles if p == ruta.split("/")[0]])
+            comprobar_indice(ruta, json.loads(datos.decode()), [(f, x) for _, _, f, x, d in utiles if d == ruta.split("/")[0]])
     cambios = []
-    for programa, version, fichero, suma in utiles:
+    for etiqueta, version, fichero, suma, programa in utiles:
         # La ficha es <programa>/index.html; sin ella, vale el índice <programa>/indice.json (ya comprobado arriba).
         ficha = contenidos.get(f"{programa}/index.html")
         if ficha is None and f"{programa}/indice.json" not in contenidos:
@@ -197,7 +199,7 @@ def preparar(commit):
         destino = f"{programa}/descargas/{fichero}"
         hay = leer(os.path.join(WEB, destino))
         if hay is None:
-            datos = bajar(f"https://github.com/{REPO}/releases/download/{programa}-{version}/{fichero}")
+            datos = bajar(f"https://github.com/{REPO}/releases/download/{etiqueta}-{version}/{fichero}")
             if sha(datos) != suma:
                 raise Parar(f"{fichero} de la release no tiene el SHA-256 de VERSION")
             cambios.append((destino, datos))
