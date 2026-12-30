@@ -1,0 +1,3 @@
+mjsunit/wasm/atomics-stress	BIEN	0	1.52
+mjsunit/wasm/code-space-overflow	BIEN	0	138.54
+mjsunit/wasm/serialization-with-compilation-hints	SENAL	-9	1.39

@@ -1,0 +1,1107 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -243,6 +243,12 @@
+ option(V8_COMPROBACION "DCHECK, verificador del montón y comprobaciones en el código generado" OFF)
+ if (V8_COMPROBACION)
+   add_definitions(-DDEBUG -DVERIFY_HEAP -DENABLE_SLOW_DCHECKS -DV8_ENABLE_DEBUG_CODE)
++endif()
++
++# FlyWeb: typed arrays y Atomics en little-endian también en una máquina big-endian, como espera la web.
++option(V8_TYPED_ARRAYS_LITTLE_ENDIAN "Typed arrays en little-endian en cualquier máquina" OFF)
++if (V8_TYPED_ARRAYS_LITTLE_ENDIAN)
++  add_definitions(-DV8_TYPED_ARRAYS_LITTLE_ENDIAN)
+ endif()
+ 
+ if (V8_ENABLE_TURBOFAN)
+--- a/v8/src/builtins/builtins-sharedarraybuffer-gen.cc
++++ b/v8/src/builtins/builtins-sharedarraybuffer-gen.cc
+@@ -277,20 +277,46 @@
+                                          backing_store, index_word)));
+ 
+   BIND(&i16);
+-  Return(SmiFromInt32(AtomicLoad<Int16T>(
+-      AtomicMemoryOrder::kSeqCst, backing_store, WordShl(index_word, 1))));
++  if (V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
++    TNode<Word32T> raw = AtomicLoad<Uint16T>(
++        AtomicMemoryOrder::kSeqCst, backing_store, WordShl(index_word, 1));
++    Return(SmiFromInt32(Signed(
++        Word32Sar(Word32ReverseBytes(raw), Int32Constant(16)))));
++  } else {
++    Return(SmiFromInt32(AtomicLoad<Int16T>(
++        AtomicMemoryOrder::kSeqCst, backing_store, WordShl(index_word, 1))));
++  }
+ 
+   BIND(&u16);
+-  Return(SmiFromInt32(AtomicLoad<Uint16T>(
+-      AtomicMemoryOrder::kSeqCst, backing_store, WordShl(index_word, 1))));
++  if (V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
++    TNode<Word32T> raw = AtomicLoad<Uint16T>(
++        AtomicMemoryOrder::kSeqCst, backing_store, WordShl(index_word, 1));
++    Return(SmiFromInt32(Signed(
++        Word32Shr(Word32ReverseBytes(raw), Int32Constant(16)))));
++  } else {
++    Return(SmiFromInt32(AtomicLoad<Uint16T>(
++        AtomicMemoryOrder::kSeqCst, backing_store, WordShl(index_word, 1))));
++  }
+ 
+   BIND(&i32);
+-  Return(ChangeInt32ToTagged(AtomicLoad<Int32T>(
+-      AtomicMemoryOrder::kSeqCst, backing_store, WordShl(index_word, 2))));
++  if (V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
++    TNode<Word32T> raw = AtomicLoad<Uint32T>(
++        AtomicMemoryOrder::kSeqCst, backing_store, WordShl(index_word, 2));
++    Return(ChangeInt32ToTagged(Signed(Word32ReverseBytes(raw))));
++  } else {
++    Return(ChangeInt32ToTagged(AtomicLoad<Int32T>(
++        AtomicMemoryOrder::kSeqCst, backing_store, WordShl(index_word, 2))));
++  }
+ 
+   BIND(&u32);
+-  Return(ChangeUint32ToTagged(AtomicLoad<Uint32T>(
+-      AtomicMemoryOrder::kSeqCst, backing_store, WordShl(index_word, 2))));
++  if (V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
++    TNode<Word32T> raw = AtomicLoad<Uint32T>(
++        AtomicMemoryOrder::kSeqCst, backing_store, WordShl(index_word, 2));
++    Return(ChangeUint32ToTagged(Unsigned(Word32ReverseBytes(raw))));
++  } else {
++    Return(ChangeUint32ToTagged(AtomicLoad<Uint32T>(
++        AtomicMemoryOrder::kSeqCst, backing_store, WordShl(index_word, 2))));
++  }
+ // ppc32 has no 64-bit atomics (lwarx reserves a single word and the
+ // backend implements no Word32AtomicPair ops), so 64-bit element kinds
+ // go through the runtime.
+@@ -392,12 +418,18 @@
+ 
+   BIND(&u16);
+   AtomicStore(MachineRepresentation::kWord16, AtomicMemoryOrder::kSeqCst,
+-              backing_store, WordShl(index_word, 1), value_word32);
++              backing_store, WordShl(index_word, 1),
++              V8_TYPED_ARRAY_BYTE_SWAP_BOOL
++                  ? Word32Shr(Word32ReverseBytes(value_word32),
++                              Int32Constant(16))
++                  : TNode<Word32T>(value_word32));
+   Return(value_integer);
+ 
+   BIND(&u32);
+   AtomicStore(MachineRepresentation::kWord32, AtomicMemoryOrder::kSeqCst,
+-              backing_store, WordShl(index_word, 2), value_word32);
++              backing_store, WordShl(index_word, 2),
++              V8_TYPED_ARRAY_BYTE_SWAP_BOOL ? Word32ReverseBytes(value_word32)
++                                            : TNode<Word32T>(value_word32));
+   Return(value_integer);
+ 
+   BIND(&u64);
+--- a/v8/src/codegen/code-stub-assembler.cc
++++ b/v8/src/codegen/code-stub-assembler.cc
+@@ -3201,6 +3201,53 @@
+   return var_result.value();
+ }
+ 
++template <typename T>
++TNode<T> CodeStubAssembler::LoadTypedArrayData(TNode<RawPtrT> data_pointer,
++                                               TNode<IntPtrT> offset) {
++  if constexpr (!V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
++    return Load<T>(data_pointer, offset);
++  } else if constexpr (std::is_same_v<T, Uint16T> ||
++                       std::is_same_v<T, Float16RawBitsT>) {
++    return UncheckedCast<T>(
++        Word32Shr(Word32ReverseBytes(Load<Uint16T>(data_pointer, offset)),
++                  Int32Constant(16)));
++  } else if constexpr (std::is_same_v<T, Int16T>) {
++    return UncheckedCast<T>(
++        Word32Sar(Word32ReverseBytes(Load<Uint16T>(data_pointer, offset)),
++                  Int32Constant(16)));
++  } else if constexpr (std::is_same_v<T, Uint32T> ||
++                       std::is_same_v<T, Int32T>) {
++    return UncheckedCast<T>(
++        Word32ReverseBytes(Load<Uint32T>(data_pointer, offset)));
++  } else if constexpr (std::is_same_v<T, Float32T>) {
++    return BitcastInt32ToFloat32(
++        Word32ReverseBytes(Load<Uint32T>(data_pointer, offset)));
++  } else {
++    static_assert(std::is_same_v<T, Float64T>);
++    TNode<Word32T> low =
++        Word32ReverseBytes(Load<Uint32T>(data_pointer, offset));
++    TNode<Word32T> high = Word32ReverseBytes(Load<Uint32T>(
++        data_pointer, IntPtrAdd(offset, IntPtrConstant(kInt32Size))));
++    return Float64InsertLowWord32(
++        Float64InsertHighWord32(Float64Constant(0), high), low);
++  }
++}
++
++template V8_EXPORT_PRIVATE TNode<Uint16T> CodeStubAssembler::LoadTypedArrayData(
++    TNode<RawPtrT>, TNode<IntPtrT>);
++template V8_EXPORT_PRIVATE TNode<Int16T> CodeStubAssembler::LoadTypedArrayData(
++    TNode<RawPtrT>, TNode<IntPtrT>);
++template V8_EXPORT_PRIVATE TNode<Uint32T> CodeStubAssembler::LoadTypedArrayData(
++    TNode<RawPtrT>, TNode<IntPtrT>);
++template V8_EXPORT_PRIVATE TNode<Int32T> CodeStubAssembler::LoadTypedArrayData(
++    TNode<RawPtrT>, TNode<IntPtrT>);
++template V8_EXPORT_PRIVATE TNode<Float16RawBitsT>
++CodeStubAssembler::LoadTypedArrayData(TNode<RawPtrT>, TNode<IntPtrT>);
++template V8_EXPORT_PRIVATE TNode<Float32T>
++CodeStubAssembler::LoadTypedArrayData(TNode<RawPtrT>, TNode<IntPtrT>);
++template V8_EXPORT_PRIVATE TNode<Float64T>
++CodeStubAssembler::LoadTypedArrayData(TNode<RawPtrT>, TNode<IntPtrT>);
++
+ TNode<Numeric> CodeStubAssembler::LoadFixedTypedArrayElementAsTagged(
+     TNode<RawPtrT> data_pointer, TNode<UintPtrT> index,
+     ElementsKind elements_kind) {
+@@ -3213,25 +3260,44 @@
+     case INT8_ELEMENTS:
+       return SmiFromInt32(Load<Int8T>(data_pointer, offset));
+     case UINT16_ELEMENTS:
+-      return SmiFromInt32(Load<Uint16T>(data_pointer, offset));
++      return SmiFromInt32(LoadTypedArrayData<Uint16T>(data_pointer, offset));
+     case INT16_ELEMENTS:
+-      return SmiFromInt32(Load<Int16T>(data_pointer, offset));
++      return SmiFromInt32(LoadTypedArrayData<Int16T>(data_pointer, offset));
+     case UINT32_ELEMENTS:
+-      return ChangeUint32ToTagged(Load<Uint32T>(data_pointer, offset));
++      return ChangeUint32ToTagged(LoadTypedArrayData<Uint32T>(data_pointer, offset));
+     case INT32_ELEMENTS:
+-      return ChangeInt32ToTagged(Load<Int32T>(data_pointer, offset));
++      return ChangeInt32ToTagged(LoadTypedArrayData<Int32T>(data_pointer, offset));
+     case FLOAT16_ELEMENTS:
+       return AllocateHeapNumberWithValue(
+-          ChangeFloat16ToFloat64(Load<Float16RawBitsT>(data_pointer, offset)));
++          ChangeFloat16ToFloat64(LoadTypedArrayData<Float16RawBitsT>(data_pointer, offset)));
+     case FLOAT32_ELEMENTS:
+       return AllocateHeapNumberWithValue(
+-          ChangeFloat32ToFloat64(Load<Float32T>(data_pointer, offset)));
++          ChangeFloat32ToFloat64(LoadTypedArrayData<Float32T>(data_pointer, offset)));
+     case FLOAT64_ELEMENTS:
+-      return AllocateHeapNumberWithValue(Load<Float64T>(data_pointer, offset));
++      return AllocateHeapNumberWithValue(LoadTypedArrayData<Float64T>(data_pointer, offset));
+     case BIGINT64_ELEMENTS:
+-      return LoadFixedBigInt64ArrayElementAsTagged(data_pointer, offset);
+     case BIGUINT64_ELEMENTS:
+-      return LoadFixedBigUint64ArrayElementAsTagged(data_pointer, offset);
++      if (V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
++        TNode<Uint32T> low =
++            LoadTypedArrayData<Uint32T>(data_pointer, offset);
++        TNode<Uint32T> high = LoadTypedArrayData<Uint32T>(
++            data_pointer, IntPtrAdd(offset, IntPtrConstant(kInt32Size)));
++        TNode<UintPtrT> low_word = ChangeUint32ToWord(low);
++        TNode<UintPtrT> high_word = ChangeUint32ToWord(high);
++        if (Is64()) {
++          TNode<UintPtrT> value = Unsigned(
++              WordOr(WordShl(high_word, IntPtrConstant(32)), low_word));
++          return elements_kind == BIGINT64_ELEMENTS
++                     ? BigIntFromInt64(Signed(value))
++                     : BigIntFromUint64(value);
++        }
++        return elements_kind == BIGINT64_ELEMENTS
++                   ? BigIntFromInt32Pair(Signed(low_word), Signed(high_word))
++                   : BigIntFromUint32Pair(low_word, high_word);
++      }
++      return elements_kind == BIGINT64_ELEMENTS
++                 ? LoadFixedBigInt64ArrayElementAsTagged(data_pointer, offset)
++                 : LoadFixedBigUint64ArrayElementAsTagged(data_pointer, offset);
+     default:
+       UNREACHABLE();
+   }
+@@ -12962,6 +13028,37 @@
+ 
+ }  // namespace
+ 
++template <typename T>
++void CodeStubAssembler::StoreTypedArrayData(ElementsKind kind,
++                                            TNode<RawPtrT> data_pointer,
++                                            TNode<IntPtrT> offset,
++                                            TNode<T> value) {
++  MachineRepresentation rep = ElementsKindToMachineRepresentation(kind);
++  if (!V8_TYPED_ARRAY_BYTE_SWAP_BOOL || rep == MachineRepresentation::kWord8) {
++    StoreNoWriteBarrier(rep, data_pointer, offset, value);
++    return;
++  }
++  if constexpr (std::is_same_v<T, Float32T>) {
++    StoreNoWriteBarrier(MachineRepresentation::kWord32, data_pointer, offset,
++                        Word32ReverseBytes(BitcastFloat32ToInt32(value)));
++  } else if constexpr (std::is_same_v<T, Float64T>) {
++    StoreNoWriteBarrier(MachineRepresentation::kWord32, data_pointer, offset,
++                        Word32ReverseBytes(Float64ExtractLowWord32(value)));
++    StoreNoWriteBarrier(MachineRepresentation::kWord32, data_pointer,
++                        IntPtrAdd(offset, IntPtrConstant(kInt32Size)),
++                        Word32ReverseBytes(Float64ExtractHighWord32(value)));
++  } else {
++    TNode<Word32T> reversed =
++        Word32ReverseBytes(ReinterpretCast<Word32T>(value));
++    if (rep == MachineRepresentation::kWord16) {
++      reversed = Word32Shr(reversed, Int32Constant(16));
++    } else {
++      DCHECK_EQ(rep, MachineRepresentation::kWord32);
++    }
++    StoreNoWriteBarrier(rep, data_pointer, offset, reversed);
++  }
++}
++
+ // TODO(solanes): Since we can't use `if constexpr` until we enable C++17 we
+ // have to specialize the BigInt and Word32T cases. Since we can't partly
+ // specialize, we have to specialize all used combinations.
+@@ -12980,6 +13077,18 @@
+   TVARIABLE(UintPtrT, var_high);
+   BigIntToRawBytes(value, &var_low, &var_high);
+ 
++  if (V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
++    TNode<Word32T> low = TruncateIntPtrToInt32(Signed(var_low.value()));
++    TNode<Word32T> high =
++        Is64() ? TruncateIntPtrToInt32(
++                     Signed(WordShr(var_low.value(), IntPtrConstant(32))))
++               : TruncateIntPtrToInt32(Signed(var_high.value()));
++    StoreTypedArrayData(INT32_ELEMENTS, elements, offset, low);
++    StoreTypedArrayData(INT32_ELEMENTS, elements,
++                        IntPtrAdd(offset, IntPtrConstant(kInt32Size)), high);
++    return;
++  }
++
+   MachineRepresentation rep = WordT::kMachineRepresentation;
+ #if defined(V8_TARGET_BIG_ENDIAN)
+     if (!Is64()) {
+@@ -13030,8 +13139,7 @@
+   }
+   TNode<IntPtrT> offset = ElementOffsetFromIndex(index, kind, 0);
+   // TODO(cbruni): Add OOB check once typed.
+-  MachineRepresentation rep = ElementsKindToMachineRepresentation(kind);
+-  StoreNoWriteBarrier(rep, elements, offset, value);
++  StoreTypedArrayData(kind, elements, offset, value);
+ }
+ 
+ template <>
+@@ -13072,8 +13180,15 @@
+   DCHECK(IsTypedArrayElementsKind(kind));
+   TNode<IntPtrT> offset = ElementOffsetFromIndex(index, kind, 0);
+   // TODO(cbruni): Add OOB check once typed.
+-  MachineRepresentation rep = ElementsKindToMachineRepresentation(kind);
+-  StoreNoWriteBarrier(rep, elements, offset, value);
++  if constexpr (std::is_same_v<TArray, RawPtrT> &&
++                !std::is_same_v<TValue, Object>) {
++    StoreTypedArrayData(kind, elements, offset, value);
++  } else {
++    // There are no typed array elements kinds with a tagged backing store.
++    CHECK(!V8_TYPED_ARRAY_BYTE_SWAP_BOOL);
++    MachineRepresentation rep = ElementsKindToMachineRepresentation(kind);
++    StoreNoWriteBarrier(rep, elements, offset, value);
++  }
+ }
+ 
+ template <typename TIndex>
+--- a/v8/src/codegen/code-stub-assembler.h
++++ b/v8/src/codegen/code-stub-assembler.h
+@@ -1601,6 +1601,14 @@
+   TNode<Numeric> LoadFixedTypedArrayElementAsTagged(
+       TNode<RawPtrT> data_pointer, TNode<UintPtrT> index,
+       TNode<Int32T> elements_kind);
++  // Loads/stores one typed array element (not BigInt) in the byte order of
++  // typed arrays, see V8_TYPED_ARRAY_BYTE_SWAP_BOOL.
++  template <typename T>
++  TNode<T> LoadTypedArrayData(TNode<RawPtrT> data_pointer,
++                              TNode<IntPtrT> offset);
++  template <typename T>
++  void StoreTypedArrayData(ElementsKind kind, TNode<RawPtrT> data_pointer,
++                           TNode<IntPtrT> offset, TNode<T> value);
+   // Parts of the above, factored out for readability:
+   TNode<BigInt> LoadFixedBigInt64ArrayElementAsTagged(
+       TNode<RawPtrT> data_pointer, TNode<IntPtrT> offset);
+--- a/v8/src/common/globals.h
++++ b/v8/src/common/globals.h
+@@ -28,6 +28,26 @@
+ #undef jmpbuf
+ #endif
+ 
++// V8_TYPED_ARRAYS_LITTLE_ENDIAN: typed arrays (and Atomics) keep their elements
++// in little-endian order on every target, like DataView's `true` and like
++// WebAssembly memory. The spec leaves the order to the implementation, but the
++// web assumes a PC. Bytes are swapped only on the way between the buffer and a
++// register; the buffer itself is always little-endian.
++#if defined(V8_TYPED_ARRAYS_LITTLE_ENDIAN) && defined(V8_TARGET_BIG_ENDIAN)
++#define V8_TYPED_ARRAY_BYTE_SWAP_BOOL true
++#else
++#define V8_TYPED_ARRAY_BYTE_SWAP_BOOL false
++#endif
++
++namespace v8::internal {
++// Unsigned integer as wide as a typed array element of type T.
++template <typename T>
++using TypedArrayRawBits = std::conditional_t<
++    sizeof(T) == 1, uint8_t,
++    std::conditional_t<sizeof(T) == 2, uint16_t,
++                       std::conditional_t<sizeof(T) == 4, uint32_t, uint64_t>>>;
++}  // namespace v8::internal
++
+ namespace v8 {
+ 
+ namespace base {
+--- a/v8/src/compiler/backend/ppc/code-generator-ppc.cc
++++ b/v8/src/compiler/backend/ppc/code-generator-ppc.cc
+@@ -2369,8 +2369,18 @@
+       ASSEMBLE_LOAD_INTEGER_RR(lwbrx);
+       break;
+     }
++    case kPPC_LoadByteRev16: {
++      // Inputs: base, index, is_atomic, is_signed.
++      ASSEMBLE_LOAD_INTEGER_RR(lhbrx);
++      if (i.InputInt32(3)) __ extsh(i.OutputRegister(), i.OutputRegister());
++      break;
++    }
+     case kPPC_StoreByteRev32: {
+       ASSEMBLE_STORE_INTEGER_RR(stwbrx);
++      break;
++    }
++    case kPPC_StoreByteRev16: {
++      ASSEMBLE_STORE_INTEGER_RR(sthbrx);
+       break;
+     }
+ #if V8_TARGET_ARCH_PPC64
+--- a/v8/src/compiler/backend/ppc/instruction-codes-ppc.h
++++ b/v8/src/compiler/backend/ppc/instruction-codes-ppc.h
+@@ -125,6 +125,7 @@
+   V(PPC_LoadWordS32)                 \
+   V(PPC_LoadWordU32)                 \
+   V(PPC_LoadByteRev32)               \
++  V(PPC_LoadByteRev16)               \
+   V(PPC_LoadWord64)                  \
+   V(PPC_LoadByteRev64)               \
+   V(PPC_LoadFloat32)                 \
+@@ -135,6 +136,7 @@
+   V(PPC_StoreWord16)                 \
+   V(PPC_StoreWord32)                 \
+   V(PPC_StoreByteRev32)              \
++  V(PPC_StoreByteRev16)              \
+   V(PPC_StoreWord64)                 \
+   V(PPC_StoreByteRev64)              \
+   V(PPC_StoreFloat32)                \
+--- a/v8/src/compiler/backend/ppc/instruction-scheduler-ppc.cc
++++ b/v8/src/compiler/backend/ppc/instruction-scheduler-ppc.cc
+@@ -315,6 +315,7 @@
+     case kPPC_LoadWordS32:
+     case kPPC_LoadWordU32:
+     case kPPC_LoadByteRev32:
++    case kPPC_LoadByteRev16:
+     case kPPC_LoadWord64:
+     case kPPC_LoadByteRev64:
+     case kPPC_LoadFloat32:
+@@ -346,6 +347,7 @@
+     case kPPC_StoreWord16:
+     case kPPC_StoreWord32:
+     case kPPC_StoreByteRev32:
++    case kPPC_StoreByteRev16:
+     case kPPC_StoreWord64:
+     case kPPC_StoreByteRev64:
+     case kPPC_StoreFloat32:
+--- a/v8/src/compiler/backend/ppc/instruction-selector-ppc.cc
++++ b/v8/src/compiler/backend/ppc/instruction-selector-ppc.cc
+@@ -481,9 +481,22 @@
+         opcode = kPPC_StoreWord8;
+         break;
+       case MemoryRepresentation::Int16():
+-      case MemoryRepresentation::Uint16():
++      case MemoryRepresentation::Uint16(): {
+         opcode = kPPC_StoreWord16;
++        // The upper half of the reversed word is the reversed low half.
++        const ShiftOp* shift =
++            selector->Get(value).TryCast<Opmask::kWord32ShiftRightLogical>();
++        uint64_t amount;
++        if (shift != nullptr &&
++            selector->MatchUnsignedIntegralConstant(shift->right(), &amount) &&
++            amount == 16 &&
++            selector->Get(shift->left()).Is<Opmask::kWord32ReverseBytes>()) {
++          opcode = kPPC_StoreByteRev16;
++          value = selector->input_at(shift->left(), 0);
++          mode = kNoImmediate;
++        }
+         break;
++      }
+       case MemoryRepresentation::Int32():
+       case MemoryRepresentation::Uint32(): {
+         opcode = kPPC_StoreWord32;
+@@ -926,7 +939,36 @@
+ }
+ #endif  // V8_TARGET_ARCH_PPC64
+ 
++// Word32Shift(Word32ReverseBytes(Load<Uint16>), 16) is a byte-reversed load.
++static bool TryEmitLoadByteRev16(InstructionSelectorT* selector, OpIndex node,
++                                 bool is_signed) {
++  const ShiftOp& shift = selector->Get(node).template Cast<ShiftOp>();
++  uint64_t amount;
++  if (!selector->MatchUnsignedIntegralConstant(shift.right(), &amount) ||
++      amount != 16 || !selector->CanCover(node, shift.left()) ||
++      !selector->Get(shift.left()).Is<Opmask::kWord32ReverseBytes>()) {
++    return false;
++  }
++  OpIndex input = selector->input_at(shift.left(), 0);
++  const LoadOp* load_op = selector->Get(input).TryCast<LoadOp>();
++  if (load_op == nullptr || !selector->CanCover(shift.left(), input) ||
++      load_op->loaded_rep != MemoryRepresentation::Uint16()) {
++    return false;
++  }
++  PPCOperandGeneratorT g(selector);
++  auto load = selector->load_view(input);
++  bool is_atomic = load.is_atomic();
++  InstructionOperand inputs[] = {
++      g.UseRegister(load.base()), g.UseRegister(load.index()),
++      g.UseImmediate(is_atomic), g.UseImmediate(is_signed)};
++  InstructionOperand outputs[] = {g.DefineAsRegister(node)};
++  selector->Emit(kPPC_LoadByteRev16 | AddressingModeField::encode(kMode_MRR),
++                 arraysize(outputs), outputs, arraysize(inputs), inputs);
++  return true;
++}
++
+ void InstructionSelectorT::VisitWord32Shr(OpIndex node) {
++  if (TryEmitLoadByteRev16(this, node, false)) return;
+   PPCOperandGeneratorT g(this);
+   const ShiftOp& shr = this->Get(node).template Cast<ShiftOp>();
+   const Operation& lhs = this->Get(shr.left());
+@@ -1003,6 +1045,7 @@
+ #endif  // V8_TARGET_ARCH_PPC64
+ 
+ void InstructionSelectorT::VisitWord32Sar(OpIndex node) {
++  if (TryEmitLoadByteRev16(this, node, true)) return;
+   PPCOperandGeneratorT g(this);
+   const ShiftOp& sar = this->Get(node).template Cast<ShiftOp>();
+   const Operation& lhs = this->Get(sar.left());
+--- a/v8/src/compiler/code-assembler.h
++++ b/v8/src/compiler/code-assembler.h
+@@ -351,6 +351,7 @@
+   V(Float64RoundUp, Float64T, Float64T)                         \
+   V(Float64RoundTiesEven, Float64T, Float64T)                   \
+   V(Float64RoundTruncate, Float64T, Float64T)                   \
++  V(Word32ReverseBytes, Word32T, Word32T)                       \
+   V(Word32Clz, Int32T, Word32T)                                 \
+   V(Word64Clz, Int64T, Word64T)                                 \
+   V(Word32Ctz, Int32T, Word32T)                                 \
+--- a/v8/src/compiler/turboshaft/machine-lowering-reducer-inl.h
++++ b/v8/src/compiler/turboshaft/machine-lowering-reducer-inl.h
+@@ -2539,8 +2539,12 @@
+     V<WordPtr> data_ptr = BuildTypedArrayDataPointer(base, external);
+ 
+     // Perform the actual typed element access.
+-    V<Any> result = __ LoadArrayBufferElement(
+-        data_ptr, AccessBuilder::ForTypedArrayElement(array_type, true), index);
++    V<Any> result =
++        V8_TYPED_ARRAY_BYTE_SWAP_BOOL
++            ? LoadSwappedTypedElement(data_ptr, index, array_type)
++            : __ LoadArrayBufferElement(
++                  data_ptr, AccessBuilder::ForTypedArrayElement(array_type, true),
++                  index);
+ 
+     // We need to keep the {buffer} alive so that the GC will not release the
+     // ArrayBuffer (if there's any) as long as we are still operating on it.
+@@ -2574,9 +2578,13 @@
+     V<WordPtr> data_ptr = BuildTypedArrayDataPointer(base, external);
+ 
+     // Perform the actual typed element access.
+-    __ StoreArrayBufferElement(
+-        data_ptr, AccessBuilder::ForTypedArrayElement(array_type, true), index,
+-        value);
++    if (V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
++      StoreSwappedTypedElement(data_ptr, index, value, array_type);
++    } else {
++      __ StoreArrayBufferElement(
++          data_ptr, AccessBuilder::ForTypedArrayElement(array_type, true),
++          index, value);
++    }
+ 
+     // We need to keep the {buffer} alive so that the GC will not release the
+     // ArrayBuffer (if there's any) as long as we are still operating on it.
+@@ -3844,6 +3852,96 @@
+       case BigIntBinopOp::Kind::kShiftRightArithmetic:
+         return Builtin::kBigIntShiftRightNoThrow;
+     }
++  }
++
++  // Typed array accesses for V8_TYPED_ARRAY_BYTE_SWAP_BOOL. Floats go through
++  // integer registers, so that the reversal can be merged into the memory
++  // access and swapped bits are never held as a float.
++  V<Any> LoadSwappedTypedElement(V<WordPtr> data_ptr, V<WordPtr> index,
++                                 ExternalArrayType array_type) {
++    auto load = [&](MemoryRepresentation rep, int32_t offset, uint8_t scale) {
++      return __ Load(data_ptr, index,
++                     LoadOp::Kind::MaybeUnaligned(rep).NotLoadEliminable(), rep,
++                     offset, scale);
++    };
++    switch (array_type) {
++      case kExternalInt8Array:
++        return load(MemoryRepresentation::Int8(), 0, 0);
++      case kExternalUint8Array:
++      case kExternalUint8ClampedArray:
++        return load(MemoryRepresentation::Uint8(), 0, 0);
++      case kExternalInt16Array:
++        return __ Word32ShiftRightArithmetic(
++            __ Word32ReverseBytes(load(MemoryRepresentation::Uint16(), 0, 1)),
++            16);
++      case kExternalUint16Array:
++      case kExternalFloat16Array:
++        return __ Word32ShiftRightLogical(
++            __ Word32ReverseBytes(load(MemoryRepresentation::Uint16(), 0, 1)),
++            16);
++      case kExternalInt32Array:
++      case kExternalUint32Array:
++        return __ Word32ReverseBytes(
++            load(MemoryRepresentation::Uint32(), 0, 2));
++      case kExternalFloat32Array:
++        return __ BitcastWord32ToFloat32(__ Word32ReverseBytes(
++            load(MemoryRepresentation::Uint32(), 0, 2)));
++      case kExternalFloat64Array: {
++        V<Word32> low = __ Word32ReverseBytes(
++            load(MemoryRepresentation::Uint32(), 0, 3));
++        V<Word32> high = __ Word32ReverseBytes(
++            load(MemoryRepresentation::Uint32(), kInt32Size, 3));
++        return __ BitcastWord32PairToFloat64(high, low);
++      }
++      case kExternalBigInt64Array:
++      case kExternalBigUint64Array:
++        return __ Word64ReverseBytes(
++            load(MemoryRepresentation::Uint64(), 0, 3));
++    }
++    UNREACHABLE();
++  }
++
++  void StoreSwappedTypedElement(V<WordPtr> data_ptr, V<WordPtr> index,
++                                V<Any> value, ExternalArrayType array_type) {
++    auto store = [&](OpIndex raw, MemoryRepresentation rep, int32_t offset,
++                     uint8_t scale) {
++      __ Store(data_ptr, index, raw,
++               StoreOp::Kind::MaybeUnaligned(rep).NotLoadEliminable(), rep,
++               WriteBarrierKind::kNoWriteBarrier, offset, scale);
++    };
++    switch (array_type) {
++      case kExternalInt8Array:
++      case kExternalUint8Array:
++      case kExternalUint8ClampedArray:
++        return store(value, MemoryRepresentation::Uint8(), 0, 0);
++      case kExternalInt16Array:
++      case kExternalUint16Array:
++      case kExternalFloat16Array:
++        return store(__ Word32ShiftRightLogical(
++                         __ Word32ReverseBytes(V<Word32>::Cast(value)), 16),
++                     MemoryRepresentation::Uint16(), 0, 1);
++      case kExternalInt32Array:
++      case kExternalUint32Array:
++        return store(__ Word32ReverseBytes(V<Word32>::Cast(value)),
++                     MemoryRepresentation::Uint32(), 0, 2);
++      case kExternalFloat32Array:
++        return store(__ Word32ReverseBytes(
++                         __ BitcastFloat32ToWord32(V<Float32>::Cast(value))),
++                     MemoryRepresentation::Uint32(), 0, 2);
++      case kExternalFloat64Array: {
++        V<Float64> number = V<Float64>::Cast(value);
++        store(__ Word32ReverseBytes(__ Float64ExtractLowWord32(number)),
++              MemoryRepresentation::Uint32(), 0, 3);
++        return store(
++            __ Word32ReverseBytes(__ Float64ExtractHighWord32(number)),
++            MemoryRepresentation::Uint32(), kInt32Size, 3);
++      }
++      case kExternalBigInt64Array:
++      case kExternalBigUint64Array:
++        return store(__ Word64ReverseBytes(V<Word64>::Cast(value)),
++                     MemoryRepresentation::Uint64(), 0, 3);
++    }
++    UNREACHABLE();
+   }
+ 
+   V<WordPtr> BuildTypedArrayDataPointer(V<Object> base, V<WordPtr> external) {
+--- a/v8/src/diagnostics/objects-printer.cc
++++ b/v8/src/diagnostics/objects-printer.cc
+@@ -577,10 +577,19 @@
+     return;
+   }
+ 
+-  ElementType previous_value = data_ptr[0];
++  auto element = [data_ptr](size_t i) {
++    if constexpr (V8_TYPED_ARRAY_BYTE_SWAP_BOOL && sizeof(ElementType) > 1) {
++      auto* raw =
++          reinterpret_cast<const TypedArrayRawBits<ElementType>*>(data_ptr);
++      return base::bit_cast<ElementType>(base::bits::ReverseBytes(raw[i]));
++    } else {
++      return data_ptr[i];
++    }
++  };
++  ElementType previous_value = element(0);
+   ElementType value{0};
+   for (size_t i = 1; i <= length; i++) {
+-    if (i < length) value = data_ptr[i];
++    if (i < length) value = element(i);
+     if (i != length && previous_value == value) {
+       continue;
+     }
+--- a/v8/src/execution/futex-emulation.cc
++++ b/v8/src/execution/futex-emulation.cc
+@@ -387,7 +387,8 @@
+     T loaded_value = p->load();
+ #if defined(V8_TARGET_BIG_ENDIAN)
+     // If loading a Wasm value, it needs to be reversed on Big Endian platforms.
+-    if (call_type == CallType::kIsWasm) {
++    // So does a JavaScript one if typed arrays are little-endian.
++    if (call_type == CallType::kIsWasm || V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
+       DCHECK(sizeof(T) == kInt32Size || sizeof(T) == kInt64Size);
+       loaded_value = ByteReverse(loaded_value);
+     }
+@@ -527,7 +528,8 @@
+     T loaded_value = p->load();
+ #if defined(V8_TARGET_BIG_ENDIAN)
+     // If loading a Wasm value, it needs to be reversed on Big Endian platforms.
+-    if (call_type == CallType::kIsWasm) {
++    // So does a JavaScript one if typed arrays are little-endian.
++    if (call_type == CallType::kIsWasm || V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
+       DCHECK(sizeof(T) == kInt32Size || sizeof(T) == kInt64Size);
+       loaded_value = ByteReverse(loaded_value);
+     }
+--- a/v8/src/ic/accessor-assembler.cc
++++ b/v8/src/ic/accessor-assembler.cc
+@@ -2675,28 +2675,28 @@
+         {
+           Comment("UINT16_ELEMENTS");
+           TNode<IntPtrT> index = WordShl(intptr_index, IntPtrConstant(1));
+-          TNode<Int32T> element = Load<Uint16T>(data_ptr.value(), index);
++          TNode<Int32T> element = LoadTypedArrayData<Uint16T>(data_ptr.value(), index);
+           exit_point->Return(SmiFromInt32(element));
+         }
+         BIND(&int16_elements);
+         {
+           Comment("INT16_ELEMENTS");
+           TNode<IntPtrT> index = WordShl(intptr_index, IntPtrConstant(1));
+-          TNode<Int32T> element = Load<Int16T>(data_ptr.value(), index);
++          TNode<Int32T> element = LoadTypedArrayData<Int16T>(data_ptr.value(), index);
+           exit_point->Return(SmiFromInt32(element));
+         }
+         BIND(&uint32_elements);
+         {
+           Comment("UINT32_ELEMENTS");
+           TNode<IntPtrT> index = WordShl(intptr_index, IntPtrConstant(2));
+-          TNode<Uint32T> element = Load<Uint32T>(data_ptr.value(), index);
++          TNode<Uint32T> element = LoadTypedArrayData<Uint32T>(data_ptr.value(), index);
+           exit_point->Return(ChangeUint32ToTagged(element));
+         }
+         BIND(&int32_elements);
+         {
+           Comment("INT32_ELEMENTS");
+           TNode<IntPtrT> index = WordShl(intptr_index, IntPtrConstant(2));
+-          TNode<Int32T> element = Load<Int32T>(data_ptr.value(), index);
++          TNode<Int32T> element = LoadTypedArrayData<Int32T>(data_ptr.value(), index);
+           exit_point->Return(ChangeInt32ToTagged(element));
+         }
+         BIND(&float16_elements);
+@@ -2704,7 +2704,7 @@
+           Comment("FLOAT16_ELEMENTS");
+           TNode<IntPtrT> index = WordShl(intptr_index, IntPtrConstant(1));
+           TNode<Float16RawBitsT> raw_element =
+-              Load<Float16RawBitsT>(data_ptr.value(), index);
++              LoadTypedArrayData<Float16RawBitsT>(data_ptr.value(), index);
+           *var_double_value = ChangeFloat16ToFloat64(raw_element);
+           Goto(rebox_double);
+         }
+@@ -2712,7 +2712,7 @@
+         {
+           Comment("FLOAT32_ELEMENTS");
+           TNode<IntPtrT> index = WordShl(intptr_index, IntPtrConstant(2));
+-          TNode<Float32T> element = Load<Float32T>(data_ptr.value(), index);
++          TNode<Float32T> element = LoadTypedArrayData<Float32T>(data_ptr.value(), index);
+           *var_double_value = ChangeFloat32ToFloat64(element);
+           Goto(rebox_double);
+         }
+@@ -2720,7 +2720,7 @@
+         {
+           Comment("FLOAT64_ELEMENTS");
+           TNode<IntPtrT> index = WordShl(intptr_index, IntPtrConstant(3));
+-          TNode<Float64T> element = Load<Float64T>(data_ptr.value(), index);
++          TNode<Float64T> element = LoadTypedArrayData<Float64T>(data_ptr.value(), index);
+           *var_double_value = element;
+           Goto(rebox_double);
+         }
+--- a/v8/src/objects/elements.cc
++++ b/v8/src/objects/elements.cc
+@@ -3352,12 +3352,35 @@
+     SetImpl(entry_ptr, FromObject(value), is_shared);
+   }
+ 
++  // The element as an integer in the byte order of typed arrays, see
++  // V8_TYPED_ARRAY_BYTE_SWAP_BOOL. Swapped bits never travel as a float.
++  using RawElement = TypedArrayRawBits<ElementType>;
++  static constexpr bool kSwapBytes =
++      V8_TYPED_ARRAY_BYTE_SWAP_BOOL && sizeof(ElementType) > 1;
++  static RawElement SwapRaw(RawElement raw) {
++    if constexpr (sizeof(RawElement) == 1) {
++      return raw;
++    } else {
++      return base::bits::ReverseBytes(raw);
++    }
++  }
++
+   static void SetImpl(ElementType* data_ptr, ElementType value,
+                       IsSharedBuffer is_shared) {
++    if constexpr (kSwapBytes) {
++      SetRaw(reinterpret_cast<RawElement*>(data_ptr),
++             SwapRaw(base::bit_cast<RawElement>(value)), is_shared);
++    } else {
++      SetRaw(data_ptr, value, is_shared);
++    }
++  }
++
++  template <typename T>
++  static void SetRaw(T* data_ptr, T value, IsSharedBuffer is_shared) {
+     // TODO(ishell, v8:8875): Independent of pointer compression, 8-byte size
+     // fields (external pointers, doubles and BigInt data) are not always 8-byte
+     // aligned. This is relying on undefined behaviour in C++, since {data_ptr}
+-    // is not aligned to {alignof(ElementType)}.
++    // is not aligned to {alignof(T)}.
+     if (!is_shared) {
+       base::WriteUnalignedValue(reinterpret_cast<Address>(data_ptr), value);
+       return;
+@@ -3368,10 +3391,10 @@
+     // required for JavaScript, but will avoid undefined behaviour in C++ and is
+     // unlikely to introduce noticeable overhead.
+     if (IsAligned(reinterpret_cast<uintptr_t>(data_ptr),
+-                  alignof(std::atomic<ElementType>))) {
++                  alignof(std::atomic<T>))) {
+       // Use a single relaxed atomic store.
+-      static_assert(sizeof(std::atomic<ElementType>) == sizeof(ElementType));
+-      reinterpret_cast<std::atomic<ElementType>*>(data_ptr)->store(
++      static_assert(sizeof(std::atomic<T>) == sizeof(T));
++      reinterpret_cast<std::atomic<T>*>(data_ptr)->store(
+           value, std::memory_order_relaxed);
+       return;
+     }
+@@ -3380,7 +3403,7 @@
+     // {data_ptr} is at least four byte aligned, and {std::atomic<uint32_t>}
+     // has size and alignment of four bytes, such that we can cast the
+     // {data_ptr} to it.
+-    CHECK_LE(kInt32Size, alignof(ElementType));
++    CHECK_LE(kInt32Size, alignof(T));
+     CHECK_EQ(kInt32Size, alignof(std::atomic<uint32_t>));
+     CHECK_EQ(kInt32Size, sizeof(std::atomic<uint32_t>));
+     // And dynamically check that we indeed have at least four byte alignment.
+@@ -3388,7 +3411,7 @@
+     // Store as multiple 32-bit words. Make {kNumWords} >= 1 to avoid compiler
+     // warnings for the empty array or memcpy to an empty object.
+     constexpr size_t kNumWords =
+-        std::max(size_t{1}, sizeof(ElementType) / kInt32Size);
++        std::max(size_t{1}, sizeof(T) / kInt32Size);
+     uint32_t words[kNumWords];
+     CHECK_EQ(sizeof(words), sizeof(value));
+     memcpy(words, &value, sizeof(value));
+@@ -3419,11 +3442,21 @@
+   }
+ 
+   static ElementType GetImpl(ElementType* data_ptr, IsSharedBuffer is_shared) {
++    if constexpr (kSwapBytes) {
++      return base::bit_cast<ElementType>(
++          SwapRaw(GetRaw(reinterpret_cast<RawElement*>(data_ptr), is_shared)));
++    } else {
++      return GetRaw(data_ptr, is_shared);
++    }
++  }
++
++  template <typename T>
++  static T GetRaw(T* data_ptr, IsSharedBuffer is_shared) {
+     // TODO(ishell, v8:8875): Independent of pointer compression, 8-byte size
+     // fields (external pointers, doubles and BigInt data) are not always
+     // 8-byte aligned.
+     if (!is_shared) {
+-      return base::ReadUnalignedValue<ElementType>(
++      return base::ReadUnalignedValue<T>(
+           reinterpret_cast<Address>(data_ptr));
+     }
+ 
+@@ -3432,13 +3465,13 @@
+     // required for JavaScript, but will avoid undefined behaviour in C++ and is
+     // unlikely to introduce noticeable overhead.
+     if (IsAligned(reinterpret_cast<uintptr_t>(data_ptr),
+-                  alignof(std::atomic<ElementType>))) {
++                  alignof(std::atomic<T>))) {
+       // Use a single relaxed atomic load.
+-      static_assert(sizeof(std::atomic<ElementType>) == sizeof(ElementType));
++      static_assert(sizeof(std::atomic<T>) == sizeof(T));
+       // Note: acquire semantics are not needed here, but clang seems to merge
+       // this atomic load with the non-atomic load above if we use relaxed
+       // semantics. This will result in TSan failures.
+-      return reinterpret_cast<std::atomic<ElementType>*>(data_ptr)->load(
++      return reinterpret_cast<std::atomic<T>*>(data_ptr)->load(
+           std::memory_order_acquire);
+     }
+ 
+@@ -3446,7 +3479,7 @@
+     // {data_ptr} is at least four byte aligned, and {std::atomic<uint32_t>}
+     // has size and alignment of four bytes, such that we can cast the
+     // {data_ptr} to it.
+-    CHECK_LE(kInt32Size, alignof(ElementType));
++    CHECK_LE(kInt32Size, alignof(T));
+     CHECK_EQ(kInt32Size, alignof(std::atomic<uint32_t>));
+     CHECK_EQ(kInt32Size, sizeof(std::atomic<uint32_t>));
+     // And dynamically check that we indeed have at least four byte alignment.
+@@ -3454,7 +3487,7 @@
+     // Load in multiple 32-bit words. Make {kNumWords} >= 1 to avoid compiler
+     // warnings for the empty array or memcpy to an empty object.
+     constexpr size_t kNumWords =
+-        std::max(size_t{1}, sizeof(ElementType) / kInt32Size);
++        std::max(size_t{1}, sizeof(T) / kInt32Size);
+     uint32_t words[kNumWords];
+     for (size_t word = 0; word < kNumWords; ++word) {
+       static_assert(sizeof(std::atomic<uint32_t>) == sizeof(uint32_t));
+@@ -3462,7 +3495,7 @@
+           reinterpret_cast<std::atomic<uint32_t>*>(data_ptr)[word].load(
+               std::memory_order_relaxed);
+     }
+-    ElementType result;
++    T result;
+     CHECK_EQ(sizeof(words), sizeof(result));
+     memcpy(&result, words, sizeof(result));
+     return result;
+@@ -3611,6 +3644,10 @@
+       size_t num_bytes = static_cast<size_t>(reinterpret_cast<int8_t*>(last) -
+                                              reinterpret_cast<int8_t*>(first));
+       memset(first, static_cast<int8_t>(scalar), num_bytes);
++    } else if constexpr (kSwapBytes) {
++      for (; first != last; ++first) {
++        AccessorClass::SetImpl(first, scalar, kUnshared);
++      }
+     } else if (COMPRESS_POINTERS_BOOL && alignof(ElementType) > kTaggedSize) {
+       // TODO(ishell, v8:8875): See UnalignedSlot<T> for details.
+       std::fill(UnalignedSlot<ElementType>(first),
+--- a/v8/src/runtime/runtime-atomics.cc
++++ b/v8/src/runtime/runtime-atomics.cc
+@@ -288,11 +288,90 @@
+   return *BigInt::FromUint64(isolate, t);
+ }
+ 
++// Atomic accesses to typed array elements, see V8_TYPED_ARRAY_BYTE_SWAP_BOOL.
+ template <typename T>
++constexpr bool kSwapElement = V8_TYPED_ARRAY_BYTE_SWAP_BOOL && sizeof(T) > 1;
++
++template <typename T>
++inline T SwapElement(T value) {
++  if constexpr (kSwapElement<T>) {
++    return static_cast<T>(
++        base::bits::ReverseBytes(static_cast<TypedArrayRawBits<T>>(value)));
++  } else {
++    return value;
++  }
++}
++
++template <typename T>
++inline T LoadElement(T* p) {
++  return SwapElement(LoadSeqCst(p));
++}
++
++template <typename T>
++inline void StoreElement(T* p, T value) {
++  StoreSeqCst(p, SwapElement(value));
++}
++
++template <typename T>
++inline T ExchangeElement(T* p, T value) {
++  return SwapElement(ExchangeSeqCst(p, SwapElement(value)));
++}
++
++template <typename T>
++inline T CompareExchangeElement(T* p, T oldval, T newval) {
++  return SwapElement(
++      CompareExchangeSeqCst(p, SwapElement(oldval), SwapElement(newval)));
++}
++
++// Carries make the arithmetic ones the only two that cannot work on swapped
++// bytes: they need a compare-and-exchange loop.
++template <typename T>
++inline T AddElement(T* p, T value) {
++  if constexpr (kSwapElement<T>) {
++    using U = TypedArrayRawBits<T>;
++    T raw = LoadSeqCst(p);
++    while (true) {
++      T old = SwapElement(raw);
++      T sum = static_cast<T>(static_cast<U>(old) + static_cast<U>(value));
++      T seen = CompareExchangeSeqCst(p, raw, SwapElement(sum));
++      if (seen == raw) return old;
++      raw = seen;
++    }
++  } else {
++    return AddSeqCst(p, value);
++  }
++}
++
++template <typename T>
++inline T SubElement(T* p, T value) {
++  if constexpr (kSwapElement<T>) {
++    using U = TypedArrayRawBits<T>;
++    return AddElement(p, static_cast<T>(U{0} - static_cast<U>(value)));
++  } else {
++    return SubSeqCst(p, value);
++  }
++}
++
++template <typename T>
++inline T AndElement(T* p, T value) {
++  return SwapElement(AndSeqCst(p, SwapElement(value)));
++}
++
++template <typename T>
++inline T OrElement(T* p, T value) {
++  return SwapElement(OrSeqCst(p, SwapElement(value)));
++}
++
++template <typename T>
++inline T XorElement(T* p, T value) {
++  return SwapElement(XorSeqCst(p, SwapElement(value)));
++}
++
++template <typename T>
+ struct Load {
+   static inline Tagged<Object> Do(Isolate* isolate, void* buffer,
+                                   size_t index) {
+-    T result = LoadSeqCst(static_cast<T*>(buffer) + index);
++    T result = LoadElement(static_cast<T*>(buffer) + index);
+     return ToObject(isolate, result);
+   }
+ };
+@@ -302,7 +381,7 @@
+   static inline void Do(Isolate* isolate, void* buffer, size_t index,
+                         Handle<Object> obj) {
+     T value = FromObject<T>(obj);
+-    StoreSeqCst(static_cast<T*>(buffer) + index, value);
++    StoreElement(static_cast<T*>(buffer) + index, value);
+   }
+ };
+ 
+@@ -311,7 +390,7 @@
+   static inline Tagged<Object> Do(Isolate* isolate, void* buffer, size_t index,
+                                   Handle<Object> obj) {
+     T value = FromObject<T>(obj);
+-    T result = ExchangeSeqCst(static_cast<T*>(buffer) + index, value);
++    T result = ExchangeElement(static_cast<T*>(buffer) + index, value);
+     return ToObject(isolate, result);
+   }
+ };
+@@ -323,7 +402,7 @@
+   T oldval = FromObject<T>(oldobj);
+   T newval = FromObject<T>(newobj);
+   T result =
+-      CompareExchangeSeqCst(static_cast<T*>(buffer) + index, oldval, newval);
++      CompareExchangeElement(static_cast<T*>(buffer) + index, oldval, newval);
+   return ToObject(isolate, result);
+ }
+ 
+@@ -332,7 +411,7 @@
+   static inline Tagged<Object> Do(Isolate* isolate, void* buffer, size_t index,
+                                   Handle<Object> obj) {
+     T value = FromObject<T>(obj);
+-    T result = AddSeqCst(static_cast<T*>(buffer) + index, value);
++    T result = AddElement(static_cast<T*>(buffer) + index, value);
+     return ToObject(isolate, result);
+   }
+ };
+@@ -342,7 +421,7 @@
+   static inline Tagged<Object> Do(Isolate* isolate, void* buffer, size_t index,
+                                   Handle<Object> obj) {
+     T value = FromObject<T>(obj);
+-    T result = SubSeqCst(static_cast<T*>(buffer) + index, value);
++    T result = SubElement(static_cast<T*>(buffer) + index, value);
+     return ToObject(isolate, result);
+   }
+ };
+@@ -352,7 +431,7 @@
+   static inline Tagged<Object> Do(Isolate* isolate, void* buffer, size_t index,
+                                   Handle<Object> obj) {
+     T value = FromObject<T>(obj);
+-    T result = AndSeqCst(static_cast<T*>(buffer) + index, value);
++    T result = AndElement(static_cast<T*>(buffer) + index, value);
+     return ToObject(isolate, result);
+   }
+ };
+@@ -362,7 +441,7 @@
+   static inline Tagged<Object> Do(Isolate* isolate, void* buffer, size_t index,
+                                   Handle<Object> obj) {
+     T value = FromObject<T>(obj);
+-    T result = OrSeqCst(static_cast<T*>(buffer) + index, value);
++    T result = OrElement(static_cast<T*>(buffer) + index, value);
+     return ToObject(isolate, result);
+   }
+ };
+@@ -372,7 +451,7 @@
+   static inline Tagged<Object> Do(Isolate* isolate, void* buffer, size_t index,
+                                   Handle<Object> obj) {
+     T value = FromObject<T>(obj);
+-    T result = XorSeqCst(static_cast<T*>(buffer) + index, value);
++    T result = XorElement(static_cast<T*>(buffer) + index, value);
+     return ToObject(isolate, result);
+   }
+ };
+--- a/v8/src/runtime/runtime-typedarray.cc
++++ b/v8/src/runtime/runtime-typedarray.cc
+@@ -110,6 +110,18 @@
+   return CompareNum(fp16_ieee_to_fp32_value(x), fp16_ieee_to_fp32_value(y));
+ }
+ 
++// Turns typed array elements into native ones, or back. Only between two calls
++// of this function may the data be handled as plain C++ values.
++template <typename T>
++void SwapTypedArrayBytes(T* data, size_t length) {
++  if constexpr (V8_TYPED_ARRAY_BYTE_SWAP_BOOL && sizeof(T) > 1) {
++    auto* raw = reinterpret_cast<TypedArrayRawBits<T>*>(data);
++    for (size_t i = 0; i < length; i++) {
++      raw[i] = base::bits::ReverseBytes(raw[i]);
++    }
++  }
++}
++
+ }  // namespace
+ 
+ RUNTIME_FUNCTION(Runtime_TypedArraySortFast) {
+@@ -169,6 +181,7 @@
+     ctype* data = copy_data ? reinterpret_cast<ctype*>(data_copy_ptr)        \
+                             : static_cast<ctype*>(array->DataPtr());         \
+     SBXCHECK(length * sizeof(ctype) == byte_length);                         \
++    SwapTypedArrayBytes(data, length);                                       \
+     if (kExternal##Type##Array == kExternalFloat64Array ||                   \
+         kExternal##Type##Array == kExternalFloat32Array) {                   \
+       if (COMPRESS_POINTERS_BOOL && alignof(ctype) > kTaggedSize) {          \
+@@ -190,6 +203,7 @@
+         std::sort(data, data + length);                                      \
+       }                                                                      \
+     }                                                                        \
++    SwapTypedArrayBytes(data, length);                                       \
+     break;                                                                   \
+   }
+     TYPED_ARRAYS(TYPED_ARRAY_SORT)
+--- a/v8/src/wasm/turboshaft-graph-interface.cc
++++ b/v8/src/wasm/turboshaft-graph-interface.cc
+@@ -7928,6 +7928,14 @@
+     __ Unreachable();
+   }
+ 
++  // The asm.js heap is shared with JavaScript typed arrays, so it follows their
++  // byte order, see V8_TYPED_ARRAY_BYTE_SWAP_BOOL.
++  static ValueType AsmjsValueType(MemoryRepresentation repr) {
++    if (repr == MemoryRepresentation::Float32()) return kWasmF32;
++    if (repr == MemoryRepresentation::Float64()) return kWasmF64;
++    return kWasmI32;
++  }
++
+   void AsmjsStoreMem(V<Word32> index, OpIndex value,
+                      MemoryRepresentation repr) {
+     // Since asmjs does not support unaligned accesses, we can bounds-check
+@@ -7938,6 +7946,10 @@
+     // and since we disallow such memories, we can use unsigned extension.
+     V<WordPtr> index_ptr = __ ChangeUint32ToUintPtr(index);
+     IF (LIKELY(__ UintPtrLessThan(index_ptr, MemSize(0)))) {
++      if (V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
++        value = BuildChangeEndiannessStore(
++            value, repr.ToMachineType().representation(), AsmjsValueType(repr));
++      }
+       __ Store(MemStart(0), index_ptr, value, StoreOp::Kind::RawAligned(), repr,
+                compiler::kNoWriteBarrier, 0);
+     }
+@@ -7954,8 +7966,13 @@
+     // and since we disallow such memories, we can use unsigned extension.
+     V<WordPtr> index_ptr = __ ChangeUint32ToUintPtr(index);
+     IF (LIKELY(__ UintPtrLessThan(index_ptr, MemSize(0)))) {
+-      __ SetVariable(result, __ Load(MemStart(0), index_ptr,
+-                                     LoadOp::Kind::RawAligned(), repr));
++      OpIndex load =
++          __ Load(MemStart(0), index_ptr, LoadOp::Kind::RawAligned(), repr);
++      if (V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
++        load = BuildChangeEndiannessLoad(load, repr.ToMachineType(),
++                                         AsmjsValueType(repr));
++      }
++      __ SetVariable(result, load);
+     } ELSE {
+       switch (repr) {
+         case MemoryRepresentation::Int8():

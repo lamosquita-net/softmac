@@ -1,0 +1,4 @@
+d8-smoke: estado 0 == 112/112 checks passed — ALL PASS ==
+indices-altos: estado 0 índices altos: 409 comprobaciones, 0 MAL
+typed-arrays-le: estado 1 typed arrays little-endian: 22203 de 22223 bien, 20 MAL
+atomicos-wasm: estado 0 atómicos de WebAssembly: 336704 de 336704 bien

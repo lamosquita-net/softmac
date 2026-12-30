@@ -1,0 +1,25 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -238,6 +238,13 @@
+   -DV8_WIN64_UNWINDING_INFO
+ )
+ 
++# FlyWeb: d8 de comprobación, optimizado y con todos los DCHECK (v8_dcheck_always_on de GN).
++# ENABLE_SLOW_DCHECKS no compila sin DEBUG. Hay que quitar -DNDEBUG de CMAKE_CXX_FLAGS_RELEASE.
++option(V8_COMPROBACION "DCHECK, verificador del montón y comprobaciones en el código generado" OFF)
++if (V8_COMPROBACION)
++  add_definitions(-DDEBUG -DVERIFY_HEAP -DENABLE_SLOW_DCHECKS -DV8_ENABLE_DEBUG_CODE)
++endif()
++
+ if (V8_ENABLE_TURBOFAN)
+   add_definitions(-DV8_ENABLE_TURBOFAN)
+ endif()
+@@ -1221,6 +1228,8 @@
+     --turbo_instruction_scheduling
+     --stress-turbo-late-spilling
+     --random-seed 314159265
++    $<$<BOOL:${V8_COMPROBACION}>:--verify-heap>
++    $<$<BOOL:${V8_COMPROBACION}>:--no-native-code-counters>
+   DEPENDS
+     mksnapshot
+   OUTPUT
