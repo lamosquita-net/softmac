@@ -72,4 +72,5 @@ Para incluir la app hay que firmarla con un perfil de Apple para FSKit: `fskit/f
 
 **GPL 2 o posterior** ([`LICENSE`](LICENSE)). Usa [ntfs-3g](https://github.com/tuxera/ntfs-3g), de Tuxera y otros autores, y
 [e2fsprogs 1.47.4](https://e2fsprogs.sourceforge.net), de Theodore Ts'o y otros, con los cambios de las carpetas de arreglos.
+El cálculo de nombres de ext4 viene de FreeBSD y lwext4 (BSD). Todos los avisos están en [`LICENCIA.txt`](prototipo/recursos/LICENCIA.txt), que va en el instalador.
 macFUSE, Windows y NTFS son marcas de sus dueños; FlyFUSE no tiene relación con ellos.
