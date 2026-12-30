@@ -1061,3 +1061,47 @@
      break;                                                                   \
    }
      TYPED_ARRAYS(TYPED_ARRAY_SORT)
+--- a/v8/src/wasm/turboshaft-graph-interface.cc
++++ b/v8/src/wasm/turboshaft-graph-interface.cc
+@@ -7928,6 +7928,14 @@
+     __ Unreachable();
+   }
+ 
++  // The asm.js heap is shared with JavaScript typed arrays, so it follows their
++  // byte order, see V8_TYPED_ARRAY_BYTE_SWAP_BOOL.
++  static ValueType AsmjsValueType(MemoryRepresentation repr) {
++    if (repr == MemoryRepresentation::Float32()) return kWasmF32;
++    if (repr == MemoryRepresentation::Float64()) return kWasmF64;
++    return kWasmI32;
++  }
++
+   void AsmjsStoreMem(V<Word32> index, OpIndex value,
+                      MemoryRepresentation repr) {
+     // Since asmjs does not support unaligned accesses, we can bounds-check
+@@ -7938,6 +7946,10 @@
+     // and since we disallow such memories, we can use unsigned extension.
+     V<WordPtr> index_ptr = __ ChangeUint32ToUintPtr(index);
+     IF (LIKELY(__ UintPtrLessThan(index_ptr, MemSize(0)))) {
++      if (V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
++        value = BuildChangeEndiannessStore(
++            value, repr.ToMachineType().representation(), AsmjsValueType(repr));
++      }
+       __ Store(MemStart(0), index_ptr, value, StoreOp::Kind::RawAligned(), repr,
+                compiler::kNoWriteBarrier, 0);
+     }
+@@ -7954,8 +7966,13 @@
+     // and since we disallow such memories, we can use unsigned extension.
+     V<WordPtr> index_ptr = __ ChangeUint32ToUintPtr(index);
+     IF (LIKELY(__ UintPtrLessThan(index_ptr, MemSize(0)))) {
+-      __ SetVariable(result, __ Load(MemStart(0), index_ptr,
+-                                     LoadOp::Kind::RawAligned(), repr));
++      OpIndex load =
++          __ Load(MemStart(0), index_ptr, LoadOp::Kind::RawAligned(), repr);
++      if (V8_TYPED_ARRAY_BYTE_SWAP_BOOL) {
++        load = BuildChangeEndiannessLoad(load, repr.ToMachineType(),
++                                         AsmjsValueType(repr));
++      }
++      __ SetVariable(result, load);
+     } ELSE {
+       switch (repr) {
+         case MemoryRepresentation::Int8():
