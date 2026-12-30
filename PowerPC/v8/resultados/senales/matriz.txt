@@ -1,0 +1,37 @@
+manejador vacío         se interrumpe VRSAVE=0        7357 vueltas   3325 señales      0 MAL
+manejador vacío         se interrumpe v0-v31         12293 vueltas   6164 señales      0 MAL
+manejador vacío         se interrumpe memcpy 256K     7906 vueltas   6077 señales      1 MAL
+manejador vacío         se interrumpe memcpy 100     13130 vueltas   6190 señales    263 MAL
+manejador vacío         se interrumpe memset 256K     6134 vueltas   6107 señales      0 MAL
+manejador vacío         se interrumpe reloj           5101 vueltas   5428 señales   1768 MAL
+manejador memcpy         se interrumpe VRSAVE=0       12352 vueltas   6019 señales      0 MAL
+manejador memcpy         se interrumpe v0-v31         12307 vueltas   6118 señales   6096 MAL
+manejador memcpy         se interrumpe memcpy 256K     8206 vueltas   6208 señales    911 MAL
+manejador memcpy         se interrumpe memcpy 100     13097 vueltas   6060 señales    265 MAL
+manejador memcpy         se interrumpe memset 256K     6130 vueltas   6017 señales      0 MAL
+manejador memcpy         se interrumpe reloj           5063 vueltas   5352 señales   1719 MAL
+manejador semáforo      se interrumpe VRSAVE=0       12166 vueltas   6120 señales      0 MAL
+manejador semáforo      se interrumpe v0-v31         12079 vueltas   5903 señales      0 MAL
+manejador semáforo      se interrumpe memcpy 256K     7697 vueltas   6076 señales      0 MAL
+manejador semáforo      se interrumpe memcpy 100     13351 vueltas   6216 señales    257 MAL
+manejador semáforo      se interrumpe memset 256K     5699 vueltas   5276 señales      0 MAL
+manejador semáforo      se interrumpe reloj           5045 vueltas   6133 señales   2000 MAL
+manejador reloj          se interrumpe VRSAVE=0       12416 vueltas   6142 señales      0 MAL
+manejador reloj          se interrumpe v0-v31         12318 vueltas   6161 señales      0 MAL
+manejador reloj          se interrumpe memcpy 256K     7793 vueltas   6018 señales      0 MAL
+manejador reloj          se interrumpe memcpy 100     13557 vueltas   5406 señales    224 MAL
+manejador reloj          se interrumpe memset 256K     6058 vueltas   5946 señales      0 MAL
+manejador reloj          se interrumpe reloj           5170 vueltas   6043 señales   1980 MAL
+manejador coma flotante  se interrumpe VRSAVE=0       12424 vueltas   6095 señales      0 MAL
+manejador coma flotante  se interrumpe v0-v31         12294 vueltas   6068 señales      0 MAL
+manejador coma flotante  se interrumpe memcpy 256K     7892 vueltas   6129 señales      0 MAL
+manejador coma flotante  se interrumpe memcpy 100     12849 vueltas   5656 señales    254 MAL
+manejador coma flotante  se interrumpe memset 256K     6128 vueltas   6034 señales      0 MAL
+manejador coma flotante  se interrumpe reloj           5158 vueltas   6096 señales   2020 MAL
+manejador todo           se interrumpe VRSAVE=0       12064 vueltas   6199 señales      0 MAL
+manejador todo           se interrumpe v0-v31         12032 vueltas   6115 señales   6099 MAL
+manejador todo           se interrumpe memcpy 256K     7504 vueltas   5247 señales    731 MAL
+manejador todo           se interrumpe memcpy 100     12825 vueltas   6120 señales    243 MAL
+manejador todo           se interrumpe memset 256K     6008 vueltas   6155 señales      0 MAL
+manejador todo           se interrumpe reloj           5009 vueltas   6128 señales   2008 MAL
+RESULTADO: 17 casillas mal

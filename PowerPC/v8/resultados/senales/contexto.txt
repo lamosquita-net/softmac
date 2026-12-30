@@ -1,0 +1,4 @@
+sencilla altstack 0 altivec 0 hilo 0: 0/7387 mal; 2203 señales, 0 sin contexto, pc en el bucle 2201, sp en su sitio 2203, contexto de 64 bits 2203 (tamaño 600; 32: 1032 o 456, 64: 1176 o 600)
+sencilla altstack 0 altivec 1 hilo 0: 0/12747 mal; 3763 señales, 0 sin contexto, pc en el bucle 3759, sp en su sitio 3763, contexto de 64 bits 3763 (tamaño 1176; 32: 1032 o 456, 64: 1176 o 600)
+siginfo  altstack 0 altivec 0 hilo 0: 0/12758 mal; 3769 señales, 0 sin contexto, pc en el bucle 3763, sp en su sitio 3769, contexto de 64 bits 0 (tamaño 456; 32: 1032 o 456, 64: 1176 o 600)
+siginfo  altstack 0 altivec 1 hilo 0: 3590/12500 mal; 3599 señales, 0 sin contexto, pc en el bucle 3595, sp en su sitio 3599, contexto de 64 bits 0 (tamaño 1032; 32: 1032 o 456, 64: 1176 o 600)

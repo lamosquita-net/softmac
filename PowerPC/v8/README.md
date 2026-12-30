@@ -113,9 +113,8 @@ Calculan bien las dos: [`pruebas/conversiones-exactas.js`](pruebas/conversiones-
 228.072 de 228.072 sin él. `mjsunit` (7.285, sin dos muy lentas) y WebAssembly oficial (345) dan, prueba a prueba, lo mismo que la V8 anterior. Las cifras de typed arrays de la versión anterior de este documento eran peores en parte por la propia medida: V8
 comparte entre funciones de igual texto lo que aprende de los tipos, y el acceso se medía mezclado.
 
-Leopard conserva los 64 bits de los registros en un proceso de 32 bits cuando llega una señal (`pruebas/senales970.c`: r0 y r5 a r10, más de 100.000
-señales, ninguno estropeado). `setjmp` o guardar un registro con `stw` sí pierden la mitad alta: por eso cada valor de 64 bits vive solo entre dos
-instrucciones seguidas, sin llamadas en medio.
+Cada valor de 64 bits vive solo entre dos instrucciones seguidas, sin llamadas en medio. Aguanta las señales **siempre que no se usen manejadores
+con `SA_SIGINFO`** (ver «Lo que tiene que saber el navegador»).
 
 Con [`pruebas/motor-extra.js`](pruebas/motor-extra.js) el JIT gana en seis de siete: criba, matrices, ordenar, clases y `Map`, expresiones regulares y
 texto, y `BigInt`. **En JSON pierde:** unos 235 ms con JIT y 197 sin optimizar. No sé por qué.
@@ -165,6 +164,9 @@ WebAssembly se bajan de `storage.googleapis.com/v8-wasm-spec-tests/` con el nomb
 - `-fno-strict-aliasing` en `guiones/g5-gcc.cmake`: V8 lee el mismo dato con tipos distintos y necesita esta opción. Chromium y Node la ponen; el
   CMake del port, no. Sin ella GCC puede romper `String::SlowAsIntegerIndex`, que convierte texto en índice: `"4294967294"` salía 4. Se vio en el
   `d8` de comprobación (`i in a` daba `false` desde 2^31); el normal acertaba porque GCC expandía ahí la función. Conviene avisar al autor del port.
+- `parches/darwin-ppc32-0002-senales-sin-siginfo.patch`: el perfilador de V8 (`--prof`, `--log-all`) recibe sus señales sin `SA_SIGINFO`. Antes tiraba `d8`
+  o le estropeaba los cálculos. Con el parche, 45 arranques de 45 bien, con más de 3 millones de señales. La pérdida de AltiVec la encontró y la
+  reprodujo fuera de V8 codeG5 (`pruebas/senales-copia.c`); el resto está en `senales-opciones.c` y `senales-contexto.c`. Conviene avisar al autor del port.
 - `parches/comprobacion-0001-verificadores-en-cmake.patch`: opción `V8_COMPROBACION`, apagada, que compila V8 con todas sus comprobaciones internas.
 - `parches/typed-arrays-0001-little-endian.patch`: opción `V8_TYPED_ARRAYS_LITTLE_ENDIAN`, que `v8.sh` enciende. Los typed arrays, `Atomics` y asm.js
   guardan los datos en little-endian, como en Intel: intérprete, TurboFan y C++ de V8. Es lo que esperan las webs y la memoria de WebAssembly.
@@ -176,6 +178,17 @@ WebAssembly se bajan de `storage.googleapis.com/v8-wasm-spec-tests/` con el nomb
 - El clon de los gemelos pierde un `static_assert` sobre el tamaño del puntero, que no se cumple en una máquina de 64 bits.
 
 ## Lo que tiene que saber el navegador
+
+- **Ningún manejador de señales que vuelva al programa puede usar `SA_SIGINFO` en el G5.** Leopard lo hace mal en procesos de 32 bits: si el hilo ha
+  usado AltiVec alguna vez (basta un `memcpy` grande), al volver borra la mitad alta de los registros de 64 bits y deja en v0-v31 lo que haya puesto
+  el manejador. Los usan el `memcpy` y el reloj del propio sistema, así que se estropea memoria al azar. Con `sa_handler` y sin esa opción se conserva
+  todo, y el manejador recibe igualmente los tres argumentos; el contexto llega entonces en formato de 64 bits (`uc_mcsize` 600 o 1176).
+  `SA_64REGSET` y `SA_ONSTACK` no cambian nada. Los manejadores que terminan el proceso no corren peligro.
+
+| `senales-contexto.c`, vueltas con algún registro estropeado | Sin `SA_SIGINFO` | Con `SA_SIGINFO` |
+|---|---|---|
+| El hilo no ha usado AltiVec | 0 | 0 |
+| Lo ha usado | 0 | casi una por señal |
 
 - **El C++ que lea o escriba typed arrays directamente en memoria** (WebGL, audio, canvas…) se encontrará los datos en little-endian y tendrá que
   darles la vuelta.
