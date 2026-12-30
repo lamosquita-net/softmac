@@ -78,7 +78,7 @@
    void lwa(Register dst, const MemOperand& src);
 --- a/v8/src/codegen/ppc/macro-assembler-ppc.cc
 +++ b/v8/src/codegen/ppc/macro-assembler-ppc.cc
-@@ -1339,6 +1339,19 @@
+@@ -1339,38 +1339,58 @@
    fsub(dst, src, kDoubleRegZero);
  }
  
@@ -98,32 +98,55 @@
  #if !V8_TARGET_ARCH_PPC64
  void MacroAssembler::ConvertIntToDoubleNoFPU64(Register src,
                                                 DoubleRegister dst,
-@@ -1350,6 +1363,15 @@
-   //   signed:   value' = src + 2^31 (via src ^ 0x80000000), bias 2^52 + 2^31
-   //   unsigned: value' = src,                               bias 2^52
-   Register scratch = r0;
+                                                bool src_is_unsigned) {
++  Register scratch = r0;
++  subi(sp, sp, Operand(2 * kDoubleSize));
 +#ifdef V8_PPC_970
-+  subi(sp, sp, Operand(kDoubleSize));
 +  StoreWordAsInt64(src, MemOperand(sp, 0), scratch, src_is_unsigned);
 +  SeparateStoreAndLoad();
 +  lfd(dst, MemOperand(sp, 0));
-+  addi(sp, sp, Operand(kDoubleSize));
++  addi(sp, sp, Operand(2 * kDoubleSize));
 +  fcfid(dst, dst);
-+  return;
-+#endif
++#else
+   // fcfid belongs to the optional 64-bit FPU, absent on G3/G4.  Use the
+   // classic exponent-bias trick instead: build the raw double
+   // 2^52 + value' as integer words on the stack, load it, and subtract
+   // the bias.  Every step is exact, so the result is correctly rounded.
+   //   signed:   value' = src + 2^31 (via src ^ 0x80000000), bias 2^52 + 2^31
+   //   unsigned: value' = src,                               bias 2^52
+-  Register scratch = r0;
++  // Both biases are exact as a float, which takes a single store: a load that
++  // needs the data of two stores has to wait for them to reach the cache.
    DoubleRegister double_scratch = kScratchDoubleReg;
    DCHECK(dst != double_scratch);
-   subi(sp, sp, Operand(2 * kDoubleSize));
-@@ -1366,7 +1388,7 @@
-     mov(scratch, Operand(static_cast<intptr_t>(0x80000000)));
-     stw(scratch, MemOperand(sp, kDoubleSize + Register::kMantissaOffset));
+-  subi(sp, sp, Operand(2 * kDoubleSize));
++  mov(scratch, Operand(src_is_unsigned ? 0x59800000 : 0x59800004));
++  stw(scratch, MemOperand(sp, kDoubleSize));
+   mov(scratch, Operand(0x43300000));
+   stw(scratch, MemOperand(sp, Register::kExponentOffset));
+-  stw(scratch, MemOperand(sp, kDoubleSize + Register::kExponentOffset));
+   if (src_is_unsigned) {
+     stw(src, MemOperand(sp, Register::kMantissaOffset));
+-    li(scratch, Operand::Zero());
+-    stw(scratch, MemOperand(sp, kDoubleSize + Register::kMantissaOffset));
+   } else {
+     xoris(scratch, src, Operand(0x8000));
+     stw(scratch, MemOperand(sp, Register::kMantissaOffset));
+-    mov(scratch, Operand(static_cast<intptr_t>(0x80000000)));
+-    stw(scratch, MemOperand(sp, kDoubleSize + Register::kMantissaOffset));
    }
 -  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
 +  SeparateStoreAndLoad();
++  lfs(double_scratch, MemOperand(sp, kDoubleSize));
    lfd(dst, MemOperand(sp, 0));
-   lfd(double_scratch, MemOperand(sp, kDoubleSize));
+-  lfd(double_scratch, MemOperand(sp, kDoubleSize));
    addi(sp, sp, Operand(2 * kDoubleSize));
-@@ -2513,16 +2535,29 @@
+   fsub(dst, dst, double_scratch);
++#endif  // V8_PPC_970
+ }
+ #endif
+ 
+@@ -2513,16 +2533,29 @@
    beq(done);
  #else
    // fctiwz (every PowerPC FPU) instead of fctidz (64-bit FPU, absent on
@@ -161,7 +184,7 @@
  }
  
  namespace {
-@@ -3270,7 +3305,7 @@
+@@ -3270,7 +3303,7 @@
    stw(scratch, MemOperand(sp, 0));
    LoadIntLiteral(scratch, litVal.ival[1]);
    stw(scratch, MemOperand(sp, 4));
@@ -170,7 +193,7 @@
    lfd(result, MemOperand(sp, 0));
    addi(sp, sp, Operand(kDoubleSize));
  #endif
-@@ -3287,7 +3322,7 @@
+@@ -3287,7 +3320,7 @@
    srawi(scratch, src, 31);
    stw(scratch, MemOperand(sp, Register::kExponentOffset));
    stw(src, MemOperand(sp, Register::kMantissaOffset));
@@ -179,7 +202,7 @@
    lfd(dst, MemOperand(sp, 0));
    addi(sp, sp, Operand(kDoubleSize));
  #endif
-@@ -3304,7 +3339,7 @@
+@@ -3304,7 +3337,7 @@
    li(scratch, Operand::Zero());
    stw(scratch, MemOperand(sp, Register::kExponentOffset));
    stw(src, MemOperand(sp, Register::kMantissaOffset));
@@ -188,7 +211,7 @@
    lfd(dst, MemOperand(sp, 0));
    addi(sp, sp, Operand(kDoubleSize));
  #endif
-@@ -3321,7 +3356,7 @@
+@@ -3321,7 +3354,7 @@
    subi(sp, sp, Operand(kDoubleSize));
    stw(src_hi, MemOperand(sp, Register::kExponentOffset));
    stw(src, MemOperand(sp, Register::kMantissaOffset));
@@ -197,7 +220,7 @@
    lfd(dst, MemOperand(sp, 0));
    addi(sp, sp, Operand(kDoubleSize));
  #endif
-@@ -3348,7 +3383,7 @@
+@@ -3348,7 +3381,7 @@
    subi(sp, sp, Operand(kDoubleSize));
    stfd(dst, MemOperand(sp));
    stw(src, MemOperand(sp, Register::kMantissaOffset));
@@ -206,7 +229,7 @@
    lfd(dst, MemOperand(sp));
    addi(sp, sp, Operand(kDoubleSize));
  #endif
-@@ -3364,7 +3399,7 @@
+@@ -3364,7 +3397,7 @@
    subi(sp, sp, Operand(kDoubleSize));
    stfd(dst, MemOperand(sp));
    stw(src, MemOperand(sp, Register::kExponentOffset));
@@ -215,7 +238,7 @@
    lfd(dst, MemOperand(sp));
    addi(sp, sp, Operand(kDoubleSize));
  #endif
-@@ -3376,7 +3411,7 @@
+@@ -3376,7 +3409,7 @@
  #else
    subi(sp, sp, Operand(kDoubleSize));
    stfd(src, MemOperand(sp));
@@ -224,7 +247,7 @@
    lwz(dst, MemOperand(sp, Register::kMantissaOffset));
    addi(sp, sp, Operand(kDoubleSize));
  #endif
-@@ -3389,7 +3424,7 @@
+@@ -3389,7 +3422,7 @@
  #else
    subi(sp, sp, Operand(kDoubleSize));
    stfd(src, MemOperand(sp));
@@ -233,7 +256,7 @@
    lwz(dst, MemOperand(sp, Register::kExponentOffset));
    addi(sp, sp, Operand(kDoubleSize));
  #endif
-@@ -3405,7 +3440,7 @@
+@@ -3405,7 +3438,7 @@
  #else
    subi(sp, sp, Operand(kDoubleSize));
    stfd(src, MemOperand(sp));
@@ -242,7 +265,7 @@
    lwz(dst_hi, MemOperand(sp, Register::kExponentOffset));
    lwz(dst, MemOperand(sp, Register::kMantissaOffset));
    addi(sp, sp, Operand(kDoubleSize));
-@@ -3421,7 +3456,7 @@
+@@ -3421,7 +3454,7 @@
  #else
    subi(sp, sp, Operand(kFloatSize));
    stw(src, MemOperand(sp, 0));
@@ -251,7 +274,7 @@
    lfs(dst, MemOperand(sp, 0));
    addi(sp, sp, Operand(kFloatSize));
  #endif
-@@ -3435,7 +3470,7 @@
+@@ -3435,7 +3468,7 @@
  #else
    subi(sp, sp, Operand(kFloatSize));
    stfs(src, MemOperand(sp, 0));

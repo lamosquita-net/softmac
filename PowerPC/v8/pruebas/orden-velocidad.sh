@@ -10,7 +10,10 @@ if [ ! -f salida/exactas.txt ]; then
     done; done; done 2>&1 | tee salida/exactas-parcial.txt; mv salida/exactas-parcial.txt salida/exactas.txt
 fi
 if [ ! -f salida/tiempos.txt ]; then
-  for i in 1 2 3; do for d in antes sin970 970; do for p in medir medir-typed-arrays conversion motor-extra; do ./d8-$d --allow-natives-syntax $p.js > salida/$p-$d-$i.txt 2>&1; done; done; done; date > salida/tiempos.txt
+  for i in 1 2 3; do for d in antes sin970 970; do for p in medir medir-typed-arrays conversion motor-extra; do
+    o=; [ $p = conversion ] && o=--no-use-osr   # si compila a media vuelta, lo que aprende de los tipos depende del azar
+    ./d8-$d --allow-natives-syntax $o $p.js > salida/$p-$d-$i.txt 2>&1; done; done
+    [ ! -f d8-be ] || ./d8-be medir-typed-arrays.js > salida/medir-typed-arrays-be-$i.txt 2>&1; done; date > salida/tiempos.txt
 fi
 [ -n "$LISTAS" ] || exit 0
 cd v8; for d in 970 sin970; do for l in mjsunit wasm; do python ../correr-lista.py ../d8-$d ../$l.tsv ../salida/$l-$d.tsv -t 120 -j 2 2>&1 | tee -a ../salida/registro.txt; done; done
