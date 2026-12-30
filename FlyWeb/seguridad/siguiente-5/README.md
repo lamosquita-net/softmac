@@ -3589,3 +3589,13 @@ Vienen de `siguiente-4` (sin el de libvpx, que ya está arriba).
   `HeapObject` (confusión de tipos en Maglev/Turbolev). Gravedad sin publicar; Mac y Linux, renderizador. **No aplica
   limpio a la 15.6**: falla el primero de los 13 bloques de `src/maglev/maglev-kna-processor.h`. Se espera el merge a la
   15.6. Diff en el scratchpad `n1130/m159.diff`.
+- **8154 `cf8db1aa30` [M159] *views*, `MenuController` aplaza la destrucción de los `MenuItemView` retirados y limpia
+  sus referencias** (main `5ea9446c67`; crbugs 516955883, 599820003, públicos: «Use-After-Free in
+  MenuController::SetSelection after CommitPendingSelection»; Change-Id `Ie56b0339c4…`, 30-12). Las llamadas reentrantes
+  durante `SetSelection()` → `CommitPendingSelection()` podían retirar y borrar `MenuItemView`s que seguían en la pila
+  (uso tras liberar en el proceso del navegador). El arreglo aplaza su destrucción mientras el menú está activo, protege
+  `SetSelection()`, `CommitPendingSelection()` y `SetHotTrackedButton()` contra la reentrada y limpia las referencias del
+  controlador (`menu_controller.cc/.h`, `menu_item_view.cc`, `submenu_view.cc/.h`, con prueba). Menús de *views*: Linux
+  seguro; en Mac, los menús que no son nativos. Gravedad sin publicar. **No aplica limpio a la 156** (fallan 5 de los 6
+  ficheros; solo `submenu_view.h` entra). Brave toca otros ficheros de `ui/views/controls/menu/` (`menu_config`,
+  `menu_separator`), no estos. Se espera el merge M156. Diff en el scratchpad `n2215/menu.diff`.
