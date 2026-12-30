@@ -1,0 +1,27 @@
+pasos fallidos: 1; errores: 155; distintos (fichero, línea y texto): 20
+
+Pasos fallidos por zona
+     1 [code=1]
+
+Errores distintos por fichero
+     6 third_party/blink/renderer/core/inspector/main_thread_debugger.cc
+     3 third_party/blink/renderer/bindings/core/v8/custom/v8_window_custom.cc
+     2 third_party/blink/renderer/bindings/core/v8/custom/v8_xml_http_request_custom.cc
+     1 v8/src/objects/elements.cc
+     1 gin/arguments.h
+     1 gin/arguments.cc
+     1 third_party/blink/renderer/platform/bindings/v8_object_constructor.cc
+     1 third_party/blink/renderer/bindings/core/v8/custom/v8_promise_rejection_event_custom.cc
+     1 third_party/blink/renderer/bindings/core/v8/custom/v8_html_all_collection_custom.cc
+     1 third_party/blink/renderer/bindings/core/v8/custom/v8_dev_tools_host_custom.cc
+     1 third_party/blink/renderer/bindings/core/v8/v8_html_constructor.cc
+     1 third_party/blink/renderer/core/typed_arrays/nadc_typed_array_view.h
+
+Errores por texto (veces, sin nombres propios repetidos)
+    89 no template named 'FastApiTypedArray' in namespace 'v8'
+         third_party/blink/renderer/core/typed_arrays/nadc_typed_array_view.h:35
+    47 no member named 'Holder' in 'v8::FunctionCallbackInfo<v8::Value>'
+         gin/arguments.cc:58 gin/arguments.h:32 third_party/blink/renderer/bindings/core/v8/custom/v8_dev_tools_host_custom.cc:172
+    19 implicit conversion loses integer precision: 'size_t' (aka 'unsigned long') to 'uint32_t' (aka 'unsigned int') [-Werror,-Wshorten-64-to-32]
+         v8/src/objects/elements.cc:1354
+

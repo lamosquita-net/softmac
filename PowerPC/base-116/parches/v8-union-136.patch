@@ -1,0 +1,30 @@
+diff --git a/v8/BUILD.gn b/v8/BUILD.gn
+index 9c94c86..d8f8994 100644
+--- a/v8/BUILD.gn
++++ b/v8/BUILD.gn
+@@ -1651,6 +1651,10 @@ config("toolchain") {
+   if (is_clang) {
+     cflags += [ "-Wunreachable-code" ]
+ 
++    # FlyWeb: clang 17 (Chromium 116) flags the unscoped enumerators that
++    # src/wasm/value-type.h repeats inside a class; newer clangs do not.
++    cflags += [ "-Wno-shadow" ]
++
+     if ((v8_current_cpu != "x64" && v8_current_cpu != "ia32") ||
+         target_os == "chromeos") {
+       # On arm/arm64, `pc` and `sp` are register names but are also very often
+diff --git a/v8/src/objects/elements.cc b/v8/src/objects/elements.cc
+index c10b1f2..fdd9c61 100644
+--- a/v8/src/objects/elements.cc
++++ b/v8/src/objects/elements.cc
+@@ -1350,8 +1350,8 @@ class ElementsAccessorBase : public InternalElementsAccessor {
+         // large-object space which doesn't free memory on shrinking the list.
+         // Hence we try to estimate the final size for holey backing stores more
+         // precisely here.
+-        nof_elements =
+-            Subclass::NumberOfElementsImpl(isolate, *object, *backing_store);
++        nof_elements = static_cast<uint32_t>(
++            Subclass::NumberOfElementsImpl(isolate, *object, *backing_store));
+         initial_list_length = nof_elements + nof_property_keys;
+       }
+       DCHECK_LE(initial_list_length, std::numeric_limits<int>::max());

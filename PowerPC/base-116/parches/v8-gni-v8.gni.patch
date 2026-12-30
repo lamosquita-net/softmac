@@ -1,0 +1,16 @@
+diff --git a/gni/v8.gni b/gni/v8.gni
+index bf265b293d8147f39a92c617e204f14f827dce8a..fb4fe265ccafc6b30828c392bf8e65e89caba446 100644
+--- a/gni/v8.gni
++++ b/gni/v8.gni
+@@ -207,7 +207,10 @@
+ 
+ # Chromium is configured to use the perfetto client library, v8 should also
+ # use perfetto for tracing.
+-if (build_with_chromium) {
++# FlyWeb: V8 12.6 dropped use_perfetto_client_library (a4a0cb9ebe9) because
++# Chromium 126 always uses it; Chromium 116 only does on Linux, and its
++# Perfetto lacks the chrome/v8 protos, so keep the 12.5 condition.
++if (build_with_chromium && use_perfetto_client_library) {
+   v8_use_perfetto = true
+ }
+ 
