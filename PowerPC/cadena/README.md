@@ -95,7 +95,8 @@ contrasta con el `.s`):
   el pase PRE lo contaba en una de sus dos cuentas y en la otra no. Es el [PR97497](https://gcc.gnu.org/PR97497) de GCC, corregido en su rama
   principal (`4a56ba8c8ec2`) y no en la 15.3. Ese arreglo no cubre las llamadas a funciones `const`; el nuestro (`gcc-retoques.py`), sí.
   En 3.000 programas al azar, con `-O2` y `-O3`: antes fallaban unos 90; ahora ninguno. Sin esa opción, y en 64 bits, el código que genera
-  es idéntico al de antes. `pruebas/4-direcciones.c` lo vigila y `compilar.sh` falla si vuelve. Con una cadena sin este arreglo: `-fno-gcse`.
+  es idéntico al de antes. `pruebas/4-direcciones.c` lo vigila y `compilar.sh` falla si vuelve. En el G5 pasa, y hecho con el
+  compilador anterior se cae con «Bus error» ([`lote8-g5.txt`](resultados/lote8-g5.txt)). Con una cadena sin este arreglo: `-fno-gcse`.
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - Las herramientas de PowerPC no pueden ir en el PATH sin prefijo: tapan `ar` y `ranlib` del Mac y rompen GCC.
 

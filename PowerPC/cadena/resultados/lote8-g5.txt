@@ -1,0 +1,13 @@
+Wed Dec 30 18:59:41 CET 2026
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+== 4-direcciones-gcc
+4a1b88dbc6a8ca55fe0897c1ae18602b
+normal 4 4 4; constante 840000064000001, esperado 840000064000001
+RESULTADO: BIEN
+salida=0
+== 4-direcciones-control
+e6f531097f7f93faa81b026d3397a1ff
+lote.sh: line 3: 28551 Bus error               "./$p"
+salida=138
