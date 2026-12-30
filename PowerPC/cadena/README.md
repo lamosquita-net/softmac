@@ -4,7 +4,7 @@ Compila **y enlaza** en la MacPro7,1 (macOS 15, x86_64) para `powerpc-apple-darw
 el sistema. El plan está en [`FlyWeb/docs/g5-plan.md`](../../FlyWeb/docs/g5-plan.md).
 
 **Estado (30-12-2026).** La cadena está completa y `montar.sh` la rehace desde cero (comprobado en una
-carpeta vacía, solo con las descargas y el SDK puestos; el último cambio, el de las rutas, con el paso `gcc` repetido entero). En el G5 (Leopard 10.5.9):
+carpeta vacía, solo con las descargas y el SDK puestos). En el G5 (Leopard 10.5.9):
 
 | Prueba | GCC 15 | clang 23 |
 |---|---|---|
@@ -14,7 +14,7 @@ carpeta vacía, solo con las descargas y el SDK puestos; el último cambio, el d
 | 3. 117 MB con saltos y excepciones de punta a punta | Bien | Bien |
 
 Los programas ejecutados en el G5 son los que produce el guion definitivo.
-Salida completa de las pruebas 1 a 3: [`lote5-g5.txt`](resultados/lote5-g5.txt), sin quejas de `malloc`. Como control, la prueba 1 con la
+Salida completa de las pruebas 1 a 3: [`lote6-g5.txt`](resultados/lote6-g5.txt), sin quejas de `malloc`. Como control, la prueba 1 con la
 biblioteca sin arreglar falla ([`control-g5.txt`](resultados/control-g5.txt)). La ventana la comprueba el propio programa (visible y con sus
 colores en su sitio); no hay captura.
 
@@ -87,6 +87,9 @@ contrasta con el `.s`):
   evitan con `-nodefaultrpaths`, y los símbolos de depuración, que se quitan con `powerpc-apple-darwin9-strip -S`. **Todo lo que se
   publique necesita las dos cosas.** `pruebas/compilar.sh` las usa y falla si queda alguna ruta. Se busca con `grep -a`; `strings -a` no
   enseña todas.
+- **`std::isnan`, `std::isinf`, `std::signbit` y compañía no compilaban con C++11 ni posteriores.** Lo encontró G5-V8. `dsymutil` se caía en
+  una prueba de configure (recursión infinita del enlazador paralelo, el de serie en LLVM 23) y GCC lo tomaba por un «no». `dsymutil-g5`
+  usa el clásico, y `montar.sh` para si alguna herramienta se cae al configurar GCC.
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - Las herramientas de PowerPC no pueden ir en el PATH sin prefijo: tapan `ar` y `ranlib` del Mac y rompen GCC.
 
