@@ -53,11 +53,44 @@ document.addEventListener('DOMContentLoaded', async () => {
       for (const c of [verLin(deb), lin[deb].n30, lin[deb].n]) tr.insertCell().textContent = c
     }
     if (!ordenLin.length) tablaLin.insertRow().insertCell().textContent = 'Todavía no hay descargas contadas.'
-    for (const dmg of Object.keys(sw).sort()) {
-      const tr = tablaSw.insertRow()
-      for (const c of [dmg.replace(/\.dmg$/, '').replace(/-(?=[0-9]+(\.[0-9]+)+($|\.))/, ' '), sw[dmg].sw30, sw[dmg].sw, sw[dmg].gh]) tr.insertCell().textContent = c
+    // Otro software: un título y una tabla por programa, versión más nueva arriba. Lo que no se reconoce va a «Otros».
+    const programa = (f) => {
+      const base = f.replace(/\.(dmg|tar\.gz|dylib|zip|pkg)$/, '')
+      const m = base.match(/^(.*?)-?(\d+(?:\.\d+)*)$/)
+      if (!m || !m[1]) return { id: 'zz-otros', titulo: 'Otros', ver: [], nombre: base }
+      const pref = m[1]
+      let id = pref.toLowerCase().replace(/-?ppc$/, '')
+      let titulo = pref.replace(/-?PPC$/i, '')
+      if (/^flyfuse-mac$/i.test(pref)) { id = 'flyfuse-b-mac'; titulo = 'FlyFUSE para Mac Intel y Apple' } else if (/^flyfuse$/i.test(pref)) { id = 'flyfuse-a-ppc'; titulo = 'FlyFUSE para PowerPC (Leopard)' }
+      return { id, titulo, ver: m[2].split('.').map(Number), nombre: base.replace(/-(?=[0-9]+(\.[0-9]+)*$)/, ' ') }
     }
-    if (!Object.keys(sw).length) tablaSw.insertRow().insertCell().textContent = 'Todavía no hay descargas contadas.'
+    const grupos = {}
+    for (const f of Object.keys(sw)) {
+      const p = programa(f)
+      ;(grupos[p.id] ??= { titulo: p.titulo, filas: [] }).filas.push({ ...p, f })
+    }
+    for (const id of Object.keys(grupos).sort()) {
+      const g = grupos[id]
+      g.filas.sort((a, b) => {
+        for (let i = 0; i < Math.max(a.ver.length, b.ver.length); i++) if ((a.ver[i] ?? 0) !== (b.ver[i] ?? 0)) return (b.ver[i] ?? 0) - (a.ver[i] ?? 0)
+        return a.nombre < b.nombre ? -1 : 1
+      })
+      const h = document.createElement('h3')
+      h.textContent = g.titulo
+      const caja = document.createElement('div')
+      caja.className = 'tabla-ancha'
+      const t = document.createElement('table')
+      t.className = 'cifras'
+      const cab = t.insertRow()
+      for (const c of ['Programa', 'Desde nuestra web, 30 días', 'Desde nuestra web, total', 'GitHub (sin IP), total']) cab.appendChild(document.createElement('th')).textContent = c
+      for (const x of g.filas) {
+        const tr = t.insertRow()
+        for (const c of [x.nombre, sw[x.f].sw30, sw[x.f].sw, sw[x.f].gh]) tr.insertCell().textContent = c
+      }
+      caja.appendChild(t)
+      tablaSw.append(h, caja)
+    }
+    if (!Object.keys(sw).length) tablaSw.textContent = 'Todavía no hay descargas contadas.'
     const ultima = orden[0]
     const fechas = filas.filter((f) => f[1] !== 'sw' && f[1] !== 'gh').map((f) => f[0]).sort()
     const desde = fechas[0]
