@@ -1,0 +1,19 @@
+orden de bytes: little
+leer Uint8Array: 4.03 ns  (24576000)
+escribir Uint8Array: 3.79 ns
+leer Int16Array: 4.03 ns  (24576000)
+escribir Int16Array: 4.29 ns
+leer Uint16Array: 15.68 ns  (24576000)
+escribir Uint16Array: 16.55 ns
+leer Int32Array: 19.65 ns  (24576000)
+escribir Int32Array: 20.21 ns
+leer Uint32Array: 7.55 ns  (8192000)
+escribir Uint32Array: 24.04 ns
+leer Float32Array: 27.36 ns  (12288000)
+escribir Float32Array: 30.42 ns
+leer Float64Array: 28.27 ns  (12288000)
+escribir Float64Array: 28.99 ns
+leer Array de double: 19.10 ns  (12288000)
+escribir Array de double: 21.08 ns
+DataView getFloat64 LE: 58.32 ns  (0)
+DataView getFloat64 BE: 31.00 ns  (0)

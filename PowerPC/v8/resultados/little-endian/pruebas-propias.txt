@@ -1,0 +1,50 @@
+== indices-altos.js --no-opt
+índices altos: 409 comprobaciones, 0 MAL
+estado=0
+== typed-arrays-le.js --no-opt
+Error: typed-arrays-le: 20 fallos
+    at typed-arrays-le.js:193:18
+
+estado=1
+== atomicos-wasm.js --no-opt
+atómicos de WebAssembly: 336704 de 336704 bien
+estado=0
+== asmjs-memoria.js --no-opt
+asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+estado=0
+== indices-altos.js 
+índices altos: 409 comprobaciones, 0 MAL
+estado=0
+== typed-arrays-le.js 
+Error: typed-arrays-le: 20 fallos
+    at typed-arrays-le.js:193:18
+
+estado=1
+== atomicos-wasm.js 
+atómicos de WebAssembly: 336704 de 336704 bien
+estado=0
+== asmjs-memoria.js 
+asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+estado=0
+== indices-altos.js --always-turbofan
+índices altos: 409 comprobaciones, 0 MAL
+estado=0
+== typed-arrays-le.js --always-turbofan
+Error: typed-arrays-le: 20 fallos
+    at typed-arrays-le.js:193:18
+
+estado=1
+== atomicos-wasm.js --always-turbofan
+atómicos de WebAssembly: 336704 de 336704 bien
+estado=0
+== asmjs-memoria.js --always-turbofan
+asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+estado=0
+== indices-altos.js --jitless
+índices altos: 409 comprobaciones, 0 MAL
+estado=0
+== typed-arrays-le.js --jitless
+Error: typed-arrays-le: 20 fallos
+    at typed-arrays-le.js:193:18
+
+estado=1

@@ -1,0 +1,19 @@
+7287 {'BIEN': 6986, 'FALLO': 89, 'FALLO-ESPERADO': 8, 'SENAL': 202, 'TIEMPO': 2}
+ 190  opción que esta compilación no tiene
+  77  sin SIMD
+   1  la prueba lee la memoria del typed array desde C++ sin darle la vuelta: compiler/fast-api-sequences
+   0  typed arrays en big-endian: 
+   0  atómicos wasm de 8 y 16 bits (instrucción ilegal): 
+   0  atómicos wasm de 64 bits (sin hacer): 
+   3  textos de wasm (stringref), sin hacer en big-endian: wasm/stringref-memory64 wasm/stringrefs-exec wasm/stringrefs-regressions
+   5  JSPI, sin portar a 32 bits: wasm/stack-switching wasm/stack-switching-conditional wasm/stack-switching-export wasm/stack-switching-generic-wrapper wasm/stack-switching-no-stress
+   1  NaN señalizador que no se silencia: wasm/float-constant-folding
+   4  desnormales: no se pueden apagar: d8/flush-denormals-flag d8/flush-denormals-helper d8/flush-denormals-worker wasm/denormals
+   3  la prueba exige Liftoff: wasm/code-flushing-single-isolate wasm/enter-and-leave-debug-state wasm/serialization-with-compilation-hints
+   2  espacio para código o memoria de 32 bits: regress/regress-crbug-1057653 wasm/max-wasm-functions
+   1  cambio propio de Node: es6/iterator-prototype
+   1  inestable según la propia V8: array-literal-feedback
+   1  resumen del módulo wasm distinto en big-endian (inofensivo): wasm/stack
+   1  la prueba espera caerse: verify-check-false
+   1  tiempo: wasm/code-space-overflow
+   2  SIN CLASIFICAR: wasm/interrupt-worker-with-perf wasm/wasm-to-js-tierup

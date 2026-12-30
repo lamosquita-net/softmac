@@ -1,4 +1,4 @@
-# V8 13.6 para el Power Mac G5 (bloque 2 de FlyWeb para el G5, primera parte)
+# V8 13.6 para el Power Mac G5 (bloque 2 de FlyWeb para el G5)
 
 Compila en la MacPro7,1 el `d8` de V8 13.6.233.17 para `powerpc-apple-darwin9` (Leopard 10.5, 32 bits), con los parches públicos de
 [`powerpc-ports`](https://github.com/macos-powerpc/powerpc-ports) sin tocar, y lo prueba en el G5. Usa la cadena de [`../cadena/`](../cadena/).
@@ -6,40 +6,56 @@ Aquí solo hay guiones, cabeceras y parches propios, y resultados: ni binarios, 
 
 **Estado (30-12-2026).** `d8` funciona en el G5 (970MP, Leopard 10.5.9) **con el JIT**: TurboFan compila y optimiza funciones de verdad.
 
-La V8 pública tal cual ya arranca y pasa la prueba de humo del port (112 de 112 con JIT y sin optimizar; 93 de 93 con `--jitless`, sin WebAssembly).
-Tiene un fallo que cambia el resultado de programas corrientes; lo arregla nuestro único parche (ver «Lo nuestro»).
+La V8 pública tal cual ya arranca y pasa la prueba de humo del port (112 de 112). Le faltaban cuatro cosas, que ponemos nosotros (ver «Lo nuestro»):
+un fallo con las opciones `bool`, una opción de compilación, los typed arrays en little-endian y los atómicos de WebAssembly de 8, 16 y 64 bits.
+
+**Faltan:** test262, una prueba larga de memoria y `mjsunit` entero con las comprobaciones internas. Están en marcha o en cola.
 
 ## Pruebas en el G5
 
-| Batería | V8 pública | Con nuestro parche |
-|---|---|---|
-| `mjsunit` (7.287) | 6.921 bien, 8 fallan como V8 espera | **6.939 bien**, 8 como V8 espera, 340 no. Ninguna rota por el parche |
-| WebAssembly oficial (345) | 257 bien, 17 fallan como V8 espera, 71 no | No repetida |
+| Batería | V8 pública | Con el parche de los `bool` | Con todo lo nuestro |
+|---|---|---|---|
+| `mjsunit` (7.287) | 6.921 bien | 6.939 bien | **6.986 bien**, 8 fallan como V8 espera, 293 no |
+| WebAssembly oficial (345) | 257 bien | No repetida | 257 bien, 17 fallan como V8 espera, 71 no |
 
-Las 18 recuperadas son 8 del parche y 10 del corredor, que al principio no pasaba la zona horaria ni el idioma que piden las pruebas.
-**No he visto ningún fallo en el que TurboFan calcule mal JavaScript.** No se ha pasado test262, ni una prueba larga de memoria.
+Del segundo al tercero, 48 pruebas pasan a ir bien y 1 deja de ir: `fast-api-sequences`, cuyo propio C++ lee la memoria de un typed array sin darle
+la vuelta (ver «Lo que tiene que saber el navegador»). **No he visto ningún fallo en el que TurboFan calcule mal JavaScript.**
 
-| Causa de los 340 de `mjsunit` | N.º | ¿Importa para el navegador? |
+| Causa de los 293 de `mjsunit` | N.º | ¿Importa para el navegador? |
 |---|---|---|
-| Piden opciones que esta compilación no tiene (Maglev, `verify-heap`, `debug-code`, Liftoff…) | 190 | No |
+| Piden opciones que esta compilación no tiene (Maglev, `verify-heap`, `debug-code`, Liftoff…) | 190 | No. 88 de ellas se han pasado aparte, ver abajo |
 | SIMD de WebAssembly | 77 | Las webs que lo exigen no van |
-| Typed arrays en big-endian: asm.js, y memoria compartida entre JavaScript y WebAssembly | 32 | **Sí, mucho.** Es lo siguiente |
-| Atómicos de WebAssembly de 64 bits, sin hacer | 9 | **Sí:** cierran el proceso |
-| Atómicos de WebAssembly de 8 y 16 bits: usan `lbarx`/`lharx`, de POWER7 | 6 | **Sí:** cierran el proceso |
-| JSPI (cambio de pila), sin portar a 32 bits | 5 | Poco, pero cierra el proceso |
+| JSPI (cambio de pila), sin portar a 32 bits | 5 | Poco, pero cierra el proceso: hay que dejarlo apagado |
 | Apagar los números desnormales | 4 | No |
 | `stringref`, sin hacer en big-endian en la propia V8 | 3 | No; es experimental |
-| La prueba exige Liftoff | 3 | No |
+| La prueba exige Liftoff. `serialization-with-compilation-hints` lo espera en un bucle sin fin | 3 | No |
 | Límite de memoria o de espacio para código en 32 bits | 2 | Solo con módulos enormes |
-| Tiempo: `code-space-overflow` pasa en 140 s; `atomics-stress` no acaba en 900 s | 2 | Sin aclarar `atomics-stress` |
+| Lenta: `code-space-overflow` pasa en 140-170 s | 1 | No |
 | Un NaN señalizador que no se silencia | 1 | No |
-| Sueltas sin importancia: cambio de Node, inestable en V8, resumen de módulo, la que se cae a propósito | 4 | No |
+| `fast-api-sequences` | 1 | El fallo, no; lo que enseña, sí |
+| Fallan igual en la V8 de Intel: `iterator-prototype` (cambio de Node) y `array-literal-feedback` (inestable según V8) | 2 | No |
+| Sueltas sin importancia: resumen de módulo, la que se cae a propósito | 2 | No |
 | **Sin explicar:** `wasm-to-js-tierup` | 1 | Parece solo de velocidad; sin comprobar |
 | `--prof` tira `d8` al arrancar, con cualquier programa | 1 | No; es el perfilador |
 
 De las 71 de WebAssembly oficial, 65 son de SIMD, 3 del mismo NaN (V8 ya se las salta en `ppc64`), 2 un cambio de Node y 1 el espacio para código.
-Listas completas y mensajes: [`resultados/con-parche/`](resultados/con-parche/) y [`resultados/publica/`](resultados/publica/). Reparte las causas `pruebas/causas.py`,
-unas por el mensaje y otras por el nombre de la prueba, después de leerla.
+Listas y mensajes en [`resultados/`](resultados/). Reparte las causas `pruebas/causas.py`, unas por el mensaje y otras por el nombre de la prueba,
+después de leerla.
+
+**Pruebas propias** (sin optimizar, normal y TurboFan forzado; las que no usan WebAssembly, también sin JIT):
+
+| Prueba | Resultado |
+|---|---|
+| `typed-arrays-le.js`: todos los tipos, `DataView`, `Atomics`, copias entre tipos | 22.203 de 22.223 |
+| `atomicos-wasm.js`: atómicos de WebAssembly | 336.704 de 336.704 |
+| `asmjs-memoria.js`: memoria compartida entre asm.js y JavaScript | 54.732 de 54.732 |
+| `indices-altos.js`: índices desde 2^31 | 409 de 409 |
+
+Los 20 que faltan son **un fallo de V8 en cualquier máquina**: `new Float16Array([1, -1]).includes(-1)` da `false` también en Intel, porque
+`ToTypedSearchValue` comprueba el rango como si fuera un entero sin signo. No está corregido aquí.
+
+**V8 con sus comprobaciones internas** (`V8_COMPROBACION`): pasan las 88 pruebas que piden `verify-heap`, `slow-asserts` o `debug-code`, y ninguna
+comprobación interna ha saltado. Va unas 8 veces más lenta.
 
 ## Rapidez en el G5
 
@@ -72,7 +88,20 @@ dentro de la llamada medida: una parte del tiempo podría ser de intérprete. `-
 compila antes de ver números grandes, pero no abarata las conversiones.
 
 El port usa a propósito lo que tienen el G3 y el G4. El 970 tiene `fctidz` y `fcfid`, que evitarían la rutina y parte del rodeo: es la mejora de
-velocidad que yo probaría primero, y tendría que ir detrás de un interruptor. No está hecha ni medida.
+velocidad que yo probaría primero, y tendría que ir detrás de un interruptor. No está en V8. Medidas sueltas en C: entero a `double`, 3,7 ns con
+`fcfid` y 8,3 como ahora. Leopard conserva los 64 bits de los registros en un proceso de 32 bits cuando llega una señal (`pruebas/senales970.c`:
+53.000 señales, ninguno estropeado). Solo se han probado r5 a r10, y `setjmp` o guardar un registro con `stw` pierden la mitad alta: un valor de 64
+bits solo puede vivir entre instrucciones seguidas, sin llamadas en medio.
+
+**Lo que cuesta el little-endian.** Nanosegundos por elemento, mediana de dos pasadas ([`pruebas/medir-typed-arrays.js`](pruebas/medir-typed-arrays.js)):
+
+| Tipo | Leer: big → little | Escribir: big → little |
+|---|---|---|
+| `Float32Array` | 4 → 27 | 23 → 31 |
+| `Float64Array` | 16 → 28 | 22 → 29 |
+
+Los enteros van igual, porque el PowerPC tiene instrucciones que leen y escriben del revés. Para la coma flotante no, y el dato da un rodeo por
+memoria. La tabla de arriba no cambia con el little-endian ni con `-fno-strict-aliasing`.
 
 Con [`pruebas/motor-extra.js`](pruebas/motor-extra.js) el JIT gana en seis de siete: criba, matrices, ordenar, clases y `Map`, expresiones regulares y
 texto, y `BigInt`. **En JSON pierde:** unos 235 ms con JIT y 197 sin optimizar. No sé por qué.
@@ -123,11 +152,25 @@ WebAssembly se bajan de `storage.googleapis.com/v8-wasm-spec-tests/` con el nomb
   CMake del port, no. Sin ella GCC puede romper `String::SlowAsIntegerIndex`, que convierte texto en índice: `"4294967294"` salía 4. Se vio en el
   `d8` de comprobación (`i in a` daba `false` desde 2^31); el normal acertaba porque GCC expandía ahí la función. Conviene avisar al autor del port.
 - `parches/comprobacion-0001-verificadores-en-cmake.patch`: opción `V8_COMPROBACION`, apagada, que compila V8 con todas sus comprobaciones internas.
+- `parches/typed-arrays-0001-little-endian.patch`: opción `V8_TYPED_ARRAYS_LITTLE_ENDIAN`, que `v8.sh` enciende. Los typed arrays, `Atomics` y asm.js
+  guardan los datos en little-endian, como en Intel: intérprete, TurboFan y C++ de V8. Es lo que esperan las webs y la memoria de WebAssembly.
+- `parches/wasm-atomicos-0001-8-16-64-bits.patch`: los atómicos de WebAssembly que faltaban. Pasan por una función de C++ con los `__atomic_…`
+  del compilador, el mismo mecanismo que `Atomics` de JavaScript en este port. Los de 32 bits siguen en línea.
 - `pruebas/pruebas-32bits-ppc.patch`: lo de **32 bits**. Dice al corredor de V8 que `ppc` es de 32 bits, para que salte las pruebas que piden más de 2 GB.
 - No se usa ninguna instrucción específica del 970.
 - El clon de los gemelos pierde un `static_assert` sobre el tamaño del puntero, que no se cumple en una máquina de 64 bits.
 
+## Lo que tiene que saber el navegador
+
+- **El C++ que lea o escriba typed arrays directamente en memoria** (WebGL, audio, canvas…) se encontrará los datos en little-endian y tendrá que
+  darles la vuelta.
+- **Los atómicos de 64 bits usan un cerrojo** (`libatomic`): el G5 en 32 bits no tiene otra forma sin instrucciones del 970. Entre ellos son atómicos;
+  mezclar a la vez accesos de 32 y de 64 bits sobre los mismos datos puede no serlo.
+- JSPI tiene que seguir apagado.
+
 ## Siguiente
 
-Estudio en papel, sin nada hecho: [`docs/estudio-little-endian-y-13.1.md`](docs/estudio-little-endian-y-13.1.md) (typed arrays en little-endian y paso a
-nuestra V8 13.1). No se empieza hasta que lo revisen COORDINACIÓN y ARQUITECTURA.
+test262 comparado con la misma V8 en Intel, prueba larga de memoria y las conversiones con `fcfid` y `fctidz` tras un interruptor.
+
+Estudio en papel: [`docs/estudio-little-endian-y-13.1.md`](docs/estudio-little-endian-y-13.1.md) (typed arrays en little-endian y paso a
+nuestra V8 13.1). El little-endian ya está hecho; el paso a la 13.1, no.

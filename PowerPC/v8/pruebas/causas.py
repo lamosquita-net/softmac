@@ -4,6 +4,7 @@ import collections, re, sys
 R = [  # (causa, expresión sobre "nombre TAB resultado TAB texto"); manda la primera que encaje
  ("opción que esta compilación no tiene", r"Contradictory value|--liftoff-only|conflicts with explicit"),
  ("sin SIMD", r"SIMD unsupported|spec-tests/(relaxed-)?simd|/regress-10309\t"),
+ ("la prueba lee la memoria del typed array desde C++ sin darle la vuelta", r"fast-api-sequences"),
  ("typed arrays en big-endian", r"must be run on a little-endian|wasm/(asm-wasm-heap|atomic-wait-multi-memory|atomics|atomics-memory64|compiled-module-serialization|futex|import-memory|imported-dataview|indirect-tables|instance-gc|instantiate-module-basic|lazy-compilation|memory64)\t"),
  ("atómicos wasm de 8 y 16 bits (instrucción ilegal)", r"\tSENAL.*signal 4 "),
  ("atómicos wasm de 64 bits (sin hacer)", r"/(regress-(1079449|14116|14118|14171|1519091|329706236|crbug-1520311)|atomics64-stress|regress-crbug-1513580)\t"),
