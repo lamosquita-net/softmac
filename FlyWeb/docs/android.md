@@ -168,10 +168,10 @@ emulador antes de programar (regla «lo visible, con el visto bueno de Titín»)
 1. **Icono adaptable y pantalla de arranque** (Android recorta el icono en círculo, cuadrado o gota).
 2. **Barra:** arriba o abajo en el móvil; qué botones lleva (Escudos, pestañas, menú).
 3. **Pestañas:** cuadrícula o lista en el móvil; tira de pestañas en la tableta.
-4. **Nueva pestaña:** fondos y mosca de escritorio, adaptados al vertical.
+4. **Nueva pestaña:** fondos y mosca de escritorio, adaptados al vertical. **Pasa a A3** (Titín, 30-12-2026; §3.4).
 5. **Menú y ajustes:** qué entradas quedan; dónde van FlySync y Escudos.
 6. **Emparejar FlySync** desde el móvil: código QR o palabras.
-7. **Modo claro y oscuro**, con el naranja y el violeta.
+7. **Modo claro y oscuro**, con el naranja y el violeta. **Pasa a A3** (Titín, 30-12-2026; §3.4).
 
 ### 3.4 Cómo llegar ahí sin la capa de Brave
 
@@ -180,6 +180,11 @@ emulador antes de programar (regla «lo visible, con el visto bueno de Titín»)
   Es papel y prototipos, sin compilar.
 - **I3** (programar): se cambian las piezas Java de Chromium que toque, en parches propios agrupados por pantalla. De
   Brave solo se coge una pieza concreta si encaja y sale más barata que escribirla, nunca la capa entera.
+
+**Decisión de Titín (30-12-2026), después de probar la versión de A1 en el emulador:** «hay que añadir todos los colores de
+diseño y fuentes si es posible para que siga la misma linea, pero podemos seguir». Los colores, la pestaña nueva (fondos,
+mosca y contadores) y las fuentes se adelantan de I2/I3 a **A3**. La pestaña nueva se programa cuando Titín dé su sí a la
+maqueta. El rediseño de las demás pantallas sigue en I2/I3.
 
 Riesgo [I]: cada cambio en la interfaz Java de Chromium es un parche más que mantener cuando subamos de base. Cuantas
 más cosas vayan en WebUI (comunes con escritorio) y menos en Java, más barato sale.
@@ -236,11 +241,11 @@ Los tamaños son orientativos [S] hasta que A1 dé datos, como pasó con U1. Des
 | Hito | Qué | Quién (lo encarga COORDINACIÓN) | Puerta | Tamaño |
 |---|---|---|---|---|
 | **A1** (= A1 + A2 antiguos; §1.1) | **Nuestro FlyWeb para Android:** el árbol de la 3.3.0 con `-k 0`, contando lo roto (C++ de brave-core, parches de Android, Java de Brave 1.69). APK x64 con la carcasa de Chromium y abrirlo en el emulador de la 7,1. Tiempo, RAM y disco | D8-LINUX compila; MOTOR arregla brave-core; ARQUITECTURA decide con los números; Titín elige la vía (a) o (b) | No cabe en disco o lo roto en C++ es demasiado: se para y se mide la 156 limpia como control | 1 compilación de 1,5–2 h [S], más la bajada de Android; los arreglos, sin cifra hasta medir |
-| **A3** | **I1:** marca, `net.lamosquita.flyweb`, naranja y violeta, Escudos con nuestras listas, FlySync y su clave en el almacén de Android, huella 158 «Android». Páginas WebUI comunes con escritorio | MOTOR (brave-core), D8-LINUX (compilar y probar), SEGURIDAD-PORTES revisa (regla 17) | Titín ve capturas del emulador (regla de lo visible) | Medio |
+| **A3** | **I1:** marca, `net.lamosquita.flyweb`, naranja y violeta, Escudos con nuestras listas, FlySync y su clave en el almacén de Android, huella 158 «Android». Páginas WebUI comunes con escritorio. Desde el 30-12: también la pestaña nueva y las fuentes de FlyWeb (§3.4) | MOTOR (brave-core), D8-LINUX (compilar y probar), SEGURIDAD-PORTES revisa (regla 17) | Titín ve capturas del emulador (regla de lo visible) y da su sí a la maqueta de la pestaña nueva | Medio |
 | **A4** | **Play:** AAB arm64, API 36, 16 KB, DEX, clave de subida en bak, ficha de la tienda sin datos nuestros, formulario de seguridad de datos, página de privacidad de Android en la web | ARQUITECTURA (papel), SERVIDOR-LOCAL (web), Titín (Play Console) | La pista interna acepta el AAB | Medio |
 | **A5** | **Pruebas:** emuladores (móvil y tableta, Android 10 y 16), pista interna, informe previo al lanzamiento, Test Lab, `regress` de d8 en arm64 | D8-LINUX, Titín (emulador), quien Titín elija (pista interna) | Sin caídas en el informe previo; claude.ai completo | Medio |
 | **A6** | **Prueba cerrada y producción**, con el número de versión que decida Titín | Titín (Play Console), COORDINACIÓN | 12 × 14 días si aplica; dos tandas de seguridad en plazo antes de abrir otra plataforma | Calendario: 14 días o más |
-| I2, I3 | Interfaz propia (§3.4) | Titín con INTERFAZ; MOTOR y D8-LINUX para programar y compilar | Cada pantalla, con su sí | Sin cifra hasta el diseño |
+| I2, I3 | Interfaz propia, sin lo adelantado a A3 (§3.4) | Titín con INTERFAZ; MOTOR y D8-LINUX para programar y compilar | Cada pantalla, con su sí | Sin cifra hasta el diseño |
 
 **Cambios frente a `plataformas.md` (13-11):** A1 mide también el APK x64 y lo abre en el emulador. A2 ya no es
 «decidir la interfaz», porque Titín la decidió: ahora mide el motor sin la capa de Brave. A3 incluye la marca. A5 ya no
