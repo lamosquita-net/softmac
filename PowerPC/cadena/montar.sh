@@ -95,7 +95,8 @@ paso_alias() { # GCC las busca con el nombre del destino delante. Sin prefijo no
   for h in ar as ld nm ranlib strip lipo otool libtool install_name_tool; do
     ln -sf "../../xtools/bin/$h" "$d/$h"; ln -sf "../xtools/bin/$h" "$CADENA/bin/powerpc-apple-darwin9-$h"
   done
-  ln -sf ../../llvm/bin/dsymutil "$d/dsymutil"; ln -sf ../llvm/bin/dsymutil "$CADENA/bin/powerpc-apple-darwin9-dsymutil"
+  rm -f "$d/dsymutil" "$CADENA/bin/powerpc-apple-darwin9-dsymutil"
+  cp "$AQUI/dsymutil-g5" "$d/dsymutil"; cp "$AQUI/dsymutil-g5" "$CADENA/bin/powerpc-apple-darwin9-dsymutil"
 }
 
 paso_prerrequisitos() { # GMP, MPFR y MPC (LGPL), las versiones y sha512 que fija el propio GCC; estáticas y solo para compilar GCC
