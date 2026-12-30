@@ -1,0 +1,21 @@
+== bytecode_builtins_list_generator-3bc05ff32c76
+
+real	0m0.013s
+user	0m0.003s
+sys	0m0.006s
+estado=0
+== bytecode_builtins_list_generator-3bc05ff32c76: estado 0
+== gen-regexp-special-case-996b3ed0558a
+
+real	0m0.087s
+user	0m0.064s
+sys	0m0.017s
+estado=0
+== gen-regexp-special-case-996b3ed0558a: estado 0
+== torque-0d1262b7e6f8
+
+real	0m43.963s
+user	0m41.783s
+sys	0m1.737s
+estado=0
+== torque-0d1262b7e6f8: estado 0

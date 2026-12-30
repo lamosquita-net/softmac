@@ -1,0 +1,1 @@
+set(CMAKE_SIZEOF_VOID_P 4)

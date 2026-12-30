@@ -1,0 +1,9 @@
+// Medidas propias, algo mayores, para ver si el JIT compensa. Cada una dice ms y una suma que tiene que salir igual con y sin JIT.
+function medir(n, f) { var t = performance.now(), r = f(); print(n + ': ' + Math.round(performance.now() - t) + ' ms, suma ' + r); }
+medir('criba de primos 2 M', function () { var n = 2e6, s = new Uint8Array(n + 1), c = 0; for (var i = 2; i <= n; i++) if (!s[i]) { c++; for (var j = i * 2; j <= n; j += i) s[j] = 1; } return c; });
+medir('matrices 120x120 double', function () { var n = 120, a = [], b = [], r = 0; for (var i = 0; i < n * n; i++) { a.push(i % 7 + 0.5); b.push(i % 5 - 0.25); } for (i = 0; i < n; i++) for (var j = 0; j < n; j++) { var s = 0; for (var k = 0; k < n; k++) s += a[i * n + k] * b[k * n + j]; r += s; } return r; });
+medir('ordenar 200 k', function () { var x = 42, a = []; for (var i = 0; i < 2e5; i++) { x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff; a.push(x); } a.sort(function (p, q) { return p - q; }); return a[1000] + a[199999]; });
+medir('clases y Map', function () { class P { constructor(x) { this.x = x; } suma(o) { return new P((this.x + o.x) | 0); } } var m = new Map(), p = new P(0); for (var i = 0; i < 5e5; i++) { p = p.suma(new P(i)); if (i % 10 == 0) m.set(i, p); } return p.x + m.size; });
+medir('regexp y texto', function () { var s = '', c = 0; for (var i = 0; i < 20000; i++) s += 'clave' + i + '=' + (i * 7) + ';'; s.replace(/(\w+)=(\d+);/g, function (_, k, v) { c = (c + k.length + +v) | 0; return ''; }); return c; });
+medir('JSON ida y vuelta', function () { var o = []; for (var i = 0; i < 20000; i++) o.push({ id: i, n: 'nombre ' + i, v: [i, i / 3, null, true] }); return JSON.parse(JSON.stringify(o)).length + JSON.stringify(o).length; });
+medir('BigInt 2^20000', function () { var x = 1n; for (var i = 0; i < 20000; i++) x = x * 2n + 1n; return String(x).length; });

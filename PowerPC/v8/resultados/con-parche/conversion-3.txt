@@ -1,0 +1,8 @@
+enteros pequeños, a=(a+3)|0, sin salirse: 85 ms, 4.3 ns por vuelta, suma 60000000, optimizada true
+solo double, a=a+b: 83 ms, 4.2 ns por vuelta, suma 25000000.5, optimizada true
+double a entero, cabe en 32 bits: 234 ms, 11.7 ns por vuelta, suma 15000000, optimizada true
+double a entero, NO cabe en 32 bits: 688 ms, 34.4 ns por vuelta, suma 30366528, optimizada true
+entero a double: 400 ms, 20.0 ns por vuelta, suma 249999987500000.5, optimizada true
+[bailout (kind: deopt-eager, reason: not a Smi): begin. deoptimizing 0x5ef1a499 <JSFunction g (sfi = 0x5ef1a1d9)>, 0x317c19a9 <Code TURBOFAN_JS>, opt id 5, bytecode offset 4, deopt exit 3, FP to SP delta 52, caller SP 0xbfffefc0, pc 0x20c82064]
+bucle «enteros» avisado de números grandes: 2651 ms
+bucle «enteros» sin avisar: 295 ms

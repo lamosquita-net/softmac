@@ -1,0 +1,3 @@
+// De 10.5: <cstdlib> de libstdc++ salta con include_next nuestra <stdlib.h>.
+#include_next <cstdlib>
+#include "stdlib.h"

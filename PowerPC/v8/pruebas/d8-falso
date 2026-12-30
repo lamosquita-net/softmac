@@ -1,0 +1,3 @@
+#!/bin/bash
+# d8 de mentira: apunta la orden que daría el corredor de V8
+{ printf '%s' "$PWD"; printf '\t%s' "$@"; printf '\n'; } > "$FALSO_LOG/$$-$RANDOM$RANDOM"

@@ -1,0 +1,18 @@
+345 {'BIEN': 257, 'FALLO': 70, 'FALLO-ESPERADO': 17, 'SENAL': 1}
+   0  opción que esta compilación no tiene: 
+  65  sin SIMD
+   0  typed arrays en big-endian: 
+   0  atómicos wasm de 8 y 16 bits (instrucción ilegal): 
+   0  atómicos wasm de 64 bits (sin hacer): 
+   0  textos de wasm (stringref), sin hacer en big-endian: 
+   0  JSPI, sin portar a 32 bits: 
+   3  NaN señalizador que no se silencia: conversions f32 f64
+   0  desnormales: no se pueden apagar: 
+   0  la prueba exige Liftoff: 
+   1  espacio para código o memoria de 32 bits: limits
+   2  cambio propio de Node: exception/constructor.tentative wpt/exception/constructor.tentative
+   0  inestable según la propia V8: 
+   0  resumen del módulo wasm distinto en big-endian (inofensivo): 
+   0  la prueba espera caerse: 
+   0  tiempo: 
+   0  SIN CLASIFICAR: 

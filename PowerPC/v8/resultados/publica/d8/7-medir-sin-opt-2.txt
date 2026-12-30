@@ -1,0 +1,11 @@
+enteros, 50 M vueltas, ms: 9943
+coma flotante, 20 M, ms: 3367
+fib(30), ms: 636 bien
+objetos y texto, ms: 424 suma 987497500
+wasm, 20 M vueltas, ms: 50 r=1688683392
+orden de bytes: big
+
+real	0m14.489s
+user	0m14.357s
+sys	0m0.098s
+estado=0

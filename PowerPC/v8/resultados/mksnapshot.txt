@@ -1,0 +1,5 @@
+
+real	0m22.060s
+user	0m9.634s
+sys	0m12.204s
+estado=0

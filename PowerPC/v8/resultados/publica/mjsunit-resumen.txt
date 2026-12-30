@@ -1,0 +1,18 @@
+7287 {'BIEN': 6921, 'FALLO': 138, 'FALLO-ESPERADO': 8, 'SENAL': 217, 'TIEMPO': 3}
+ 190  opción que esta compilación no tiene
+  77  sin SIMD
+  32  typed arrays en big-endian
+   6  atómicos wasm de 8 y 16 bits (instrucción ilegal): regress/wasm/regress-1045737 regress/wasm/regress-1140549 regress/wasm/regress-1196837 regress/wasm/regress-1514304 regress/wasm/regress-1516319 regress/wasm/regress-349402547
+   9  atómicos wasm de 64 bits (sin hacer)
+   3  textos de wasm (stringref), sin hacer en big-endian: wasm/stringref-memory64 wasm/stringrefs-exec wasm/stringrefs-regressions
+   5  JSPI, sin portar a 32 bits: wasm/stack-switching wasm/stack-switching-conditional wasm/stack-switching-export wasm/stack-switching-generic-wrapper wasm/stack-switching-no-stress
+   1  NaN señalizador que no se silencia: wasm/float-constant-folding
+   4  desnormales: no se pueden apagar: d8/flush-denormals-flag d8/flush-denormals-helper d8/flush-denormals-worker wasm/denormals
+   3  la prueba exige Liftoff: wasm/code-flushing-single-isolate wasm/enter-and-leave-debug-state wasm/serialization-with-compilation-hints
+   2  espacio para código o memoria de 32 bits: regress/regress-crbug-1057653 wasm/max-wasm-functions
+   1  cambio propio de Node: es6/iterator-prototype
+   1  inestable según la propia V8: array-literal-feedback
+   1  resumen del módulo wasm distinto en big-endian (inofensivo): wasm/stack
+   1  la prueba espera caerse: verify-check-false
+   2  tiempo: wasm/atomics-stress wasm/code-space-overflow
+  20  SIN CLASIFICAR
