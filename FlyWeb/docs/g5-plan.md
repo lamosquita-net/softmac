@@ -1,5 +1,7 @@
 # FlyWeb en el Power Mac G5: plan por bloques (ARQUITECTURA, 29-12-2026)
 
+**Aprobado por Titín el 30-12-2026**, con una segunda fase en 64 bits (§6.1). Lo decidido, en §9.
+
 Encargo de Titín: llevar FlyWeb al G5 con Leopard, por bloques y con un equipo. La decisión está tomada; aquí va el cómo.
 Sustituye la conclusión de [`g5-viabilidad.md`](g5-viabilidad.md) (20-10), que descartaba portar un motor. La máquina está
 descrita en [`PowerPC/docs/entorno.md`](../../PowerPC/docs/entorno.md).
@@ -11,7 +13,7 @@ marca es propuesta. Para este plan no se ha descargado, compilado ni ejecutado n
 
 1. **Se parte de nuestro FlyWeb 1.15.2**: base Chromium 116 con el motor web al nivel de Chrome 131. Es más moderno que
    Aurora (117) y su base no obliga a usar Rust.
-2. **Se compila en 32 bits (`ppc`), no en 64.** Cambia lo que decía la nota de arranque. El motivo: ya existe un V8
+2. **Fase 1 en 32 bits (`ppc`); fase 2 en 64 (`ppc64`)**, después del bloque 5. Empezar por 32 cambia lo que decía la nota de arranque. El motivo: ya existe un V8
    moderno con JIT para Darwin PowerPC, público, con licencia BSD y probado en un G5 según su autor, y es de 32 bits. También
    son de 32 bits el LLVM y el Rust modernos para Leopard.
 3. **El bloque 2 (V8) sigue siendo el que decide**, pero ya no parte de cero.
@@ -19,7 +21,7 @@ marca es propuesta. Para este plan no se ha descargado, compilado ni ejecutado n
 5. **No hay fecha.** No tenemos ninguna medida nuestra de un porte así. La primera estimación honrada saldrá al cerrar el
    bloque 2.
 
-**Lo que decide Titín:** §9.
+**Decisiones de Titín:** §9.
 
 ## 2. Motor y versión de partida
 
@@ -64,11 +66,11 @@ como compilador cruzado desde un Mac actual para 10.5, con C++20, AltiVec y `-ar
 trae enlazador para el Mac moderno. Del mismo autor, **`rust-darwin-ppc`**: Rust 1.94 y 1.100, también de 32 bits y probado en
 un G5 [V: documentación].
 
-### Por qué 32 bits
+### Por qué se empieza en 32 bits
 
 | | 32 bits (`ppc`) | 64 bits (`ppc64`) |
 |---|---|---|
-| V8 | Port público, con JIT | IBM lo mantiene para AIX; falta Darwin. Desde la 13.0 no quedan en su macroensamblador las comprobaciones de procesadores anteriores a POWER9 que tenía la 12.9: habría que reponer lo del 970 |
+| V8 | Port público, con JIT | IBM lo mantiene para AIX; falta Darwin. Desde la 13.0 da por hecho un POWER8 como mínimo: hay que reponer lo del 970 (§6.1) |
 | Compilador | LLVM 22/23 cruzado y GCC 15 | Solo GCC, y sin probar en cruzado |
 | Rust | Hay | No hemos encontrado |
 | Sistema | Es como ya compilamos nuestras utilidades | Cocoa necesita nuestra `libsqlite3` |
@@ -78,7 +80,8 @@ un G5 [V: documentación].
 Los dos puntos débiles son asumibles [I]: con varios procesos, los 14 GB del G5 (dato de codeG5) se reparten; Chromium 116 aún se publicaba para
 Windows de 32 bits, así que Blink y V8 admiten ese tamaño; y la capa Cocoa la escribimos mínima.
 
-**64 bits queda como plan B.** Se pasa a él solo si el bloque 5 demuestra que las webs de la batería no caben en 4 GB.
+**Los 64 bits son la fase 2** (§6.1), prevista tras el bloque 5. Se adelanta si ese bloque demuestra que las webs de la batería no
+caben en 4 GB por proceso.
 
 ## 4. Aurora
 
@@ -111,7 +114,7 @@ clang y si alguien ha enlazado para PowerPC desde un Mac moderno.
 |---|---|---|
 | SDK | `MacOSX10.5.sdk` del Xcode 3.1.4 del G5. Lo copia codeG5; no va al repositorio, que es público | Existe en el G5; no lo he encontrado en la 7,1 |
 | Compilador C/C++ | clang 23 de `llvm-darwin-ppc` | Seguro según su autor; aquí sin probar |
-| Segundo compilador | GCC 15 cruzado, de la rama de Iain Sandoe | **Dudoso** en cruzado. Hace falta: el V8 público está probado con GCC |
+| Segundo compilador | GCC 15 cruzado, de la rama de Iain Sandoe | **Dudoso.** Su README dice que debería valer para PowerPC, pero que ahí no está probado. Hace falta: el V8 público está probado con GCC, y la fase 2 depende de él |
 | Biblioteca de C++ | libstdc++ de GCC 15 (GPL con excepción: se puede distribuir) | **Dudoso**: Chromium usa su propia libc++; hay que apagarla |
 | **Enlazador** | `ld64` y `cctools` con PowerPC, compilados para la 7,1 (`iains/darwin-xtools` o los de powerpc-ports) | **El más dudoso.** El autor del LLVM dice que no existe para macOS moderno y enlaza en el PowerPC |
 | Saltos largos | Un salto de PowerPC alcanza ±32 MB y Blink ocupa más. El enlazador tiene que insertar puentes | **Dudoso**: se prueba en el bloque 1 con un binario grande de mentira |
@@ -124,16 +127,16 @@ La norma de no compilar en el G5 se cumple: allí solo se **ejecuta** `mksnapsho
 son, por orden: enlazar en el PC con Ubuntu, y después en el G5. Esta última no aguantará Blink entero [I]: un enlazador de 32
 bits tampoco pasa de 4 GB.
 
-## 6. Los bloques, corregidos
+## 6. Los bloques, corregidos (fase 1, 32 bits)
 
 | Bloque | Qué entra | Depende de | Se cierra cuando | Se para si |
 |---|---|---|---|---|
-| **0. Medir** | Batería de 20 webs, TLS y OpenGL en el G5 con el navegador actual y PowerFox. Aurora, solo si Titín acepta ejecutarla | G5 encendido | Hay tabla de webs, tiempos, memoria y datos de la gráfica | Nunca: no bloquea a los demás |
+| **0. Medir** | Batería de 20 webs, TLS y OpenGL en el G5 con el navegador actual y PowerFox. También Aurora, con las condiciones de §9 | G5 encendido | Hay tabla de webs, tiempos, memoria y datos de la gráfica | Nunca: no bloquea a los demás |
 | **1. Cadena** | SDK, clang, GCC, libstdc++ y enlazador en la 7,1 | — | Corren en el G5, compilados **y enlazados** en la 7,1: C++20 con excepciones e hilos; una ventana Cocoa; un binario de más de 64 MB de código con saltos de punta a punta | Ni la 7,1 ni Ubuntu consiguen enlazar el binario grande |
 | **2. V8** | Primero la 13.6 pública **tal cual**, para probar la cadena; luego nuestra 13.1 | 1 | `d8` supera en el G5 `mjsunit` y las pruebas de WebAssembly, con lista cerrada de fallos admitidos. Con JIT es claramente más rápida que sin él | **Decide el proyecto.** Si la 13.6 falla con los dos compiladores, o el JIT no es fiable, se para y se cuenta |
 | **3. Base y red** | `base/`, PartitionAlloc, Mojo, BoringSSL, ICU, `net/` en 10.5 | 1 | `base_unittests` con lista de fallos conocida y una página bajada por HTTPS con TLS 1.3 | Mojo no funciona entre dos procesos en 10.5: se replantea con uno solo |
 | **4. Dibujo** | Skia por software y después OpenGL 2.1 con ANGLE | 1 | Una página de prueba, idéntica a la referencia de la 7,1 dentro de la tolerancia, con los colores bien. Medida a pantalla completa, 2560×1440 | OpenGL no va: se sigue por software. Si ni así se desplaza con soltura, se cuenta |
-| **5. Blink** | `content_shell` 1.15.2, un proceso y luego varios | 2, 3 y 4 | Abre la batería y gana al mejor navegador del bloque 0 en webs que funcionan | No supera a PowerFox, o la memoria no cabe en 4 GB por proceso (plan B) |
+| **5. Blink** | `content_shell` 1.15.2, un proceso y luego varios | 2, 3 y 4 | Abre la batería y gana al mejor navegador del bloque 0 en webs que funcionan | No supera a PowerFox, o la memoria no cabe en 4 GB por proceso (se adelanta la fase 2) |
 | **R. Bloqueador** | `adblock` 0.7 con el Rust de 32 bits; reserva, Rust → WebAssembly → C (`w2c2`) | 1 | Mismas decisiones que en la 7,1 sobre la misma lista de URL | No bloquea: el bloque 5 no lo necesita |
 | **6. FlyWeb** | Interfaz, brave-core, vídeo y sonido, actualizaciones | 5 y R | FlyWeb arranca, navega con bloqueador y reproduce vídeo a 360p | Según lo medido |
 
@@ -150,17 +153,77 @@ el 2, que es el que decide, y no gastar en 3, 4 y R hasta que `d8` corra con JIT
 2. La 13.6 bajo nuestro Blink. Más trabajo de unión, pero Node 24 la mantiene hasta abril de 2028 y de ahí llegan arreglos.
 3. FlyWeb 1.13 y su V8 12.9 con la serie de la 12.4.
 
+### 6.1. Fase 2: 64 bits
+
+Va **después del bloque 5**, cuando haya algo que funcione con qué comparar. El objetivo que pone Titín es ganar rendimiento y memoria.
+
+**Qué falta**
+
+| Pieza | Situación | Trabajo |
+|---|---|---|
+| **V8 para Darwin `ppc64`** | El código de 64 bits existe para Linux y AIX. No hemos encontrado ningún port público para Darwin | Unir ese código con la parte de Darwin de los parches de 32 bits, y adaptar a Darwin las convenciones de llamada de 64 bits |
+| **Lo del 970 en ese V8** | La 13.1 da por hecho un POWER8. Un ejemplo: limpia la caché de instrucciones con una sola `icbi`, y en el G5 hay que ir línea a línea [V: `cpu-ppc.cc` y parche 0014] | Reponer las alternativas que tenía la 12.9. Los parches de 32 bits ya marcan muchos de los sitios |
+| **Compilador** | `llvm-darwin-ppc` rechaza `ppc64`. GCC sí tiene Darwin de 64 bits en su código [V], sin probar en cruzado | GCC para todo, o reponer `ppc64` en el LLVM. Blink con GCC es la parte más incierta [I] |
+| **Rust** | Ninguno para Darwin `ppc64`: el de cmstuberg es de 32 bits | El bloqueador, por la vía Rust → WebAssembly → C, que solo pide un compilador de C |
+| **Sistema** | Cocoa en 64 bits ya arranca en nuestro G5, gracias a nuestra `libsqlite3`. OpenGL y el resto, uno a uno, sin medir | Lo miden los programas de codeG5. En otro Sorbet sin ese arreglo, FlyWeb de 64 bits no arrancaría |
+
+**Qué se reaprovecha:** SDK (ya trae `ppc64`), enlazador si se compila con las dos arquitecturas, arreglos de 10.5 en `base/`, red y
+Mojo, orden de bytes en Skia y Blink, AltiVec, interfaz y baterías de pruebas. **No se reaprovecha:** la parte de V8 propia de
+32 bits, el Rust, el snapshot (hay que generar otro) ni las clases de Objective-C escritas para el entorno antiguo.
+
+**Qué se ganaría** (todo [I] hasta medirlo)
+
+| | A favor de 64 | En contra o igual |
+|---|---|---|
+| **Memoria** | Desaparece el techo de 4 GB por proceso: importa en webs enormes | **Cada pestaña gastará más, no menos**: los punteros ocupan el doble. V8 los puede comprimir en `ppc64` [V: `BUILD.gn`], sin probar en Darwin; Blink, en general, no |
+| **Velocidad** | Enteros de 64 bits en una instrucción: `BigInt`, WebAssembly con `i64`, cifrado | En PowerPC, pasar a 64 bits **no da más registros**, al revés que en Intel. Los punteros dobles llenan antes la caché. El código normal puede ir igual o algo más lento |
+| **Seguridad** | Más espacio para colocar la memoria al azar | El aislamiento interno de V8 pide mucho espacio de direcciones: habría que ver si 10.5 lo da |
+
+**Parte de la velocidad del G5 no necesita 64 bits.** El V8 público evita la raíz cuadrada y las conversiones del 970 para servir
+también en G4 [V: parches 0030 y 0031]. Reponerlas en una versión de 32 bits solo para G5 es un trabajo pequeño: se prueba al
+final del bloque 2 y se mide.
+
+**Pasos, del más barato al más caro**
+1. **`d8` de 64 bits**, con la misma V8 que la fase 1. Se comparan en el G5 velocidad y memoria contra la de 32 bits.
+2. **Decisión con esos números**, más la memoria por proceso medida en el bloque 5. Si no gana en velocidad y ninguna web de la batería
+   se acerca a los 4 GB, recomendaré quedarse en 32.
+3. **`content_shell` de 64 bits** y la misma batería.
+4. **FlyWeb de 64 bits**, solo si el paso 3 mejora a la fase 1.
+
+Aurora, si es de 64 bits como creo, dará antes una pista de cuánta memoria gasta un Chromium así en esta máquina.
+
+**Qué cuidar desde ya para no cerrar la puerta:** separar en los parches lo que es «de 32 bits» de lo que es «de PowerPC» o «de
+10.5»; que el bloque 1 pruebe también si el GCC cruzado saca un «hola» `ppc64` que corra en el G5, sin que eso retrase su cierre; y no
+quitar nada que solo falle con GCC.
+
+### 6.2. Nota sobre el G4
+
+**No es objetivo.** La fase 1 lo acerca, pero no lo garantiza.
+
+| | Lo permite | Lo impide |
+|---|---|---|
+| **Instrucciones** | El LLVM apunta al G4 por defecto (`ppc7400`) y los dos tienen AltiVec | Todo tendría que ir sin instrucciones del 970. Lo optimizado para G5 sería otra compilación |
+| **JIT** | Los parches de V8 evitan lo que el G4 no tiene y respetan su línea de caché, de 32 bytes y no 128 [V] | El autor habla de validación en G5; no he encontrado pruebas en un G4. El snapshot también tendría que ir sin instrucciones del 970 |
+| **Memoria** | El techo de 4 GB no estorba | Es lo peor: los G4 admiten 2 GB como mucho, y muchos llevan menos [I]. Con webs actuales, muy justo |
+| **Procesador** | — | Un solo núcleo en casi todos, y más lento [I] |
+| **Gráfica** | El dibujo por software sirve para todos | Muchas no tienen los sombreadores que pide ANGLE [I]: sin aceleración |
+
+**Propuesta:** en la fase 1, no meter instrucciones del 970 sin un interruptor de compilación. Así la primera prueba en un G4 sale
+barata: pasarle el `d8` del bloque 2. En [`PowerPC/README.md`](../../PowerPC/README.md) consta un Power Mac G4, pero con **Tiger
+10.4**, y todo este plan apunta a 10.5: haría falta Leopard en él.
+
 ## 7. Equipo
 
 | Agente | Bloque | Modelo y esfuerzo | Empieza |
 |---|---|---|---|
 | **codeG5** (existe) | 0, y todo lo que se ejecute en el G5. Es el único que entra por SSH | El que tiene | Ya |
-| **G5-CADENA** (nuevo, en la 7,1) | 1, y después mantiene la cadena | Opus, medio | Con el sí a las descargas |
+| **G5-CADENA** (nuevo, en la 7,1) | 1, y después mantiene la cadena | Opus, medio | Arrancando (30-12) |
 | **G5-V8** | 2 | Opus, alto: un fallo del JIT es difícil de ver y caro de encontrar | Al cerrar el 1 |
 | **G5-BASE** | 3 | Opus, medio | `d8` corre con JIT |
 | **G5-DIBUJO** | 4 | Opus, medio | `d8` corre con JIT |
 | **G5-RUST** | R | Sonnet, medio: tarea acotada, con prueba clara | Cuando haya hueco de compilación |
 | **G5-BLINK** | 5 y 6 | Opus, alto | Cerrados 2, 3 y 4 |
+| **Fase 2** | 64 bits (§6.1) | G5-V8 y G5-CADENA hacen el paso 1; el resto se decide con sus números | Cerrado el 5 |
 | **ARQUITECTURA** | Revisa al cerrar cada bloque y decide seguir o parar | A demanda | — |
 
 **Primera fase: solo codeG5 y G5-CADENA.** Los modelos siguen la regla 9 del tablero (lo que cuesta un error). Si G5-V8 se
@@ -213,15 +276,17 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
 | WebKit | LGPL y BSD mezcladas | Solo consulta, salvo ficheros BSD |
 | Aurora | Desconocida | **Nada** |
 
-## 9. Lo que decide Titín
+## 9. Decisiones de Titín (30-12-2026)
 
-1. **32 bits en lugar de 64.** Recomiendo que sí.
-2. **Abrir G5-CADENA** y permitirle descargar: `llvm-darwin-ppc` y su LLVM; GCC 15 de Iain Sandoe; `darwin-xtools`; el repositorio
-   `powerpc-ports`; y Node 24.22.3 (57 MB), de donde sale la V8 13.6. Los tamaños de los demás, antes de bajarlos.
-3. **Copiar el SDK 10.5** del G5 a la 7,1.
-4. **Si se ejecuta Aurora en el G5.** Es un binario sin código de un desconocido. Recomiendo que no, al menos hasta que conteste el
-   autor: el plan no la necesita.
-5. **Si escribe a los autores** (§4).
+| | Punto | Decisión |
+|---|---|---|
+| 1 | 32 o 64 bits | **32 primero; 64 como segunda fase**, «para optimizar rendimiento y memoria» |
+| 2 | Abrir G5-CADENA y sus descargas: `llvm-darwin-ppc` y su LLVM, GCC 15 de Iain Sandoe, `darwin-xtools`, `powerpc-ports` y Node 24.22.3 (57 MB; de ahí sale la V8 13.6) | **Sí** |
+| 3 | Copiar el SDK 10.5 del G5 a la 7,1 | **Sí** |
+| 4 | Ejecutar Aurora en el G5 | **Sí, solo para medir.** La prueba codeG5, con perfil nuevo, sin contraseñas y sin permisos de administrador |
+| 5 | Escribir a los autores (§4) | **Pendiente.** Recomiendo que sí |
+
+Sobre el punto 4: Aurora sigue siendo un binario sin código de un desconocido. Si pide la contraseña de administrador, la prueba se para.
 
 ## 10. Lo que no sé todavía
 
