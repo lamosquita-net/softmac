@@ -1,5 +1,8 @@
 # FlyWeb — viabilidad de un navegador moderno para el G5 con Sorbet Leopard (INVESTIGACIÓN-MOTOR, 20-10-2026)
 
+> **29-12-2026: Titín ha decidido portar FlyWeb al G5.** El plan vigente es [`g5-plan.md`](g5-plan.md); este estudio queda
+> como historia y como fuente de la batería de medición (§9).
+
 Estudio en papel (fila FM.27; desarrolla la ficha V11 de `vision-motor.md`). Sin código ni ramas. **Propone; decide Titín.**
 Objetivo de Titín: **la mayor compatibilidad web posible en el G5** (PowerMac11,2: 970MP de doble núcleo a 2 GHz, 64 bits
 big-endian, AltiVec, 12 GB). El criterio **no** es claude.ai. Solo G5; los G4 de 32 bits quedan fuera.
