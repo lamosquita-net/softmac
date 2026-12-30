@@ -44,6 +44,8 @@ def copiar(desde):
     for rel, dest in salidas:
         o = os.path.join(desde, rel)
         if os.path.isdir(o): shutil.copytree(o, dest, dirs_exist_ok=True)
+        elif rel == "embedded.S":   # con DEBUG lleva marcas «.line n, "fichero"», que el as de cctools no admite
+            with open(o) as e, open(dest, "w") as d: d.writelines(l for l in e if not l.startswith((".line ", ".file ")))
         else: shutil.copyfile(o, dest)
 
 if os.path.exists(lote + "/salida/BIEN"):
