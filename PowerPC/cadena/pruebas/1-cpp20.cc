@@ -40,7 +40,7 @@ int main(){
   VER(std::endian::native==std::endian::big);
   VER(std::bit_cast<unsigned>(1.0f)==0x3f800000u);
   { int n=0; try{ hondo(100);}catch(const MiError&e){n=e.n;} VER(n==970); VER(destruidos==101); }
-  { bool ok=false; try{ std::vector<int>(3).at(9);}catch(const std::out_of_range&){ok=true;} VER(ok); }   // lanzada dentro de libstdc++
+  { bool ok=false; try{ (void)std::vector<int>(3).at(9);}catch(const std::out_of_range&){ok=true;} VER(ok); }   // lanzada dentro de libstdc++
   { bool ok=false; Base b; try{ (void)dynamic_cast<Hija&>(b);}catch(const std::bad_cast&){ok=true;} VER(ok); }
   { std::unique_ptr<Base> p=std::make_unique<Hija>(); VER(dynamic_cast<Hija*>(p.get())&&p->v()==2); }
   { std::mutex m; long s=0; std::atomic<long long> a{0}; std::vector<std::thread> t;

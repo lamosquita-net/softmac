@@ -8,6 +8,11 @@ V=$("$C/bin/$T-gcc" -dumpversion); L=$C/lib/gcc/$T/$V; I=$C/$T/include/c++/$V
 # Leopard de 32 bits solo tiene el entorno Objective-C antiguo; este clang usaría el moderno si no se le dice.
 b=(-arch "${G5_CPU:-ppc7400}" -mmacosx-version-min=10.5 -isysroot "$SDK" -fobjc-runtime=macosx-fragile-10.5)
 enlaza=1; for a; do case $a in -c|-S|-E|-M|-MM|-fsyntax-only|--version|-v|-dump*|-print-*) enlaza=;; esac; done
-case $0 in *++) b+=(-nostdinc++ -isystem "$I" -isystem "$I/$T" -isystem "$I/backward" -isystem "$L/include-fixed"); x=clang++;; *) b+=(-isystem "$L/include-fixed"); x=clang;; esac
+x=clang
+if [[ $0 == *++ ]]; then
+  x=clang++; b+=(-nostdinc++ -isystem "$I" -isystem "$I/$T" -isystem "$I/backward")
+  b+=(-D__builtin_isnanf=__builtin_isnan -D__builtin_isnanl=__builtin_isnan)   # <cmath> usa los nombres propios de GCC
+fi
+b+=(-isystem "$L/include-fixed")
 [ -z "$enlaza" ] && exec "$C/llvm/bin/$x" "${b[@]}" "$@"
 echo "ppc-clang: compila con -c y enlaza con $C/bin/$T-g++" >&2; exit 2

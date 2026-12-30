@@ -1,7 +1,7 @@
 #!/bin/bash
 # Compila y ENLAZA en la 7,1 las pruebas de cierre del bloque 1, con GCC y con clang, y deja el lote para el G5 en $1.
 # Los programas llevan libstdc++ y libgcc dentro y no exportan símbolos: así dyld no los mezcla con la libstdc++ de
-# Apple que carga CoreFoundation. La variante «dinamica» prueba lo contrario: libstdc++.6 de GCC 15 al lado del programa.
+# Apple que carga CoreFoundation.
 set -euo pipefail
 P=$(cd "$(dirname "$0")" && pwd); S=${1:?carpeta de salida}
 G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena}; C=$G5/cadena; T=powerpc-apple-darwin9; O=$G5/obra/pruebas; J=${JOBS:-8}
@@ -11,13 +11,13 @@ SOLO=(-static-libstdc++ -static-libgcc "-Wl,-exported_symbols_list,$O/exporta.tx
 gcc_()  { "$T-g++" -mmacosx-version-min=10.5 -O2 "$@"; }
 clang_(){ "$P/../ppc-clang++" -O2 "$@"; }
 [ -f "$O/grande/tablas.cc" ] || python3 -I "$P/gen_grande.py" "$O/grande" 600000 48 200
-ls "$O"/grande/g*.s | xargs -P "$J" -I{} sh -c "[ -f {}.o ] || nice -n 19 '$T-as' -arch ppc -o {}.o {}"
+(cd "$O/grande" && ls g*.s | xargs -P "$J" -I{} sh -c "[ -f {}.o ] || nice -n 19 $T-as -arch ppc -o {}.o {}")
 for k in gcc clang; do
   "${k}_" -std=c++20 -c "$P/1-cpp20.cc" -o "$O/1-$k.o"
   "${k}_" -std=c++20 -fobjc-exceptions -c "$P/2-cocoa.mm" -o "$O/2-$k.o"
   for f in 3-grande 3-lejos; do "${k}_" -std=c++20 -c "$P/$f.cc" -o "$O/$f-$k.o"; done
   "${k}_" -c "$O/grande/tablas.cc" -o "$O/tablas-$k.o"
-  gcc_ -o "$S/1-cpp20-$k" "$O/1-$k.o" "${SOLO[@]}" -latomic
+  gcc_ -o "$S/1-cpp20-$k" "$O/1-$k.o" "${SOLO[@]}" "$C/$T/lib/libatomic.a"
   gcc_ -o "$S/2-cocoa-$k" "$O/2-$k.o" "${SOLO[@]}" -framework Cocoa -lobjc
   gcc_ -o "$S/3-grande-$k" "$O/3-grande-$k.o" "$O/tablas-$k.o" "$O"/grande/g*.o "$O/3-lejos-$k.o" "${SOLO[@]}"
   m=$S/2-cocoa-$k.app/Contents; mkdir -p "$m/MacOS"; mv "$S/2-cocoa-$k" "$m/MacOS/2-cocoa"
