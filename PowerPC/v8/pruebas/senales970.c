@@ -10,14 +10,14 @@ typedef unsigned long long u64;
 static volatile sig_atomic_t senales; static volatile int fin;
 static void maneja(int s) {
   senales++;
-  asm volatile("li r5,-1\n li r6,-1\n li r7,-1\n li r8,-1\n li r9,-1\n li r10,-1\n li r11,-1\n sldi r5,r5,13\n sldi r6,r6,14" ::: "r5", "r6", "r7", "r8", "r9", "r10", "r11");
+  asm volatile("li r0,-1\n sldi r0,r0,13\n li r5,-1\n li r6,-1\n li r7,-1\n li r8,-1\n li r9,-1\n li r10,-1\n li r11,-1\n sldi r5,r5,13\n sldi r6,r6,14" ::: "r0", "r5", "r6", "r7", "r8", "r9", "r10", "r11");
 }
-/* Carga seis registros de 64 bits, gira n vueltas sin tocar memoria y los guarda. */
+/* Carga seis registros de 64 bits (r5 a r9 y r0, que usa V8; r10 se probó antes), gira n vueltas sin tocar memoria y los guarda. */
 static void gira(u64 *v, unsigned n) {
-  asm volatile("ld r5,0(%0)\n ld r6,8(%0)\n ld r7,16(%0)\n ld r8,24(%0)\n ld r9,32(%0)\n ld r10,40(%0)\n mtctr %1\n"
+  asm volatile("ld r5,0(%0)\n ld r6,8(%0)\n ld r7,16(%0)\n ld r8,24(%0)\n ld r9,32(%0)\n ld r0,40(%0)\n mtctr %1\n"
                "1: addi r5,r5,0\n xor r6,r6,r7\n xor r6,r6,r7\n bdnz 1b\n"
-               "std r5,48(%0)\n std r6,56(%0)\n std r7,64(%0)\n std r8,72(%0)\n std r9,80(%0)\n std r10,88(%0)"
-               :: "b"(v), "r"(n) : "r5", "r6", "r7", "r8", "r9", "r10", "ctr", "memory");
+               "std r5,48(%0)\n std r6,56(%0)\n std r7,64(%0)\n std r8,72(%0)\n std r9,80(%0)\n std r0,88(%0)"
+               :: "b"(v), "r"(n) : "r5", "r6", "r7", "r8", "r9", "r0", "ctr", "memory");
 }
 struct r { long vueltas, malas; u64 primera[2]; };
 static void *hilo(void *p) {
