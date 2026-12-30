@@ -1,0 +1,22 @@
+Wed Dec 30 12:34:24 CET 2026
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+Darwin g5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+== hola
+b718b5bc7f7f3a288ba204f5f1e7c9f4
+hola desde la 7,1: 4 1.414
+        0.00 real         0.00 user         0.00 sys
+salida=0
+== oc
+9565f70c24478eba7ee8fe10df3d0d3d
+2026-12-30 12:34:24.835 oc[4631:807] A 949.540000
+        0.07 real         0.03 user         0.03 sys
+salida=0
+== 0-grande
+a49acff1409833124b1cbe0046fefd21
+main en 0x18f8, función lejana en 0x7521e68
+900000 llamadas, total 829355cf, esperado 829355cf
+RESULTADO 0-grande: BIEN
+        0.89 real         0.48 user         0.37 sys
+salida=0

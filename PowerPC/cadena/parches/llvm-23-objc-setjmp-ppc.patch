@@ -1,0 +1,12 @@
+--- a/clang/lib/CodeGen/CGObjCMac.cpp
++++ b/clang/lib/CodeGen/CGObjCMac.cpp
+@@ -6866,6 +6866,9 @@
+   // FIXME: This is the size of the setjmp buffer and should be target
+   // specific. 18 is what's used on 32-bit X86.
+   uint64_t SetJmpBufferSize = 18;
++  // Darwin PowerPC: _JBLEN32 in <ppc/setjmp.h>, 26 + 18*2 + 129 + 1 ints.
++  if (CGM.getTriple().isPPC32())
++    SetJmpBufferSize = 192;
+ 
+   // Exceptions
+   llvm::Type *StackPtrTy = llvm::ArrayType::get(CGM.Int8PtrTy, 4);

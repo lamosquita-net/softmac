@@ -1,0 +1,14 @@
+--- a/clang/lib/AST/RecordLayoutBuilder.cpp
++++ b/clang/lib/AST/RecordLayoutBuilder.cpp
+@@ -1429,6 +1429,11 @@
+   }
+ 
+   InitializeLayout(D);
++  // Darwin PowerPC uses the AIX `power` rules, which treat a record's first
++  // member specially. With inherited ivars the first member is the root's isa,
++  // already laid out, so none of this class's own ivars is the first.
++  if (!getDataSize().isZero())
++    HandledFirstNonOverlappingEmptyField = true;
+   // Layout each ivar sequentially.
+   for (const ObjCIvarDecl *IVD = D->all_declared_ivar_begin(); IVD;
+        IVD = IVD->getNextIvar())

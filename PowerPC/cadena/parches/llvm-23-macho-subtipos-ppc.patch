@@ -1,0 +1,39 @@
+--- a/llvm/lib/Object/MachOObjectFile.cpp
++++ b/llvm/lib/Object/MachOObjectFile.cpp
+@@ -1187,6 +1187,13 @@
+                               "flavor number " + Twine(nflavor) + " in " +
+                               CmdName + " command");
+       }
++    } else if (cputype == MachO::CPU_TYPE_POWERPC64) {
++      // PPC_THREAD_STATE64: flavor 5, 76 words (<mach/ppc/thread_status.h>).
++      if (flavor != 5 || count != 76 || state + 76 * sizeof(uint32_t) > end)
++        return malformedError("load command " + Twine(LoadCommandIndex) +
++                              " is not a valid PPC_THREAD_STATE64 in " +
++                              CmdName + " command");
++      state += 76 * sizeof(uint32_t);
+     } else {
+       return malformedError("unknown cputype (" + Twine(cputype) + ") load "
+                             "command " + Twine(LoadCommandIndex) + " for " +
+@@ -2897,20 +2904,18 @@
+   case MachO::CPU_TYPE_POWERPC:
+     switch (CPUSubType & ~MachO::CPU_SUBTYPE_MASK) {
+     case MachO::CPU_SUBTYPE_POWERPC_ALL:
++    default: // 750, 7400, 970...: same architecture, so dsymutil can read them.
+       if (ArchFlag)
+         *ArchFlag = "ppc";
+       return Triple("ppc-apple-darwin");
+-    default:
+-      return Triple();
+     }
+   case MachO::CPU_TYPE_POWERPC64:
+     switch (CPUSubType & ~MachO::CPU_SUBTYPE_MASK) {
+     case MachO::CPU_SUBTYPE_POWERPC_ALL:
++    default: // 750, 7400, 970...: same architecture, so dsymutil can read them.
+       if (ArchFlag)
+         *ArchFlag = "ppc64";
+       return Triple("ppc64-apple-darwin");
+-    default:
+-      return Triple();
+     }
+   case MachO::CPU_TYPE_RISCV:
+     switch (CPUSubType & ~MachO::CPU_SUBTYPE_MASK) {
