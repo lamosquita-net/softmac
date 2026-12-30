@@ -64,10 +64,15 @@ entero y al revés es caro. Con [`pruebas/conversion.js`](pruebas/conversion.js)
 |---|---|
 | `double` a entero, si cabe en 32 bits | 7 ns |
 | `double` a entero, si no cabe | 30 ns (llama a una rutina aparte) |
-| Entero a `double` | 16 ns |
+| Entero a `double` (con una multiplicación incluida) | 16 ns |
+
+El bucle lento gasta 53 ns por vuelta. Dos idas a `double` y una vuelta a entero suman entre 39 y 62, así que las conversiones bastan para
+explicarlo; es una deducción, no he mirado el código generado. En esa prueba V8 descarta además el código una vez («not a Smi»), y no sé si
+dentro de la llamada medida: una parte del tiempo podría ser de intérprete. `--no-concurrent-osr` evita la versión lenta en este bucle porque
+compila antes de ver números grandes, pero no abarata las conversiones.
 
 El port usa a propósito lo que tienen el G3 y el G4. El 970 tiene `fctidz` y `fcfid`, que evitarían la rutina y parte del rodeo: es la mejora de
-velocidad más clara, y tendría que ir detrás de un interruptor. No está hecha ni medida.
+velocidad que yo probaría primero, y tendría que ir detrás de un interruptor. No está hecha ni medida.
 
 Con [`pruebas/motor-extra.js`](pruebas/motor-extra.js) el JIT gana en seis de siete: criba, matrices, ordenar, clases y `Map`, expresiones regulares y
 texto, y `BigInt`. **En JSON pierde:** unos 235 ms con JIT y 197 sin optimizar. No sé por qué.
