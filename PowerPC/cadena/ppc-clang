@@ -5,7 +5,8 @@
 A=$(cd "$(dirname "$(readlink "$0" || echo "$0")")" && pwd)
 G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena}; C=$G5/cadena; SDK=$G5/sdk/MacOSX10.5.sdk; T=powerpc-apple-darwin9
 V=$("$C/bin/$T-gcc" -dumpversion); L=$C/lib/gcc/$T/$V; I=$C/$T/include/c++/$V
-b=(-arch "${G5_CPU:-ppc7400}" -mmacosx-version-min=10.5 -isysroot "$SDK")
+# Leopard de 32 bits solo tiene el entorno Objective-C antiguo; este clang usaría el moderno si no se le dice.
+b=(-arch "${G5_CPU:-ppc7400}" -mmacosx-version-min=10.5 -isysroot "$SDK" -fobjc-runtime=macosx-fragile-10.5)
 enlaza=1; for a; do case $a in -c|-S|-E|-M|-MM|-fsyntax-only|--version|-v|-dump*|-print-*) enlaza=;; esac; done
 case $0 in *++) b+=(-nostdinc++ -isystem "$I" -isystem "$I/$T" -isystem "$I/backward" -isystem "$L/include-fixed"); x=clang++;; *) b+=(-isystem "$L/include-fixed"); x=clang;; esac
 [ -z "$enlaza" ] && exec "$C/llvm/bin/$x" "${b[@]}" "$@"

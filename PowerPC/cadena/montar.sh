@@ -49,6 +49,7 @@ paso_abrir() {
     for p in "$G5"/fuentes/llvm-darwin-ppc-a3eee2cc/patches/llvm-23/*.patch; do
       patch -d "$G5/fuentes/llvm-$LLVM.sin-parches" -p1 -s -N < "$p"
     done
+    for p in "$AQUI"/parches/llvm-23-*.patch; do patch -d "$G5/fuentes/llvm-$LLVM.sin-parches" -p1 -s -N < "$p"; done   # los nuestros
     mv "$G5/fuentes/llvm-$LLVM.sin-parches" "$G5/fuentes/llvm-$LLVM"
   fi
 }
@@ -75,7 +76,14 @@ paso_llvm() { # clang cruzado; el port rechaza ppc64 a propósito
 }
 
 paso_sdk() { # codeG5 deja el tar del SDK en $G5/sdk; aquí solo se abre. No sale nunca de esta máquina.
-  [ -d "$SDK" ] && return 0
+  [ -d "$SDK" ] || abre_sdk
+  # El SDK trae dos enlaces absolutos que aquí apuntarían a lo instalado en la 7,1: se apartan.
+  local e
+  for e in Library/Frameworks usr/local/lib; do
+    if [ -L "$SDK/$e" ]; then mv "$SDK/$e" "$SDK/$e.enlace-apartado"; mkdir "$SDK/$e"; fi
+  done
+}
+abre_sdk() {
   local t; t=$(ls "$G5"/sdk/*10.5*.tar* 2>/dev/null | head -1)
   [ -n "$t" ] || { echo "Falta el tar de MacOSX10.5.sdk en $G5/sdk (lo copia codeG5 desde el G5)"; return 1; }
   mkdir -p "$G5/sdk/abriendo"; tar xf "$t" -C "$G5/sdk/abriendo"

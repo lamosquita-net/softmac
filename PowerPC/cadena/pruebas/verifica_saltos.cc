@@ -39,7 +39,7 @@ int main(int n,char**v){
     while(std::getline(s,l)){ if(l.size()>3&&l[0]=='_'&&l[1]=='f'&&l.back()==':') cur=atoi(l.c_str()+2); else if(l.back()==':') cur=-1;
       else if(cur>=0&&!l.compare(0,6,"\tbl _f")) esp[cur].push_back(atoi(l.c_str()+6)); } }
   std::map<int,long> h; long calls=0,bad=0; u64 far=0;
-  for(auto&k:dir){ u64 p=k.second; size_t j=0; for(u32 w; w=word(p),w>>26==18&&(w&1); p+=4,j++){
+  for(auto&k:dir){ u64 p=k.second; size_t j=0; if(esp.count(k.first)) for(int q=0;q<4&&word(p)>>26!=18;q++) p+=4; /* salta el prólogo */ for(u32 w; w=word(p),w>>26==18&&(w&1); p+=4,j++){
       u64 t=hop(p,w); int c=0; while(!at.count(t)&&c<50){ u32 q=word(t); if(q>>26!=18||(q&1)) break; t=hop(t,q); c++; }
       bool ok=at.count(t)&&(esp.empty()||(j<esp[k.first].size()&&esp[k.first][j]==at[t]));
       if(!ok&&bad++<5) printf("MAL _f%d llamada %zu en %llx -> %llx\n",k.first,j,p,t);
