@@ -20,7 +20,9 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET 10.5 CACHE STRING "" FORCE)
 # Ninguna ruta de esta máquina dentro de los objetos; precisión exacta como pide el Portfile.
 set(_c "-ffp-contract=off -ffile-prefix-map=$ENV{G5V8}=. -I$ENV{G5V8}/guiones/compat")
 set(CMAKE_C_FLAGS_INIT "${_c}")
-set(CMAKE_CXX_FLAGS_INIT "${_c} -fpermissive -D_GLIBCXX_USE_C99_MATH=1")
+# V8 lee el mismo dato con tipos distintos y cuenta con esta opción (Chromium y Node la ponen; el CMake del port, no). Sin ella GCC
+# rompe, según expanda o no una función, casos como String::SlowAsIntegerIndex: "4294967294" salía 4.
+set(CMAKE_CXX_FLAGS_INIT "${_c} -fno-strict-aliasing -fpermissive -D_GLIBCXX_USE_C99_MATH=1")
 set(CMAKE_C_FLAGS_RELEASE "-O2 -DNDEBUG" CACHE STRING "")
 set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG" CACHE STRING "")
 set(CMAKE_EXE_LINKER_FLAGS_INIT "-nodefaultrpaths -static-libstdc++ -static-libgcc -Wl,-exported_symbols_list,$ENV{G5V8}/guiones/exporta.txt")
