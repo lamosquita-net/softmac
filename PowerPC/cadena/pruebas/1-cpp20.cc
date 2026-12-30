@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <atomic>
 #include <bit>
+#include <cmath>
 #include <concepts>
 #include <condition_variable>
 #include <coroutine>
@@ -71,5 +72,9 @@ int main(){
   // El hilo principal tiene sus dos Marcado, vivos hasta que acabe el programa; los 400 de los hilos deben crearse y destruirse todos.
   { pthread_key_create(&clave,fin_clave); Usa&u0=usa; asm volatile(""::"r"(&u0)); int antes=vivos, creados0=creados; VER(antes==2); for(int r=0;r<20;r++){ std::vector<std::thread> t; for(int i=0;i<10;i++) t.emplace_back([]{ marcado1.s[1]='x'; (void)&usa; Usa&u=usa; asm volatile(""::"r"(&u)); valor_clave=6; pthread_setspecific(clave,&clave); }); for(auto&x:t) x.join(); }
     VER(corruptos==0); VER(creados-creados0==400); VER(vivos==antes); VER(por_clave==200); }
+  { volatile double z=0; volatile float zf=0; volatile long double zl=0; // las de <cmath>: dependen de cómo se configuró libstdc++
+    VER(std::isnan(z/z)&&std::isnan(zf/zf)&&std::isnan(zl/zl)&&!std::isnan(z)); VER(std::isinf(-1/z)&&std::isinf(1/zf)&&std::isinf(1/zl)&&!std::isinf(z));
+    VER(std::signbit(-z)&&std::signbit(-zf)&&std::signbit(-zl)&&!std::signbit(z)); VER(std::isfinite(z)&&!std::isfinite(1/z)&&std::isnormal(1.0)&&!std::isnormal(z));
+    VER(std::fpclassify(z)==FP_ZERO&&std::fpclassify(1/z)==FP_INFINITE&&std::fpclassify(1.0L)==FP_NORMAL&&std::isunordered(z/z,1.0)); }
   VER(std::this_thread::get_id()!=std::thread::id());
   printf("RESULTADO 1-cpp20: %s (%d fallos)\n",fallos?"FALLO":"BIEN",fallos); return fallos!=0; }

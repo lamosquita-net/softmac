@@ -3,4 +3,5 @@
 # la información de depuración sigue en los .o.
 A=$(cd "$(dirname "$0")" && pwd)/../..; [ -x "$A/llvm/bin/dsymutil" ] || A=$(cd "$(dirname "$0")" && pwd)/..
 for f; do case $f in -*) ;; *) if [ -f "$f" ] && [ "$(head -c 4 "$f" | xxd -p)" = feedfacf ]; then echo "dsymutil-g5: $f es ppc64, sin .dSYM" >&2; exit 0; fi;; esac; done
-exec "$A/llvm/bin/dsymutil" "$@"
+# El enlazador paralelo, el de serie en LLVM 23, entra en recursión infinita con algunos tipos y se cae; el clásico no.
+exec "$A/llvm/bin/dsymutil" --linker classic "$@"

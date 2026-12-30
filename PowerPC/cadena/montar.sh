@@ -121,6 +121,8 @@ paso_gcc() { # C, C++, Objective-C y Objective-C++; ppc por defecto y ppc64 como
     --enable-checking=release --with-pkgversion="FlyWeb G5" \
     CFLAGS_FOR_TARGET="$LIMPIA" CXXFLAGS_FOR_TARGET="$LIMPIA"
   $LENTO make -j "$JOBS"
+  # Si una herramienta se cae durante una prueba de configure, GCC lo toma por un «no» y sigue sin avisar.
+  if find . -name config.log -exec grep -H 'terminated with signal' {} + ; then echo "Una herramienta se cayó al configurar GCC"; return 1; fi
   $LENTO make install
 }
 
