@@ -29,6 +29,7 @@ Los parches de orden de bytes y unos pocos de `base/` (errores que clang 23 sí 
 - **Avisos del núcleo:** `kevent64`, `dispatch` y los puertos se montan sobre `kqueue` y `mach_msg`. **Leopard 10.5.8 declara `EVFILT_MACHPORT`, pero contesta siempre ENOTSUP** (medido
   por codeG5). Los puertos se esperan con `mach_msg` sobre un conjunto (`puertos.c`); si hay también descriptores o relojes, un hilo despierta a `kevent` por un tubo.
   Eso cuesta dos cambios de hilo cuando el bucle de mensajes duerme: medirlo en el bloque 5. Antes de cerrar un `kqueue` hay que llamar a `flyweb_kevent64_forget`.
+  **Probado en el G5** (`g5b3e-1`, 31-12-2026): los once bloques de `prueba`, 41 pasadas de 41, con 15.000 avisos cada una y ninguno perdido.
 - **Para saber si un puerto tiene un mensaje no vale `mps_msgcount`:** sube un instante antes de que se pueda sacar. Falló 2 de 26 veces en la 7,1. Se prueba a leer sin sitio.
 - **Security:** certificados, llaveros y firmas (RSA, RSA-PSS y ECDSA) con la API de 10.5 y CSSM (`seguridad.c`).
 - **Fechas:** `time_t` es de 32 bits. `base/time/time64_leopard.h` cuenta con 64 para que las fechas de después de 2038 funcionen. Comparado con el sistema en la 7,1: 78.390 fechas, 0 distintas.
