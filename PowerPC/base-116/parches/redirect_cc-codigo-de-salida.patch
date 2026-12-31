@@ -1,0 +1,15 @@
+diff --git a/tools/redirect_cc/redirect_cc.cc b/tools/redirect_cc/redirect_cc.cc
+index 378394a90cf..523f123e8be 100644
+--- a/tools/redirect_cc/redirect_cc.cc
++++ b/tools/redirect_cc/redirect_cc.cc
+@@ -168,7 +168,9 @@ class RedirectCC {
+ #endif  // BUILDFLAG(IS_WIN)
+ 
+     base::LaunchOptions options;
+-    options.wait = true;
++    // Do not set options.wait: on POSIX it reaps the child inside
++    // LaunchProcess() and WaitForExit() then reports success for a failed
++    // compile.
+     auto process = base::LaunchProcess(to_launch, options);
+     int exit_code = -1;
+     process.WaitForExit(&exit_code);

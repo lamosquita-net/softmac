@@ -1,0 +1,17 @@
+"RESULTADO
+BIEN window sin receptor: block
+BIEN receptor ajeno: 
+BIEN window heredado: TypeError
+BIEN ventanas y nombres: bien
+BIEN origen cruzado: 42
+BIEN document.all: true
+BIEN elementos propios: 
+BIEN XHR json y arraybuffer: 11
+BIEN rechazo sin atender: motivo
+BIEN atributos de import: 7
+BIEN observadores y Proxy: 2
+BIEN canvas 2D y Path2D: 0,255,0,255
+BIEN wasm con hilos y excepciones: 131072 9223372036854775807
+BIEN terminar un worker ocupado: 20
+BIEN coste de WebGL: uniform4fv 157 ns, uniform4f 150 ns
+FIN 0 mal", source: http://127.0.0.1:29096/prueba2.html (22)

@@ -1,0 +1,15 @@
+0.0 min: 1 tandas, montón 19.6 MB, recogidos 193 de 400, mal 0
+1.8 min: 595 tandas, montón 3.5 MB, recogidos 237718 de 238000, mal 0
+3.5 min: 1186 tandas, montón 3.5 MB, recogidos 474089 de 474400, mal 0
+5.3 min: 1777 tandas, montón 3.5 MB, recogidos 710502 de 710800, mal 0
+7.0 min: 2369 tandas, montón 3.5 MB, recogidos 947328 de 947600, mal 0
+8.8 min: 2957 tandas, montón 3.5 MB, recogidos 1182480 de 1182800, mal 0
+10.5 min: 3544 tandas, montón 3.5 MB, recogidos 1417303 de 1417600, mal 0
+12.3 min: 4132 tandas, montón 3.6 MB, recogidos 1652486 de 1652800, mal 0
+14.0 min: 4721 tandas, montón 4.5 MB, recogidos 1888102 de 1888400, mal 0
+15.8 min: 5310 tandas, montón 3.7 MB, recogidos 2123694 de 2124000, mal 0
+17.5 min: 5901 tandas, montón 20.5 MB, recogidos 2360102 de 2360400, mal 0
+19.3 min: 6491 tandas, montón 3.5 MB, recogidos 2596091 de 2596400, mal 0
+21.0 min: 7083 tandas, montón 3.5 MB, recogidos 2832900 de 2833200, mal 0
+memoria larga: 7083 tandas, 28332000 objetos, 0 mal; montón 3.5 -> 3.6 MB; recogidos 2832900 de 2833200
+estado=0

@@ -1,0 +1,1063 @@
+diff --git a/extensions/renderer/api/runtime_hooks_delegate.cc b/extensions/renderer/api/runtime_hooks_delegate.cc
+index 2d8b779..6c33f37 100644
+--- a/extensions/renderer/api/runtime_hooks_delegate.cc
++++ b/extensions/renderer/api/runtime_hooks_delegate.cc
+@@ -98,7 +98,7 @@ void GetBackgroundPageCallback(
+     const v8::FunctionCallbackInfo<v8::Value>& info) {
+   v8::Isolate* isolate = info.GetIsolate();
+   v8::HandleScope handle_scope(isolate);
+-  v8::Local<v8::Context> context = info.Holder()->GetCreationContextChecked();
++  v8::Local<v8::Context> context = info.This()->GetCreationContextChecked();
+ 
+   // Custom callbacks are called with the arguments of the callback function and
+   // the response from the API. Since the custom callback here handles all the
+diff --git a/gin/arguments.cc b/gin/arguments.cc
+index 121f573..bcb3c96 100644
+--- a/gin/arguments.cc
++++ b/gin/arguments.cc
+@@ -55,7 +55,7 @@ std::vector<v8::Local<v8::Value>> Arguments::GetAll() const {
+ v8::Local<v8::Context> Arguments::GetHolderCreationContext() const {
+   v8::Local<v8::Object> holder = is_for_property_
+                                      ? info_for_property_->Holder()
+-                                     : info_for_function_->Holder();
++                                     : info_for_function_->This();
+   return holder->GetCreationContextChecked();
+ }
+ 
+diff --git a/gin/arguments.h b/gin/arguments.h
+index 9b7bde9..d28dcf7 100644
+--- a/gin/arguments.h
++++ b/gin/arguments.h
+@@ -29,7 +29,7 @@ class GIN_EXPORT Arguments {
+   bool GetHolder(T* out) const {
+     v8::Local<v8::Object> holder = is_for_property_
+                                        ? info_for_property_->Holder()
+-                                       : info_for_function_->Holder();
++                                       : info_for_function_->This();
+     return ConvertFromV8(isolate_, holder, out);
+   }
+ 
+diff --git a/gin/isolate_holder.cc b/gin/isolate_holder.cc
+index d530169..c242fd2 100644
+--- a/gin/isolate_holder.cc
++++ b/gin/isolate_holder.cc
+@@ -22,6 +22,7 @@
+ #include "gin/v8_initializer.h"
+ #include "gin/v8_isolate_memory_dump_provider.h"
+ #include "gin/v8_shared_memory_dump_provider.h"
++#include "v8/include/v8-cppgc.h"
+ #include "v8/include/v8-isolate.h"
+ #include "v8/include/v8-snapshot.h"
+ 
+@@ -37,13 +38,16 @@ std::unique_ptr<v8::Isolate::CreateParams> getModifiedIsolateParams(
+     std::unique_ptr<v8::Isolate::CreateParams> params,
+     IsolateHolder::AllowAtomicsWaitMode atomics_wait_mode,
+     v8::CreateHistogramCallback create_histogram_callback,
+-    v8::AddHistogramSampleCallback add_histogram_sample_callback) {
++    v8::AddHistogramSampleCallback add_histogram_sample_callback,
++    std::unique_ptr<v8::CppHeap> cpp_heap) {
+   params->create_histogram_callback = create_histogram_callback;
+   params->add_histogram_sample_callback = add_histogram_sample_callback;
+   params->allow_atomics_wait =
+       atomics_wait_mode ==
+       IsolateHolder::AllowAtomicsWaitMode::kAllowAtomicsWait;
+   params->array_buffer_allocator = g_array_buffer_allocator;
++  // V8 takes ownership of the CppHeap.
++  params->cpp_heap = cpp_heap.release();
+   return params;
+ }
+ }  // namespace
+@@ -72,14 +76,16 @@ IsolateHolder::IsolateHolder(
+     IsolateType isolate_type,
+     IsolateCreationMode isolate_creation_mode,
+     v8::CreateHistogramCallback create_histogram_callback,
+-    v8::AddHistogramSampleCallback add_histogram_sample_callback)
++    v8::AddHistogramSampleCallback add_histogram_sample_callback,
++    std::unique_ptr<v8::CppHeap> cpp_heap)
+     : IsolateHolder(task_runner,
+                     access_mode,
+                     isolate_type,
+                     getModifiedIsolateParams(getDefaultIsolateParams(),
+                                              atomics_wait_mode,
+                                              create_histogram_callback,
+-                                             add_histogram_sample_callback),
++                                             add_histogram_sample_callback,
++                                             std::move(cpp_heap)),
+                     isolate_creation_mode) {}
+ 
+ IsolateHolder::IsolateHolder(
+@@ -101,13 +107,14 @@ IsolateHolder::IsolateHolder(
+   isolate_ = v8::Isolate::Allocate();
+   isolate_data_ = std::make_unique<PerIsolateData>(isolate_, allocator,
+                                                    access_mode_, task_runner);
+-  //  TODO(https://crbug.com/1347092): Refactor such that caller need not
+-  //  provide params when creating a snapshot.
+   if (isolate_creation_mode == IsolateCreationMode::kCreateSnapshot) {
+     // This branch is called when creating a V8 snapshot for Blink.
+-    // Note SnapshotCreator calls isolate->Enter() in its construction.
++    // SnapshotCreator initializes the Isolate using the CreateParams and calls
++    // isolate->Enter() in its construction. The Isolate is still owned by the
++    // IsolateHolder.
++    params->external_references = g_reference_table;
+     snapshot_creator_ =
+-        std::make_unique<v8::SnapshotCreator>(isolate_, g_reference_table);
++        std::make_unique<v8::SnapshotCreator>(isolate_, *params);
+     DCHECK_EQ(isolate_, snapshot_creator_->GetIsolate());
+   } else {
+     v8::Isolate::Initialize(isolate_, *params);
+diff --git a/gin/public/isolate_holder.h b/gin/public/isolate_holder.h
+index 10caab6..760c40d 100644
+--- a/gin/public/isolate_holder.h
++++ b/gin/public/isolate_holder.h
+@@ -13,6 +13,7 @@
+ #include "gin/public/v8_idle_task_runner.h"
+ #include "v8/include/v8-array-buffer.h"
+ #include "v8/include/v8-callbacks.h"
++#include "v8/include/v8-cppgc.h"
+ #include "v8/include/v8-forward.h"
+ #include "v8/include/v8-isolate.h"
+ 
+@@ -83,7 +84,8 @@ class GIN_EXPORT IsolateHolder {
+       IsolateType isolate_type,
+       IsolateCreationMode isolate_creation_mode = IsolateCreationMode::kNormal,
+       v8::CreateHistogramCallback create_histogram_callback = nullptr,
+-      v8::AddHistogramSampleCallback add_histogram_sample_callback = nullptr);
++      v8::AddHistogramSampleCallback add_histogram_sample_callback = nullptr,
++      std::unique_ptr<v8::CppHeap> cpp_heap = {});
+   IsolateHolder(
+       scoped_refptr<base::SingleThreadTaskRunner> task_runner,
+       AccessMode access_mode,
+diff --git a/third_party/blink/renderer/bindings/core/v8/custom/v8_dev_tools_host_custom.cc b/third_party/blink/renderer/bindings/core/v8/custom/v8_dev_tools_host_custom.cc
+index 247f432..00d36cc 100644
+--- a/third_party/blink/renderer/bindings/core/v8/custom/v8_dev_tools_host_custom.cc
++++ b/third_party/blink/renderer/bindings/core/v8/custom/v8_dev_tools_host_custom.cc
+@@ -169,7 +169,7 @@ void V8DevToolsHost::ShowContextMenuAtPointMethodCustom(
+     return;
+ 
+   DevToolsHost* devtools_host =
+-      V8DevToolsHost::ToWrappableUnsafe(info.GetIsolate(), info.Holder());
++      V8DevToolsHost::ToWrappableUnsafe(info.GetIsolate(), info.This());
+   devtools_host->ShowContextMenu(document->GetFrame(), x, y, std::move(items));
+ }
+ 
+diff --git a/third_party/blink/renderer/bindings/core/v8/custom/v8_html_all_collection_custom.cc b/third_party/blink/renderer/bindings/core/v8/custom/v8_html_all_collection_custom.cc
+index cb49d92..7a37203 100644
+--- a/third_party/blink/renderer/bindings/core/v8/custom/v8_html_all_collection_custom.cc
++++ b/third_party/blink/renderer/bindings/core/v8/custom/v8_html_all_collection_custom.cc
+@@ -54,7 +54,7 @@ void GetIndexedOrNamed(const v8::FunctionCallbackInfo<v8::Value>& info) {
+   }
+ 
+   HTMLAllCollection* impl =
+-      V8HTMLAllCollection::ToWrappableUnsafe(info.GetIsolate(), info.Holder());
++      V8HTMLAllCollection::ToWrappableUnsafe(info.GetIsolate(), info.This());
+ 
+   v8::Local<v8::Uint32> index;
+   if (info[0]
+diff --git a/third_party/blink/renderer/bindings/core/v8/custom/v8_promise_rejection_event_custom.cc b/third_party/blink/renderer/bindings/core/v8/custom/v8_promise_rejection_event_custom.cc
+index 475ba18..0f2cfd7 100644
+--- a/third_party/blink/renderer/bindings/core/v8/custom/v8_promise_rejection_event_custom.cc
++++ b/third_party/blink/renderer/bindings/core/v8/custom/v8_promise_rejection_event_custom.cc
+@@ -23,9 +23,9 @@ void V8PromiseRejectionEvent::PromiseAttributeGetterCustom(
+   // Per https://webidl.spec.whatwg.org/#dfn-attribute-getter, all exceptions
+   // must be turned into a Promise rejection. Returning a Promise type requires
+   // us to disable some of V8's type checks, so we have to manually check that
+-  // info.Holder() really points to an instance of the type.
++  // info.This() really points to an instance of the type.
+   PromiseRejectionEvent* event =
+-      V8PromiseRejectionEvent::ToWrappable(isolate, info.Holder());
++      V8PromiseRejectionEvent::ToWrappable(isolate, info.This());
+   if (!event) {
+     ExceptionState exception_state(isolate, ExceptionState::kGetterContext,
+                                    "PromiseRejectionEvent", "promise");
+diff --git a/third_party/blink/renderer/bindings/core/v8/custom/v8_window_custom.cc b/third_party/blink/renderer/bindings/core/v8/custom/v8_window_custom.cc
+index 6629f03..5a2f0b1 100644
+--- a/third_party/blink/renderer/bindings/core/v8/custom/v8_window_custom.cc
++++ b/third_party/blink/renderer/bindings/core/v8/custom/v8_window_custom.cc
+@@ -64,7 +64,7 @@ namespace blink {
+ 
+ template <typename CallbackInfo>
+ static void LocationAttributeGet(const CallbackInfo& info) {
+-  v8::Local<v8::Object> holder = info.Holder();
++  v8::Local<v8::Object> holder = CallbackReceiver(info);
+   DOMWindow* window = V8Window::ToWrappableUnsafe(info.GetIsolate(), holder);
+   window->ReportCoopAccess("location");
+   Location* location = window->location();
+@@ -113,7 +113,7 @@ void V8Window::LocationAttributeGetterCustom(
+ void V8Window::FrameElementAttributeGetterCustom(
+     const v8::FunctionCallbackInfo<v8::Value>& info) {
+   LocalDOMWindow* impl =
+-      To<LocalDOMWindow>(V8Window::ToWrappableUnsafe(info.GetIsolate(), info.Holder()));
++      To<LocalDOMWindow>(V8Window::ToWrappableUnsafe(info.GetIsolate(), info.This()));
+   Element* frameElement = impl->frameElement();
+ 
+   if (!BindingSecurity::ShouldAllowAccessTo(CurrentDOMWindow(info.GetIsolate()),
+@@ -126,7 +126,7 @@ void V8Window::FrameElementAttributeGetterCustom(
+   // the frame it's in, rather than its own frame.
+   // So, use its containing document as the creation context when wrapping.
+   v8::Local<v8::Value> creation_context =
+-      ToV8(frameElement->GetDocument().domWindow(), info.Holder(),
++      ToV8(frameElement->GetDocument().domWindow(), info.This(),
+            info.GetIsolate());
+   CHECK(!creation_context.IsEmpty());
+   v8::Local<v8::Value> wrapper =
+diff --git a/third_party/blink/renderer/bindings/core/v8/custom/v8_xml_http_request_custom.cc b/third_party/blink/renderer/bindings/core/v8/custom/v8_xml_http_request_custom.cc
+index ecd9059..dbfb387 100644
+--- a/third_party/blink/renderer/bindings/core/v8/custom/v8_xml_http_request_custom.cc
++++ b/third_party/blink/renderer/bindings/core/v8/custom/v8_xml_http_request_custom.cc
+@@ -49,7 +49,7 @@ namespace blink {
+ void V8XMLHttpRequest::ResponseTextAttributeGetterCustom(
+     const v8::FunctionCallbackInfo<v8::Value>& info) {
+   XMLHttpRequest* xml_http_request =
+-      V8XMLHttpRequest::ToWrappableUnsafe(info.GetIsolate(), info.Holder());
++      V8XMLHttpRequest::ToWrappableUnsafe(info.GetIsolate(), info.This());
+   ExceptionState exception_state(info.GetIsolate(),
+                                  ExceptionState::kGetterContext,
+                                  "XMLHttpRequest", "responseText");
+@@ -64,7 +64,7 @@ void V8XMLHttpRequest::ResponseTextAttributeGetterCustom(
+ void V8XMLHttpRequest::ResponseAttributeGetterCustom(
+     const v8::FunctionCallbackInfo<v8::Value>& info) {
+   XMLHttpRequest* xml_http_request =
+-      V8XMLHttpRequest::ToWrappableUnsafe(info.GetIsolate(), info.Holder());
++      V8XMLHttpRequest::ToWrappableUnsafe(info.GetIsolate(), info.This());
+   ExceptionState exception_state(info.GetIsolate(),
+                                  ExceptionState::kGetterContext,
+                                  "XMLHttpRequest", "response");
+diff --git a/third_party/blink/renderer/bindings/core/v8/v8_html_constructor.cc b/third_party/blink/renderer/bindings/core/v8/v8_html_constructor.cc
+index 94993dd..c42d96b 100644
+--- a/third_party/blink/renderer/bindings/core/v8/v8_html_constructor.cc
++++ b/third_party/blink/renderer/bindings/core/v8/v8_html_constructor.cc
+@@ -148,7 +148,7 @@ void V8HTMLConstructor::HtmlConstructor(
+   }
+   const WrapperTypeInfo* wrapper_type = element->GetWrapperTypeInfo();
+   v8::Local<v8::Object> wrapper = V8DOMWrapper::AssociateObjectWithWrapper(
+-      isolate, element, wrapper_type, info.Holder());
++      isolate, element, wrapper_type, info.This());
+   // If the element had a wrapper, we now update and return that
+   // instead.
+   V8SetReturnValue(info, wrapper);
+diff --git a/third_party/blink/renderer/bindings/core/v8/v8_initializer.cc b/third_party/blink/renderer/bindings/core/v8/v8_initializer.cc
+index d08f069..643ac66 100644
+--- a/third_party/blink/renderer/bindings/core/v8/v8_initializer.cc
++++ b/third_party/blink/renderer/bindings/core/v8/v8_initializer.cc
+@@ -876,7 +876,7 @@ void V8Initializer::InitializeMainThread(
+   }
+   v8::Isolate* isolate = V8PerIsolateData::Initialize(
+       scheduler->V8TaskRunner(), snapshot_mode, create_histogram_callback,
+-      add_histogram_sample_callback);
++      add_histogram_sample_callback, ThreadState::Current()->ReleaseCppHeap());
+   scheduler->SetV8Isolate(isolate);
+ 
+   // ThreadState::isolate_ needs to be set before setting the EmbedderHeapTracer
+diff --git a/third_party/blink/renderer/core/inspector/main_thread_debugger.cc b/third_party/blink/renderer/core/inspector/main_thread_debugger.cc
+index 87b1be1..5c98549 100644
+--- a/third_party/blink/renderer/core/inspector/main_thread_debugger.cc
++++ b/third_party/blink/renderer/core/inspector/main_thread_debugger.cc
+@@ -464,7 +464,7 @@ void MainThreadDebugger::QuerySelectorCallback(
+   if (exception_state.HadException())
+     return;
+   if (element)
+-    info.GetReturnValue().Set(ToV8(element, info.Holder(), info.GetIsolate()));
++    info.GetReturnValue().Set(ToV8(element, info.This(), info.GetIsolate()));
+   else
+     info.GetReturnValue().Set(v8::Null(info.GetIsolate()));
+ }
+@@ -494,7 +494,7 @@ void MainThreadDebugger::QuerySelectorAllCallback(
+   for (wtf_size_t i = 0; i < element_list->length(); ++i) {
+     Element* element = element_list->item(i);
+     if (!CreateDataPropertyInArray(
+-             context, nodes, i, ToV8(element, info.Holder(), info.GetIsolate()))
++             context, nodes, i, ToV8(element, info.This(), info.GetIsolate()))
+              .FromMaybe(false))
+       return;
+   }
+@@ -522,13 +522,13 @@ void MainThreadDebugger::XpathSelectorCallback(
+     return;
+   if (result->resultType() == XPathResult::kNumberType) {
+     info.GetReturnValue().Set(ToV8(result->numberValue(exception_state),
+-                                   info.Holder(), info.GetIsolate()));
++                                   info.This(), info.GetIsolate()));
+   } else if (result->resultType() == XPathResult::kStringType) {
+     info.GetReturnValue().Set(ToV8(result->stringValue(exception_state),
+-                                   info.Holder(), info.GetIsolate()));
++                                   info.This(), info.GetIsolate()));
+   } else if (result->resultType() == XPathResult::kBooleanType) {
+     info.GetReturnValue().Set(ToV8(result->booleanValue(exception_state),
+-                                   info.Holder(), info.GetIsolate()));
++                                   info.This(), info.GetIsolate()));
+   } else {
+     v8::Isolate* isolate = info.GetIsolate();
+     v8::Local<v8::Context> context = isolate->GetCurrentContext();
+@@ -539,7 +539,7 @@ void MainThreadDebugger::XpathSelectorCallback(
+         return;
+       if (!CreateDataPropertyInArray(
+                context, nodes, index++,
+-               ToV8(next_node, info.Holder(), info.GetIsolate()))
++               ToV8(next_node, info.This(), info.GetIsolate()))
+                .FromMaybe(false))
+         return;
+     }
+diff --git a/third_party/blink/renderer/core/typed_arrays/nadc_typed_array_view.h b/third_party/blink/renderer/core/typed_arrays/nadc_typed_array_view.h
+index 21d8451..a24bfb9 100644
+--- a/third_party/blink/renderer/core/typed_arrays/nadc_typed_array_view.h
++++ b/third_party/blink/renderer/core/typed_arrays/nadc_typed_array_view.h
+@@ -9,7 +9,6 @@
+ #include "third_party/blink/renderer/core/typed_arrays/array_buffer_view_helpers.h"
+ #include "third_party/blink/renderer/core/typed_arrays/dom_typed_array.h"
+ #include "third_party/blink/renderer/core/typed_arrays/typed_flexible_array_buffer_view.h"
+-#include "v8/include/v8-fast-api-calls.h"
+ 
+ namespace blink {
+ 
+@@ -30,16 +29,6 @@ class CORE_EXPORT NADCTypedArrayView {
+   NADCTypedArrayView(const NADCTypedArrayView<T>& rhs)
+       : data_(rhs.Data()), size_(rhs.Size()) {}
+ 
+-  // NOLINTNEXTLINE(google-explicit-constructor)
+-  template <typename U>
+-  NADCTypedArrayView(const v8::FastApiTypedArray<U>& rhs)
+-      : size_(rhs.length()) {
+-    U* data = nullptr;
+-    bool is_aligned = rhs.getStorageIfAligned(&data);
+-    DCHECK(is_aligned);
+-    data_ = data;
+-  }
+-
+   // NOLINTNEXTLINE(google-explicit-constructor)
+   template <typename U, bool clamped>
+   NADCTypedArrayView(const TypedFlexibleArrayBufferView<U, clamped>& rhs)
+diff --git a/third_party/blink/renderer/core/workers/worker_backing_thread.cc b/third_party/blink/renderer/core/workers/worker_backing_thread.cc
+index c1579e8..424ee9e 100644
+--- a/third_party/blink/renderer/core/workers/worker_backing_thread.cc
++++ b/third_party/blink/renderer/core/workers/worker_backing_thread.cc
+@@ -19,6 +19,7 @@
+ #include "third_party/blink/renderer/core/inspector/worker_thread_debugger.h"
+ #include "third_party/blink/renderer/core/workers/worker_backing_thread_startup_data.h"
+ #include "third_party/blink/renderer/platform/bindings/v8_per_isolate_data.h"
++#include "third_party/blink/renderer/platform/heap/thread_state.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/wtf/cross_thread_functional.h"
+ #include "third_party/blink/renderer/platform/wtf/hash_set.h"
+@@ -70,7 +71,7 @@ void WorkerBackingThread::InitializeOnBackingThread(
+   isolate_ = V8PerIsolateData::Initialize(
+       scheduler->V8TaskRunner(),
+       V8PerIsolateData::V8ContextSnapshotMode::kDontUseSnapshot, nullptr,
+-      nullptr);
++      nullptr, ThreadState::Current()->ReleaseCppHeap());
+   scheduler->SetV8Isolate(isolate_);
+   AddWorkerIsolate(isolate_);
+   V8Initializer::InitializeWorker(isolate_);
+@@ -108,11 +109,14 @@ void WorkerBackingThread::ShutdownOnBackingThread() {
+   Platform::Current()->WillStopWorkerThread();
+ 
+   V8PerIsolateData::WillBeDestroyed(isolate_);
+-  backing_thread_->ShutdownOnThread();
+ 
+   RemoveWorkerIsolate(isolate_);
+   V8PerIsolateData::Destroy(isolate_);
+   isolate_ = nullptr;
++
++  // Shutdown scheduler and GCSupport at the very end: Isolate shutdown invokes
++  // all Oilpan pre-finalizers and finalizers.
++  backing_thread_->ShutdownOnThread();
+ }
+ 
+ // static
+diff --git a/third_party/blink/renderer/modules/remote_objects/remote_object.cc b/third_party/blink/renderer/modules/remote_objects/remote_object.cc
+index 54160a8..c981156 100644
+--- a/third_party/blink/renderer/modules/remote_objects/remote_object.cc
++++ b/third_party/blink/renderer/modules/remote_objects/remote_object.cc
+@@ -324,7 +324,7 @@ void RemoteObject::RemoteObjectInvokeCallback(
+   }
+ 
+   RemoteObject* remote_object;
+-  if (!gin::ConvertFromV8(isolate, info.Holder(), &remote_object)) {
++  if (!gin::ConvertFromV8(isolate, info.This(), &remote_object)) {
+     // Someone messed with the |this| pointer. Throw and return.
+     isolate->ThrowException(v8::Exception::Error(
+         V8String(isolate, kMethodInvocationOnNonInjectedObjectDisallowed)));
+diff --git a/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.idl b/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.idl
+index 737263a..7513639 100644
+--- a/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.idl
++++ b/third_party/blink/renderer/modules/webgl/webgl2_rendering_context_base.idl
+@@ -393,118 +393,118 @@ interface mixin WebGL2RenderingContextBase {
+     // called with only two arguments, it goes to the WebGL1 signatures; if it's
+     // called with three or four arguments, it goes to the WebGL2 specific
+     // signatures.
+-    [NoAllocDirectCall] void uniform1fv(WebGLUniformLocation? location,
++    void uniform1fv(WebGLUniformLocation? location,
+                     [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Float32Array v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform1fv(WebGLUniformLocation? location, sequence<GLfloat> v,
++    void uniform1fv(WebGLUniformLocation? location, sequence<GLfloat> v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform2fv(WebGLUniformLocation? location,
++    void uniform2fv(WebGLUniformLocation? location,
+                     [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Float32Array v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform2fv(WebGLUniformLocation? location, sequence<GLfloat> v,
++    void uniform2fv(WebGLUniformLocation? location, sequence<GLfloat> v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform3fv(WebGLUniformLocation? location,
++    void uniform3fv(WebGLUniformLocation? location,
+                     [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Float32Array v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform3fv(WebGLUniformLocation? location, sequence<GLfloat> v,
++    void uniform3fv(WebGLUniformLocation? location, sequence<GLfloat> v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform4fv(WebGLUniformLocation? location,
++    void uniform4fv(WebGLUniformLocation? location,
+                     [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Float32Array v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform4fv(WebGLUniformLocation? location, sequence<GLfloat> v,
++    void uniform4fv(WebGLUniformLocation? location, sequence<GLfloat> v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform1iv(WebGLUniformLocation? location,
++    void uniform1iv(WebGLUniformLocation? location,
+                     [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Int32Array v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform1iv(WebGLUniformLocation? location, sequence<GLint> v,
++    void uniform1iv(WebGLUniformLocation? location, sequence<GLint> v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform2iv(WebGLUniformLocation? location,
++    void uniform2iv(WebGLUniformLocation? location,
+                     [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Int32Array v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform2iv(WebGLUniformLocation? location, sequence<GLint> v,
++    void uniform2iv(WebGLUniformLocation? location, sequence<GLint> v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform3iv(WebGLUniformLocation? location,
++    void uniform3iv(WebGLUniformLocation? location,
+                     [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Int32Array v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform3iv(WebGLUniformLocation? location, sequence<GLint> v,
++    void uniform3iv(WebGLUniformLocation? location, sequence<GLint> v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform4iv(WebGLUniformLocation? location,
++    void uniform4iv(WebGLUniformLocation? location,
+                     [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Int32Array v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform4iv(WebGLUniformLocation? location, sequence<GLint> v,
++    void uniform4iv(WebGLUniformLocation? location, sequence<GLint> v,
+                     GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform1uiv(WebGLUniformLocation? location,
++    void uniform1uiv(WebGLUniformLocation? location,
+                     [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Uint32Array v,
+                      optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform1uiv(WebGLUniformLocation? location, sequence<GLuint> v,
++    void uniform1uiv(WebGLUniformLocation? location, sequence<GLuint> v,
+                      optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform2uiv(WebGLUniformLocation? location,
++    void uniform2uiv(WebGLUniformLocation? location,
+                     [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Uint32Array v,
+                      optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform2uiv(WebGLUniformLocation? location, sequence<GLuint> v,
++    void uniform2uiv(WebGLUniformLocation? location, sequence<GLuint> v,
+                      optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform3uiv(WebGLUniformLocation? location,
++    void uniform3uiv(WebGLUniformLocation? location,
+                     [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Uint32Array v,
+                      optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform3uiv(WebGLUniformLocation? location, sequence<GLuint> v,
++    void uniform3uiv(WebGLUniformLocation? location, sequence<GLuint> v,
+                      optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform4uiv(WebGLUniformLocation? location,
++    void uniform4uiv(WebGLUniformLocation? location,
+                     [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Uint32Array v,
+                      optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniform4uiv(WebGLUniformLocation? location, sequence<GLuint> v,
++    void uniform4uiv(WebGLUniformLocation? location, sequence<GLuint> v,
+                      optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix2fv(WebGLUniformLocation? location, GLboolean transpose,
++    void uniformMatrix2fv(WebGLUniformLocation? location, GLboolean transpose,
+                           [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array array,
+                           GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix2fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> array,
++    void uniformMatrix2fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> array,
+                           GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix3fv(WebGLUniformLocation? location, GLboolean transpose,
++    void uniformMatrix3fv(WebGLUniformLocation? location, GLboolean transpose,
+                           [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array array,
+                           GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix3fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> array,
++    void uniformMatrix3fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> array,
+                           GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix4fv(WebGLUniformLocation? location, GLboolean transpose,
++    void uniformMatrix4fv(WebGLUniformLocation? location, GLboolean transpose,
+                           [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array array,
+                           GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix4fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> array,
++    void uniformMatrix4fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> array,
+                           GLuint srcOffset, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix2x3fv(WebGLUniformLocation? location, GLboolean transpose,
++    void uniformMatrix2x3fv(WebGLUniformLocation? location, GLboolean transpose,
+                             [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array value,
+                             optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix2x3fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> value,
++    void uniformMatrix2x3fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> value,
+                             optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix3x2fv(WebGLUniformLocation? location, GLboolean transpose,
++    void uniformMatrix3x2fv(WebGLUniformLocation? location, GLboolean transpose,
+                             [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array value,
+                             optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix3x2fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> value,
++    void uniformMatrix3x2fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> value,
+                             optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix2x4fv(WebGLUniformLocation? location, GLboolean transpose,
++    void uniformMatrix2x4fv(WebGLUniformLocation? location, GLboolean transpose,
+                             [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array value,
+                             optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix2x4fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> value,
++    void uniformMatrix2x4fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> value,
+                             optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix4x2fv(WebGLUniformLocation? location, GLboolean transpose,
++    void uniformMatrix4x2fv(WebGLUniformLocation? location, GLboolean transpose,
+                             [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array value,
+                             optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix4x2fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> value,
++    void uniformMatrix4x2fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> value,
+                             optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix3x4fv(WebGLUniformLocation? location, GLboolean transpose,
++    void uniformMatrix3x4fv(WebGLUniformLocation? location, GLboolean transpose,
+                             [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array value,
+                             optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix3x4fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> value,
++    void uniformMatrix3x4fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> value,
+                             optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix4x3fv(WebGLUniformLocation? location, GLboolean transpose,
++    void uniformMatrix4x3fv(WebGLUniformLocation? location, GLboolean transpose,
+                             [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array value,
+                             optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+-    [NoAllocDirectCall] void uniformMatrix4x3fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> value,
++    void uniformMatrix4x3fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> value,
+                             optional GLuint srcOffset = 0, optional GLuint srcLength = 0);
+ 
+     void vertexAttribI4i(GLuint index, GLint x, GLint y, GLint z, GLint w);
+-    [NoAllocDirectCall] void vertexAttribI4iv(GLuint index, [AllowShared, BufferSourceTypeNoSizeLimit] Int32Array v);
+-    [NoAllocDirectCall] void vertexAttribI4iv(GLuint index, sequence<GLint> v);
++    void vertexAttribI4iv(GLuint index, [AllowShared, BufferSourceTypeNoSizeLimit] Int32Array v);
++    void vertexAttribI4iv(GLuint index, sequence<GLint> v);
+     void vertexAttribI4ui(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w);
+-    [NoAllocDirectCall] void vertexAttribI4uiv(GLuint index, [AllowShared, BufferSourceTypeNoSizeLimit] Uint32Array v);
+-    [NoAllocDirectCall] void vertexAttribI4uiv(GLuint index, sequence<GLuint> v);
++    void vertexAttribI4uiv(GLuint index, [AllowShared, BufferSourceTypeNoSizeLimit] Uint32Array v);
++    void vertexAttribI4uiv(GLuint index, sequence<GLuint> v);
+     void vertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, GLintptr offset);
+ 
+     /* Writing to the drawing buffer */
+@@ -515,15 +515,15 @@ interface mixin WebGL2RenderingContextBase {
+ 
+     /* Multiple Render Targets */
+     [NoAllocDirectCall] void drawBuffers(sequence<GLenum> buffers);
+-    [NoAllocDirectCall] void clearBufferiv(GLenum buffer, GLint drawbuffer,
++    void clearBufferiv(GLenum buffer, GLint drawbuffer,
+                        [AllowShared, BufferSourceTypeNoSizeLimit] Int32Array value, optional GLuint srcOffset = 0);
+-    [NoAllocDirectCall] void clearBufferiv(GLenum buffer, GLint drawbuffer, sequence<GLint> value, optional GLuint srcOffset = 0);
+-    [NoAllocDirectCall] void clearBufferuiv(GLenum buffer, GLint drawbuffer,
++    void clearBufferiv(GLenum buffer, GLint drawbuffer, sequence<GLint> value, optional GLuint srcOffset = 0);
++    void clearBufferuiv(GLenum buffer, GLint drawbuffer,
+                        [AllowShared, BufferSourceTypeNoSizeLimit] Uint32Array value, optional GLuint srcOffset = 0);
+-    [NoAllocDirectCall] void clearBufferuiv(GLenum buffer, GLint drawbuffer, sequence<GLuint> value, optional GLuint srcOffset = 0);
+-    [NoAllocDirectCall] void clearBufferfv(GLenum buffer, GLint drawbuffer,
++    void clearBufferuiv(GLenum buffer, GLint drawbuffer, sequence<GLuint> value, optional GLuint srcOffset = 0);
++    void clearBufferfv(GLenum buffer, GLint drawbuffer,
+                        [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array value, optional GLuint srcOffset = 0);
+-    [NoAllocDirectCall] void clearBufferfv(GLenum buffer, GLint drawbuffer, sequence<GLfloat> value, optional GLuint srcOffset = 0);
++    void clearBufferfv(GLenum buffer, GLint drawbuffer, sequence<GLfloat> value, optional GLuint srcOffset = 0);
+     [NoAllocDirectCall] void clearBufferfi(GLenum buffer, GLint drawbuffer, GLfloat depth, GLint stencil);
+ 
+     /* Query Objects */
+diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.idl b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.idl
+index 8950bb9..1947cdf 100644
+--- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.idl
++++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.idl
+@@ -669,63 +669,63 @@ interface mixin WebGLRenderingContextBase {
+         GLenum format, GLenum type, VideoFrame frame);
+ 
+     [NoAllocDirectCall] void uniform1f(WebGLUniformLocation? location, GLfloat x);
+-    [NoAllocDirectCall] void uniform1fv(WebGLUniformLocation? location,
++    void uniform1fv(WebGLUniformLocation? location,
+                        [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Float32Array v);
+-    [NoAllocDirectCall] void uniform1fv(WebGLUniformLocation? location, sequence<GLfloat> v);
++    void uniform1fv(WebGLUniformLocation? location, sequence<GLfloat> v);
+     [NoAllocDirectCall] void uniform1i(WebGLUniformLocation? location, GLint x);
+-    [NoAllocDirectCall] void uniform1iv(WebGLUniformLocation? location,
++    void uniform1iv(WebGLUniformLocation? location,
+                        [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Int32Array v);
+-    [NoAllocDirectCall] void uniform1iv(WebGLUniformLocation? location, sequence<GLint> v);
++    void uniform1iv(WebGLUniformLocation? location, sequence<GLint> v);
+     [NoAllocDirectCall] void uniform2f(WebGLUniformLocation? location, GLfloat x, GLfloat y);
+-    [NoAllocDirectCall] void uniform2fv(WebGLUniformLocation? location,
++    void uniform2fv(WebGLUniformLocation? location,
+                        [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Float32Array v);
+-    [NoAllocDirectCall] void uniform2fv(WebGLUniformLocation? location, sequence<GLfloat> v);
++    void uniform2fv(WebGLUniformLocation? location, sequence<GLfloat> v);
+     [NoAllocDirectCall] void uniform2i(WebGLUniformLocation? location, GLint x, GLint y);
+-    [NoAllocDirectCall] void uniform2iv(WebGLUniformLocation? location,
++    void uniform2iv(WebGLUniformLocation? location,
+                        [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Int32Array v);
+-    [NoAllocDirectCall] void uniform2iv(WebGLUniformLocation? location, sequence<GLint> v);
++    void uniform2iv(WebGLUniformLocation? location, sequence<GLint> v);
+     [NoAllocDirectCall] void uniform3f(WebGLUniformLocation? location, GLfloat x, GLfloat y, GLfloat z);
+-    [NoAllocDirectCall] void uniform3fv(WebGLUniformLocation? location,
++    void uniform3fv(WebGLUniformLocation? location,
+                        [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Float32Array v);
+-    [NoAllocDirectCall] void uniform3fv(WebGLUniformLocation? location, sequence<GLfloat> v);
++    void uniform3fv(WebGLUniformLocation? location, sequence<GLfloat> v);
+     [NoAllocDirectCall] void uniform3i(WebGLUniformLocation? location, GLint x, GLint y, GLint z);
+-    [NoAllocDirectCall] void uniform3iv(WebGLUniformLocation? location,
++    void uniform3iv(WebGLUniformLocation? location,
+                        [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Int32Array v);
+-    [NoAllocDirectCall] void uniform3iv(WebGLUniformLocation? location, sequence<GLint> v);
++    void uniform3iv(WebGLUniformLocation? location, sequence<GLint> v);
+     [NoAllocDirectCall] void uniform4f(WebGLUniformLocation? location, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+-    [NoAllocDirectCall] void uniform4fv(WebGLUniformLocation? location,
++    void uniform4fv(WebGLUniformLocation? location,
+                        [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Float32Array v);
+-    [NoAllocDirectCall] void uniform4fv(WebGLUniformLocation? location, sequence<GLfloat> v);
++    void uniform4fv(WebGLUniformLocation? location, sequence<GLfloat> v);
+     [NoAllocDirectCall] void uniform4i(WebGLUniformLocation? location, GLint x, GLint y, GLint z, GLint w);
+-    [NoAllocDirectCall] void uniform4iv(WebGLUniformLocation? location,
++    void uniform4iv(WebGLUniformLocation? location,
+                        [AllowShared, FlexibleArrayBufferView, BufferSourceTypeNoSizeLimit] Int32Array v);
+-    [NoAllocDirectCall] void uniform4iv(WebGLUniformLocation? location, sequence<GLint> v);
++    void uniform4iv(WebGLUniformLocation? location, sequence<GLint> v);
+ 
+-    [NoAllocDirectCall] void uniformMatrix2fv(WebGLUniformLocation? location, GLboolean transpose,
++    void uniformMatrix2fv(WebGLUniformLocation? location, GLboolean transpose,
+                        [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array array);
+-    [NoAllocDirectCall] void uniformMatrix2fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> array);
+-    [NoAllocDirectCall] void uniformMatrix3fv(WebGLUniformLocation? location, GLboolean transpose,
++    void uniformMatrix2fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> array);
++    void uniformMatrix3fv(WebGLUniformLocation? location, GLboolean transpose,
+                        [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array array);
+-    [NoAllocDirectCall] void uniformMatrix3fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> array);
+-    [NoAllocDirectCall] void uniformMatrix4fv(WebGLUniformLocation? location, GLboolean transpose,
++    void uniformMatrix3fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> array);
++    void uniformMatrix4fv(WebGLUniformLocation? location, GLboolean transpose,
+                        [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array array);
+-    [NoAllocDirectCall] void uniformMatrix4fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> array);
++    void uniformMatrix4fv(WebGLUniformLocation? location, GLboolean transpose, sequence<GLfloat> array);
+ 
+     void useProgram(WebGLProgram? program);
+     void validateProgram(WebGLProgram program);
+ 
+     [NoAllocDirectCall] void vertexAttrib1f(GLuint indx, GLfloat x);
+-    [NoAllocDirectCall] void vertexAttrib1fv(GLuint indx, [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array values);
+-    [NoAllocDirectCall] void vertexAttrib1fv(GLuint indx, sequence<GLfloat> values);
++    void vertexAttrib1fv(GLuint indx, [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array values);
++    void vertexAttrib1fv(GLuint indx, sequence<GLfloat> values);
+     [NoAllocDirectCall] void vertexAttrib2f(GLuint indx, GLfloat x, GLfloat y);
+-    [NoAllocDirectCall] void vertexAttrib2fv(GLuint indx, [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array values);
+-    [NoAllocDirectCall] void vertexAttrib2fv(GLuint indx, sequence<GLfloat> values);
++    void vertexAttrib2fv(GLuint indx, [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array values);
++    void vertexAttrib2fv(GLuint indx, sequence<GLfloat> values);
+     [NoAllocDirectCall] void vertexAttrib3f(GLuint indx, GLfloat x, GLfloat y, GLfloat z);
+-    [NoAllocDirectCall] void vertexAttrib3fv(GLuint indx, [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array values);
+-    [NoAllocDirectCall] void vertexAttrib3fv(GLuint indx, sequence<GLfloat> values);
++    void vertexAttrib3fv(GLuint indx, [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array values);
++    void vertexAttrib3fv(GLuint indx, sequence<GLfloat> values);
+     [NoAllocDirectCall] void vertexAttrib4f(GLuint indx, GLfloat x, GLfloat y, GLfloat z, GLfloat w);
+-    [NoAllocDirectCall] void vertexAttrib4fv(GLuint indx, [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array values);
+-    [NoAllocDirectCall] void vertexAttrib4fv(GLuint indx, sequence<GLfloat> values);
++    void vertexAttrib4fv(GLuint indx, [AllowShared, BufferSourceTypeNoSizeLimit] Float32Array values);
++    void vertexAttrib4fv(GLuint indx, sequence<GLfloat> values);
+     [NoAllocDirectCall] void vertexAttribPointer(GLuint indx, GLint size, GLenum type, GLboolean normalized,
+                                                     GLsizei stride, GLintptr offset);
+ 
+diff --git a/third_party/blink/renderer/platform/bindings/v8_binding.h b/third_party/blink/renderer/platform/bindings/v8_binding.h
+index c16b290..851bc7b 100644
+--- a/third_party/blink/renderer/platform/bindings/v8_binding.h
++++ b/third_party/blink/renderer/platform/bindings/v8_binding.h
+@@ -171,6 +171,18 @@ inline void V8SetReturnValueStringOrNull(const CallbackInfo& info,
+       info.GetReturnValue(), string.Impl());
+ }
+ 
++// FlyWeb: V8 13.2 removed FunctionCallbackInfo::Holder(); This() is the
++// receiver there, and Holder() still is for property callbacks.
++inline v8::Local<v8::Object> CallbackReceiver(
++    const v8::FunctionCallbackInfo<v8::Value>& info) {
++  return info.This();
++}
++template <typename T>
++v8::Local<v8::Object> CallbackReceiver(
++    const v8::PropertyCallbackInfo<T>& info) {
++  return info.Holder();
++}
++
+ // Dictionary
+ template <class CallbackInfo>
+ void V8SetReturnValue(const CallbackInfo& info,
+@@ -182,7 +194,8 @@ void V8SetReturnValue(const CallbackInfo& info,
+ template <class CallbackInfo>
+ void V8SetReturnValue(const CallbackInfo& info,
+                       bindings::DictionaryBase* value) {
+-  V8SetReturnValue(info, ToV8(value, info.Holder(), info.GetIsolate()));
++  V8SetReturnValue(info,
++                   ToV8(value, CallbackReceiver(info), info.GetIsolate()));
+ }
+ 
+ // Convert v8::String to a WTF::String. If the V8 string is not already
+diff --git a/third_party/blink/renderer/platform/bindings/v8_object_constructor.cc b/third_party/blink/renderer/platform/bindings/v8_object_constructor.cc
+index c6bc8ce..2d03ea1 100644
+--- a/third_party/blink/renderer/platform/bindings/v8_object_constructor.cc
++++ b/third_party/blink/renderer/platform/bindings/v8_object_constructor.cc
+@@ -64,7 +64,7 @@ void V8ObjectConstructor::IsValidConstructorMode(
+     V8ThrowException::ThrowTypeError(info.GetIsolate(), "Illegal constructor");
+     return;
+   }
+-  V8SetReturnValue(info, info.Holder());
++  V8SetReturnValue(info, info.This());
+ }
+ 
+ v8::Local<v8::Function> V8ObjectConstructor::CreateInterfaceObject(
+diff --git a/third_party/blink/renderer/platform/bindings/v8_per_isolate_data.cc b/third_party/blink/renderer/platform/bindings/v8_per_isolate_data.cc
+index ba6b9ca..b38c12e 100644
+--- a/third_party/blink/renderer/platform/bindings/v8_per_isolate_data.cc
++++ b/third_party/blink/renderer/platform/bindings/v8_per_isolate_data.cc
+@@ -75,7 +75,8 @@ V8PerIsolateData::V8PerIsolateData(
+     scoped_refptr<base::SingleThreadTaskRunner> task_runner,
+     V8ContextSnapshotMode v8_context_snapshot_mode,
+     v8::CreateHistogramCallback create_histogram_callback,
+-    v8::AddHistogramSampleCallback add_histogram_sample_callback)
++    v8::AddHistogramSampleCallback add_histogram_sample_callback,
++    std::unique_ptr<v8::CppHeap> cpp_heap)
+     : v8_context_snapshot_mode_(v8_context_snapshot_mode),
+       isolate_holder_(
+           task_runner,
+@@ -90,7 +91,8 @@ V8PerIsolateData::V8PerIsolateData(
+               ? gin::IsolateHolder::IsolateCreationMode::kCreateSnapshot
+               : gin::IsolateHolder::IsolateCreationMode::kNormal,
+           create_histogram_callback,
+-          add_histogram_sample_callback),
++          add_histogram_sample_callback,
++          std::move(cpp_heap)),
+       string_cache_(std::make_unique<StringCache>(GetIsolate())),
+       private_property_(std::make_unique<V8PrivateProperty>()),
+       constructor_mode_(ConstructorMode::kCreateNewObject),
+@@ -119,12 +121,13 @@ v8::Isolate* V8PerIsolateData::Initialize(
+     scoped_refptr<base::SingleThreadTaskRunner> task_runner,
+     V8ContextSnapshotMode context_mode,
+     v8::CreateHistogramCallback create_histogram_callback,
+-    v8::AddHistogramSampleCallback add_histogram_sample_callback) {
++    v8::AddHistogramSampleCallback add_histogram_sample_callback,
++    std::unique_ptr<v8::CppHeap> cpp_heap) {
+   TRACE_EVENT1("v8", "V8PerIsolateData::Initialize", "V8ContextSnapshotMode",
+                context_mode);
+   V8PerIsolateData* data =
+       new V8PerIsolateData(task_runner, context_mode, create_histogram_callback,
+-                           add_histogram_sample_callback);
++                           add_histogram_sample_callback, std::move(cpp_heap));
+   DCHECK(data);
+ 
+   v8::Isolate* isolate = data->GetIsolate();
+diff --git a/third_party/blink/renderer/platform/bindings/v8_per_isolate_data.h b/third_party/blink/renderer/platform/bindings/v8_per_isolate_data.h
+index 1eba4ce..b49e823 100644
+--- a/third_party/blink/renderer/platform/bindings/v8_per_isolate_data.h
++++ b/third_party/blink/renderer/platform/bindings/v8_per_isolate_data.h
+@@ -107,7 +107,8 @@ class PLATFORM_EXPORT V8PerIsolateData final {
+   static v8::Isolate* Initialize(scoped_refptr<base::SingleThreadTaskRunner>,
+                                  V8ContextSnapshotMode,
+                                  v8::CreateHistogramCallback,
+-                                 v8::AddHistogramSampleCallback);
++                                 v8::AddHistogramSampleCallback,
++                                 std::unique_ptr<v8::CppHeap>);
+ 
+   static V8PerIsolateData* From(v8::Isolate* isolate) {
+     DCHECK(isolate);
+@@ -208,7 +209,8 @@ class PLATFORM_EXPORT V8PerIsolateData final {
+   V8PerIsolateData(scoped_refptr<base::SingleThreadTaskRunner>,
+                    V8ContextSnapshotMode,
+                    v8::CreateHistogramCallback,
+-                   v8::AddHistogramSampleCallback);
++                   v8::AddHistogramSampleCallback,
++                   std::unique_ptr<v8::CppHeap>);
+   ~V8PerIsolateData();
+ 
+   // A really simple hash function, which makes lookups faster. The set of
+@@ -233,6 +235,10 @@ class PLATFORM_EXPORT V8PerIsolateData final {
+ 
+   V8ContextSnapshotMode v8_context_snapshot_mode_;
+ 
++  // Must outlive isolate_holder_: destroying the isolate now runs the CppHeap
++  // finalizers, and AsyncTaskContext loads the ThreadDebugger in its destructor.
++  std::unique_ptr<ThreadDebugger> thread_debugger_;
++
+   // This isolate_holder_ must be initialized before initializing some other
+   // members below.
+   gin::IsolateHolder isolate_holder_;
+@@ -257,7 +263,6 @@ class PLATFORM_EXPORT V8PerIsolateData final {
+   bool is_handling_recursion_level_error_ = false;
+ 
+   Vector<base::OnceClosure> end_of_scope_tasks_;
+-  std::unique_ptr<ThreadDebugger> thread_debugger_;
+   Persistent<GarbageCollectedData> profiler_group_;
+   Persistent<GarbageCollectedData> canvas_resource_tracker_;
+ 
+diff --git a/third_party/blink/renderer/platform/heap/thread_state.cc b/third_party/blink/renderer/platform/heap/thread_state.cc
+index 17c858a..fab0120 100644
+--- a/third_party/blink/renderer/platform/heap/thread_state.cc
++++ b/third_party/blink/renderer/platform/heap/thread_state.cc
+@@ -37,13 +37,7 @@ class BlinkRootsHandler final : public v8::EmbedderRootsHandler {
+   // FlyWeb: V8 12.3 (engine level 123) removed wrapper class ids; droppable
+   // references are marked when created (Chromium 15fcb656b756).
+   explicit BlinkRootsHandler(v8::Isolate* isolate)
+-      : v8::EmbedderRootsHandler(v8::EmbedderRootsHandler::RootHandling::
+-                                     kDontQueryEmbedderForAnyReference),
+-        isolate_(isolate) {}
+-
+-  bool IsRoot(const v8::TracedReference<v8::Value>& handle) final {
+-    NOTREACHED_NORETURN();
+-  }
++      : isolate_(isolate) {}
+ 
+   // ResetRoot() clears references to V8 wrapper objects in all worlds. It is
+   // invoked for references where IsRoot() returned false during young
+@@ -117,30 +111,54 @@ void ThreadState::DetachCurrentThread() {
+ 
+ void ThreadState::AttachToIsolate(v8::Isolate* isolate,
+                                   V8BuildEmbedderGraphCallback) {
+-  isolate->AttachCppHeap(cpp_heap_.get());
+-  CHECK_EQ(cpp_heap_.get(), isolate->GetCppHeap());
++  CHECK(!owning_cpp_heap_);
++  CHECK_EQ(cpp_heap_, isolate->GetCppHeap());
+   isolate_ = isolate;
+   embedder_roots_handler_ = std::make_unique<BlinkRootsHandler>(isolate);
+   isolate_->SetEmbedderRootsHandler(embedder_roots_handler_.get());
+ }
+ 
+ void ThreadState::DetachFromIsolate() {
+-  CHECK_EQ(cpp_heap_.get(), isolate_->GetCppHeap());
+-  isolate_->DetachCppHeap();
++  CHECK(!owning_cpp_heap_);
++  CHECK_EQ(cpp_heap_, isolate_->GetCppHeap());
+   isolate_->SetEmbedderRootsHandler(nullptr);
+   isolate_ = nullptr;
++  cpp_heap_ = nullptr;
++}
++
++std::unique_ptr<v8::CppHeap> ThreadState::ReleaseCppHeap() {
++  return std::move(owning_cpp_heap_);
++}
++
++void ThreadState::SetCppHeap(std::unique_ptr<v8::CppHeap> cpp_heap) {
++  CHECK(!owning_cpp_heap_);
++  CHECK(!cpp_heap_);
++  CHECK(!isolate_);
++  owning_cpp_heap_ = std::move(cpp_heap);
++  cpp_heap_ = owning_cpp_heap_.get();
++}
++
++namespace {
++void RecoverCppHeap(std::unique_ptr<v8::CppHeap> cpp_heap) {
++  ThreadState::Current()->SetCppHeap(std::move(cpp_heap));
++}
++}  // namespace
++
++void ThreadState::RecoverCppHeapAfterIsolateTearDown() {
++  isolate_->SetReleaseCppHeapCallbackForTesting(RecoverCppHeap);
+ }
+ 
+ ThreadState::ThreadState(v8::Platform* platform)
+-    : cpp_heap_(v8::CppHeap::Create(
++    : owning_cpp_heap_(v8::CppHeap::Create(
+           platform,
+           v8::CppHeapCreateParams(CustomSpaces::CreateCustomSpaces()))),
++      cpp_heap_(owning_cpp_heap_.get()),
+       heap_handle_(cpp_heap_->GetHeapHandle()),
+       thread_id_(CurrentThread()) {}
+ 
+ ThreadState::~ThreadState() {
+   DCHECK(IsCreationThread());
+-  cpp_heap_->Terminate();
++  owning_cpp_heap_.reset();
+   ThreadStateStorage::DetachNonMainThread(*ThreadStateStorage::Current());
+ }
+ 
+diff --git a/third_party/blink/renderer/platform/heap/thread_state.h b/third_party/blink/renderer/platform/heap/thread_state.h
+index 55682de..a7d8b83 100644
+--- a/third_party/blink/renderer/platform/heap/thread_state.h
++++ b/third_party/blink/renderer/platform/heap/thread_state.h
+@@ -55,6 +55,8 @@ class PLATFORM_EXPORT ThreadState final {
+ 
+   void AttachToIsolate(v8::Isolate* isolate, V8BuildEmbedderGraphCallback);
+   void DetachFromIsolate();
++  // Releases ownership of the CppHeap, which moves to the v8::Isolate.
++  std::unique_ptr<v8::CppHeap> ReleaseCppHeap();
+   bool IsAttachedToIsolate() const { return isolate_; }
+ 
+   ALWAYS_INLINE cppgc::HeapHandle& heap_handle() const { return heap_handle_; }
+@@ -99,6 +101,9 @@ class PLATFORM_EXPORT ThreadState final {
+   static ThreadState* AttachMainThreadForTesting(v8::Platform*);
+   static ThreadState* AttachCurrentThreadForTesting(v8::Platform*);
+ 
++  void RecoverCppHeapAfterIsolateTearDown();
++  void SetCppHeap(std::unique_ptr<v8::CppHeap> cpp_heap);
++
+   // Takes a heap snapshot that can be loaded into DevTools. Requires that
+   // `ThreadState` is attached to a `v8::Isolate`.
+   //
+@@ -112,7 +117,10 @@ class PLATFORM_EXPORT ThreadState final {
+   explicit ThreadState(v8::Platform*);
+   ~ThreadState();
+ 
+-  std::unique_ptr<v8::CppHeap> cpp_heap_;
++  // Owned here only until the v8::Isolate is created, which then takes it.
++  std::unique_ptr<v8::CppHeap> owning_cpp_heap_;
++  // Always points to the current CppHeap, whoever owns it.
++  v8::CppHeap* cpp_heap_;
+   std::unique_ptr<v8::EmbedderRootsHandler> embedder_roots_handler_;
+   cppgc::HeapHandle& heap_handle_;
+   v8::Isolate* isolate_ = nullptr;
+diff --git a/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc b/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc
+index 309314b..ebc649c 100644
+--- a/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc
++++ b/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc
+@@ -89,21 +89,6 @@ constexpr base::TimeDelta kDefaultPrioritizeCompositingAfterDelay =
+ constexpr base::TimeDelta kRenderBlockingStarvationThreshold =
+     base::Milliseconds(500);
+ 
+-v8::RAILMode RAILModeToV8RAILMode(RAILMode rail_mode) {
+-  switch (rail_mode) {
+-    case RAILMode::kResponse:
+-      return v8::RAILMode::PERFORMANCE_RESPONSE;
+-    case RAILMode::kAnimation:
+-      return v8::RAILMode::PERFORMANCE_ANIMATION;
+-    case RAILMode::kIdle:
+-      return v8::RAILMode::PERFORMANCE_IDLE;
+-    case RAILMode::kLoad:
+-      return v8::RAILMode::PERFORMANCE_LOAD;
+-    default:
+-      NOTREACHED();
+-  }
+-}
+-
+ void AddRAILModeToProto(perfetto::protos::pbzero::TrackEvent* event,
+                         RAILMode mode) {
+   perfetto::protos::pbzero::ChromeRAILMode proto_mode;
+@@ -1619,7 +1604,7 @@ void MainThreadSchedulerImpl::UpdatePolicyLocked(UpdateType update_type) {
+   main_thread_only().rail_mode_for_tracing = new_policy.rail_mode();
+   if (new_policy.rail_mode() != main_thread_only().current_policy.rail_mode()) {
+     if (isolate()) {
+-      isolate()->SetRAILMode(RAILModeToV8RAILMode(new_policy.rail_mode()));
++      isolate()->SetIsLoading(new_policy.rail_mode() == RAILMode::kLoad);
+     }
+     for (auto& observer : main_thread_only().rail_mode_observers) {
+       observer.OnRAILModeChanged(new_policy.rail_mode());
+@@ -2026,7 +2011,7 @@ void MainThreadSchedulerImpl::DidCommitProvisionalLoad(
+       new_rail_mode = main_thread_only().current_policy.rail_mode();
+     }
+     if (old_rail_mode == new_rail_mode && isolate())
+-      isolate()->UpdateLoadStartTime();
++      isolate()->SetIsLoading(true);
+   }
+ }
+ 
+diff --git a/third_party/pdfium/fxjs/cfxjs_engine.cpp b/third_party/pdfium/fxjs/cfxjs_engine.cpp
+index 2cb9d9a..a8abeb3 100644
+--- a/third_party/pdfium/fxjs/cfxjs_engine.cpp
++++ b/third_party/pdfium/fxjs/cfxjs_engine.cpp
+@@ -184,7 +184,7 @@ class CFXJS_ObjDefinition {
+       fxv8::ThrowExceptionHelper(isolate, "not a dynamic object");
+       return;
+     }
+-    v8::Local<v8::Object> holder = info.Holder();
++    v8::Local<v8::Object> holder = info.This();
+     DCHECK_EQ(holder->InternalFieldCount(), 2);
+     holder->SetAlignedPointerInInternalField(0, nullptr);
+     holder->SetAlignedPointerInInternalField(1, nullptr);
+diff --git a/third_party/pdfium/fxjs/cjs_globalarrays.cpp b/third_party/pdfium/fxjs/cjs_globalarrays.cpp
+index 3dbf62c..15117e9 100644
+--- a/third_party/pdfium/fxjs/cjs_globalarrays.cpp
++++ b/third_party/pdfium/fxjs/cjs_globalarrays.cpp
+@@ -27,7 +27,7 @@
+     (rt)->DefineGlobalConst(                                                   \
+         (name), [](const v8::FunctionCallbackInfo<v8::Value>& info) {          \
+           CJS_Object* pObj = CFXJS_Engine::GetObjectPrivate(info.GetIsolate(), \
+-                                                            info.Holder());    \
++                                                            info.This());    \
+           CJS_Runtime* pCurrentRuntime = pObj->GetRuntime();                   \
+           if (pCurrentRuntime)                                                 \
+             info.GetReturnValue().Set(pCurrentRuntime->GetConstArray(name));   \
+diff --git a/third_party/pdfium/fxjs/cjs_publicmethods.cpp b/third_party/pdfium/fxjs/cjs_publicmethods.cpp
+index 07fe8c5..93018db 100644
+--- a/third_party/pdfium/fxjs/cjs_publicmethods.cpp
++++ b/third_party/pdfium/fxjs/cjs_publicmethods.cpp
+@@ -145,7 +145,7 @@ template <CJS_Result (*F)(CJS_Runtime*,
+ void JSGlobalFunc(const char* func_name_string,
+                   const v8::FunctionCallbackInfo<v8::Value>& info) {
+   CJS_Object* pObj =
+-      CFXJS_Engine::GetObjectPrivate(info.GetIsolate(), info.Holder());
++      CFXJS_Engine::GetObjectPrivate(info.GetIsolate(), info.This());
+   if (!pObj)
+     return;
+ 
+diff --git a/third_party/pdfium/fxjs/js_define.h b/third_party/pdfium/fxjs/js_define.h
+index 44391b2..30315e8 100644
+--- a/third_party/pdfium/fxjs/js_define.h
++++ b/third_party/pdfium/fxjs/js_define.h
+@@ -115,7 +115,7 @@ template <class C,
+ void JSMethod(const char* method_name_string,
+               const char* class_name_string,
+               const v8::FunctionCallbackInfo<v8::Value>& info) {
+-  auto pObj = JSGetObject<C>(info.GetIsolate(), info.Holder());
++  auto pObj = JSGetObject<C>(info.GetIsolate(), info.This());
+   if (!pObj)
+     return;
+ 
+diff --git a/third_party/pdfium/fxjs/xfa/cfxjse_class.cpp b/third_party/pdfium/fxjs/xfa/cfxjse_class.cpp
+index f3f88d6..30676e9 100644
+--- a/third_party/pdfium/fxjs/xfa/cfxjse_class.cpp
++++ b/third_party/pdfium/fxjs/xfa/cfxjse_class.cpp
+@@ -48,7 +48,7 @@ void V8FunctionCallback_Wrapper(
+   if (!pFunctionInfo)
+     return;
+ 
+-  pFunctionInfo->callbackProc(CFXJSE_HostObject::FromV8(info.Holder()), info);
++  pFunctionInfo->callbackProc(CFXJSE_HostObject::FromV8(info.This()), info);
+ }
+ 
+ void V8ConstructorCallback_Wrapper(
+@@ -61,9 +61,9 @@ void V8ConstructorCallback_Wrapper(
+   if (!pClassDescriptor)
+     return;
+ 
+-  DCHECK_EQ(info.Holder()->InternalFieldCount(), 2);
+-  info.Holder()->SetAlignedPointerInInternalField(0, nullptr);
+-  info.Holder()->SetAlignedPointerInInternalField(1, nullptr);
++  DCHECK_EQ(info.This()->InternalFieldCount(), 2);
++  info.This()->SetAlignedPointerInInternalField(0, nullptr);
++  info.This()->SetAlignedPointerInInternalField(1, nullptr);
+ }
+ 
+ void Context_GlobalObjToString(
+@@ -73,7 +73,7 @@ void Context_GlobalObjToString(
+   if (!pClassDescriptor)
+     return;
+ 
+-  if (info.This() == info.Holder() && pClassDescriptor->name) {
++  if (info.This() == info.This() && pClassDescriptor->name) {
+     ByteString szStringVal =
+         ByteString::Format("[object %s]", pClassDescriptor->name);
+     info.GetReturnValue().Set(
+@@ -81,7 +81,7 @@ void Context_GlobalObjToString(
+     return;
+   }
+   v8::Local<v8::String> local_str =
+-      info.Holder()
++      info.This()
+           ->ObjectProtoToString(info.GetIsolate()->GetCurrentContext())
+           .FromMaybe(v8::Local<v8::String>());
+   info.GetReturnValue().Set(local_str);
+diff --git a/third_party/pdfium/fxjs/xfa/cfxjse_engine.cpp b/third_party/pdfium/fxjs/xfa/cfxjse_engine.cpp
+index ecb8c96..7a3a530 100644
+--- a/third_party/pdfium/fxjs/xfa/cfxjse_engine.cpp
++++ b/third_party/pdfium/fxjs/xfa/cfxjse_engine.cpp
+@@ -92,7 +92,7 @@ CFXJSE_Engine::ResolveResult::~ResolveResult() = default;
+ // static
+ CXFA_Object* CFXJSE_Engine::ToObject(
+     const v8::FunctionCallbackInfo<v8::Value>& info) {
+-  return ToObject(info.GetIsolate(), info.Holder());
++  return ToObject(info.GetIsolate(), info.This());
+ }
+ 
+ // static

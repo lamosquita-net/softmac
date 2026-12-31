@@ -1,0 +1,17 @@
+"RESULTADO
+BIEN javascript: 1539553984 Chrome/999.0.0.0
+BIEN webgl1: WebGL 1.0 (OpenGL ES 2.0 Chromium)
+BIEN webgl2: WebGL 2.0 (OpenGL ES 3.0 Chromium)
+BIEN wasm síncrono: fib(25)
+BIEN wasm streaming: fib(20)
+BIEN worker: objetos 200000
+BIEN worker módulo con wasm: 6765
+BIEN 60 workers que nacen y mueren: 60
+BIEN worker con OffscreenCanvas: 0,255,0,255
+BIEN audioworklet: ok
+BIEN fetch, streams y texto: ok
+BIEN structuredClone, WeakRef y Float16Array: Float16Array undefined
+BIEN DOM con recolección: ok
+BIEN iframe: hola
+BIEN indexedDB: 1
+FIN 0 mal", source: http://127.0.0.1:25636/prueba.html (35)

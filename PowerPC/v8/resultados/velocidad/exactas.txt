@@ -1,0 +1,40 @@
+=== sin970
+== 112/112 checks passed — ALL PASS ==
+conversiones-exactas : estado 0 conversiones: 394584 de 394584 bien
+indices-altos : estado 0 índices altos: 409 comprobaciones, 0 MAL
+typed-arrays-le : estado 1 Error: typed-arrays-le: 20 fallos
+atomicos-wasm : estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+asmjs-memoria : estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+conversiones-exactas --no-opt: estado 0 conversiones: 394584 de 394584 bien
+indices-altos --no-opt: estado 0 índices altos: 409 comprobaciones, 0 MAL
+typed-arrays-le --no-opt: estado 1 Error: typed-arrays-le: 20 fallos
+atomicos-wasm --no-opt: estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+asmjs-memoria --no-opt: estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+conversiones-exactas --always-turbofan: estado 0 conversiones: 394584 de 394584 bien
+indices-altos --always-turbofan: estado 0 índices altos: 409 comprobaciones, 0 MAL
+typed-arrays-le --always-turbofan: estado 1 Error: typed-arrays-le: 20 fallos
+atomicos-wasm --always-turbofan: estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+asmjs-memoria --always-turbofan: estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+conversiones-exactas --jitless: estado 0 conversiones: 228072 de 228072 bien
+indices-altos --jitless: estado 0 índices altos: 409 comprobaciones, 0 MAL
+typed-arrays-le --jitless: estado 1 Error: typed-arrays-le: 20 fallos
+=== 970
+== 112/112 checks passed — ALL PASS ==
+conversiones-exactas : estado 0 conversiones: 394584 de 394584 bien
+indices-altos : estado 0 índices altos: 409 comprobaciones, 0 MAL
+typed-arrays-le : estado 1 Error: typed-arrays-le: 20 fallos
+atomicos-wasm : estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+asmjs-memoria : estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+conversiones-exactas --no-opt: estado 0 conversiones: 394584 de 394584 bien
+indices-altos --no-opt: estado 0 índices altos: 409 comprobaciones, 0 MAL
+typed-arrays-le --no-opt: estado 1 Error: typed-arrays-le: 20 fallos
+atomicos-wasm --no-opt: estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+asmjs-memoria --no-opt: estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+conversiones-exactas --always-turbofan: estado 0 conversiones: 394584 de 394584 bien
+indices-altos --always-turbofan: estado 0 índices altos: 409 comprobaciones, 0 MAL
+typed-arrays-le --always-turbofan: estado 1 Error: typed-arrays-le: 20 fallos
+atomicos-wasm --always-turbofan: estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+asmjs-memoria --always-turbofan: estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+conversiones-exactas --jitless: estado 0 conversiones: 228072 de 228072 bien
+indices-altos --jitless: estado 0 índices altos: 409 comprobaciones, 0 MAL
+typed-arrays-le --jitless: estado 1 Error: typed-arrays-le: 20 fallos

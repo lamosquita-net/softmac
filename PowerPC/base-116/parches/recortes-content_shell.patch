@@ -1,0 +1,118 @@
+diff --git a/chromium_src/components/permissions/permission_request_manager.cc b/chromium_src/components/permissions/permission_request_manager.cc
+index 84a068610e4..566da565f51 100644
+--- a/chromium_src/components/permissions/permission_request_manager.cc
++++ b/chromium_src/components/permissions/permission_request_manager.cc
+@@ -6,30 +6,12 @@
+ #include <string>
+ 
+ #include "base/containers/contains.h"
+-#include "brave/components/brave_wallet/browser/permission_utils.h"
+ #include "src/components/permissions/permission_request_manager.cc"
+-#include "url/origin.h"
+ 
+ namespace permissions {
+ 
+ bool PermissionRequestManager::ShouldGroupRequests(PermissionRequest* a,
+                                                    PermissionRequest* b) {
+-  url::Origin origin_a;
+-  url::Origin origin_b;
+-  if (a->request_type() == RequestType::kBraveEthereum ||
+-      a->request_type() == RequestType::kBraveSolana) {
+-    if (a->request_type() == b->request_type() &&
+-        brave_wallet::ParseRequestingOriginFromSubRequest(
+-            a->request_type(), url::Origin::Create(a->requesting_origin()),
+-            &origin_a, nullptr) &&
+-        brave_wallet::ParseRequestingOriginFromSubRequest(
+-            b->request_type(), url::Origin::Create(b->requesting_origin()),
+-            &origin_b, nullptr) &&
+-        origin_a == origin_b) {
+-      return true;
+-    }
+-  }
+-
+   return ::permissions::ShouldGroupRequests(a, b);
+ }
+ 
+diff --git a/chromium_src/components/translate/core/browser/translate_script.cc b/chromium_src/components/translate/core/browser/translate_script.cc
+index 874379c97bc..4d3423207dd 100644
+--- a/chromium_src/components/translate/core/browser/translate_script.cc
++++ b/chromium_src/components/translate/core/browser/translate_script.cc
+@@ -12,8 +12,6 @@
+ #include "brave/components/constants/brave_services_key.h"
+ #include "brave/components/translate/core/common/brave_translate_constants.h"
+ #include "brave/components/translate/core/common/brave_translate_features.h"
+-#include "components/grit/brave_components_resources.h"
+-#include "ui/base/resource/resource_bundle.h"
+ 
+ namespace translate {
+ namespace google_apis {
+@@ -66,8 +64,6 @@ void TranslateScript::OnScriptFetchComplete(bool success,
+            translate::UseGoogleTranslateEndpoint() ? "true" : "false"),
+        base::StringPrintf("const braveTranslateStaticPath = '%s';",
+                           kBraveTranslateStaticPath),
+-       ui::ResourceBundle::GetSharedInstance().LoadDataResourceString(
+-           IDR_BRAVE_TRANSLATE_JS),
+        data});
+   ChromiumTranslateScript::OnScriptFetchComplete(success, new_data);
+ }
+diff --git a/components/permissions/sources.gni b/components/permissions/sources.gni
+index b067eaea45a..ce5bef261cd 100644
+--- a/components/permissions/sources.gni
++++ b/components/permissions/sources.gni
+@@ -10,8 +10,6 @@ brave_components_permissions_sources = [
+   "//brave/components/permissions/contexts/brave_google_sign_in_permission_context.h",
+   "//brave/components/permissions/contexts/brave_localhost_permission_context.cc",
+   "//brave/components/permissions/contexts/brave_localhost_permission_context.h",
+-  "//brave/components/permissions/contexts/brave_wallet_permission_context.cc",
+-  "//brave/components/permissions/contexts/brave_wallet_permission_context.h",
+   "//brave/components/permissions/permission_expiration_key.cc",
+   "//brave/components/permissions/permission_expiration_key.h",
+   "//brave/components/permissions/permission_expirations.cc",
+@@ -30,8 +28,6 @@ brave_components_permissions_sources = [
+ 
+ brave_components_permissions_deps = [
+   "//base",
+-  "//brave/components/brave_wallet/browser:permission_utils",
+-  "//brave/components/brave_wallet/common:mojom",
+   "//brave/components/l10n/common",
+   "//brave/components/resources:strings_grit",
+   "//components/content_settings/core/browser",
+diff --git a/components/translate/core/common/sources.gni b/components/translate/core/common/sources.gni
+index 31f0e96d977..124230ff4ad 100644
+--- a/components/translate/core/common/sources.gni
++++ b/components/translate/core/common/sources.gni
+@@ -14,5 +14,4 @@ brave_components_translate_core_common_sources = [
+ 
+ brave_components_translate_core_common_public_deps = [
+   "//brave/components/constants",
+-  "//brave/components/resources:static_resources_grit",
+ ]
+diff --git a/ui/webui/resources/sources.gni b/ui/webui/resources/sources.gni
+index 34b48117bec..3f68c4a90d5 100644
+--- a/ui/webui/resources/sources.gni
++++ b/ui/webui/resources/sources.gni
+@@ -14,22 +14,5 @@ brave_resources_extra_grdps = []
+ 
+ brave_resources_extra_grdps_deps = []
+ 
+-# ios does not need any static resources
+-if (!is_ios) {
+-  brave_resources_extra_grdps += [
+-    "$brave_resources_extra_grdps_path/brave_fonts_resources.grdp",
+-    "$brave_resources_extra_grdps_path/brave_static_resources.grdp",
+-    "$brave_resources_extra_grdps_path/brave_icons_resources.grdp",
+-    "$root_gen_dir/brave/web-ui-leo/leo.grdp",
+-  ]
+-  brave_resources_extra_grdps_deps += [ "//brave/ui/webui/resources:grdp" ]
+-}
+-
+-# At the moment, all non-static resources are only required for polymer WebUI.
+-# This could change and, when it does, the `include_polymer` conditional can be removed
+-# here and the one in //brave/ui/webui/resources/BUILD.gn be relied on to only add
+-# polymer-related files when appropriate.
+-if (include_polymer) {
+-  brave_resources_extra_grdps +=
+-      [ "$brave_resources_extra_grdps_path/resources.grdp" ]
+-}
++# G5-BASE: content_shell has no Brave WebUI, so none of Brave's web resources
++# (they need brave-core's npm packages).

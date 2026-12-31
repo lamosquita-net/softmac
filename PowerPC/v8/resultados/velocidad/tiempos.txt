@@ -1,0 +1,37 @@
+medir-typed-arrays  leer Uint8Array                              be 4.05/4.02/4.02 | antes 4.05/4.03/4.05 | sin970 4.05/4.02/4.06 | 970 4.07/4.11/4.07 |
+medir-typed-arrays  escribir Uint8Array                          be 3.82/3.79/3.8 | antes 3.82/3.79/3.8 | sin970 3.77/3.75/3.79 | 970 3.78/3.81/3.78 |
+medir-typed-arrays  leer Int16Array                              be 4.02/4.02/4.02 | antes 4.08/4.02/4.03 | sin970 4.04/4.03/4.05 | 970 4.07/4.09/4.1 |
+medir-typed-arrays  escribir Int16Array                          be 4.3/4.29/4.27 | antes 4.32/4.29/4.31 | sin970 4.27/4.26/4.3 | 970 4.27/4.3/4.28 |
+medir-typed-arrays  leer Uint16Array                             be 4.02/4.02/4.03 | antes 4.05/4.15/4.05 | sin970 4.05/4.04/4.04 | 970 4.07/4.08/4.08 |
+medir-typed-arrays  escribir Uint16Array                         be 4.29/4.29/4.3 | antes 4.56/4.28/4.3 | sin970 4.28/4.3/4.28 | 970 4.29/4.3/4.27 |
+medir-typed-arrays  leer Int32Array                              be 4.09/4.03/4.03 | antes 4.27/4.08/4.05 | sin970 4.08/4.07/5.15 | 970 4.07/4.08/4.08 |
+medir-typed-arrays  escribir Int32Array                          be 4.29/4.31/4.29 | antes 4.33/4.29/4.3 | sin970 4.27/4.27/4.55 | 970 4.29/4.28/4.28 |
+medir-typed-arrays  leer Uint32Array                             be 7.53/7.55/7.55 | antes 7.33/7.55/7.55 | sin970 7.63/7.6/7.62 | 970 7.58/7.59/7.62 |
+medir-typed-arrays  escribir Uint32Array                         be 4.28/4.29/4.29 | antes 4.31/4.29/4.3 | sin970 4.3/4.26/4.28 | 970 4.28/4.28/4.31 |
+medir-typed-arrays  leer Float32Array                            be 4.07/4.08/4.07 | antes 26.17/26.24/26.22 | sin970 8.52/8.48/5.02 | 970 4.71/4.73/4.79 |
+medir-typed-arrays  escribir Float32Array                        be 27.07/27.26/36.18 | antes 30.41/30.28/30.79 | sin970 28.42/28.79/28.34 | 970 12.72/9.79/9.88 |
+medir-typed-arrays  leer Float64Array                            be 4.08/4.1/4.08 | antes 16.67/17.37/16.7 | sin970 12.88/13.6/12.8 | 970 13.15/12.79/13.07 |
+medir-typed-arrays  escribir Float64Array                        be 26.31/26.79/30.09 | antes 29.07/28.97/28.97 | sin970 26.42/27.07/26.52 | 970 12.51/13.2/13.47 |
+medir-typed-arrays  leer Array de double                         be 3.12/3.14/6.12 | antes 3.25/6.74/3.13 | sin970 5.37/3.05/3.2 | 970 5.43/3.16/3.19 |
+medir-typed-arrays  escribir Array de double                     be 21.71/21.79/22.62 | antes 21.91/22.18/21.67 | sin970 18.99/19.31/18.85 | 970 6.95/6.93/6.88 |
+medir-typed-arrays  DataView getFloat64 LE                       be 58/59.36/60.77 | antes 59.2/61.54/58.1 | sin970 42.17/42.61/42.17 | 970 40.15/39.88/39.88 |
+medir-typed-arrays  DataView getFloat64 BE                       be 30.83/31.1/30.96 | antes 31.49/31.01/31 | sin970 20.41/20.3/20.31 | 970 13.27/13.28/13.3 |
+medir               enteros, 50 M vueltas, ms                    antes 2639/308/307 | sin970 2398/2376/2376 | 970 1317/1284/306 |
+medir               coma flotante, 20 M, ms                      antes 130/129/129 | sin970 130/130/130 | 970 145/129/129 |
+medir               fib(30), ms                                  antes 74/74/74 | sin970 74/74/74 | 970 78/74/73 |
+medir               objetos y texto, ms                          antes 223/228/228 | sin970 232/225/229 | 970 226/216/221 |
+medir               wasm, 20 M vueltas, ms                       antes 50/49/49 | sin970 49/49/49 | 970 49/50/50 |
+conversion          enteros pequeños, a=(a+3)|0, sin salirse     antes 85/85/85 | sin970 85/85/86 | 970 85/85/85 |
+conversion          solo double, a=a+b                           antes 83/83/83 | sin970 86/85/86 | 970 83/83/83 |
+conversion          double a entero, cabe en 32 bits             antes 233/233/233 | sin970 149/149/150 | 970 183/188/182 |
+conversion          double a entero, NO cabe en 32 bits          antes 802/808/806 | sin970 660/658/664 | 970 179/203/178 |
+conversion          entero a double                              antes 401/401/401 | sin970 396/395/396 | 970 134/212/132 |
+conversion          bucle «enteros» avisado de números grandes   antes 2635/2643/2666 | sin970 2390/2364/2377 | 970 1273/1279/1272 |
+conversion          bucle «enteros» sin avisar                   antes 296/297/296 | sin970 295/296/295 | 970 295/295/297 |
+motor-extra         criba de primos 2 M                          antes 173/172/173 | sin970 175/174/181 | 970 172/178/173 |
+motor-extra         matrices 120x120 double                      antes 73/71/71 | sin970 65/65/71 | 970 72/71/73 |
+motor-extra         ordenar 200 k                                antes 501/478/506 | sin970 567/562/568 | 970 439/441/443 |
+motor-extra         clases y Map                                 antes 124/125/126 | sin970 118/120/117 | 970 115/115/115 |
+motor-extra         regexp y texto                               antes 75/74/76 | sin970 73/73/72 | 970 75/74/74 |
+motor-extra         JSON ida y vuelta                            antes 234/239/233 | sin970 231/232/234 | 970 229/226/233 |
+motor-extra         BigInt 2^20000                               antes 88/89/88 | sin970 86/90/86 | 970 87/89/87 |

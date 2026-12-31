@@ -1,0 +1,23 @@
+"RESULTADO
+BIEN javascript: 1539553984 Chrome/999.0.0.0
+BIEN webgl1: WebGL 1.0 (OpenGL ES 2.0 Chromium)
+BIEN webgl2: WebGL 2.0 (OpenGL ES 3.0 Chromium)
+MAL wasm síncrono: ReferenceError: WebAssembly is not defined
+    at http://127.0.0.1:26081/prueba.html:23:42
+    at caso (http://127.0.0.1:26081/prueba.html:4:57)
+    at http://127.0.0.1:26081/prueba.html:23:8
+MAL wasm streaming: ReferenceError: WebAssembly is not defined
+    at http://127.0.0.1:26081/prueba.html:24:48
+    at caso (http://127.0.0.1:26081/prueba.html:4:57)
+    at http://127.0.0.1:26081/prueba.html:24:8
+BIEN worker: objetos 200000
+MAL worker módulo con wasm: Uncaught ReferenceError: WebAssembly is not defined
+BIEN 60 workers que nacen y mueren: 60
+BIEN worker con OffscreenCanvas: 0,255,0,255
+BIEN audioworklet: ok
+BIEN fetch, streams y texto: ok
+BIEN structuredClone, WeakRef y Float16Array: Float16Array undefined
+BIEN DOM con recolección: ok
+BIEN iframe: hola
+BIEN indexedDB: 1
+FIN 3 mal", source: http://127.0.0.1:26081/prueba.html (35)
