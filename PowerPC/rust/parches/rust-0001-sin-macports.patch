@@ -1,0 +1,49 @@
+Sin rutas de MacPorts: el objetivo no enlaza nada por su cuenta y no hace bibliotecas dinámicas; enlaza el g++ de PowerPC/cadena.
+
+--- a/compiler/rustc_target/src/spec/targets/powerpc_apple_darwin.rs
++++ b/compiler/rustc_target/src/spec/targets/powerpc_apple_darwin.rs
+@@ -1,7 +1,7 @@
+ use rustc_abi::Endian;
+ 
+ use crate::spec::base::apple::{Arch, TargetEnv, base};
+-use crate::spec::{Cc, LinkerFlavor, Lld, Os, Target, TargetMetadata, TargetOptions};
++use crate::spec::{Os, Target, TargetMetadata, TargetOptions};
+ 
+ pub(crate) fn target() -> Target {
+     let (opts, llvm_target, arch) = base(Os::MacOs, Arch::PowerPC, TargetEnv::Normal);
+@@ -20,31 +20,10 @@
+             endian: Endian::Big,
+             max_atomic_width: Some(32),
+             mcount: "\u{1}mcount".into(),
+-            // libc functions std uses that Mac OS X 10.5 lacks (openat, strnlen,
+-            // posix_memalign, ...) come from MacPorts' legacy-support.
+-            // The unwinder: Mac OS X 10.5's own libgcc_s, by path and first, so the
+-            // _Unwind_* functions bind to it rather than to a newer GCC's libgcc_s
+-            // that the linker would find first through -lgcc_s.1.
+-            pre_link_args: TargetOptions::link_args(
+-                LinkerFlavor::Darwin(Cc::Yes, Lld::No),
+-                &["/usr/lib/libgcc_s.1.dylib"],
+-            ),
+-            // GCC 15's runtime support library, which gcc links by default and
+-            // -nodefaultlibs leaves out: emulated thread-local storage
+-            // (___emutls_get_address) for C++ built by GCC (MacPorts' LLVM), and the
+-            // long long / 128-bit float helpers. It has no unwinder (GCC keeps that in
+-            // libgcc_ehs), so _Unwind_* stay bound to the system's, linked first.
+-            // And GCC's libatomic: 64-bit atomics in such C++ are calls into it
+-            // (__atomic_*_8; 32-bit PowerPC has no 64-bit atomic instructions), and
+-            // MacPorts' llvm-config does not list it.
+-            late_link_args: TargetOptions::link_args(
+-                LinkerFlavor::Darwin(Cc::Yes, Lld::No),
+-                &[
+-                    "/opt/local/lib/libgcc/libgcc_s.1.1.dylib",
+-                    "/opt/local/lib/libgcc/libatomic.1.dylib",
+-                    "/opt/local/lib/libMacportsLegacySupport.a",
+-                ],
+-            ),
++            // FlyWeb: nothing is linked from here. Rust code is built as static
++            // libraries, and the C++ driver (GCC 15, ld64) links them, with its own
++            // libgcc_eh, libatomic and the libc functions that Mac OS X 10.5 lacks.
++            dynamic_linking: false,
+             ..opts
+         },
+     }

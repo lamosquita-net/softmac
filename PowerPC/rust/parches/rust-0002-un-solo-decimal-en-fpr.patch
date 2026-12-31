@@ -1,0 +1,63 @@
+diff -ruN a/compiler/rustc_target/src/callconv/powerpc.rs b/compiler/rustc_target/src/callconv/powerpc.rs
+--- a/compiler/rustc_target/src/callconv/powerpc.rs	2026-12-31 09:24:08
++++ b/compiler/rustc_target/src/callconv/powerpc.rs	2026-12-31 09:24:32
+@@ -1,6 +1,6 @@
+-use rustc_abi::TyAbiInterface;
++use rustc_abi::{HasDataLayout, TyAbiInterface};
+ 
+-use crate::callconv::{ArgAbi, FnAbi};
++use crate::callconv::{ArgAbi, FnAbi, RegKind, powerpc64};
+ use crate::spec::{Env, HasTargetSpec, Os};
+ 
+ fn classify_ret<Ty>(ret: &mut ArgAbi<'_, Ty>) {
+@@ -11,7 +11,7 @@
+     }
+ }
+ 
+-fn classify_arg<'a, Ty, C: HasTargetSpec>(cx: &C, arg: &mut ArgAbi<'a, Ty>)
++fn classify_arg<'a, Ty, C: HasDataLayout + HasTargetSpec>(cx: &C, arg: &mut ArgAbi<'a, Ty>)
+ where
+     Ty: TyAbiInterface<'a, C> + Copy,
+ {
+@@ -32,7 +32,19 @@
+             // Mac OS X passes an aggregate by value: its bytes go into the parameter
+             // area (the next GPRs, then the stack), as Apple's GCC does. (The 32-bit
+             // SysV ABI passes a pointer to a copy.)
+-            arg.pass_by_stack_offset(None);
++            // An aggregate that is just one float or double goes in an FPR, like the bare
++            // number; not so if there is a union in it (GCC gives those an integer mode).
++            let unit = arg.layout.homogeneous_aggregate(cx).ok().and_then(|ha| ha.unit());
++            match unit {
++                Some(unit)
++                    if unit.kind == RegKind::Float
++                        && unit.size == arg.layout.size
++                        && !powerpc64::is_or_contains_union(cx, arg.layout) =>
++                {
++                    arg.cast_to(unit)
++                }
++                _ => arg.pass_by_stack_offset(None),
++            }
+         } else {
+             arg.make_indirect();
+         }
+@@ -41,7 +53,7 @@
+     }
+ }
+ 
+-pub(crate) fn compute_abi_info<'a, Ty, C: HasTargetSpec>(cx: &C, fn_abi: &mut FnAbi<'a, Ty>)
++pub(crate) fn compute_abi_info<'a, Ty, C: HasDataLayout + HasTargetSpec>(cx: &C, fn_abi: &mut FnAbi<'a, Ty>)
+ where
+     Ty: TyAbiInterface<'a, C> + Copy,
+ {
+diff -ruN a/compiler/rustc_target/src/callconv/powerpc64.rs b/compiler/rustc_target/src/callconv/powerpc64.rs
+--- a/compiler/rustc_target/src/callconv/powerpc64.rs	2026-12-31 09:24:08
++++ b/compiler/rustc_target/src/callconv/powerpc64.rs	2026-12-31 09:24:08
+@@ -25,7 +25,7 @@
+ /// `#[repr(C)]` enum with fields). That does not matter here: enums can only have integer
+ /// discriminants, and `is_homogeneous_aggregate` rejects anything containing an integer, so an
+ /// enum can never be a float or vector homogeneous aggregate.
+-fn is_or_contains_union<'a, Ty, C>(cx: &C, layout: TyAndLayout<'a, Ty>) -> bool
++pub(super) fn is_or_contains_union<'a, Ty, C>(cx: &C, layout: TyAndLayout<'a, Ty>) -> bool
+ where
+     Ty: TyAbiInterface<'a, C> + Copy,
+     C: HasDataLayout,
