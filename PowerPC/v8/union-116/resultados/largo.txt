@@ -1,0 +1,2 @@
+970: estado 0 en 0 s: BIEN 1 
+antes: estado 139 en 369 s: 2   d8-antes                            0x007159a4 0x0 + 7428516 [end of stack trace] union/orden.sh: line 8: 50095 Segmentation fault      "$@" 

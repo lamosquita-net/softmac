@@ -1,0 +1,97 @@
+Kernel configured for up to 2 processors.
+2 processors are physically available.
+2 processors are logically available.
+Processor type: ppc970 (PowerPC 970)
+Processors active: 0 1
+Default processor set: 99 tasks, 227 threads, 2 processors
+14:26  up  5:17, 1 user, load averages: 1.00 1.59 1.40
+--- antes (1)
+modo 0 celda   1 hueco   4: 25934 vueltas, 211699862 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda   1 hueco 128: 12053 vueltas, 9169451 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda   1 hueco 260: 8990 vueltas, 73176983 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda  16 hueco 128: 88628 vueltas, 149772257 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda  16 hueco 388: 43869 vueltas, 74341241 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda 128 hueco   4: 325937 vueltas, 67432441 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda 128 hueco 128: 299217 vueltas, 61677614 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda 128 hueco 388: 221564 vueltas, 46352866 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda   1 hueco   4: 30648 vueltas, 53848982 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda   1 hueco 128: 11019 vueltas, 47161921 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda   1 hueco 260: 10899 vueltas, 47953163 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda  16 hueco 128: 50114 vueltas, 63764154 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda  16 hueco 388: 49916 vueltas, 63582250 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda 128 hueco   4: 372672 vueltas, 5587911 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda 128 hueco 128: 270709 vueltas, 25607771 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda 128 hueco 388: 263285 vueltas, 24906987 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda   1 hueco   4: 15487 vueltas, 115670534 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda   1 hueco 128: 7662 vueltas, 46702879 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda   1 hueco 260: 7622 vueltas, 46585307 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda  16 hueco 128: 33117 vueltas, 52816321 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda  16 hueco 388: 32850 vueltas, 52447069 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda 128 hueco   4: 258899 vueltas, 34772226 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda 128 hueco 128: 174368 vueltas, 29197772 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda 128 hueco 388: 177872 vueltas, 29783022 objetos leidos, 0 cabeceras equivocadas
+apuntar: 25.1 ns por objeto
+escrituras cambiadas de orden, sin barrera: 44 de 25790464
+escrituras cambiadas de orden, con barrera: 0 de 25283072
+BIEN 0 de 1434010984
+estado 0
+--- oficial (1)
+modo 0 celda   1 hueco   4: 6515 vueltas, 49844675 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda   1 hueco 128: 10066 vueltas, 138900 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda   1 hueco 260: 6209 vueltas, 48825765 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda  16 hueco 128: 54769 vueltas, 880227 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda  16 hueco 388: 41034 vueltas, 69108460 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda 128 hueco   4: 195052 vueltas, 21447148 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda 128 hueco 128: 238596 vueltas, 76625 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda 128 hueco 388: 177624 vueltas, 35570717 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda   1 hueco   4: 18537 vueltas, 13524990 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda   1 hueco 128: 9025 vueltas, 29331837 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda   1 hueco 260: 9073 vueltas, 30437824 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda  16 hueco 128: 49595 vueltas, 41606010 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda  16 hueco 388: 49631 vueltas, 41653433 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda 128 hueco   4: 282598 vueltas, 2262791 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda 128 hueco 128: 222414 vueltas, 14645208 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda 128 hueco 388: 227134 vueltas, 14973732 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda   1 hueco   4: 14330 vueltas, 39818975 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda   1 hueco 128: 7639 vueltas, 36411687 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda   1 hueco 260: 7631 vueltas, 37447251 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda  16 hueco 128: 34349 vueltas, 43158190 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda  16 hueco 388: 33577 vueltas, 42395407 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda 128 hueco   4: 248943 vueltas, 12186433 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda 128 hueco 128: 196767 vueltas, 22500041 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda 128 hueco 388: 193893 vueltas, 22227465 objetos leidos, 0 cabeceras equivocadas
+apuntar: 68.9 ns por objeto
+escrituras cambiadas de orden, sin barrera: 39 de 26145280
+escrituras cambiadas de orden, con barrera: 0 de 25576448
+BIEN 0 de 670473791
+estado 0
+--- flyweb (1)
+modo 0 celda   1 hueco   4: 6944 vueltas, 55518365 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda   1 hueco 128: 11288 vueltas, 24341754 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda   1 hueco 260: 8624 vueltas, 70220011 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda  16 hueco 128: 57360 vueltas, 92554318 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda  16 hueco 388: 43047 vueltas, 72905833 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda 128 hueco   4: 213092 vueltas, 36280391 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda 128 hueco 128: 265816 vueltas, 123114 objetos leidos, 0 cabeceras equivocadas
+modo 0 celda 128 hueco 388: 214349 vueltas, 44352291 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda   1 hueco   4: 26718 vueltas, 43905532 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda   1 hueco 128: 10487 vueltas, 48959783 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda   1 hueco 260: 10698 vueltas, 46267791 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda  16 hueco 128: 50439 vueltas, 57889742 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda  16 hueco 388: 50237 vueltas, 57720379 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda 128 hueco   4: 328332 vueltas, 3928396 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda 128 hueco 128: 260904 vueltas, 21592758 objetos leidos, 0 cabeceras equivocadas
+modo 1 celda 128 hueco 388: 257202 vueltas, 21239265 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda   1 hueco   4: 16305 vueltas, 86577259 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda   1 hueco 128: 7540 vueltas, 45730993 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda   1 hueco 260: 7542 vueltas, 45525140 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda  16 hueco 128: 32260 vueltas, 48647070 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda  16 hueco 388: 32113 vueltas, 48517482 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda 128 hueco   4: 275333 vueltas, 21614035 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda 128 hueco 128: 185451 vueltas, 26083163 objetos leidos, 0 cabeceras equivocadas
+modo 2 celda 128 hueco 388: 185203 vueltas, 26045235 objetos leidos, 0 cabeceras equivocadas
+apuntar: 30.7 ns por objeto
+escrituras cambiadas de orden, sin barrera: 66 de 25589760
+escrituras cambiadas de orden, con barrera: 0 de 25533952
+BIEN 0 de 1046540100
+estado 0

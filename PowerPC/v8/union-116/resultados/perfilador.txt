@@ -1,0 +1,18 @@
+970 --prof (1): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+970 --prof (2): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+970 --prof (3): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+970 --log --log-all (1): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+970 --log --log-all (2): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+970 --log --log-all (3): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+970 --prof --prof-sampling-interval=100 (1): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás2539276,0
+970 --prof --prof-sampling-interval=100 (2): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+970 --prof --prof-sampling-interval=100 (3): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+g4 --prof (1): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+g4 --prof (2): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+g4 --prof (3): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+g4 --log --log-all (1): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+g4 --log --log-all (2): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+g4 --log --log-all (3): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+g4 --prof --prof-sampling-interval=100 (1): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+g4 --prof --prof-sampling-interval=100 (2): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás
+g4 --prof --prof-sampling-interval=100 (3): estado 0 performance.now: 3000000 lecturas, 0 hacia atrás

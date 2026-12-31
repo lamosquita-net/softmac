@@ -1,0 +1,12 @@
+escrituras cambiadas de orden, release (sin arreglar): 0 de 74079232
+escrituras cambiadas de orden, seq_cst (c055ccbcde): 0 de 67696640
+escrituras cambiadas de orden, exchange acq_rel (faa4a23b32): 0 de 63799808
+escrituras cambiadas de orden, release y barrera detras (FlyWeb): 0 de 64162304
+escrituras cambiadas de orden, release (sin arreglar): 0 de 76440064
+escrituras cambiadas de orden, seq_cst (c055ccbcde): 2 de 68531200
+escrituras cambiadas de orden, exchange acq_rel (faa4a23b32): 0 de 64558592
+escrituras cambiadas de orden, release y barrera detras (FlyWeb): 0 de 64358912
+escrituras cambiadas de orden, release (sin arreglar): 0 de 76423680
+escrituras cambiadas de orden, seq_cst (c055ccbcde): 0 de 68266496
+escrituras cambiadas de orden, exchange acq_rel (faa4a23b32): 0 de 64954368
+escrituras cambiadas de orden, release y barrera detras (FlyWeb): 0 de 64377856

@@ -1,0 +1,126 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -256,6 +256,11 @@
+ if (V8_PPC_970)
+   add_definitions(-DV8_PPC_970)
+ endif()
++# Solo para pruebas: d8 se para si el JIT genera una instrucción que un G4 no tiene.
++option(V8_PPC_VIGILA_G4 "Parar si se genera una instrucción que falta en el G4" OFF)
++if (V8_PPC_VIGILA_G4)
++  add_definitions(-DV8_PPC_VIGILA_G4)
++endif()
+ 
+ if (V8_ENABLE_TURBOFAN)
+   add_definitions(-DV8_ENABLE_TURBOFAN)
+diff --git a/v8/src/codegen/ppc/assembler-ppc.h b/v8/src/codegen/ppc/assembler-ppc.h
+--- a/v8/src/codegen/ppc/assembler-ppc.h
++++ b/v8/src/codegen/ppc/assembler-ppc.h
+@@ -1466,7 +1466,13 @@
+ 
+   void GrowBuffer(int needed = 0);
+   // Code emission
++#ifdef V8_PPC_VIGILA_G4
++  static void VigilaG4(Instr x);
++#endif
+   void emit(Instr x) {
++#ifdef V8_PPC_VIGILA_G4
++    VigilaG4(x);
++#endif
+     CheckBuffer();
+     *reinterpret_cast<Instr*>(pc_) = x;
+     pc_ += kInstrSize;
+diff --git a/v8/src/codegen/ppc/assembler-ppc.cc b/v8/src/codegen/ppc/assembler-ppc.cc
+--- a/v8/src/codegen/ppc/assembler-ppc.cc
++++ b/v8/src/codegen/ppc/assembler-ppc.cc
+@@ -1523,6 +1523,14 @@
+   patching_assembler.addi(dst, dst, Operand(return_address_offset));
+ }
+ 
++#ifdef V8_PPC_VIGILA_G4
++// Lo siguiente que se emite no es una instrucción: es un dato que se cambia por instrucciones al fijar la etiqueta.
++static thread_local bool vigila_g4_dato = false;
++#define VIGILA_G4_DATO() vigila_g4_dato = true
++#else
++#define VIGILA_G4_DATO() ((void)0)
++#endif
++
+ void Assembler::mov_label_offset(Register dst, Label* label) {
+   int position = link(label);
+   if (label->is_bound()) {
+@@ -1546,6 +1554,7 @@
+     // target_at extracts the link and target_at_put patches the instructions.
+     BlockTrampolinePoolScope block_trampoline_pool(this);
+     emit(kUnboundMovLabelOffsetOpcode | (link & kImm26Mask));
++    VIGILA_G4_DATO();
+     emit(dst.code());
+   }
+ }
+@@ -1570,9 +1579,11 @@
+     emit((is_int22(delta) ? kUnboundAddLabelOffsetOpcode
+                           : kUnboundAddLabelLongOffsetOpcode) |
+          (link & kImm26Mask));
++    VIGILA_G4_DATO();
+     emit(dst.code() * B27 | base.code() * B22 | (delta & kImm22Mask));
+ 
+     if (!is_int22(delta)) {
++      VIGILA_G4_DATO();
+       emit(delta);
+     }
+   }
+@@ -1601,6 +1612,7 @@
+     // target_at extracts the link and target_at_put patches the instructions.
+     BlockTrampolinePoolScope block_trampoline_pool(this);
+     emit(kUnboundMovLabelAddrOpcode | (link & kImm26Mask));
++    VIGILA_G4_DATO();
+     emit(dst.code());
+     DCHECK_GE(kMovInstructionsNoConstantPool, 2);
+     for (int i = 0; i < kMovInstructionsNoConstantPool - 2; i++) nop();
+@@ -2276,6 +2288,47 @@
+   DCHECK_EQ(reloc_info_writer.pos(), buffer_start_ + buffer_->size());
+ }
+ 
++#ifdef V8_PPC_VIGILA_G4
++// Para el proceso si se genera una instrucción que un G4 no tiene: de 64 bits, del 970 o posterior, y las raíces cuadradas.
++void Assembler::VigilaG4(Instr x) {
++  if (vigila_g4_dato) {
++    vigila_g4_dato = false;
++    return;
++  }
++  const uint32_t op = x >> 26, xo = (x >> 1) & 0x3FF, xo9 = xo & 0x1FF;
++  bool mal = false;
++  switch (op) {
++    case 2: case 30: case 57: case 58: case 60: case 61: case 62:
++      mal = true;
++      break;
++    case 59:
++      mal = (xo & 0x1F) == 22 || xo == 846 || xo == 974;
++      break;
++    case 63:
++      mal = (xo & 0x1F) == 22 || xo == 814 || xo == 815 || xo == 846 ||
++            xo == 942 || xo == 943 || xo == 974 || xo == 392 || xo == 424 ||
++            xo == 456 || xo == 488 || xo == 8;
++      break;
++    case 31:
++      switch (xo) {
++        case 21: case 53: case 84: case 341: case 373: case 149: case 181:
++        case 214: case 27: case 539: case 794: case 826: case 827: case 986:
++        case 58: case 68: case 122: case 378: case 506: case 532: case 660:
++        case 52: case 116: case 694: case 726: case 855: case 887: case 508:
++        case 51: case 115: case 179: case 211: case 243: case 252: case 282:
++        case 314: case 15:
++          mal = true;
++          break;
++        default:
++          mal = xo9 == 73 || xo9 == 9 || xo9 == 233 || xo9 == 489 ||
++                xo9 == 457 || xo9 == 425 || xo9 == 393;
++      }
++      break;
++  }
++  if (mal) FATAL("VigilaG4: instrucción %08x (%u, %u)", x, op, xo);
++}
++#endif  // V8_PPC_VIGILA_G4
++
+ }  // namespace internal
+ }  // namespace v8
+ 

@@ -1,0 +1,121 @@
+diff --git a/v8/src/heap/cppgc/object-start-bitmap.h b/v8/src/heap/cppgc/object-start-bitmap.h
+--- a/v8/src/heap/cppgc/object-start-bitmap.h
++++ b/v8/src/heap/cppgc/object-start-bitmap.h
+@@ -9,6 +9,7 @@
+ #include <stdint.h>
+ 
+ #include <array>
++#include <atomic>
+ 
+ #include "include/cppgc/internal/write-barrier.h"
+ #include "src/base/atomic-utils.h"
+@@ -129,6 +130,8 @@
+     DCHECK_LT(0u, cell_index);
+     byte = load<mode>(--cell_index);
+   }
++  // Crash safely instead of returning page_base - 8.
++  CHECK_NE(0, byte);
+   const int leading_zeroes = v8::base::bits::CountLeadingZeros(byte);
+   object_start_number =
+       (cell_index * kBitsPerCell) + (kBitsPerCell - 1) - leading_zeroes;
+@@ -166,8 +169,19 @@
+     object_start_bit_map_[cell_index] = value;
+     return;
+   }
++  // A pointer write must not become visible before the bit set here: the
++  // concurrent marker would miss the right object.
++#if defined(V8_HOST_ARCH_PPC) || defined(V8_HOST_ARCH_PPC64)
++  // An acq_rel exchange is lwsync; lwarx/stwcx.; isync on PowerPC. The isync
++  // does not order the stwcx. against later stores as seen by other CPUs, and
++  // neither does a seq_cst store (sync; stb). Only a barrier after it does.
+   v8::base::AsAtomicPtr(&object_start_bit_map_[cell_index])
+       ->store(value, std::memory_order_release);
++  std::atomic_thread_fence(std::memory_order_release);
++#else
++  v8::base::AsAtomicPtr(&object_start_bit_map_[cell_index])
++      ->exchange(value, std::memory_order_acq_rel);
++#endif
+ }
+ 
+ template <AccessMode mode>
+diff --git a/v8/src/heap/cppgc/heap-page.h b/v8/src/heap/cppgc/heap-page.h
+--- a/v8/src/heap/cppgc/heap-page.h
++++ b/v8/src/heap/cppgc/heap-page.h
+@@ -318,21 +318,6 @@
+ // static
+ const BasePage* BasePage::FromPayload(const void* payload) {
+   return static_cast<const BasePage*>(BasePageHandle::FromPayload(payload));
+-}
+-
+-template <AccessMode mode = AccessMode::kNonAtomic>
+-const HeapObjectHeader* ObjectHeaderFromInnerAddressImpl(const BasePage* page,
+-                                                         const void* address) {
+-  if (page->is_large()) {
+-    return LargePage::From(page)->ObjectHeader();
+-  }
+-  const PlatformAwareObjectStartBitmap& bitmap =
+-      NormalPage::From(page)->object_start_bitmap();
+-  const HeapObjectHeader* header =
+-      bitmap.FindHeader<mode>(static_cast<ConstAddress>(address));
+-  DCHECK_LT(address, reinterpret_cast<ConstAddress>(header) +
+-                         header->AllocatedSize<AccessMode::kAtomic>());
+-  return header;
+ }
+ 
+ template <AccessMode mode>
+@@ -351,8 +336,15 @@
+   // the page |type_| field). This can occur when tracing a Member holding a
+   // reference to a mixin type
+   SynchronizedLoad();
++  if (is_large()) {
++    return *LargePage::From(this)->ObjectHeader();
++  }
++  const PlatformAwareObjectStartBitmap& bitmap =
++      NormalPage::From(this)->object_start_bitmap();
+   const HeapObjectHeader* header =
+-      ObjectHeaderFromInnerAddressImpl<mode>(this, address);
++      bitmap.FindHeader<mode>(static_cast<ConstAddress>(address));
++  DCHECK_LT(address, reinterpret_cast<ConstAddress>(header) +
++                         header->AllocatedSize<AccessMode::kAtomic>());
+   DCHECK_NE(kFreeListGCInfoIndex, header->GetGCInfoIndex<mode>());
+   return *header;
+ }
+diff --git a/v8/src/heap/cppgc/heap-page.cc b/v8/src/heap/cppgc/heap-page.cc
+--- a/v8/src/heap/cppgc/heap-page.cc
++++ b/v8/src/heap/cppgc/heap-page.cc
+@@ -107,6 +107,7 @@
+     if (!LargePage::From(this)->PayloadContains(
+             static_cast<ConstAddress>(address)))
+       return nullptr;
++    return LargePage::From(this)->ObjectHeader();
+   } else {
+     const NormalPage* normal_page = NormalPage::From(this);
+     if (!normal_page->PayloadContains(static_cast<ConstAddress>(address)))
+@@ -115,14 +116,20 @@
+     DCHECK(!NormalPageSpace::From(normal_page->space())
+                 .linear_allocation_buffer()
+                 .size());
+-  }
+ 
+-  // |address| is on the heap, so we FromInnerAddress can get the header.
+-  const HeapObjectHeader* header =
+-      ObjectHeaderFromInnerAddressImpl(this, address);
+-  if (header->IsFree()) return nullptr;
+-  DCHECK_NE(kFreeListGCInfoIndex, header->GetGCInfoIndex());
+-  return header;
++    const PlatformAwareObjectStartBitmap& bitmap =
++        normal_page->object_start_bitmap();
++    const HeapObjectHeader* header = bitmap.FindHeader<AccessMode::kNonAtomic>(
++        static_cast<ConstAddress>(address));
++    if (address >= reinterpret_cast<ConstAddress>(header) +
++                       header->AllocatedSize<AccessMode::kAtomic>()) {
++      // Found an object below the current address.
++      return nullptr;
++    }
++    if (header->IsFree()) return nullptr;
++    DCHECK_NE(kFreeListGCInfoIndex, header->GetGCInfoIndex());
++    return header;
++  }
+ }
+ 
+ #if defined(CPPGC_YOUNG_GENERATION)

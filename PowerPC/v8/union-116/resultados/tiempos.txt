@@ -1,0 +1,68 @@
+medir               enteros, 50 M vueltas, ms                    antes 1285/306/307 | 970 307/308/307 | g4 310/308/308 |
+medir               coma flotante, 20 M, ms                      antes 130/129/129 | 970 129/130/129 | g4 129/130/129 |
+medir               fib(30), ms                                  antes 74/73/73 | 970 74/74/73 | g4 74/74/74 |
+medir               objetos y texto, ms                          antes 211/217/223 | 970 260/247/249 | g4 258/264/258 |
+medir               wasm, 20 M vueltas, ms                       antes 49/49/49 | 970 50/49/50 | g4 49/49/49 |
+medir-typed-arrays  leer Uint8Array                              antes 4.07/4.06/4.07 | 970 4.05/4.04/4.05 | g4 4.02/4.03/4.05 |
+medir-typed-arrays  escribir Uint8Array                          antes 3.78/3.76/3.78 | 970 3.77/3.77/3.77 | g4 3.75/3.76/3.77 |
+medir-typed-arrays  leer Int16Array                              antes 4.09/4.06/4.08 | 970 4.05/4.04/4.05 | g4 4.03/4.04/4.05 |
+medir-typed-arrays  escribir Int16Array                          antes 4.28/4.26/4.3 | 970 4.31/4.29/4.27 | g4 4.26/4.28/4.28 |
+medir-typed-arrays  leer Uint16Array                             antes 4.13/4.06/4.07 | 970 4.05/4.06/4.05 | g4 4.03/4.04/4.06 |
+medir-typed-arrays  escribir Uint16Array                         antes 4.28/4.27/4.3 | 970 4.27/4.26/4.28 | g4 4.26/4.28/4.28 |
+medir-typed-arrays  leer Int32Array                              antes 4.07/4.06/4.08 | 970 4.04/4.05/4.05 | g4 4.02/4.04/4.04 |
+medir-typed-arrays  escribir Int32Array                          antes 4.27/4.28/4.28 | 970 4.29/4.29/4.29 | g4 4.25/4.27/4.28 |
+medir-typed-arrays  leer Uint32Array                             antes 7.62/7.57/7.56 | 970 7.56/7.6/7.56 | g4 7.54/7.59/7.58 |
+medir-typed-arrays  escribir Uint32Array                         antes 4.29/4.27/4.28 | 970 4.29/4.3/4.3 | g4 4.25/4.27/4.27 |
+medir-typed-arrays  leer Float32Array                            antes 4.76/4.62/4.68 | 970 4.6/4.58/4.59 | g4 8.43/8.48/8.49 |
+medir-typed-arrays  escribir Float32Array                        antes 12.78/9.49/9.62 | 970 9.9/9.37/9.68 | g4 28.27/28.35/28.39 |
+medir-typed-arrays  leer Float64Array                            antes 13.1/12.96/13.02 | 970 12.92/13.03/13.05 | g4 12.82/12.93/12.93 |
+medir-typed-arrays  escribir Float64Array                        antes 12.51/12.73/13.36 | 970 12.51/12.73/12.66 | g4 26.37/26.87/26.48 |
+medir-typed-arrays  leer Array de double                         antes 5.34/3.13/3.16 | 970 5.35/5.3/5.39 | g4 3.22/3.15/5.39 |
+medir-typed-arrays  escribir Array de double                     antes 7.02/6.87/6.95 | 970 6.88/6.9/6.97 | g4 18.95/18.99/19.15 |
+medir-typed-arrays  DataView getFloat64 LE                       antes 39.99/39.8/40 | 970 39.8/39.84/39.93 | g4 42.4/42.21/42.35 |
+medir-typed-arrays  DataView getFloat64 BE                       antes 13.28/13.26/13.11 | 970 13.25/13.27/13.1 | g4 20.31/20.36/20.36 |
+conversion          enteros pequeños, a=(a+3)|0, sin salirse     antes 85/85/85 | 970 85/85/85 | g4 85/85/85 |
+conversion          solo double, a=a+b                           antes 83/83/83 | 970 83/83/83 | g4 85/85/85 |
+conversion          double a entero, cabe en 32 bits             antes 185/198/199 | 970 181/183/187 | g4 149/149/149 |
+conversion          double a entero, NO cabe en 32 bits          antes 184/195/199 | 970 190/183/195 | g4 662/661/660 |
+conversion          entero a double                              antes 134/128/130 | 970 132/129/131 | g4 395/396/397 |
+conversion          bucle «enteros» avisado de números grandes   antes 1272/1273/1276 | 970 1272/1274/1271 | g4 2359/2367/2363 |
+conversion          bucle «enteros» sin avisar                   antes 295/295/297 | 970 296/295/296 | g4 295/296/296 |
+motor-extra         criba de primos 2 M                          antes 173/171/172 | 970 173/173/172 | g4 174/177/175 |
+motor-extra         matrices 120x120 double                      antes 72/70/71 | 970 69/69/68 | g4 65/68/76 |
+motor-extra         ordenar 200 k                                antes 444/434/444 | 970 438/440/441 | g4 451/449/458 |
+motor-extra         clases y Map                                 antes 115/112/119 | 970 113/112/114 | g4 115/117/118 |
+motor-extra         regexp y texto                               antes 75/74/75 | 970 74/74/74 | g4 71/71/71 |
+motor-extra         JSON ida y vuelta                            antes 225/227/227 | 970 226/235/223 | g4 235/237/243 |
+motor-extra         BigInt 2^20000                               antes 85/86/86 | 970 87/84/90 | g4 85/85/85 |
+
+Cuatro pasadas más, con SipHash (sip):
+antes objetos y texto, ms: 219 suma 987497500 clases y Map: 116 ms, suma 445748416 JSON ida y vuelta: 227 ms, suma 1345510 
+970 objetos y texto, ms: 262 suma 987497500 clases y Map: 114 ms, suma 445748416 JSON ida y vuelta: 233 ms, suma 1345510 
+sip objetos y texto, ms: 245 suma 987497500 clases y Map: 115 ms, suma 445748416 JSON ida y vuelta: 239 ms, suma 1345510 
+antes objetos y texto, ms: 226 suma 987497500 clases y Map: 116 ms, suma 445748416 JSON ida y vuelta: 230 ms, suma 1345510 
+970 objetos y texto, ms: 257 suma 987497500 clases y Map: 115 ms, suma 445748416 JSON ida y vuelta: 227 ms, suma 1345510 
+sip objetos y texto, ms: 244 suma 987497500 clases y Map: 114 ms, suma 445748416 JSON ida y vuelta: 236 ms, suma 1345510 
+antes objetos y texto, ms: 223 suma 987497500 clases y Map: 115 ms, suma 445748416 JSON ida y vuelta: 230 ms, suma 1345510 
+970 objetos y texto, ms: 262 suma 987497500 clases y Map: 114 ms, suma 445748416 JSON ida y vuelta: 233 ms, suma 1345510 
+sip objetos y texto, ms: 252 suma 987497500 clases y Map: 116 ms, suma 445748416 JSON ida y vuelta: 232 ms, suma 1345510 
+antes objetos y texto, ms: 217 suma 987497500 clases y Map: 113 ms, suma 445748416 JSON ida y vuelta: 228 ms, suma 1345510 
+970 objetos y texto, ms: 247 suma 987497500 clases y Map: 115 ms, suma 445748416 JSON ida y vuelta: 227 ms, suma 1345510 
+sip objetos y texto, ms: 253 suma 987497500 clases y Map: 114 ms, suma 445748416 JSON ida y vuelta: 234 ms, suma 1345510 
+
+«objetos y texto» por partes, ms (pruebas/partes.js):
+970 concatenar: 17.4;concatenar y guardar: 183.6;guardar con clave hecha: 29.9;leer con clave hecha: 37.8;crear objetos: 46.7;recorrer: 57.1;
+970 concatenar: 17.7;concatenar y guardar: 184.8;guardar con clave hecha: 30.4;leer con clave hecha: 38.2;crear objetos: 47.6;recorrer: 57.4;
+970 concatenar: 17.8;concatenar y guardar: 187.7;guardar con clave hecha: 30.3;leer con clave hecha: 37.8;crear objetos: 47.8;recorrer: 56.9;
+970 concatenar: 17.9;concatenar y guardar: 187.8;guardar con clave hecha: 30.4;leer con clave hecha: 38.1;crear objetos: 48.5;recorrer: 57.9;
+970 concatenar: 17.9;concatenar y guardar: 188.8;guardar con clave hecha: 30.4;leer con clave hecha: 38.4;crear objetos: 47.7;recorrer: 56.4;
+antes concatenar: 18.0;concatenar y guardar: 153.8;guardar con clave hecha: 29.2;leer con clave hecha: 36.9;crear objetos: 46.8;recorrer: 53.9;
+antes concatenar: 18.1;concatenar y guardar: 154.6;guardar con clave hecha: 29.6;leer con clave hecha: 38.8;crear objetos: 46.0;recorrer: 53.9;
+antes concatenar: 18.3;concatenar y guardar: 155.8;guardar con clave hecha: 30.3;leer con clave hecha: 37.7;crear objetos: 46.7;recorrer: 54.5;
+antes concatenar: 18.4;concatenar y guardar: 153.4;guardar con clave hecha: 29.3;leer con clave hecha: 38.4;crear objetos: 46.7;recorrer: 54.3;
+antes concatenar: 18.4;concatenar y guardar: 156.4;guardar con clave hecha: 30.1;leer con clave hecha: 37.8;crear objetos: 46.5;recorrer: 54.6;
+sip concatenar: 17.6;concatenar y guardar: 183.0;guardar con clave hecha: 29.8;leer con clave hecha: 37.6;crear objetos: 47.5;recorrer: 56.0;
+sip concatenar: 17.7;concatenar y guardar: 182.1;guardar con clave hecha: 29.4;leer con clave hecha: 38.9;crear objetos: 47.3;recorrer: 56.1;
+sip concatenar: 17.8;concatenar y guardar: 180.7;guardar con clave hecha: 29.9;leer con clave hecha: 37.9;crear objetos: 47.8;recorrer: 56.1;
+sip concatenar: 17.9;concatenar y guardar: 180.2;guardar con clave hecha: 29.5;leer con clave hecha: 38.8;crear objetos: 47.9;recorrer: 56.6;
+sip concatenar: 18.3;concatenar y guardar: 182.7;guardar con clave hecha: 29.9;leer con clave hecha: 38.9;crear objetos: 47.3;recorrer: 58.6;
