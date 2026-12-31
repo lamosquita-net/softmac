@@ -1,11 +1,15 @@
-FlyFUSE 0.6 para Mac OS X 10.5 Leopard en PowerPC (G4 y G5)
+FlyFUSE-ppc 0.7 para Mac OS X 10.5 Leopard en PowerPC (G4 y G5)
 
 Qué es
   FUSE para Leopard (MacFUSE 2.0.3 recompilado) con exFAT (fuse-exfat 1.4.0), NTFS (ntfs-3g 2026.12.17)
   y ext2, ext3 y ext4, solo para leer (e2fsprogs 1.47.4). Al insertar uno de esos discos, el Finder lo monta solo.
 
+Nombre nuevo
+  Hasta la 0.6 se llamaba FlyFUSE. Es el mismo programa: solo cambia el nombre, para no confundirlo con la FlyFUSE
+  de los Mac Intel y Apple. Se instala encima de la anterior y conserva tus ajustes.
+
 Discos de Linux
-  Los discos ext2, ext3 y ext4 se montan solo para leer: FlyFUSE no escribe nada en ellos. Si se quitaron de un Linux
+  Los discos ext2, ext3 y ext4 se montan solo para leer: FlyFUSE-ppc no escribe nada en ellos. Si se quitaron de un Linux
   sin expulsar, se ven igualmente al día. No abre los discos cifrados (LUKS), ni LVM, ni RAID.
 
 Leer y escribir
@@ -18,11 +22,11 @@ Leer y escribir
   Una ventana te avisa cuando pasa y dice por qué.
 
 Ajustes
-  En Preferencias del Sistema, el panel FlyFUSE decide, para todo el Mac, si se montan los discos exFAT, los NTFS
+  En Preferencias del Sistema, el panel FlyFUSE-ppc decide, para todo el Mac, si se montan los discos exFAT, los NTFS
   y los de Linux, y si se puede escribir en los dos primeros. Pide la contraseña de administrador.
-  Para quitar la escritura en un solo disco, elígelo en la app FlyFUSE. Se recuerda para la próxima vez.
+  Para quitar la escritura en un solo disco, elígelo en la app FlyFUSE-ppc. Se recuerda para la próxima vez.
 
-La app FlyFUSE
+La app FlyFUSE-ppc
   Está en Aplicaciones. Enseña tus discos exFAT, NTFS y de Linux y los ficheros que se quedaron a medio copiar, verifica y
   repara discos, y permite o impide escribir en cada uno.
 
@@ -38,12 +42,12 @@ Si un disco se quita sin expulsar
   para que Windows lo revise entero la próxima vez que lo conectes a uno: acepta la revisión.
 
 Instalar
-  Abre «Instalar FlyFUSE 0.6.pkg». Antes, expulsa los discos montados con MacFUSE.
-  Si ya tenías MacFUSE u otra FlyFUSE, no se borra: se aparta a
+  Abre «Instalar FlyFUSE-ppc 0.7.pkg». Antes, expulsa los discos montados con MacFUSE.
+  Si ya tenías MacFUSE o una FlyFUSE anterior, no se borra: se aparta a
   /Library/Application Support/FlyFUSE/apartado/<fecha>. Después, reinicia.
 
 Desinstalar
-  Abre «Desinstalar FlyFUSE». Todo va a la Papelera, en una carpeta «FlyFUSE desinstalado»;
+  Abre «Desinstalar FlyFUSE-ppc». Todo va a la Papelera, en una carpeta «FlyFUSE-ppc desinstalado»;
   si al instalar se apartó algo (por ejemplo MacFUSE), te ofrece devolverlo a su sitio.
 
 Código fuente y licencias: LICENCIAS.txt y https://github.com/lamosquita-net/softmac (carpeta PowerPC/FlyFUSE).

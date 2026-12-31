@@ -92,10 +92,10 @@ Para desinstalar, usa «Desinstalar Sentinel», en el mismo DMG: todo va a la Pa
 <h2><img src="flyshare.png" width="32" height="32" alt="">FlyShare PPC: carpetas compartidas con SMB 2 y 3</h2>
 <p>Leopard solo sabe SMB1, que los NAS y servidores actuales (también macOS y Windows modernos) ya no aceptan.
 FlyShare PPC conecta con ellos por SMB 2 y 3, hasta 3.1.1, con firma y cifrado: navega por sus carpetas, sube y baja
-ficheros (también arrastrando) y, con FlyFUSE o MacFUSE, monta cada carpeta compartida como un disco del Finder.</p>
+ficheros (también arrastrando) y, con FlyFUSE-ppc o MacFUSE, monta cada carpeta compartida como un disco del Finder.</p>
 <p>Recuerda tus servidores y los discos que montas (la contraseña va al llavero), deja tener varios servidores
 abiertos a la vez y puede montar tus discos solos al abrirse. Acepta <code>servidor:puerto</code> y explica los errores en
-castellano. Con FlyFUSE 0.2, la ventana Información del Finder dice qué versión de SMB se usa.</p>
+castellano. Con FlyFUSE-ppc, la ventana Información del Finder dice qué versión de SMB se usa.</p>
 <p>Para Mac OS X 10.5 Leopard y Sorbet Leopard en PowerPC. Probado en un Power Mac G5 con Sorbet Leopard 10.5.9 contra
 un servidor Samba con SMB 3.1.1 y con NAS reales.</p>
 <p><a class="boton" href="descargas/FlyShare-PPC-0.2.2.dmg">Descargar FlyShare PPC 0.2.2 (380 KB)</a></p>
@@ -110,7 +110,7 @@ SHA-256: <code>91f648ee227491b1029ce55159f257f379e7aa62fa733f720c561e5e30382001<
 sistema. Si tenías una versión anterior, la sustituye y conserva tus servidores.</li>
 <li>Ábrelo, pulsa «Nuevo…», escribe el nombre o la dirección del servidor, tu usuario y tu contraseña, y pulsa
 «Conectar». La próxima vez estará en la lista.</li>
-<li>Para montar en el Finder (opcional), instala antes FlyFUSE, que está en esta misma página, y usa el botón
+<li>Para montar en el Finder (opcional), instala antes FlyFUSE-ppc, que está en esta misma página, y usa el botón
 «Montar».</li>
 </ol>
 <p class="dato">FlyShare no borra nada en el servidor: lo que eliminas, también vaciando la papelera del Finder en un
@@ -118,31 +118,33 @@ disco montado, va a la carpeta «Papelera de FlyShare» de la compartida, y desd
 </div>
 
 <div class="tarjeta">
-<h2><img src="flyfuse.png" width="32" height="32" alt="">FlyFUSE: discos exFAT, NTFS y de Linux en Leopard</h2>
-<p>Leopard no lee los discos exFAT, y los NTFS solo los lee. Con FlyFUSE, al insertar un disco exFAT o NTFS el Finder lo
+<h2><img src="flyfuse.png" width="32" height="32" alt="">FlyFUSE-ppc: discos exFAT, NTFS y de Linux en Leopard</h2>
+<p>Leopard no lee los discos exFAT, y los NTFS solo los lee. Con FlyFUSE-ppc, al insertar un disco exFAT o NTFS el Finder lo
 monta solo, para leer y escribir. Es nuestro sustituto de MacFUSE, en un único instalador, y también sirve para montar carpetas con FlyShare
 PPC.</p>
-<p>Desde la 0.4.5, la Utilidad de Discos también formatea, verifica y repara en exFAT y NTFS. La app FlyFUSE, en Aplicaciones,
+<p>Desde la 0.4.5, la Utilidad de Discos también formatea, verifica y repara en exFAT y NTFS. La app FlyFUSE-ppc, en Aplicaciones,
 enseña tus discos y los ficheros que se quedaron a medio copiar si quitaste uno sin expulsarlo.</p>
 <p>La 0.5 añade un panel en Preferencias del Sistema para decidir si se montan los discos exFAT y NTFS y si se puede escribir
 en ellos. En la app puedes quitar la escritura en un solo disco. Y la Utilidad de Discos ya ofrece los dos formatos en
 cualquier disco, no solo en los que ya los tenían.</p>
-<p>La 0.6 lee también discos de Linux: ext2, ext3 y ext4. Se montan solos y solo para leer: FlyFUSE no escribe nada en ellos.
+<p>La 0.6 lee también discos de Linux: ext2, ext3 y ext4. Se montan solos y solo para leer: FlyFUSE-ppc no escribe nada en ellos.
 No abre discos cifrados con LUKS, ni LVM, ni RAID.</p>
+<p>La 0.7 es la 0.6 con otro nombre: antes se llamaba FlyFUSE, y ahora FlyFUSE-ppc para no confundirla con la FlyFUSE de los Mac
+Intel y Apple. Si ya tienes la 0.6, no ganas nada nuevo al cambiar; si la instalas encima, conserva tus ajustes.</p>
 <p>Copia a unos 55 MB/s en un disco interno. En una memoria USB, a lo que dé la memoria.</p>
 <p>Para Mac OS X 10.5 Leopard y Sorbet Leopard en PowerPC. Probado en un Power Mac G5 con Sorbet Leopard 10.5.9 con dos
 memorias USB y un disco interno. Las memorias escritas en el G5 se leen bien en Windows.</p>
-<p><a class="boton" href="descargas/FlyFUSE-0.6.dmg">Descargar FlyFUSE 0.6 (2,7 MB)</a></p>
+<p><a class="boton" href="descargas/FlyFUSE-ppc-0.7.dmg">Descargar FlyFUSE-ppc 0.7 (2,7 MB)</a></p>
 <p class="dato">También en
-<a href="https://github.com/lamosquita-net/softmac/releases/tag/flyfuse-0.6">GitHub</a>, con todo el código fuente.
+<a href="https://github.com/lamosquita-net/softmac/releases/tag/flyfuse-ppc-0.7">GitHub</a>, con todo el código fuente.
 Lleva MacFUSE 2.0.3 recompilado (BSD), libfuse (LGPL 2.1), fuse-exfat, exfat-utils y ntfs-3g (GPL) y
 parte de e2fsprogs (LGPL 2 y GPL 2).<br>
-SHA-256: <code>63dd4ea43fa5131fa8b61e5078f96867e58e195f7665b29cd49f5b2345a61176</code></p>
+SHA-256: <code>7af305e9a87ffe75eb2866e049c68a2d04b56ffc3b71221744c2630fdeb426f4</code></p>
 
 <h3>Cómo instalarlo</h3>
 <ol>
 <li>Expulsa los discos montados con FlyFUSE, MacFUSE o FlyShare, si los hay.</li>
-<li>Abre el archivo <code>FlyFUSE-0.6.dmg</code>, haz doble clic en «Instalar FlyFUSE 0.6» y escribe tu contraseña de
+<li>Abre el archivo <code>FlyFUSE-ppc-0.7.dmg</code>, haz doble clic en «Instalar FlyFUSE-ppc 0.7» y escribe tu contraseña de
 administrador.</li>
 <li>Reinicia. Desde entonces, los discos exFAT, NTFS y de Linux se montan al insertarlos.</li>
 </ol>
@@ -151,21 +153,21 @@ administrador.</li>
 <ul>
 <li>Formatear borra todo lo que haya en el disco: comprueba bien cuál eliges.</li>
 <li>Es una versión joven: haz copia de lo que haya en el disco y expúlsalo siempre antes de quitarlo.</li>
-<li>Si quitas el disco a mitad de una copia, el fichero marcado en rojo no vale: cópialo otra vez. FlyFUSE no borra nada.</li>
+<li>Si quitas el disco a mitad de una copia, el fichero marcado en rojo no vale: cópialo otra vez. FlyFUSE-ppc no borra nada.</li>
 <li>Si prefieres que un tipo de disco se monte solo para leer, quita su marca en Preferencias del Sistema,
-en FlyFUSE. Para un solo disco, hazlo en la app FlyFUSE.</li>
+en FlyFUSE-ppc. Para un solo disco, hazlo en la app FlyFUSE-ppc.</li>
 <li>Si desactivas exFAT y conectas un disco exFAT, Leopard podría decir que no es legible. No pulses «Inicializar»: lo
 borraría.</li>
 <li>Si vienes de la 0.1 y no habías cambiado los ajustes, la escritura queda activada. Si los habías cambiado, se respetan.</li>
 </ul>
-<p class="dato">El instalador no borra nada: si ya tenías MacFUSE u otra FlyFUSE, lo aparta a una carpeta. Para desinstalar, usa
-«Desinstalar FlyFUSE», en el mismo DMG: todo va a la Papelera y te ofrece devolver a su sitio lo apartado.</p>
+<p class="dato">El instalador no borra nada: si ya tenías MacFUSE o una FlyFUSE anterior, lo aparta a una carpeta. Para desinstalar, usa
+«Desinstalar FlyFUSE-ppc», en el mismo DMG: todo va a la Papelera y te ofrece devolver a su sitio lo apartado.</p>
 </div>
 
 <div class="tarjeta">
 <h2>Próximamente</h2>
 <ul>
-<li>FlyFUSE: escribir también en los discos de Linux (ext2, ext3 y ext4), que la 0.6 ya lee.</li>
+<li>FlyFUSE-ppc: escribir también en los discos de Linux (ext2, ext3 y ext4), que ya lee.</li>
 </ul>
 </div>
 

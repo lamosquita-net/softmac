@@ -1,4 +1,4 @@
-/* FlyFUSE.app: los discos exFAT, NTFS y de Linux conectados, si se puede escribir en cada uno, y los ficheros que se quedaron a medio
+/* FlyFUSE-ppc.app: los discos exFAT, NTFS y de Linux conectados, si se puede escribir en cada uno, y los ficheros que se quedaron a medio
  * copiar. Los ajustes de todo el sistema están en el panel (panel/). Mac OS X 10.5 PowerPC, sin nib. No formatea ni borra nada: para formatear abre la Utilidad de Discos.
  * Verificar y reparar lo hace diskutil, que llama a sistema/fsck_flyfuse. */
 #import <Cocoa/Cocoa.h>
@@ -111,7 +111,7 @@ static BOOL deLinux(NSDictionary *d) { return [[d objectForKey:@"formato"] isEqu
     ficheros = [[NSMutableArray alloc] init];
     ventana = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 620, 560)
         styleMask:NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask backing:NSBackingStoreBuffered defer:NO];
-    [ventana setTitle:@"FlyFUSE"];
+    [ventana setTitle:@"FlyFUSE-ppc"];
     [ventana setReleasedWhenClosed:NO];
     [self rotulo:@"Discos exFAT, NTFS y de Linux" en:NSMakeRect(17, 527, 300, 20) pequeno:NO];
     tDiscos = [self tabla:NSMakeRect(20, 407, 580, 115) columnas:[NSArray arrayWithObjects:@"nombre", @"Nombre", @"190",
@@ -132,7 +132,7 @@ static BOOL deLinux(NSDictionary *d) { return [[d objectForKey:@"formato"] isEqu
     e = [ventana frame].size;
     [self rotulo:@"Escritura" en:NSMakeRect(17, 251, 300, 20) pequeno:NO];
     escribir = [self boton:@"Permitir escribir en el disco elegido" en:NSMakeRect(18, 228, 330, 20) accion:@selector(escritura:) tipo:1];
-    [self boton:@"Ajustes de FlyFUSE…" en:NSMakeRect(416, 220, 190, 32) accion:@selector(panel:) tipo:0];
+    [self boton:@"Ajustes de FlyFUSE-ppc…" en:NSMakeRect(416, 220, 190, 32) accion:@selector(panel:) tipo:0];
     porque = [self rotulo:@"" en:NSMakeRect(17, 206, 586, 17) pequeno:YES];
     [self rotulo:@"Ficheros que se quedaron a medio copiar" en:NSMakeRect(17, 175, 400, 20) pequeno:NO];
     tFicheros = [self tabla:NSMakeRect(20, 55, 580, 115) columnas:[NSArray arrayWithObjects:@"fichero", @"Fichero", @"215",
@@ -156,7 +156,7 @@ static BOOL deLinux(NSDictionary *d) { return [[d objectForKey:@"formato"] isEqu
 {
     if (!tarea) return NSTerminateNow;
     NSBeginAlertSheet(@"Espera a que termine", nil, nil, nil, ventana, nil, NULL, NULL, NULL,
-        @"FlyFUSE está trabajando con un disco. Cortarlo ahora podría dejarlo a medias.");
+        @"FlyFUSE-ppc está trabajando con un disco. Cortarlo ahora podría dejarlo a medias.");
     return NSTerminateCancel;
 }
 
@@ -243,10 +243,10 @@ static BOOL deLinux(NSDictionary *d) { return [[d objectForKey:@"formato"] isEqu
     BOOL general = d && [[a componentsSeparatedByString:@"\n"] containsObject:
         [[d objectForKey:@"formato"] isEqual:@"exFAT"] ? @"exfat escritura si" : @"ntfs escritura si"];
     BOOL marcado = m && [[NSFileManager defaultManager] fileExistsAtPath:m];
-    if (m && !general) t = [NSString stringWithFormat:@"La escritura en todos los discos %@ está quitada en los ajustes de FlyFUSE.",
+    if (m && !general) t = [NSString stringWithFormat:@"La escritura en todos los discos %@ está quitada en los ajustes de FlyFUSE-ppc.",
         [d objectForKey:@"formato"]];
     else if (marcado) t = @"Has quitado la escritura solo en este disco. Se recuerda para la próxima vez que lo conectes.";
-    else if (m && [[d objectForKey:@"estado"] isEqual:@"Solo lectura"]) t = @"FlyFUSE lo ha montado solo para leer porque no está limpio.";
+    else if (m && [[d objectForKey:@"estado"] isEqual:@"Solo lectura"]) t = @"FlyFUSE-ppc lo ha montado solo para leer porque no está limpio.";
     else if (m) t = @"Para cambiarlo, el disco se desmonta y se vuelve a montar.";
     [escribir setState:m && general && !marcado ? NSOnState : NSOffState];
     [escribir setEnabled:m && general && !tarea];
@@ -370,7 +370,7 @@ static BOOL deLinux(NSDictionary *d) { return [[d objectForKey:@"formato"] isEqu
     if (f >= 0) [[NSWorkspace sharedWorkspace] selectFile:[[ficheros objectAtIndex:f] objectForKey:@"ruta"] inFileViewerRootedAtPath:@""];
 }
 
-- (void)panel:(id)x { [[NSWorkspace sharedWorkspace] openFile:@"/Library/PreferencePanes/FlyFUSE.prefPane"]; }
+- (void)panel:(id)x { [[NSWorkspace sharedWorkspace] openFile:@"/Library/PreferencePanes/FlyFUSE-ppc.prefPane"]; }
 
 /* Quita o devuelve la escritura en un solo disco y lo vuelve a montar. La carpeta es de los administradores: sin contraseña */
 - (void)escritura:(id)x
@@ -417,13 +417,13 @@ static BOOL deLinux(NSDictionary *d) { return [[d objectForKey:@"formato"] isEqu
 int main(void)
 {
     NSAutoreleasePool *p = [[NSAutoreleasePool alloc] init];
-    NSMenu *barra = [[NSMenu alloc] init], *m = [[NSMenu alloc] initWithTitle:@"FlyFUSE"], *ed = [[NSMenu alloc] initWithTitle:@"Edición"];
-    NSMenuItem *i = [barra addItemWithTitle:@"FlyFUSE" action:NULL keyEquivalent:@""];
+    NSMenu *barra = [[NSMenu alloc] init], *m = [[NSMenu alloc] initWithTitle:@"FlyFUSE-ppc"], *ed = [[NSMenu alloc] initWithTitle:@"Edición"];
+    NSMenuItem *i = [barra addItemWithTitle:@"FlyFUSE-ppc" action:NULL keyEquivalent:@""];
     [NSApplication sharedApplication];
-    [m addItemWithTitle:@"Acerca de FlyFUSE" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+    [m addItemWithTitle:@"Acerca de FlyFUSE-ppc" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
     [m addItem:[NSMenuItem separatorItem]];
-    [m addItemWithTitle:@"Ocultar FlyFUSE" action:@selector(hide:) keyEquivalent:@"h"];
-    [m addItemWithTitle:@"Salir de FlyFUSE" action:@selector(terminate:) keyEquivalent:@"q"];
+    [m addItemWithTitle:@"Ocultar FlyFUSE-ppc" action:@selector(hide:) keyEquivalent:@"h"];
+    [m addItemWithTitle:@"Salir de FlyFUSE-ppc" action:@selector(terminate:) keyEquivalent:@"q"];
     [barra setSubmenu:m forItem:i];
     i = [barra addItemWithTitle:@"Edición" action:NULL keyEquivalent:@""];
     [ed addItemWithTitle:@"Copiar" action:@selector(copy:) keyEquivalent:@"c"];

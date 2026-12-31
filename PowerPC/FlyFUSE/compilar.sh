@@ -71,16 +71,16 @@ echo "== Avisos (sistema/aviso.c y sistema/cortados.c)"
 $C -o "$B/aviso" sistema/aviso.c -framework CoreFoundation
 $C -o "$B/cortados" sistema/cortados.c -framework CoreFoundation
 
-echo "== FlyFUSE.app (app)"
-A=$B/FlyFUSE.app/Contents
+echo "== FlyFUSE-ppc.app (app)"
+A=$B/FlyFUSE-ppc.app/Contents
 mkdir -p "$A/MacOS" "$A/Resources"
 $C -o "$A/MacOS/FlyFUSE" app/FlyFUSEApp.m -framework Cocoa -framework DiskArbitration
 sed "s/VERSION/$(cat version.txt)/g" app/Info.plist > "$A/Info.plist"
 printf 'APPL????' > "$A/PkgInfo"
 cp panel/aplicar.sh "$A/Resources/"; chmod 755 "$A/Resources/aplicar.sh"
 cp recursos/FlyFUSE-disco.icns "$A/Resources/FlyFUSE.icns"
-echo "== FlyFUSE.prefPane (panel)"
-A=$B/FlyFUSE.prefPane/Contents
+echo "== FlyFUSE-ppc.prefPane (panel)"
+A=$B/FlyFUSE-ppc.prefPane/Contents
 mkdir -p "$A/MacOS" "$A/Resources"
 $C -bundle -o "$A/MacOS/FlyFUSE" panel/FlyFUSEPane.m -framework Cocoa -framework PreferencePanes -framework Security
 sed "s/VERSION/$(cat version.txt)/g" panel/Info.plist > "$A/Info.plist"

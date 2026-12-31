@@ -1,5 +1,5 @@
 #!/bin/sh
-# FlyFUSE: coloca cada pieza en su sitio. Lo que ya hubiera en esos sitios (el MacFUSE de Google, una FlyFUSE
+# FlyFUSE-ppc: coloca cada pieza en su sitio. Lo que ya hubiera en esos sitios (el MacFUSE de Google, una FlyFUSE
 # anterior) no se borra: se aparta a /Library/Application Support/FlyFUSE/apartado/<fecha>, con sus rutas.
 S="/Library/Application Support/FlyFUSE"
 I="$S/instalar"
@@ -39,6 +39,15 @@ while read -r r; do
     mv "$N" "$r" || exit 1
 done < "$I/lista.txt"
 rmdir "$P" 2>/dev/null
+# Lo que puso una versión anterior y esta ya no lleva (hasta la 0.6, FlyFUSE.app y FlyFUSE.prefPane) también se aparta
+if [ -f "$S/instalado.txt" ]; then
+    while read -r r; do
+        case "$r" in /*) ;; *) continue;; esac
+        grep -qxF "$r" "$I/lista.txt" && continue
+        [ -e "$r" ] || [ -L "$r" ] || continue
+        mkdir -p "$A$(dirname "$r")" && mv "$r" "$A$r" || exit 1
+    done < "$S/instalado.txt"
+fi
 chmod 4755 /Library/Filesystems/fusefs.fs/Support/load_fusefs
 cp "$I/lista.txt" "$S/instalado.txt"
 chown -R root:wheel "$S"
