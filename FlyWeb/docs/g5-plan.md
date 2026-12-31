@@ -2,10 +2,10 @@
 
 **Aprobado por Titín el 30-12-2026**, con una segunda fase en 64 bits (§6.1). Lo decidido, en §9.
 
-**Objetivo, fijado por Titín el 31-12-2026: poder trabajar desde el G5 con las webs modernas, con la última FlyWeb.** Claude y Gmail son obligatorias,
-junto a las suyas. La 1.15.2 es solo el primer escalón: se sube de versión hasta la 3.x (§6.4). No hace falta ir a la par de Intel, pero sí llegar a
+**Objetivo, fijado por Titín el 31-12-2026: ofrecer al público una FlyWeb moderna para PowerPC**, con la que se pueda trabajar en las webs de hoy. No es solo
+para su G5. Hasta que esté lista sigue siendo de laboratorio, y **cada publicación la decide él**. Claude y Gmail son obligatorias, junto a sus webs. La 1.15.2 es solo el primer escalón: se sube de versión hasta la 3.x (§6.4). No hace falta ir a la par de Intel, pero sí llegar a
 una versión lo bastante moderna para que no falle nada. Que se pinten bien se comprueba en §6.3; que Claude y Gmail se puedan usar, en §6.5.
-Aurora y PowerFox son referencias; su velocidad no es la meta.
+**La velocidad no se compara** ni con los Mac Intel ni con Aurora o PowerFox: basta con que se pueda usar. Primero, que funcione en el G5; las demás máquinas, en §6.2.
 
 Encargo de Titín: llevar FlyWeb al G5 con Leopard, por bloques y con un equipo. La decisión está tomada; aquí va el cómo.
 Sustituye la conclusión de [`g5-viabilidad.md`](g5-viabilidad.md) (20-10), que descartaba portar un motor. La máquina está
@@ -25,8 +25,10 @@ marca es propuesta. [M] = medido por codeG5 en el G5 el 30-12-2026 (§4.1).
 4. **Para empezar bastan dos agentes:** codeG5, que ya existe, y uno nuevo para la cadena de compilación.
 5. **Lo medido el 30-12 no obliga a cambiar el orden.** El JIT es posible en 32 bits, y Aurora demuestra que un Chromium moderno anda en
    esta máquina. Añade un trabajo que no estaba en el plan: el orden de bytes (§4.1).
-6. **Rust es obligatorio para pasar del primer escalón.** Conviene empezar ya con una prueba pequeña: dice pronto si la escalera se puede subir (§6.4).
-7. **No hay fecha.** No tenemos ninguna medida nuestra de un porte así. La primera estimación honrada saldrá al cerrar el
+6. **Rust es obligatorio para llegar a la meta, y hay de dónde partir:** el Rust 1.100.1 para Leopard contiene la revisión exacta que pide la base 156 (§6.6).
+   Conviene empezar ya con una prueba pequeña.
+7. **El porte es una capa sobre el mismo FlyWeb, no un fork aparte** (§6.7).
+8. **No hay fecha.** No tenemos ninguna medida nuestra de un porte así. La primera estimación honrada saldrá al cerrar el
    bloque 2.
 
 **Decisiones de Titín:** §9.
@@ -200,7 +202,7 @@ bits tampoco pasa de 4 GB.
 | **3. Base y red** | `base/`, PartitionAlloc, Mojo, BoringSSL, ICU, `net/` en 10.5 | 1 | `base_unittests` con lista de fallos conocida y una página bajada por HTTPS con TLS 1.3 | Mojo no funciona entre dos procesos en 10.5: se replantea con uno solo |
 | **4. Dibujo** | Skia por software, a trozos, y la composición con OpenGL 2.0, sola o con ANGLE | 1 | La prueba de dibujo de §6.3, igual que la referencia de la 7,1 dentro de la tolerancia, con los colores bien. Medida a pantalla completa, 2560×1440 | OpenGL no va: se sigue por software. Si ni así se desplaza con soltura, se cuenta |
 | **5. Blink** | `content_shell` 1.15.2, un proceso y luego varios | 2, 3 y 4 | **Las webs modernas se ven y funcionan como en FlyWeb 1.15.2 en Intel**, comparando capturas (§6.3). Primero las de Titín; después, webs modernas que Aurora o PowerFox pinten mal. **Claude y Gmail se prueban y se apunta lo que falle** (§6.5): aquí no cierran el bloque; en la 3.x, sí | No se pintan bien y no hay arreglo a la vista, o va tan lento que no se puede usar. Si lo que falla es el espacio por proceso (unos 3,2 GB), se adelanta la fase 2 |
-| **R. Rust** | Cuatro pasos (§6.4): «hola» unido a C++, el bloqueador, y las piezas de las bases 128 y 156 | 1 | R1 y R2 para el bloque 6; R3 para la 2.5.0; R4 para la 3.x | **Obligatorio.** No frena el bloque 5. Si R1 no sale, se avisa enseguida: sin Rust no se pasa de la base 120 |
+| **R. Rust** | Cuatro pasos (§6.4 y §6.6): «hola» unido a C++, el bloqueador, y las piezas de las bases 128 y 156 | 1 | R1 y R2 para el bloque 6; R3 para la 2.5.0; R4 para la 3.x | **Obligatorio.** No frena el bloque 5. Si R1 no sale, se avisa enseguida: sin Rust no hay 3.x |
 | **6. FlyWeb** | Interfaz, brave-core, vídeo y sonido, actualizaciones | 5 y R2 | FlyWeb 1.15.2 arranca, navega con bloqueador y reproduce vídeo a 360p | Según lo medido |
 | **7. Escalón 2.5.0** | Base 128 con la misma V8 | 5 y R3 | §6.4 | Se salta si se cumple lo que dice §6.4 |
 | **8. Escalón 3.x** | Base 156 con V8 15.6: la meta | 7 y R4 | **Claude y Gmail se pueden usar para trabajar** (§6.5), además de lo de §6.3 | Lo decide Titín con lo medido delante |
@@ -312,9 +314,29 @@ Aurora ya da una pista: un Chromium de 64 bits gasta unos 2,2 GB tras la baterí
 10.5»; que el bloque 1 pruebe también si el GCC cruzado saca un «hola» `ppc64` que corra en el G5, sin que eso retrase su cierre; y no
 quitar nada que solo falle con GCC.
 
-### 6.2. Nota sobre el G4
+### 6.2. Otras máquinas: Leopard normal y G4
 
-**No es objetivo.** La fase 1 lo acerca, pero no lo garantiza.
+**Solo apuntado: primero, que funcione en el G5 de Titín.** Pero el fin es publicarla, así que esto condiciona cómo se hacen las cosas.
+
+**Leopard normal (10.5.8) frente a Sorbet (10.5.9)**
+
+| Punto | Qué cambia | Qué se hace |
+|---|---|---|
+| Sistema | Todo lo nuestro está probado solo en Sorbet. Los proyectos ajenos hablan de 10.5.8 | Compilar siempre contra el SDK 10.5 de Apple, sin usar nada que solo traiga Sorbet, y **probar en un 10.5.8 antes de publicar**. Hace falta esa máquina o ese disco |
+| Bibliotecas | Quien la descargue no tendrá MacPorts ni nuestros arreglos | Todo va dentro de la aplicación. Se comprueba con `otool -L`: solo rutas del sistema |
+| 64 bits | En Sorbet, Cocoa de 64 bits necesita nuestra `libsqlite3` [M]. En Leopard normal no debería hacer falta [I] | Otro motivo para publicar antes la de 32 bits |
+| Certificados y TLS | Los de los dos sistemas son viejos | FlyWeb lleva los suyos |
+
+**G4.** `V8_PPC_970` usa instrucciones que el G4 no tiene: **esa compilación no arranca en él** [V: `PowerPC/v8/README.md`]. Dos salidas:
+
+| | A favor | En contra |
+|---|---|---|
+| **Dos compilaciones en una sola aplicación** (`ppc7400` y `ppc970`) | Leopard elige sola la que toca [I]; el LLVM que usamos ya marca los ficheros así para unirlos con `lipo` [V: su README] | Doble de compilación, de `mksnapshot` y de pruebas, y una descarga mucho mayor. También valen dos descargas separadas |
+| **Elegir al arrancar** | Un solo programa | El JIT puede elegir; el código ya generado de V8 y su snapshot, no: habría que llevar dos o renunciar a lo rápido del 970 [I] |
+
+**Recomiendo la primera**, cuando toque: mantiene rápido el G5 y no complica V8. Mientras tanto, ninguna instrucción del 970 sin interruptor.
+
+El resto de lo que sabemos del G4:
 
 | | Lo permite | Lo impide |
 |---|---|---|
@@ -324,8 +346,7 @@ quitar nada que solo falle con GCC.
 | **Procesador** | — | Un solo núcleo en casi todos, y más lento [I] |
 | **Gráfica** | El dibujo por software sirve para todos | Muchas no tienen los sombreadores que pide ANGLE [I]: sin aceleración |
 
-**Propuesta:** en la fase 1, no meter instrucciones del 970 sin un interruptor de compilación. Así la primera prueba en un G4 sale
-barata: pasarle el `d8` del bloque 2. En [`PowerPC/README.md`](../../PowerPC/README.md) consta un Power Mac G4, pero con **Tiger
+**La primera prueba en un G4 sale barata:** pasarle el `d8` del bloque 2 compilado sin `V8_PPC_970`. En [`PowerPC/README.md`](../../PowerPC/README.md) consta un Power Mac G4, pero con **Tiger
 10.4**, y todo este plan apunta a 10.5: haría falta Leopard en él.
 
 ### 6.3. Cómo se comprueba que las webs se pintan bien (31-12-2026)
@@ -433,14 +454,11 @@ pruebas allí como `d8`. Entonces la 2.5.0 solo añade trabajo y se va directo a
 | Paso | Qué | Cuándo |
 |---|---|---|
 | **R1** | Un «hola» en Rust unido a C++ en los dos sentidos (`cxx`), enlazado en la 7,1 y corriendo en el G5 | Ya: la cadena está hecha |
-| **R2** | El bloqueador `adblock` 0.7, con las mismas decisiones que en la 7,1 sobre la misma lista de direcciones | Durante los bloques 3 y 4, en los huecos de compilación |
+| **R2** | El bloqueador `adblock` 0.7, compilado con Rust 1.100.1, con las mismas decisiones que en la 7,1 sobre la misma lista de direcciones | Durante los bloques 3 y 4, en los huecos de compilación |
 | **R3** | Las piezas de la base 128, cada una con su prueba en el G5 | Antes de cerrar el bloque 5 |
 | **R4** | Las de la base 156. Primero, contar cuáles de las 323 entran de verdad en FlyWeb | Durante el escalón 2 |
 
-- **A favor:** `rust-darwin-ppc` (MIT o Apache) trae Rust 1.94 y 1.100 para 10.5, probado en un G5 según su autor. Le falta un enlazador en el Mac moderno, y nosotros lo tenemos.
-- **En contra** [V: su documentación]: muchos paquetes piden retoques, los atómicos llegan solo a 32 bits y no hay variables por hilo.
-- **Sin saber:** si las bases 128 y 156 compilan con esas versiones de Rust. Cada Chromium usa la suya, con funciones aún no estables.
-- **La reserva** (Rust → WebAssembly → C) vale para el bloqueador, no para cientos de paquetes unidos a C++ [I].
+El estudio de qué Rust, cómo se enlaza y qué se puede apagar, en §6.6. **La vía principal es `rust-darwin-ppc`**; Rust → WebAssembly → C queda de reserva, y solo para el bloqueador.
 
 **Lo que se hace desde el primer escalón para que valga en los tres**
 
@@ -452,10 +470,7 @@ pruebas allí como `d8`. Entonces la 2.5.0 solo añade trabajo y se va directo a
 | **Dibujo por software** | Sigue existiendo en la 156 [V: `software_renderer.cc`]; el OpenGL de Skia puede pedir más que el 2.0 [I] | El diseño del bloque 4, sin depender de Skia sobre OpenGL |
 | **Lo que falta en 10.5** | Hilos en vez de `libdispatch`, CoreText, reloj, Mojo | Una capa aparte con las funciones que faltan, no cambios repartidos por Chromium |
 
-**Parches separados por tema y listos para portar:** sistema 10.5, Objective-C, PowerPC y 970, 32 bits, orden de bytes, dibujo, compilador y Rust.
-- Un cambio, un tema, un motivo escrito y una prueba. Si un fichero toca dos temas, dos parches.
-- Los interruptores dicen qué función falta, no «G5». Así sirven también para 64 bits y para el G4.
-- Al cerrar cada escalón se cuenta cuántos entraron en la base siguiente sin tocarlos. Es la medida de cuánto cuesta el próximo.
+**Los parches van en una capa propia, separados por tema y listos para portar** (§6.7).
 
 **Seguridad, otra razón para subir:** solo la 3.x recibe hoy nuestros arreglos. Los dos primeros escalones nacen atrasados (§8).
 
@@ -504,6 +519,140 @@ No imita la velocidad del G5 ni sus 3,2 GB por proceso, pero dice cuánto necesi
 | **Versión declarada vieja** | Avisos, o Gmail sin estilos. Le pasó a Titín con versiones antiguas | Subir de escalón. No declarar una versión que el motor no cumple | Igual |
 | **Lentitud** | Son webs con muchísimo código, y sin compilador intermedio casi todo corre en el intérprete | El compilador intermedio Maglev para `ppc`, que `powerpc-ports` trae sin probar en una máquina real. Se decide con la primera medida | No está claro que gane (§6.1) |
 
+### 6.6. Rust para PowerPC (31-12-2026)
+
+Leídas las fuentes de [`cmstuberg/rust-darwin-ppc`](https://github.com/cmstuberg/rust-darwin-ppc) (`bdc7706b`, 29-12) y las de Chromium. **No hemos ejecutado nada ni bajado binarios**: lo que
+dice funcionar en un G5 con 10.5.8 es de su autor. MIT o Apache: se puede usar y modificar.
+
+**1. Qué versión hace falta**
+
+| Escalón | Rust que usa Chromium [V] | Propuesta |
+|---|---|---|
+| 1.15.2 (116) | 1.71, de 2023. Solo lo pide el bloqueador | **1.100.1** |
+| 2.5.0 (128) | 1.81 en desarrollo, del 15-6-2024 (`3cf924b9`) | **1.100.1**. Son pocas piezas; lo que un compilador más nuevo rechace, se corrige [I] |
+| 3.x (156) | 1.100.0 en desarrollo, del 9-9-2026 (`1edd55dc`) | **1.100.1** |
+
+- **La 1.100.1 contiene entera la revisión de la base 156**, más 2.101 cambios posteriores [V: comparación en GitHub]. Es la mejor noticia de este estudio: no hay salto de versión.
+- **Un solo Rust para los tres escalones.** La 1.94.1 del mismo autor no aporta nada.
+- **Lo inestable:** la compilación de Chromium pasa opciones `-Z`, y su asignador de memoria usa dos funciones inestables [V]. Una versión estable las rechaza, salvo con `RUSTC_BOOTSTRAP=1`,
+  que está para eso. Al ser del mismo ciclo, deberían entenderse igual [I].
+- **Si no bastara**, se pasan los 11 parches a `1edd55dc`. Más de nueve décimas partes de su tamaño son paquetes retocados que rehace un guion suyo; a mano quedan nueve parches pequeños.
+- Chromium admite un Rust ajeno (`rust_sysroot_absolute`), pero dice que no lo prueba [V]. Hay que añadirle `powerpc-apple-darwin`: hoy para en «Architecture not supported» [V].
+
+**2. El enlace: sí, se pueden juntar**
+- Ellos enlazan en el PowerPC solo por no tener enlazador en el Mac moderno. El nuestro está en `PowerPC/cadena/` y funciona con 96 MB de código. Rust deja elegir enlazador: se le da el nuestro.
+- **En Chromium ni siquiera enlaza Rust.** Cada pieza sale como biblioteca y la une el enlazador de C++ [V: `build/rust/allocator`]. Rust solo enlaza las herramientas que corren en la 7,1.
+- **Hay que quitar de su configuración tres rutas de MacPorts** (`/opt/local/…`) [V: parches 0001 y 0011]: las máquinas del público no lo tienen. `libgcc` y `libatomic` van dentro, como ya hacemos. Las
+  funciones que faltan en 10.5 (`openat`, `strnlen`…) salen de nuestra capa del sistema. Su `legacy-support` mezcla licencias, parte de Apple: mejor no depender de ella.
+- **Su LLVM es el 22 y el nuestro, el 23.** Rust 1.100 pide 21 o más [V], y Chromium compila el suyo con uno aún más nuevo. Se empieza con el 22, que es el que el autor probó; el nuestro hoy solo genera
+  PowerPC, y ese Rust necesita también Intel para las herramientas de la 7,1.
+- No hace falta compilar `rustc` ni `cargo` para el G5: solo un Rust que corra en la 7,1 y su biblioteca estándar para PowerPC. Eso quita la parte más pesada de sus parches [I].
+- **Con qué se compila:** Rust se compila con Rust. En la 7,1 ya está el de Chromium 156, que podría servir de arranque [I]. Si no, hay que bajar el oficial de rust-lang: es un binario, y lo aprueba Titín.
+
+**3. Qué puede chocar con lo nuestro**
+
+| Punto | Situación | Qué se hace |
+|---|---|---|
+| **C con GCC 15** | Estructuras por valor y sus tamaños coinciden, según su autor. **No cubre** la alineación especial dentro de las uniones [V] | Prueba propia en R1. En las uniones que crucen, aserciones de tamaño |
+| **libstdc++** | `cxx` pasa casi todo por punteros y funciones puente que compila nuestro propio compilador de C++ [I] | Debería valer con libstdc++ o con libc++. Una sola de las dos en todo el programa |
+| **`bindgen`** | Lee las cabeceras con un clang. El de Chromium no conoce Darwin de PowerPC [I] | Darle el `libclang` de nuestro clang 23. Si no, generar los ficheros aparte y guardarlos |
+| **Errores que desenrollan la pila** | Ellos usan el mecanismo del sistema; nuestros programas llevan el de GCC 15 dentro. **Dos en un proceso es un riesgo real** | Chromium compila Rust con `panic=abort` [V]: el error cierra el proceso y no se cruza nada. Se mantiene |
+| **Bytes al revés (big-endian)** | Rust lo admite de origen. De los 323 paquetes, unos 30 tienen código según el orden y ninguno se niega a compilar [V: búsqueda]. Riesgo: los que leen memoria «tal cual», 38 candidatos | Comparar la salida con Intel, paquete a paquete, solo en los que entran de verdad |
+| **Atómicos de 64 bits** | No los hay en 32 bits. Los citan 11 paquetes, y unos cuantos comprueban antes si existen [V] | Mirar los que entren; si hace falta, `portable-atomic`, que usa un cerrojo |
+| **`-fno-strict-aliasing`** | Es una opción de C y C++. Rust no supone nada según el tipo del dato, así que **no choca** [I] | Se mantiene en C++ |
+| **`SA_SIGINFO`** | La biblioteca de Rust instala un manejador con esa opción, para detectar desbordamientos de pila, **pero solo cuando el programa arranca en Rust** [V: `rt.rs`, `stack_overflow.rs`]. FlyWeb arranca en C++ | No choca. Vigilar que ningún paquete instale señales; `nix`, `libafl` y `wait-timeout` pueden, y no deberían entrar |
+| **Variables por hilo** | Usa claves de hilo, como nuestro GCC. Ahí tuvimos memoria dañada al morir cada hilo | Prueba en R1 con muchos hilos, buscando `malloc: ***` |
+
+**4. Qué es Rust en cada base y qué se puede apagar**
+
+| Pieza | 128 | 156 | ¿Se apaga? |
+|---|---|---|---|
+| Lectura de JSON | Sí | Sí | 128: con interruptor. 156: no hay [V] |
+| Fuentes (Fontations) | Compilada siempre | Compilada siempre | Sin interruptor. FreeType sigue en las dos: se puede quitar con un parche [I] |
+| Códigos QR | Sí | Sí | Parche pequeño: se pierde esa función |
+| Imágenes AVIF | Compilada, apagada al usar: la hace libavif [V] | Sí | 128: parche pequeño, sin perder nada. 156: con interruptor, y se pierde AVIF |
+| Imágenes PNG, BMP, ICC y Exif | No | Sí, en Skia | **No.** Son básicas |
+| Imágenes JPEG e ICO | No | Compiladas, apagadas al usar [V] | Ya apagadas; hay que compilarlas |
+| JPEG XL | No | Sí | Con interruptor |
+| XML | No | Para `DOMParser` y respuestas de red [V] | Al usar: vuelve a libxml2. Hay que compilarla |
+| PDF | No | Varias piezas | Con interruptores |
+| Forma de las letras (HarfRust) | No | Compilada, solo en pruebas | Ya apagada |
+| Permisos de procesos, CBOR, base32, cabeceras de red | No | Compiladas, apagadas de serie [V] | Ya apagadas; hay que compilarlas |
+| Traductor de ANGLE | No | Apagado de serie [V] | No entra |
+| `Temporal` de JavaScript | No | Sí, en V8 | Con interruptor; la web que lo use falla |
+| Registro de errores y asignador de memoria | — | Sí, en `base/` | **No** |
+
+- **En la 156 no se puede quitar Rust de verdad.** Chromium lo dice en su propio fichero: no admite apagarlo, y haría falta escribir sustitutos en C++. Se apaga lo prescindible y se porta el resto.
+- **En la 128, en cambio, parece posible llegar casi sin Rust**: JSON tiene interruptor y lo demás son pocos parches, más el bloqueador [I]. Es la reserva si el Rust se retrasa. No es el plan: solo aplaza el trabajo.
+- Cuántos de los 323 paquetes entran se sabrá al configurar la 156 para `ppc`. Al menos 27 son herramientas que corren en la 7,1 y no van al G5 [V].
+
+**5. La primera prueba (R1)**
+
+*Qué se compila en la 7,1:* el LLVM 22 de `llvm-darwin-ppc`, Rust 1.100.1 con sus parches y sin las rutas de MacPorts, y la biblioteca estándar para PowerPC. Con eso, una biblioteca en Rust y un programa en C++ que la usa,
+enlazados con nuestro enlazador. Dos veces: con el C++ compilado por GCC y por clang. Y lo mismo para Intel, de referencia.
+
+*Qué hace el programa:*
+1. Estructuras por valor en los dos sentidos, con enteros de 8 a 64 bits y `double`; textos, listas y errores con `cxx`.
+2. Leer un JSON, calcular un resumen criptográfico, y enteros de 64 y 128 bits.
+3. Ocho hilos que nacen y mueren muchas veces, con variables por hilo en los dos idiomas.
+4. Lo mismo mientras otro hilo usa AltiVec y llegan señales sin `SA_SIGINFO`.
+5. Un error de Rust a propósito: el proceso se cierra y no sigue con datos malos.
+
+*Se da por buena si,* en el G5:
+- La salida de los puntos 1 a 4 es **idéntica a la de Intel, byte a byte**, en 100 pasadas de 100, y no aparece `malloc: ***`.
+- `otool -L` solo enseña rutas del sistema, y dentro no queda ninguna ruta de la 7,1.
+- El G5 no ha compilado ni enlazado nada.
+
+*Si falla:* se prueba el ejemplo del autor tal cual, enlazado en el G5 por codeG5, para saber si el problema es suyo o de nuestra unión. No sé cuánto tarda en compilar: lo dirá la primera vez.
+
+### 6.7. El porte es una capa, no un fork (31-12-2026)
+
+Decisión de Titín: **el mismo Chromium y el mismo brave-core que las demás FlyWeb**, con los cambios de PowerPC en una serie propia, pequeña, por temas y detrás de condiciones. Un arreglo de seguridad entra por
+debajo, y solo se rehace lo que choque. Es lo que ya hacemos con Mojave: commits marcados `Flynk-Class: compat` y `Flynk-Platform: mac` ([`fork-propio.md`](fork-propio.md) §5.2). Aquí, **`Flynk-Platform: ppc`**.
+
+**Dónde vive cada parche**
+
+| Tema | Repositorio | Condición |
+|---|---|---|
+| Sistema 10.5: lo que falta, hilos en vez de `libdispatch`, Objective-C antiguo | `lamosquita-net/chromium`, casi todo en una carpeta nuestra (`flyweb/leopard/`) y pocas llamadas desde fuera | Sistema mínimo anterior a 10.6 |
+| `base/`, Mojo, red, Blink | `lamosquita-net/chromium` | Según el motivo: `ppc`, 32 bits, bytes al revés o 10.5 |
+| V8: PowerPC de 32 bits, *typed arrays*, 970 | `lamosquita-net/v8`. Primero los de `powerpc-ports` con su autor y licencia; después los nuestros | `V8_TARGET_ARCH_PPC` y los interruptores que ya tienen |
+| Skia, ANGLE, FFmpeg, libvpx, BoringSSL | El fork de cada uno; Skia, ANGLE, FFmpeg y libvpx ya existen | Bytes al revés, AltiVec, OpenGL 2.0 |
+| Rust: el compilador | `PowerPC/rust/`, solo parches y guiones, como `PowerPC/cadena/` | Es una herramienta: no va en el navegador |
+| Rust: paquetes | `lamosquita-net/chromium`, en `third_party/rust` | `target_arch = "powerpc"` |
+| Interfaz y servicios de FlyWeb | `brave-core` | Lo menos posible: lo común se queda igual |
+| Copia para leer y rehacer | `PowerPC/capa/<base>/<tema>/` en este repositorio, exportada con `git format-patch` y sus sumas | — |
+
+- **Una rama por escalón:** `ppc/116`, `ppc/128` y `ppc/156`, encima de la versión de FlyWeb que toque. Los forks de Chromium y V8 tienen hoy la 128 y la 156 [V]; la 116 está en formato de parches y **hay que
+  pasarla a commits**, con lo de Brave y lo nuestro debajo. G5-BASE ya tiene ese árbol montado.
+- **La versión de Intel no puede cambiar.** Con las condiciones apagadas, el código compilado tiene que ser el mismo.
+- **Reglas de cada parche:** un cambio, un tema, un motivo y una prueba. La condición dice qué falta, no «G5»: así vale para 64 bits, para el G4 y para Leopard normal. Lo que ya no haga falta en la base
+  siguiente se retira.
+
+**Cómo se sabe que la serie sigue entrando**
+
+| Cuándo | Qué se hace | Se da por bueno si |
+|---|---|---|
+| **En cada tanda de seguridad o versión de FlyWeb** | Se recoloca la serie encima (`git rebase`, con los conflictos ya resueltos guardados) y se compara con la anterior (`git range-diff`). Sin compilar | Lista de tres columnas: entra igual, entra movido, choca. Los movidos se leen: es donde se cuela un error callado |
+| **Antes de compilar para el G5** | Un guion comprueba que cada commit lleva tema y condición, y que no hay cambios sin condición en ficheros comunes | Cero avisos |
+| **En cada versión para el G5** | `content_shell` de Intel con la serie puesta; `d8`, `base_unittests` y la prueba de dibujo para PowerPC | Intel, igual que sin la serie. PowerPC, sin fallos nuevos en las listas conocidas |
+| **Al cambiar de escalón** | Se cuenta qué parte entró sin tocarla | Es la medida de lo que cuesta el siguiente. Si la serie crece mucho, se revisa por qué |
+
+**Cómo le llegan los arreglos de SEGURIDAD-PORTES**
+
+| Escalón | Hoy | Qué se hace |
+|---|---|---|
+| **1. 1.15.2** | No recibe nada desde el 21-10-2026 | SEGURIDAD-PORTES lista lo que falta en V8, Blink, Skia, red y códecs. Se portan solo los explotados y los críticos, en la rama de la 116, **debajo** de la serie. No más: es un escalón de paso |
+| **2. 2.5.0** | Tampoco. La 2.7.0, última con esa base, tiene arreglos posteriores | Primero, los que la 2.6 y la 2.7 ya llevan. Después, igual que en el 1 |
+| **3. 3.x** | Tandas cada 2–4 semanas, y los críticos al momento | **Llegan solos**: la serie se recoloca sobre cada versión publicada |
+
+**Lo que no llega solo, en ningún escalón:**
+- **Arreglos de V8 en el JIT de Intel o ARM.** Si el fallo está en código propio de cada procesador, hay que mirar si PowerPC tiene el mismo y arreglarlo aparte. SEGURIDAD-PORTES marca esos casos; los resuelve G5-V8.
+- **Fallos en nuestros propios parches.** No los va a encontrar nadie más: por eso la serie tiene que ser pequeña.
+- **`powerpc-ports` y `rust-darwin-ppc`:** se miran en cada escalón; se usan versiones fijas, con copia guardada.
+
+**Sin publicar una versión para PowerPC que lleve menos seguridad que la de Intel de la misma base**, salvo que Titín lo decida sabiéndolo.
+
 ## 7. Equipo
 
 | Agente | Bloque | Modelo y esfuerzo | Empieza |
@@ -543,7 +692,8 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
 | El código de 2023 no compila con clang 23 | Bloques 2 y 3 | Probar clang 22 o parchear |
 | La GeForce 6600 LE va justa a 2560×1440 [M] | Bloque 4 | Subir solo lo que cambia (§4.1) o ventana menor. Otra gráfica, solo si Titín quiere |
 | Una web se rompe por el orden de bytes | Bloques 2 y 5 | Pruebas propias desde el bloque 2 (§4.1) |
-| Rust no enlaza, o las bases piden otra versión | R1 y R3 | Arreglar `rust-darwin-ppc`, que es libre, o hacer nuestra versión del compilador |
+| Rust no enlaza, o la 1.100.1 no vale para alguna base | R1 y R3 | Pasar sus parches a la revisión de Chromium (§6.6). En la 128, seguir casi sin Rust |
+| La serie de parches crece y cada arreglo choca | Lista de cada tanda (§6.7) | Mover código a nuestra carpeta y dejar solo la llamada |
 | Claude o Gmail no caben o no dejan entrar | La prueba en Intel (§6.5) y el bloque 5 | Tabla de §6.5 |
 | Mantener dos bases a la vez se come el tiempo | Bloque 7 | La 2.5.0 no se acaba como producto; o se salta (§6.4) |
 | Un proyecto ajeno desaparece | — | Guardar copia de los parches con su licencia y versión exacta |
@@ -558,7 +708,7 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
   encuentra un sistema abierto.
 - **Lo que sí ayuda:** red con BoringSSL propio y certificados al día, en lugar de los de Leopard; bloqueador activo; varios procesos;
   y un interruptor de «sin JIT» por sitio.
-- **Propuesta:** tratar los dos primeros escalones como versiones de laboratorio. Nada de bancos, correo principal ni contraseñas importantes, y el
+- **Propuesta:** es para el público, pero **hasta que esté lista es de laboratorio**: los dos primeros escalones, seguro. Nada de bancos, correo principal ni contraseñas importantes, y el
   aviso escrito en la propia aplicación. No se publica sin una decisión expresa de Titín.
 - **Esto choca con trabajar en Gmail y Claude con las cuentas de siempre, y hay que decirlo.** Propongo probar los dos primeros escalones con una cuenta aparte, y
   dejar las de verdad para la 3.x, la única que recibe hoy nuestros arreglos. Aun así, Leopard sigue sin protección por debajo. Lo decide Titín.
@@ -588,14 +738,19 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
 
 | 6 | Meta (31-12-2026) | **Trabajar desde el G5 con las webs modernas.** Claude y Gmail, obligatorias, junto a las suyas |
 | 7 | Hasta dónde (31-12-2026) | **Hasta la última FlyWeb**, por escalones; la 1.15.2 es el primero. No hace falta ir a la par |
-| 8 | Con qué cuentas se prueban los dos primeros escalones (§8) | **Pendiente.** Recomiendo una cuenta aparte |
+| 8 | Para quién (31-12-2026) | **Para el público**, no solo para su G5. De laboratorio hasta que esté lista; cada publicación la decide él. La velocidad no se compara con nada: que se pueda usar |
+| 9 | Cómo se monta (31-12-2026) | **Como una capa sobre el mismo FlyWeb** (§6.7), y con el Rust que ya existe para PowerPC (§6.6) |
+| 10 | Bajar binarios de terceros para Rust | **Pendiente.** Puede no hacer falta (§6.6) |
+| 11 | Con qué cuentas se prueban los dos primeros escalones (§8) | **Pendiente.** Recomiendo una cuenta aparte |
 
 Sobre el punto 4: no pidió la contraseña de administrador. Sigue siendo un binario sin código de un desconocido: no es para uso diario.
 
 ## 10. Lo que no sé todavía
 
 - Si Claude y Gmail van hoy en la 1.15.2, cuánta memoria gastan y si piden WebAssembly con SIMD (§6.5).
-- Si el Rust de `rust-darwin-ppc` compila lo que piden las bases 128 y 156 (§6.4).
+- Si el Rust 1.100.1 de `rust-darwin-ppc` funciona con nuestro enlazador y compila lo que piden las bases 116 y 128 (§6.6). En la 156 es lo esperable.
+- Cuántos parches tendrá la capa de PowerPC y cuántos chocarán en cada tanda (§6.7).
+- Si lo hecho en Sorbet funciona igual en un Leopard 10.5.8 normal (§6.2).
 - Si clang admite ARC con el entorno antiguo de Objective-C, y si la libc++ de Chromium funciona en 10.5 (§6.4).
 - Cuánto cuesta llevar los parches de V8 de 32 bits de la 14.6 a la 15.6: nadie lo ha hecho, que sepamos.
 - Qué webs modernas pinta mal Aurora: en la batería, ninguna de las 18 que abrió. Hay que buscarlas (§6.3).
