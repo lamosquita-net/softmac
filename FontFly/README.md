@@ -135,7 +135,7 @@ Copyright (c) 2026 lamosquita.net.
 
 FontFly es software libre, con licencia [GPL-3.0](LICENSE) o posterior: puedes usarlo, estudiarlo, cambiarlo y repartirlo, también cobrando, pero quien reparta una copia, cambiada o no, tiene que dar también su código completo con esta misma licencia. La versión 0.11 se publicó con licencia MIT y la conserva; el cambio vale para todo lo posterior.
 
-El nombre FontFly y su icono no entran en la licencia. Si repartes una versión cambiada, ponle otro nombre y otro icono, y di que viene de FontFly.
+Con tres condiciones más, que están en [AVISO.md](AVISO.md): decir a la vista que el programa está basado en FontFly, de lamosquita.net; ponerle otro nombre y otro icono si lo has cambiado; y no usar los nuestros como marca.
 
 Dentro del programa van Python (licencia PSF), [fontTools](https://github.com/fonttools/fonttools) (MIT) y [brotli](https://github.com/google/brotli) (MIT), sin modificar; sus licencias están en `Contents/Resources/licencias`.
 
