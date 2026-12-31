@@ -55,11 +55,11 @@ Los 20 que faltan son **un fallo de V8 en cualquier máquina**: `new Float16Arra
 `ToTypedSearchValue` comprueba el rango como si fuera un entero sin signo. No está corregido aquí.
 
 **test262** (la batería oficial de JavaScript, 94.913 pruebas, 66 minutos con dos procesos): 92.221 bien, 2.389 fallan como V8 espera, 174 van bien sin
-que V8 lo espere y 129 no van. **Prueba a prueba, el resultado es el mismo que el de esta V8 en Intel**, mensaje incluido. Es la V8 anterior al parche
-de velocidad; se está repitiendo con la definitiva. Lista en [`resultados/test262/`](resultados/test262/).
+que V8 lo espere y 129 no van. **Prueba a prueba, el resultado es el mismo que el de esta V8 en Intel**, mensaje incluido. Repetida con la V8 definitiva
+(con `V8_PPC_970`): las 94.913 dan lo mismo. Lista en [`resultados/test262/`](resultados/test262/).
 
 **Memoria** ([`pruebas/memoria-larga.js`](pruebas/memoria-larga.js), 81 minutos): 153 millones de objetos, ninguno estropeado y sin crecer. El montón se
-queda en 3,5-3,8 MB y el proceso en 127-130 MB; con recolecciones forzadas, en 25 MB. También es la V8 anterior al parche de velocidad.
+queda en 3,5-3,8 MB y el proceso en 127-130 MB; con recolecciones forzadas, en 25 MB. Hecha con la V8 anterior al parche de velocidad.
 
 **V8 con sus comprobaciones internas** (`V8_COMPROBACION`, con `V8_PPC_970`): `mjsunit` entero salvo las que V8 excluye de una compilación así y
 `serialization-with-compilation-hints`. **Solo salta una comprobación, en `verify-assert-false`, que la provoca a propósito.** Pasan las 88 pruebas que piden
