@@ -131,6 +131,12 @@ Pruebas sin abrir ventanas: `FontFly --prueba CARPETA_DE_IMAGENES FUENTE COSAS_P
 
 ## Licencias
 
-FontFly es software libre, con licencia [MIT](LICENSE). Dentro del programa van Python (licencia PSF), [fontTools](https://github.com/fonttools/fonttools) (MIT) y [brotli](https://github.com/google/brotli) (MIT), sin modificar; sus licencias están en `Contents/Resources/licencias`.
+Copyright (c) 2026 lamosquita.net.
+
+FontFly es software libre, con licencia [GPL-3.0](LICENSE) o posterior: puedes usarlo, estudiarlo, cambiarlo y repartirlo, también cobrando, pero quien reparta una copia, cambiada o no, tiene que dar también su código completo con esta misma licencia. La versión 0.11 se publicó con licencia MIT y la conserva; el cambio vale para todo lo posterior.
+
+El nombre FontFly y su icono no entran en la licencia. Si repartes una versión cambiada, ponle otro nombre y otro icono, y di que viene de FontFly.
+
+Dentro del programa van Python (licencia PSF), [fontTools](https://github.com/fonttools/fonttools) (MIT) y [brotli](https://github.com/google/brotli) (MIT), sin modificar; sus licencias están en `Contents/Resources/licencias`.
 
 Las fuentes que hagas con FontFly son tuyas. Antes de modificar o convertir una fuente ajena, mira si su licencia lo permite.
