@@ -1,0 +1,1 @@
+let n = 0, a = performance.now(), mal = 0; for (let i = 0; i < 3e6; i++) { const b = performance.now(); if (b < a) mal++; a = b; n++; } print('performance.now: ' + n + ' lecturas, ' + mal + ' hacia atrás');

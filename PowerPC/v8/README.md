@@ -4,24 +4,25 @@ Compila en la MacPro7,1 el `d8` de V8 13.6.233.17 para `powerpc-apple-darwin9` (
 [`powerpc-ports`](https://github.com/macos-powerpc/powerpc-ports) sin tocar, y lo prueba en el G5. Usa la cadena de [`../cadena/`](../cadena/).
 Aquí solo hay guiones, cabeceras y parches propios, y resultados: ni binarios, ni SDK, ni fuentes ajenas.
 
-**Estado (30-12-2026).** `d8` funciona en el G5 (970MP, Leopard 10.5.9) **con el JIT**: TurboFan compila y optimiza funciones de verdad.
+**Estado (31-12-2026).** `d8` funciona en el G5 (970MP, Leopard 10.5.9) **con el JIT**: TurboFan compila y optimiza funciones de verdad.
 
 La V8 pública tal cual ya arranca y pasa la prueba de humo del port (112 de 112). Le faltaban cuatro cosas, que ponemos nosotros (ver «Lo nuestro»):
 un fallo con las opciones `bool`, una opción de compilación, los typed arrays en little-endian y los atómicos de WebAssembly de 8, 16 y 64 bits.
 
-**Faltan:** test262, una prueba larga de memoria y `mjsunit` entero con las comprobaciones internas. Están en marcha o en cola.
+Pasadas también test262, una prueba larga de memoria y `mjsunit` entero con las comprobaciones internas de V8. **Toda diferencia con la V8 de Intel
+tiene causa conocida**, en las tablas de abajo.
 
 ## Pruebas en el G5
 
 | Batería | V8 pública | Con el parche de los `bool` | Con todo lo nuestro |
 |---|---|---|---|
-| `mjsunit` (7.287) | 6.921 bien | 6.939 bien | **6.986 bien**, 8 fallan como V8 espera, 293 no |
+| `mjsunit` (7.287) | 6.921 bien | 6.939 bien | **6.987 bien**, 8 fallan como V8 espera, 292 no |
 | WebAssembly oficial (345) | 257 bien | No repetida | 257 bien, 17 fallan como V8 espera, 71 no |
 
-Del segundo al tercero, 48 pruebas pasan a ir bien y 1 deja de ir: `fast-api-sequences`, cuyo propio C++ lee la memoria de un typed array sin darle
+Del segundo al tercero, 49 pruebas pasan a ir bien y 1 deja de ir: `fast-api-sequences`, cuyo propio C++ lee la memoria de un typed array sin darle
 la vuelta (ver «Lo que tiene que saber el navegador»). **No he visto ningún fallo en el que TurboFan calcule mal JavaScript.**
 
-| Causa de los 293 de `mjsunit` | N.º | ¿Importa para el navegador? |
+| Causa de los 292 de `mjsunit` | N.º | ¿Importa para el navegador? |
 |---|---|---|
 | Piden opciones que esta compilación no tiene (Maglev, `verify-heap`, `debug-code`, Liftoff…) | 190 | No. 88 de ellas se han pasado aparte, ver abajo |
 | SIMD de WebAssembly | 77 | Las webs que lo exigen no van |
@@ -35,8 +36,7 @@ la vuelta (ver «Lo que tiene que saber el navegador»). **No he visto ningún f
 | `fast-api-sequences` | 1 | El fallo, no; lo que enseña, sí |
 | Fallan igual en la V8 de Intel: `iterator-prototype` (cambio de Node) y `array-literal-feedback` (inestable según V8) | 2 | No |
 | Sueltas sin importancia: resumen de módulo, la que se cae a propósito | 2 | No |
-| **Sin explicar:** `wasm-to-js-tierup` | 1 | Parece solo de velocidad; sin comprobar |
-| `--prof` tira `d8` al arrancar, con cualquier programa | 1 | No; es el perfilador |
+| `wasm-to-js-tierup`: cuenta los puentes genéricos de WebAssembly a JavaScript. V8 no los usa en `ppc` de 32 bits (`UseGenericWasmToJSWrapper`): compila siempre el bueno | 1 | No |
 
 De las 71 de WebAssembly oficial, 65 son de SIMD, 3 del mismo NaN (V8 ya se las salta en `ppc64`), 2 un cambio de Node y 1 el espacio para código.
 Listas y mensajes en [`resultados/`](resultados/). Reparte las causas `pruebas/causas.py`, unas por el mensaje y otras por el nombre de la prueba,
@@ -54,8 +54,17 @@ después de leerla.
 Los 20 que faltan son **un fallo de V8 en cualquier máquina**: `new Float16Array([1, -1]).includes(-1)` da `false` también en Intel, porque
 `ToTypedSearchValue` comprueba el rango como si fuera un entero sin signo. No está corregido aquí.
 
-**V8 con sus comprobaciones internas** (`V8_COMPROBACION`): pasan las 88 pruebas que piden `verify-heap`, `slow-asserts` o `debug-code`, y ninguna
-comprobación interna ha saltado. Va unas 8 veces más lenta.
+**test262** (la batería oficial de JavaScript, 94.913 pruebas, 66 minutos con dos procesos): 92.221 bien, 2.389 fallan como V8 espera, 174 van bien sin
+que V8 lo espere y 129 no van. **Prueba a prueba, el resultado es el mismo que el de esta V8 en Intel**, mensaje incluido. Repetida con la V8 definitiva
+(con `V8_PPC_970`): las 94.913 dan lo mismo. Lista en [`resultados/test262/`](resultados/test262/).
+
+**Memoria** ([`pruebas/memoria-larga.js`](pruebas/memoria-larga.js), 81 minutos): 153 millones de objetos, ninguno estropeado y sin crecer. El montón se
+queda en 3,5-3,8 MB y el proceso en 127-130 MB; con recolecciones forzadas, en 25 MB. Hecha con la V8 anterior al parche de velocidad.
+
+**V8 con sus comprobaciones internas** (`V8_COMPROBACION`, con `V8_PPC_970`): `mjsunit` entero salvo las que V8 excluye de una compilación así y
+`serialization-with-compilation-hints`. **Solo salta una comprobación, en `verify-assert-false`, que la provoca a propósito.** Pasan las 88 pruebas que piden
+`verify-heap`, `slow-asserts` o `debug-code`; de las otras 7.173 van bien 6.978 y 8 fallan como V8 espera. Las 187 restantes son esa y 186 que tampoco van
+en la V8 normal. Listas en [`resultados/final/`](resultados/final/).
 
 ## Rapidez en el G5
 
@@ -63,7 +72,7 @@ Tiempos en ms, menos es mejor. Mediana de tres pasadas: con JIT, la V8 con el pa
 
 | Prueba | Con JIT | Sin optimizar (`--no-opt`) | `--jitless` | Aurora | PowerFox |
 |---|---|---|---|---|---|
-| Enteros, 50 M de vueltas | 307 (a veces 2.650, ver abajo) | 9930 | 9925 | 1503 | 7894 |
+| Enteros, 50 M de vueltas | 307 (a veces 1.300, ver abajo) | 9930 | 9925 | 1503 | 7894 |
 | Coma flotante, 20 M | 129 | 3363 | 3276 | 127 | 1820 |
 | `fib(30)` | 74 | 648 | 642 | 86 | 68 |
 | Objetos y texto | 221 | 424 | 435 | 362 | 462 |
@@ -72,36 +81,44 @@ Tiempos en ms, menos es mejor. Mediana de tres pasadas: con JIT, la V8 con el pa
 **Salvedad:** lo nuestro es `d8` suelto; las cifras de Aurora y PowerFox salieron del navegador entero. Sirven para el orden de magnitud, no para
 decir quién gana por poco.
 
-**El mismo bucle puede ir 9 veces más lento.** «Enteros» tarda a veces 2.650 ms: 5 de 50 pasadas con el G5 libre y 15 de 20 con el equipo cargado.
-No es ruido. Si al compilar V8 ya ha visto un número que no cabe en 31 bits, hace la cuenta en coma flotante, y en este port pasar de `double` a
-entero y al revés es caro. Con [`pruebas/conversion.js`](pruebas/conversion.js) sale siempre (2.650 contra 295 ms):
+**El mismo bucle puede ir 4 veces más lento.** «Enteros» tarda a veces 1.300 ms en vez de 307. No es ruido: si al compilar V8 ya ha visto un número
+que no cabe en 31 bits, hace la cuenta en coma flotante, y pasar de `double` a entero y al revés cuesta. Antes de abaratarlo eran 2.650 ms.
 
-| Operación | Coste añadido por vuelta |
-|---|---|
-| `double` a entero, si cabe en 32 bits | 7 ns |
-| `double` a entero, si no cabe | 30 ns (llama a una rutina aparte) |
-| Entero a `double` (con una multiplicación incluida) | 16 ns |
+### Conversiones y typed arrays más rápidos
 
-El bucle lento gasta 53 ns por vuelta. Dos idas a `double` y una vuelta a entero suman entre 39 y 62, así que las conversiones bastan para
-explicarlo; es una deducción, no he mirado el código generado. En esa prueba V8 descarta además el código una vez («not a Smi»), y no sé si
-dentro de la llamada medida: una parte del tiempo podría ser de intérprete. `--no-concurrent-osr` evita la versión lenta en este bucle porque
-compila antes de ver números grandes, pero no abarata las conversiones.
+`parches/z-velocidad-0001-conversiones.patch` hace dos cosas:
 
-El port usa a propósito lo que tienen el G3 y el G4. El 970 tiene `fctidz` y `fcfid`, que evitarían la rutina y parte del rodeo: es la mejora de
-velocidad que yo probaría primero, y tendría que ir detrás de un interruptor. No está en V8. Medidas sueltas en C: entero a `double`, 3,7 ns con
-`fcfid` y 8,3 como ahora. Leopard conserva los 64 bits de los registros en un proceso de 32 bits cuando llega una señal (`pruebas/senales970.c`:
-53.000 señales, ninguno estropeado). Solo se han probado r5 a r10, y `setjmp` o guardar un registro con `stw` pierden la mitad alta: un valor de 64
-bits solo puede vivir entre instrucciones seguidas, sin llamadas en medio.
+- **Siempre: separar bien un guardado y su lectura.** El 970 pierde unos 9 ns cuando lee lo que acaba de guardar en el mismo grupo de instrucciones. El
+  port pone `ori r2,r2,0` para evitarlo, pero eso solo cierra grupo desde el POWER6. Ahora van tres `nop` ([`pruebas/grupo970.c`](pruebas/grupo970.c)).
+- **Con `-DV8_PPC_970=ON`** (apagado de fábrica; un G3 o un G4 no arrancaría): `fctidz`, `fcfid` y guardados de 64 bits.
 
-**Lo que cuesta el little-endian.** Nanosegundos por elemento, mediana de dos pasadas ([`pruebas/medir-typed-arrays.js`](pruebas/medir-typed-arrays.js)):
+Mediana de tres pasadas con el G5 libre. Conversiones, ns añadidos por vuelta ([`pruebas/conversion.js`](pruebas/conversion.js), con `--no-use-osr`);
+typed arrays, ns por elemento ([`pruebas/medir-typed-arrays.js`](pruebas/medir-typed-arrays.js)):
 
-| Tipo | Leer: big → little | Escribir: big → little |
-|---|---|---|
-| `Float32Array` | 4 → 27 | 23 → 31 |
-| `Float64Array` | 16 → 28 | 22 → 29 |
+| Operación | Antes | Con el parche | Y `V8_PPC_970` |
+|---|---|---|---|
+| `double` a entero, si cabe en 32 bits | 7,5 | 3,2 | 5,0 |
+| `double` a entero, si no cabe | 36 | 29 | **4,8** |
+| Entero a `double` (con una multiplicación incluida) | 16 | 16 | **2,5** |
+| Leer `Float32Array` (big-endian: 4,1) | 26 | 8,5 | **4,7** |
+| Escribir `Float32Array` (27) | 30 | 28 | **9,9** |
+| Leer `Float64Array` (4,1) | 17 | 13 | 13 |
+| Escribir `Float64Array` (27) | 29 | 27 | **13** |
+| Escribir un array normal de `double` (22) | 22 | 19 | **6,9** |
+| `DataView.getFloat64`, little / big | 59 / 31 | 42 / 20 | **40 / 13** |
 
-Los enteros van igual, porque el PowerPC tiene instrucciones que leen y escriben del revés. Para la coma flotante no, y el dato da un rodeo por
-memoria. La tabla de arriba no cambia con el little-endian ni con `-fno-strict-aliasing`.
+Los typed arrays de enteros no cambian y cuestan igual en big que en little-endian: el PowerPC lee y escribe del revés con una instrucción.
+Ordenar 200.000 números baja de 501 a 441 ms con el 970, pero sube a 567 sin él; no sé por qué, y en una compilación anterior no pasaba. El resto de
+pruebas generales queda igual. **Recomendación: encender `V8_PPC_970` en FlyWeb para el G5**,
+cumpliendo la regla de `SA_SIGINFO` de más abajo. Todo en [`resultados/velocidad/`](resultados/velocidad/).
+
+Calculan bien las dos: [`pruebas/conversiones-exactas.js`](pruebas/conversiones-exactas.js) da 394.584 de 394.584 en los tres modos con JIT y
+228.072 de 228.072 sin él. `mjsunit` (7.285, sin dos muy lentas) y WebAssembly oficial (345) dan, prueba a prueba, lo mismo que la V8 anterior,
+salvo la prueba del perfilador, que ahora va. Las cifras de typed arrays de la versión anterior de este documento eran peores en parte por la propia medida: V8
+comparte entre funciones de igual texto lo que aprende de los tipos, y el acceso se medía mezclado.
+
+Cada valor de 64 bits vive solo entre dos instrucciones seguidas, sin llamadas en medio. Aguanta las señales **siempre que no se usen manejadores
+con `SA_SIGINFO`** (ver «Lo que tiene que saber el navegador»).
 
 Con [`pruebas/motor-extra.js`](pruebas/motor-extra.js) el JIT gana en seis de siete: criba, matrices, ordenar, clases y `Map`, expresiones regulares y
 texto, y `BigInt`. **En JSON pierde:** unos 235 ms con JIT y 197 sin optimizar. No sé por qué.
@@ -151,16 +168,31 @@ WebAssembly se bajan de `storage.googleapis.com/v8-wasm-spec-tests/` con el nomb
 - `-fno-strict-aliasing` en `guiones/g5-gcc.cmake`: V8 lee el mismo dato con tipos distintos y necesita esta opción. Chromium y Node la ponen; el
   CMake del port, no. Sin ella GCC puede romper `String::SlowAsIntegerIndex`, que convierte texto en índice: `"4294967294"` salía 4. Se vio en el
   `d8` de comprobación (`i in a` daba `false` desde 2^31); el normal acertaba porque GCC expandía ahí la función. Conviene avisar al autor del port.
+- `parches/darwin-ppc32-0002-senales-sin-siginfo.patch`: el perfilador de V8 (`--prof`, `--log-all`) recibe sus señales sin `SA_SIGINFO`. Antes tiraba `d8`
+  o le estropeaba los cálculos. Con el parche, 45 arranques de 45 bien, con más de 3 millones de señales. La pérdida de AltiVec la encontró y la
+  reprodujo fuera de V8 codeG5 (`pruebas/senales-copia.c`); el resto está en `senales-opciones.c` y `senales-contexto.c`. Conviene avisar al autor del port.
 - `parches/comprobacion-0001-verificadores-en-cmake.patch`: opción `V8_COMPROBACION`, apagada, que compila V8 con todas sus comprobaciones internas.
 - `parches/typed-arrays-0001-little-endian.patch`: opción `V8_TYPED_ARRAYS_LITTLE_ENDIAN`, que `v8.sh` enciende. Los typed arrays, `Atomics` y asm.js
   guardan los datos en little-endian, como en Intel: intérprete, TurboFan y C++ de V8. Es lo que esperan las webs y la memoria de WebAssembly.
 - `parches/wasm-atomicos-0001-8-16-64-bits.patch`: los atómicos de WebAssembly que faltaban. Pasan por una función de C++ con los `__atomic_…`
   del compilador, el mismo mecanismo que `Atomics` de JavaScript en este port. Los de 32 bits siguen en línea.
 - `pruebas/pruebas-32bits-ppc.patch`: lo de **32 bits**. Dice al corredor de V8 que `ppc` es de 32 bits, para que salte las pruebas que piden más de 2 GB.
-- No se usa ninguna instrucción específica del 970.
+- `parches/z-velocidad-0001-conversiones.patch`: conversiones más rápidas (ver «Rapidez»). Las instrucciones del 970 van detrás de `V8_PPC_970`,
+  apagada: se encienden con `V8_EXTRA=-DV8_PPC_970=ON v8.sh`.
 - El clon de los gemelos pierde un `static_assert` sobre el tamaño del puntero, que no se cumple en una máquina de 64 bits.
 
 ## Lo que tiene que saber el navegador
+
+- **Ningún manejador de señales que vuelva al programa puede usar `SA_SIGINFO` en el G5.** Leopard lo hace mal en procesos de 32 bits: si el hilo ha
+  usado AltiVec alguna vez (basta un `memcpy` grande), al volver borra la mitad alta de los registros de 64 bits y deja en v0-v31 lo que haya puesto
+  el manejador. Los usan el `memcpy` y el reloj del propio sistema, así que se estropea memoria al azar. Con `sa_handler` y sin esa opción se conserva
+  todo, y el manejador recibe igualmente los tres argumentos; el contexto llega entonces en formato de 64 bits (`uc_mcsize` 600 o 1176).
+  `SA_64REGSET` y `SA_ONSTACK` no cambian nada. Los manejadores que terminan el proceso no corren peligro.
+
+| `senales-contexto.c`, vueltas con algún registro estropeado | Sin `SA_SIGINFO` | Con `SA_SIGINFO` |
+|---|---|---|
+| El hilo no ha usado AltiVec | 0 | 0 |
+| Lo ha usado | 0 | casi una por señal |
 
 - **El C++ que lea o escriba typed arrays directamente en memoria** (WebGL, audio, canvas…) se encontrará los datos en little-endian y tendrá que
   darles la vuelta.
@@ -170,7 +202,7 @@ WebAssembly se bajan de `storage.googleapis.com/v8-wasm-spec-tests/` con el nomb
 
 ## Siguiente
 
-test262 comparado con la misma V8 en Intel, prueba larga de memoria y las conversiones con `fcfid` y `fctidz` tras un interruptor.
+FlyWeb con esta V8 (G5-BASE).
 
 Estudio en papel: [`docs/estudio-little-endian-y-13.1.md`](docs/estudio-little-endian-y-13.1.md) (typed arrays en little-endian y paso a
 nuestra V8 13.1). El little-endian ya está hecho; el paso a la 13.1, no.

@@ -1,0 +1,44 @@
+--- a/v8/src/libsampler/sampler.cc
++++ b/v8/src/libsampler/sampler.cc
+@@ -349,6 +349,14 @@
+     sigemptyset(&sa.sa_mask);
+ #if V8_OS_QNX
+     sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
++#elif V8_OS_DARWIN && V8_HOST_ARCH_PPC
++    // On a G5, after a SA_SIGINFO handler Mac OS X 10.5 resumes a 32-bit thread
++    // that has ever used AltiVec with the upper halves of its 64-bit registers
++    // cleared, and with whatever the handler left in v0-v31.  The system's
++    // memcpy and mach_absolute_time use both, so a sample corrupted whatever
++    // they were doing.  Without SA_SIGINFO everything is preserved, and
++    // _sigtramp still passes the same three arguments.
++    sa.sa_flags = SA_RESTART | SA_ONSTACK;
+ #else
+     sa.sa_flags = SA_RESTART | SA_SIGINFO | SA_ONSTACK;
+ #endif
+@@ -507,9 +515,25 @@
+   state->fp =
+       reinterpret_cast<void*>(arm_thread_state64_get_fp(mcontext->__ss));
+ #elif V8_HOST_ARCH_PPC || V8_HOST_ARCH_PPC64
++  // V8's PPC frame pointer is r31 (see register-ppc.h), not r30.
++#if V8_HOST_ARCH_PPC
++  // Without SA_SIGINFO (see Install), a 64-bit processor gives the 64-bit
++  // context even to a 32-bit process.  The vector state is optional in both.
++  const size_t size = ucontext->uc_mcsize;
++  const auto* mcontext64 =
++      reinterpret_cast<const _STRUCT_MCONTEXT64*>(mcontext);
++  if (size == sizeof(*mcontext64) ||
++      size == sizeof(*mcontext64) - sizeof(mcontext64->__vs)) {
++    const auto& ss = mcontext64->__ss;
++    state->pc = reinterpret_cast<void*>(static_cast<uintptr_t>(ss.__srr0));
++    state->sp = reinterpret_cast<void*>(static_cast<uintptr_t>(ss.__r1));
++    state->fp = reinterpret_cast<void*>(static_cast<uintptr_t>(ss.__r31));
++    state->lr = reinterpret_cast<void*>(static_cast<uintptr_t>(ss.__lr));
++    return;
++  }
++#endif
+   state->pc = reinterpret_cast<void*>(mcontext->__ss.__srr0);
+   state->sp = reinterpret_cast<void*>(mcontext->__ss.__r1);
+-  // V8's PPC frame pointer is r31 (see register-ppc.h), not r30.
+   state->fp = reinterpret_cast<void*>(mcontext->__ss.__r31);
+   state->lr = reinterpret_cast<void*>(mcontext->__ss.__lr);
+ #endif  // V8_HOST_ARCH_*

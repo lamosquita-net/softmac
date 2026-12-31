@@ -1,0 +1,345 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -249,6 +249,12 @@
+ option(V8_TYPED_ARRAYS_LITTLE_ENDIAN "Typed arrays en little-endian en cualquier máquina" OFF)
+ if (V8_TYPED_ARRAYS_LITTLE_ENDIAN)
+   add_definitions(-DV8_TYPED_ARRAYS_LITTLE_ENDIAN)
++endif()
++
++# FlyWeb: fcfid, fctidz y std, que tienen el 970 (G5) y ningún G3 ni G4.
++option(V8_PPC_970 "Usar en 32 bits las instrucciones de 64 del PowerPC 970" OFF)
++if (V8_PPC_970)
++  add_definitions(-DV8_PPC_970)
+ endif()
+ 
+ if (V8_ENABLE_TURBOFAN)
+--- a/v8/src/builtins/ppc/builtins-ppc.cc
++++ b/v8/src/builtins/ppc/builtins-ppc.cc
+@@ -4494,15 +4494,9 @@
+   __ TestIfInt32(result_reg, r0);
+   __ beq(&fastpath_done);
+ #else
+-  // fctiwz (every PowerPC FPU) instead of fctidz (64-bit FPU, absent on
+-  // G3/G4).  Take the fast path only when FPSCR[VXCVI] stays clear, i.e.
+-  // the input fit int32; otherwise fall through to the bit-twiddling
+-  // slow path below.
+-  __ mtfsb0(VXCVI);  // clear the sticky invalid-conversion bit
+-  __ ConvertDoubleToInt32(double_scratch, result_reg, d0);
+-  __ mcrfs(cr7, VXCVI);
+-  __ bc(__ branch_offset(&fastpath_done), BF,
+-        Assembler::encode_crbit(cr7, static_cast<CRBit>(VXCVI % CRWIDTH)));
++  // Falls through to the bit-twiddling slow path below, which handles any
++  // input, when the value may be out of range.
++  __ TryInlineTruncateDoubleToI(result_reg, double_scratch, &fastpath_done);
+ #endif
+ 
+   __ Push(scratch_high, scratch_low);
+--- a/v8/src/codegen/ppc/assembler-ppc.cc
++++ b/v8/src/codegen/ppc/assembler-ppc.cc
+@@ -1033,6 +1033,23 @@
+   emit(EXT2 | NEGX | rt.code() * B21 | ra.code() * B16 | o | r);
+ }
+ 
++#ifdef V8_PPC_970
++void Assembler::StoreWordAsInt64(Register src, const MemOperand& dst,
++                                 Register scratch, bool src_is_unsigned) {
++  int offset = dst.offset();
++  DCHECK(dst.ra_ != r0);
++  CHECK(!(offset & 3) && is_int16(offset));
++  if (src_is_unsigned) {
++    md_form(EXT5 | RLDICL, scratch, src, 0, 32, LeaveRC);  // clrldi
++  } else {
++    // extsw() is a nop on 32-bit.
++    emit(EXT2 | EXTSW | src.code() * B21 | scratch.code() * B16);
++  }
++  emit(STD | scratch.code() * B21 | dst.ra().code() * B16 |
++       (kImm16Mask & offset));
++}
++#endif  // V8_PPC_970
++
+ #if V8_TARGET_ARCH_PPC64
+ // 64bit specific instructions
+ void Assembler::ld(Register rd, const MemOperand& src) {
+--- a/v8/src/codegen/ppc/assembler-ppc.h
++++ b/v8/src/codegen/ppc/assembler-ppc.h
+@@ -951,6 +951,13 @@
+   void lbz(Register dst, const MemOperand& src);
+   void lhz(Register dst, const MemOperand& src);
+   void lha(Register dst, const MemOperand& src);
++#ifdef V8_PPC_970
++  // Extends the low word of {src} into {scratch} and stores the doubleword.
++  // The upper half of a GPR does not survive calls or stw/lwz, so the value
++  // never leaves these two instructions.
++  void StoreWordAsInt64(Register src, const MemOperand& dst, Register scratch,
++                        bool src_is_unsigned);
++#endif
+   void lwz(Register dst, const MemOperand& src);
+   void lwzu(Register dst, const MemOperand& src);
+   void lwa(Register dst, const MemOperand& src);
+--- a/v8/src/codegen/ppc/macro-assembler-ppc.cc
++++ b/v8/src/codegen/ppc/macro-assembler-ppc.cc
+@@ -1339,38 +1339,58 @@
+   fsub(dst, src, kDoubleRegZero);
+ }
+ 
++void MacroAssembler::SeparateStoreAndLoad() {
++#if V8_TARGET_ARCH_PPC64
++  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++#else
++  // GROUP_ENDING_NOP ends a dispatch group from POWER6 on. The 970 takes it for
++  // a plain nop, and a load that shares its group with the store it depends on
++  // is rejected and replayed. A group has four slots besides the branch.
++  nop();
++  nop();
++  nop();
++#endif
++}
++
+ #if !V8_TARGET_ARCH_PPC64
+ void MacroAssembler::ConvertIntToDoubleNoFPU64(Register src,
+                                                DoubleRegister dst,
+                                                bool src_is_unsigned) {
++  Register scratch = r0;
++  subi(sp, sp, Operand(2 * kDoubleSize));
++#ifdef V8_PPC_970
++  StoreWordAsInt64(src, MemOperand(sp, 0), scratch, src_is_unsigned);
++  SeparateStoreAndLoad();
++  lfd(dst, MemOperand(sp, 0));
++  addi(sp, sp, Operand(2 * kDoubleSize));
++  fcfid(dst, dst);
++#else
+   // fcfid belongs to the optional 64-bit FPU, absent on G3/G4.  Use the
+   // classic exponent-bias trick instead: build the raw double
+   // 2^52 + value' as integer words on the stack, load it, and subtract
+   // the bias.  Every step is exact, so the result is correctly rounded.
+   //   signed:   value' = src + 2^31 (via src ^ 0x80000000), bias 2^52 + 2^31
+   //   unsigned: value' = src,                               bias 2^52
+-  Register scratch = r0;
++  // Both biases are exact as a float, which takes a single store: a load that
++  // needs the data of two stores has to wait for them to reach the cache.
+   DoubleRegister double_scratch = kScratchDoubleReg;
+   DCHECK(dst != double_scratch);
+-  subi(sp, sp, Operand(2 * kDoubleSize));
++  mov(scratch, Operand(src_is_unsigned ? 0x59800000 : 0x59800004));
++  stw(scratch, MemOperand(sp, kDoubleSize));
+   mov(scratch, Operand(0x43300000));
+   stw(scratch, MemOperand(sp, Register::kExponentOffset));
+-  stw(scratch, MemOperand(sp, kDoubleSize + Register::kExponentOffset));
+   if (src_is_unsigned) {
+     stw(src, MemOperand(sp, Register::kMantissaOffset));
+-    li(scratch, Operand::Zero());
+-    stw(scratch, MemOperand(sp, kDoubleSize + Register::kMantissaOffset));
+   } else {
+     xoris(scratch, src, Operand(0x8000));
+     stw(scratch, MemOperand(sp, Register::kMantissaOffset));
+-    mov(scratch, Operand(static_cast<intptr_t>(0x80000000)));
+-    stw(scratch, MemOperand(sp, kDoubleSize + Register::kMantissaOffset));
+   }
+-  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++  SeparateStoreAndLoad();
++  lfs(double_scratch, MemOperand(sp, kDoubleSize));
+   lfd(dst, MemOperand(sp, 0));
+-  lfd(double_scratch, MemOperand(sp, kDoubleSize));
+   addi(sp, sp, Operand(2 * kDoubleSize));
+   fsub(dst, dst, double_scratch);
++#endif  // V8_PPC_970
+ }
+ #endif
+ 
+@@ -2513,16 +2533,29 @@
+   beq(done);
+ #else
+   // fctiwz (every PowerPC FPU) instead of fctidz (64-bit FPU, absent on
+-  // G3/G4).  FPSCR[VXCVI] tells us whether the value fit int32; only take
+-  // the inline result when it did, otherwise fall through so the caller
+-  // invokes the DoubleToI stub, which implements the modulo-2^32
+-  // semantics.
+-  mtfsb0(VXCVI);  // clear the sticky invalid-conversion bit
++  // G3/G4).  Both saturate: a result whose high word is 0x7FFFFFFF or
++  // 0x80000000 may be out of range, and falls through so the caller invokes the
++  // DoubleToI stub, which implements the modulo-2^32 semantics for any input.
++  // FPSCR[VXCVI] would be exact, but reading it takes longer than converting.
++  DCHECK(result != r0);
++#ifdef V8_PPC_970
++  // The low word is already the value modulo 2^32 up to 2^63.
++  fctidz(double_scratch, double_input);
++  subi(sp, sp, Operand(kDoubleSize));
++  stfd(double_scratch, MemOperand(sp));
++  SeparateStoreAndLoad();
++  lwz(r0, MemOperand(sp, Register::kExponentOffset));
++  lwz(result, MemOperand(sp, Register::kMantissaOffset));
++  addi(sp, sp, Operand(kDoubleSize));
++  xoris(r0, r0, Operand(0x8000));
++#else
+   ConvertDoubleToInt32(double_input, result, double_scratch);
+-  mcrfs(cr7, VXCVI);
+-  bc(branch_offset(done), BF,
+-     Assembler::encode_crbit(cr7, static_cast<CRBit>(VXCVI % CRWIDTH)));
++  xoris(r0, result, Operand(0x8000));
+ #endif
++  addic(r0, r0, Operand(1));
++  cmplwi(r0, Operand(1), cr7);
++  bgt(done, cr7);
++#endif
+ }
+ 
+ namespace {
+@@ -3270,7 +3303,7 @@
+   stw(scratch, MemOperand(sp, 0));
+   LoadIntLiteral(scratch, litVal.ival[1]);
+   stw(scratch, MemOperand(sp, 4));
+-  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++  SeparateStoreAndLoad();
+   lfd(result, MemOperand(sp, 0));
+   addi(sp, sp, Operand(kDoubleSize));
+ #endif
+@@ -3287,7 +3320,7 @@
+   srawi(scratch, src, 31);
+   stw(scratch, MemOperand(sp, Register::kExponentOffset));
+   stw(src, MemOperand(sp, Register::kMantissaOffset));
+-  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++  SeparateStoreAndLoad();
+   lfd(dst, MemOperand(sp, 0));
+   addi(sp, sp, Operand(kDoubleSize));
+ #endif
+@@ -3304,7 +3337,7 @@
+   li(scratch, Operand::Zero());
+   stw(scratch, MemOperand(sp, Register::kExponentOffset));
+   stw(src, MemOperand(sp, Register::kMantissaOffset));
+-  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++  SeparateStoreAndLoad();
+   lfd(dst, MemOperand(sp, 0));
+   addi(sp, sp, Operand(kDoubleSize));
+ #endif
+@@ -3321,7 +3354,7 @@
+   subi(sp, sp, Operand(kDoubleSize));
+   stw(src_hi, MemOperand(sp, Register::kExponentOffset));
+   stw(src, MemOperand(sp, Register::kMantissaOffset));
+-  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++  SeparateStoreAndLoad();
+   lfd(dst, MemOperand(sp, 0));
+   addi(sp, sp, Operand(kDoubleSize));
+ #endif
+@@ -3348,7 +3381,7 @@
+   subi(sp, sp, Operand(kDoubleSize));
+   stfd(dst, MemOperand(sp));
+   stw(src, MemOperand(sp, Register::kMantissaOffset));
+-  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++  SeparateStoreAndLoad();
+   lfd(dst, MemOperand(sp));
+   addi(sp, sp, Operand(kDoubleSize));
+ #endif
+@@ -3364,7 +3397,7 @@
+   subi(sp, sp, Operand(kDoubleSize));
+   stfd(dst, MemOperand(sp));
+   stw(src, MemOperand(sp, Register::kExponentOffset));
+-  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++  SeparateStoreAndLoad();
+   lfd(dst, MemOperand(sp));
+   addi(sp, sp, Operand(kDoubleSize));
+ #endif
+@@ -3376,7 +3409,7 @@
+ #else
+   subi(sp, sp, Operand(kDoubleSize));
+   stfd(src, MemOperand(sp));
+-  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++  SeparateStoreAndLoad();
+   lwz(dst, MemOperand(sp, Register::kMantissaOffset));
+   addi(sp, sp, Operand(kDoubleSize));
+ #endif
+@@ -3389,7 +3422,7 @@
+ #else
+   subi(sp, sp, Operand(kDoubleSize));
+   stfd(src, MemOperand(sp));
+-  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++  SeparateStoreAndLoad();
+   lwz(dst, MemOperand(sp, Register::kExponentOffset));
+   addi(sp, sp, Operand(kDoubleSize));
+ #endif
+@@ -3405,7 +3438,7 @@
+ #else
+   subi(sp, sp, Operand(kDoubleSize));
+   stfd(src, MemOperand(sp));
+-  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++  SeparateStoreAndLoad();
+   lwz(dst_hi, MemOperand(sp, Register::kExponentOffset));
+   lwz(dst, MemOperand(sp, Register::kMantissaOffset));
+   addi(sp, sp, Operand(kDoubleSize));
+@@ -3421,7 +3454,7 @@
+ #else
+   subi(sp, sp, Operand(kFloatSize));
+   stw(src, MemOperand(sp, 0));
+-  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++  SeparateStoreAndLoad();
+   lfs(dst, MemOperand(sp, 0));
+   addi(sp, sp, Operand(kFloatSize));
+ #endif
+@@ -3435,7 +3468,7 @@
+ #else
+   subi(sp, sp, Operand(kFloatSize));
+   stfs(src, MemOperand(sp, 0));
+-  nop(GROUP_ENDING_NOP);  // LHS/RAW optimization
++  SeparateStoreAndLoad();
+   lwz(dst, MemOperand(sp, 0));
+   addi(sp, sp, Operand(kFloatSize));
+ #endif
+--- a/v8/src/codegen/ppc/macro-assembler-ppc.h
++++ b/v8/src/codegen/ppc/macro-assembler-ppc.h
+@@ -73,6 +73,10 @@
+   // a float, storing the result in |dst|
+   void ConvertUnsignedIntToFloat(Register src, DoubleRegister dst);
+ 
++  // Keeps a load from being dispatched in the same group as the store whose
++  // data it reads. Goes between the two.
++  void SeparateStoreAndLoad();
++
+ #if V8_TARGET_ARCH_PPC64
+   void ConvertInt64ToFloat(Register src, DoubleRegister double_dst);
+   void ConvertInt64ToDouble(Register src, DoubleRegister double_dst);
+@@ -80,7 +84,8 @@
+   void ConvertUnsignedInt64ToDouble(Register src, DoubleRegister double_dst);
+ #else
+   // Converts the (unsigned) integer in |src| to a double in |dst| without
+-  // fcfid, which belongs to the optional 64-bit FPU (absent on G3/G4).
++  // fcfid, which belongs to the optional 64-bit FPU (absent on G3/G4), unless
++  // V8_PPC_970 is defined.
+   // Clobbers r0 and kScratchDoubleReg.
+   void ConvertIntToDoubleNoFPU64(Register src, DoubleRegister dst,
+                                  bool src_is_unsigned);
+--- a/v8/src/compiler/backend/ppc/code-generator-ppc.cc
++++ b/v8/src/compiler/backend/ppc/code-generator-ppc.cc
+@@ -2015,27 +2015,13 @@
+     __ isel(i.OutputRegister(0), r0, i.OutputRegister(0), cr_bit);         \
+   }
+ #else
+-// No isel before POWER7: branch around the materialisation.
+-#define DOUBLE_TO_INT32(op)                                                \
+-  bool check_conversion = i.OutputCount() > 1;                             \
+-  CRegister cr = cr0;                                                      \
+-  FPSCRBit fps_bit = VXCVI;                                                \
+-  int cr_bit = v8::internal::Assembler::encode_crbit(                      \
+-      cr, static_cast<CRBit>(fps_bit % CRWIDTH));                          \
+-  __ mtfsb0(fps_bit); /* clear FPSCR:VXCVI bit */                          \
+-  __ op(kScratchDoubleReg, i.InputDoubleRegister(0));                      \
+-  __ MovDoubleLowToInt(i.OutputRegister(0), kScratchDoubleReg);            \
+-  __ mcrfs(cr, VXCVI); /* extract FPSCR field containing VXCVI into cr0 */ \
+-  if (check_conversion) {                                                  \
+-    __ li(i.OutputRegister(1), Operand::Zero());                           \
+-    __ bc(v8::internal::kInstrSize * 2, BT, cr_bit);                       \
+-    __ li(i.OutputRegister(1), Operand(1));                                \
+-  } else {                                                                 \
+-    __ mr(ip, i.OutputRegister(0));                                        \
+-    __ li(i.OutputRegister(0), Operand::Zero());                           \
+-    __ bc(v8::internal::kInstrSize * 2, BT, cr_bit);                       \
+-    __ mr(i.OutputRegister(0), ip);                                        \
+-  }
++// Saturates, like arm64: consumers check the range or the round trip, and only
++// PPC64 selects the variant with a success output. Going through FPSCR[VXCVI]
++// to return zero instead costs more than the conversion.
++#define DOUBLE_TO_INT32(op)                                     \
++  DCHECK_EQ(1, i.OutputCount());                                \
++  __ op(kScratchDoubleReg, i.InputDoubleRegister(0));           \
++  __ MovDoubleLowToInt(i.OutputRegister(0), kScratchDoubleReg);
+ #endif
+     case kPPC_DoubleToInt32: {
+       DOUBLE_TO_INT32(fctiwz)
