@@ -1,7 +1,7 @@
 # FlyWeb 1.15.2 para PowerPC: base, Mojo y red (bloque 3)
 
-**`base_unittests`, `mojo_unittests`, `net_unittests` y las dos pruebas de BoringSSL compilan y enlazan para PowerPC de 32 bits y Leopard (31-12-2026). Ninguna se ha ejecutado todavía en el G5:**
-que enlacen no dice que funcionen. `content_shell` es el bloque 5 y no se ha compilado.
+**`base_unittests`, `mojo_unittests`, `net_unittests` y las dos pruebas de BoringSSL compilan y enlazan para PowerPC de 32 bits y Leopard (31-12-2026).** Que enlacen no dice que
+funcionen: lo que ha pasado en el G5 está en «Resultados en el G5». `content_shell` es el bloque 5 y no se ha compilado.
 
 ## Qué hay
 
@@ -9,7 +9,7 @@ que enlacen no dice que funcionen. `content_shell` es el bloque 5 y no se ha com
 |---|---|
 | `aplicar.py <src>` | Cambia 18 ficheros del árbol (17 de compilación y cabeceras, y `icu_util.cc`) y añade `v8/tools/run_ppc.py`. Se puede repetir |
 | `parches/` y `parches.py` | Los cambios de código, un parche por tema. `parches.py pon <src>` los aplica; `saca` los rehace desde un árbol cambiado y comprueba que coinciden |
-| `leopard/` | Lo que a Leopard le falta: cabeceras, `libleopard.a` y sus dos pruebas (`pruebas.sh`) |
+| `leopard/` | Lo que a Leopard le falta: cabeceras, `libleopard.a` y sus dos pruebas (`pruebas.sh`). Al cambiar la capa, `reenlaza.sh`: ninja no se entera |
 | `args.gn` y `gn.sh <src> <out>` | Construyen la capa de Leopard y preparan la carpeta de salida |
 | `compilar.sh <src> <out> <registro> <objetivos>` | Compila con `nice 19` y `-j 24`. No arranca si hay otra compilación o menos de 320 GiB libres; para si baja de ahí o si la salida pasa de 40 GB |
 | `lote.sh` | Empaqueta una prueba con sus datos y un `todo.sh` para el G5. La parte en trozos: si se corta, sigue por el que falte |
@@ -24,7 +24,7 @@ Orden: montar el árbol, `aplicar.py`, `parches.py pon`, `gn.sh`, `compilar.sh`.
 ## La capa de Leopard
 
 Chromium 116 pide macOS 10.13. Lo que se puede imitar está en `leopard/`; lo que no, va en los parches con `#if defined(FLYWEB_LEOPARD)`, que solo define el envoltorio.
-Los parches de orden de bytes y unos pocos de `base/` (errores que clang 23 sí ve) no llevan esa condición. En Intel deberían dar lo mismo, pero no se ha compilado Intel con ellos.
+Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/` no llevan condición: ver «Intel con los parches».
 
 - **Avisos del núcleo:** `kevent64`, `dispatch` y los puertos se montan sobre `kqueue` y `mach_msg`. **Leopard 10.5.8 declara `EVFILT_MACHPORT`, pero contesta siempre ENOTSUP** (medido
   por codeG5). Los puertos se esperan con `mach_msg` sobre un conjunto (`puertos.c`); si hay también descriptores o relojes, un hilo despierta a `kevent` por un tubo.
@@ -41,10 +41,37 @@ Los parches de orden de bytes y unos pocos de `base/` (errores que clang 23 sí 
   `brave` nadie cambia ese puerto.
 - **Se queda sin función, porque 10.5 no la tiene:** aviso de calor, perfilador por muestreo, guardas de descriptores UDP y exclusión de copias de seguridad por atributo.
 
-## Pruebas de Mojo que faltan
+## Resultados en el G5
 
-`mojo_unittests` va sin la variante de Blink de las pruebas de *bindings* (`pickle_unittest.cc` y `struct_traits_unittest.cc`): arrastraban Skia, WebRTC y `media/`.
-Vuelven con el bloque 5.
+| Prueba | Pasa | Falla | Sin ejecutar |
+|---|---|---|---|
+| Capa de Leopard (`prueba`) | 11 bloques de 11, 41 pasadas | 0 | |
+| C++ junto al del sistema (`prueba-cxx`) | Sí (`g5b3f-1`) | 0 | |
+| BoringSSL (`crypto` y `ssl`) | | | Todo. `g5b3c-2` se cayó al arrancar (enlace) y `g5b3f-2`, antes de la primera prueba (faltaba un método de `NSBundle`). Corregido; por repetir en `g5b3g-2`. Con el método añadido por fuera, `ASN1Test`, `Ed25519Test` y `DigestTest` dieron 49 de 49 |
+| `base_unittests`, `mojo_unittests`, `net_unittests` | | | Todo |
+
+## Pruebas que se saltan a propósito
+
+No cuentan como aprobadas ni como fallos. La lista es la de nuestros cambios; las que Chromium ya quita en procesadores que no conoce no están contadas.
+
+| Prueba | Por qué |
+|---|---|
+| `mojo_unittests`: `pickle_unittest.cc` y `struct_traits_unittest.cc`, variante de Blink | Arrastran Skia, WebRTC y `media/`. Vuelven con el bloque 5 |
+| `base`: `ThermalStateObserverMac`, las 2 | Leopard no avisa del calor |
+| `base`: `AllocatorInterceptionTest.ShimNewMallocZones` | Aquí no se interviene `malloc` |
+| `base`: `FlatMap.IncompleteType` | El `vector` de libstdc++ pide ahí el tipo completo |
+| `base`: dos de `MessagePumpMacTest`, con ventana | No se saltan: van aparte, en el lote 6 |
+
+## Intel con los parches
+
+Compilado el 31-12-2026 en una salida aparte del árbol con los parches (`out/Intel`, 3.680 pasos, sin errores). El árbol de Intel no se ha tocado.
+
+- **BoringSSL pasa entera en Intel:** 1.352 pruebas de `crypto` (y 4 que vienen desactivadas de origen) y todas las de `ssl`.
+- **Orden de bytes, leído cambio por cambio:** en little-endian cada uno es lo mismo que había, un `memcpy` o una función que devuelve su argumento. En QUIC, `ByteSwap`
+  da la vuelta siempre, pero sustituye a `HostToNet32`, que en Intel hace justo eso. Perfetto y QUIC están leídos, no probados con sus propias pruebas.
+- **Sin condición, también llegan a Intel:** `expected.h` (comparaciones ambiguas), `id_map.h` y `quic_interval_deque.h` (nombres mal escritos en código que no se usaba),
+  el contador de `trust_store_mac.cc` (ahora `std::atomic`), `task_power_info` puesto a cero, el valor `kPowerPC` y cabeceras que faltaban. Ninguno busca cambiar lo que hace.
+- **Sin compilar en Intel:** los de `net/`, QUIC, Mojo y `chrome/`, porque BoringSSL no los arrastra.
 
 ## Orden de los bytes
 
@@ -126,3 +153,6 @@ las páginas internas probablemente espera el bajo. Entre C++ y C++ no afecta.
 
 **Lo peligroso es lo que no para:** código que lee números tal cual de memoria. Mojo, IPC y la caché de red hablan solo con el mismo equipo. Faltan los `.pak`, IndexedDB, `serialized_script_value.cc`
 y el C++ de Blink que lee *typed arrays* (WebGL, audio, canvas), que en el G5 van en little-endian.
+
+**Memoria que se pierde en los hilos:** Leopard no crea un `NSAutoreleasePool` en los hilos que no lo tienen; los sistemas modernos, sí. En el G5 se ve un aviso o dos por
+proceso («just leaking»). En las pruebas da igual; en `content_shell` hay que mirar cuánto crece.

@@ -15,6 +15,10 @@
 @implementation NSBundle (FlyWebLeopard)
 - (NSURL*)bundleURL { return [NSURL fileURLWithPath:[self bundlePath] isDirectory:YES]; }
 + (NSBundle*)bundleWithURL:(NSURL*)u { return [self bundleWithPath:[u path]]; }
+- (NSURL*)URLForResource:(NSString*)n withExtension:(NSString*)x {
+  NSString* p = [self pathForResource:n ofType:x];
+  return p ? [NSURL fileURLWithPath:p] : nil;
+}
 @end
 
 @implementation NSThread (FlyWebLeopard)
