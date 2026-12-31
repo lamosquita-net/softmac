@@ -1,0 +1,21 @@
+Ámbito: GCC con libstdc++ en Darwin. Es el 0003 del port, rehecho para el abseil de Chromium 116.
+
+El original no entra: el abseil de la 116 (049aa40e) todavía nombra __ASYLO__ en la
+condición de ABSL_HAVE_TLS. El efecto es el mismo: depende del compilador y de la
+biblioteca, no del sistema. El segundo trozo del original (los tipos de C++17 de Apple,
+solo con libc++) no hace falta: el abseil de la 116 ya lo trae así.
+Autor del cambio original: barracuda156 (powerpc-ports).
+
+diff --git a/third_party/abseil-cpp/absl/base/config.h b/third_party/abseil-cpp/absl/base/config.h
+--- a/third_party/abseil-cpp/absl/base/config.h
++++ b/third_party/abseil-cpp/absl/base/config.h
+@@ -229,8 +229,7 @@
+ // compiled against libstdc++ with _GLIBCXX_HAVE_TLS defined.
+ #ifdef ABSL_HAVE_TLS
+ #error ABSL_HAVE_TLS cannot be directly set
+-#elif (defined(__linux__) || defined(__ASYLO__)) && \
+-    (defined(__clang__) || defined(_GLIBCXX_HAVE_TLS))
++#elif defined(__clang__) || defined(_GLIBCXX_HAVE_TLS)
+ #define ABSL_HAVE_TLS 1
+ #endif
+ 
