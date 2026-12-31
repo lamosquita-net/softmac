@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlyFUSE: discos de Windows y de Linux en tu Mac</title>
+<meta name="description" content="Lee y escribe discos NTFS, ext2, ext3 y ext4 desde el Finder, y formatéalos con la Utilidad de Discos. Para macOS Mojave o posterior.">
+<link rel="icon" href="../favicon.ico">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<style>
+:root { color-scheme: light dark; --papel: #fffdf8; --tinta: #1b1813; --suave: #6a6256; --raya: #e4dccd; --naranja: #ffad2b; --enlace: #8a4b00; --ficha: #fff; }
+@media (prefers-color-scheme: dark) { :root { --papel: #191713; --tinta: #f3ede2; --suave: #aba191; --raya: #3a352c; --enlace: #ffbe57; --ficha: #fbf6ea; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--papel); color: var(--tinta); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+.ancho { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
+h1, h2 { font-family: Didot, "Bodoni 72", "Bodoni MT", Georgia, serif; font-weight: 400; line-height: 1.1; margin: 0; }
+p { margin: 0 0 14px; }
+a { color: var(--enlace); }
+a:focus-visible { outline: 3px solid var(--naranja); outline-offset: 3px; }
+.icono { display: block; background: var(--ficha); border-radius: 22%; padding: 8px; }
+footer { border-top: 1px solid var(--raya); margin-top: 56px; padding: 22px 0 40px; font-size: 14px; color: var(--suave); }
+footer p { margin: 0 0 6px; }
+header { padding: 48px 0 40px; }
+.marca { display: flex; align-items: center; gap: 24px; margin-bottom: 22px; }
+.marca .icono { width: 112px; height: 112px; flex: none; }
+h1 { font-size: 76px; }
+.version { display: inline-block; font: 600 14px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--naranja); color: #1b1813; border-radius: 4px; padding: 6px 9px; margin-top: 8px; }
+.lema { font-size: 22px; line-height: 1.4; max-width: 34em; margin-bottom: 24px; }
+.boton { display: inline-block; background: var(--naranja); color: #1b1813; text-decoration: none; font-weight: 600; font-size: 18px; padding: 14px 24px; border-radius: 8px; }
+.boton:hover { background: #ffc05c; }
+.bajo { font-size: 15px; color: var(--suave); margin: 12px 0 0; }
+figure { margin: 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--raya); border-radius: 8px; background: #fff; }
+section { margin-top: 64px; }
+h2 { font-size: 38px; margin-bottom: 14px; }
+section > p, section > ul, section > ol { max-width: 40em; }
+section figure { margin-top: 24px; }
+.mas { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; margin: 22px 0 0; }
+.mas div { border-top: 1px solid var(--raya); padding: 16px 0 18px; }
+dt { font-weight: 600; }
+dd { margin: 4px 0 0; color: var(--suave); }
+li { margin-bottom: 8px; }
+ul, ol { padding-left: 1.3em; margin: 0 0 14px; }
+code { font: 13px/1.5 Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  header { padding: 28px 0 32px; }
+  .marca { gap: 16px; }
+  .marca .icono { width: 84px; height: 84px; padding: 6px; }
+  h1 { font-size: 50px; }
+  h2 { font-size: 31px; }
+  .lema { font-size: 19px; }
+  .boton { display: block; text-align: center; }
+  .mas { grid-template-columns: 1fr; }
+  section { margin-top: 48px; }
+}
+</style>
+</head>
+<body>
+<div class="ancho">
+<header>
+<div class="marca">
+<img class="icono" src="icono.png" width="112" height="112" alt="">
+<div><h1>FlyFUSE</h1><span class="version">1.0</span></div>
+</div>
+<p class="lema">Lee y escribe discos de Windows (NTFS) y de Linux (ext2, ext3 y ext4) en tu Mac. Conectas el disco y sale en el Finder, como cualquier otro.</p>
+<a class="boton" href="descargas/FlyFUSE-1.0.dmg">Descargar FlyFUSE 1.0 (5 MB)</a>
+<p class="bajo">Para macOS Mojave (10.14) o posterior. Firmado y comprobado por Apple. <strong>En los Mac con procesador de Apple (M1 y posteriores) debería funcionar, pero todavía no lo hemos probado.</strong></p>
+</header>
+
+<main>
+<section>
+<h2>Desde el Finder</h2>
+<p>Copia, abre, cambia de nombre y borra en discos NTFS y ext como en los del Mac. Los nombres con acentos y eñes se guardan bien, y las tipografías y otros archivos antiguos de Mac conservan sus datos.</p>
+</section>
+
+<section>
+<h2>Desde la Utilidad de Discos</h2>
+<p>Al borrar un disco puedes elegir «NTFS (FlyFUSE)», «ext2», «ext3» o «ext4». El botón Primera Ayuda verifica y repara.</p>
+</section>
+
+<section>
+<h2>Y además</h2>
+<dl class="mas">
+<div><dt>Solo lo que uses</dt><dd>Al instalar eliges los formatos. Luego activas o desactivas cada uno en los ajustes del sistema.</dd></div>
+<div><dt>Sin extensiones del núcleo</dt><dd>No hay que rebajar la seguridad del Mac ni instalar macFUSE.</dd></div>
+<div><dt>Si se quita el disco de golpe</dt><dd>Lo que se estaba copiando se puede perder. Al volver a conectarlo, FlyFUSE lo repara antes de abrirlo. En NTFS lo hemos probado quitando un USB de verdad; en ext, simulando el corte con imágenes de disco.</dd></div>
+<div><dt>Windows hibernado</dt><dd>Si Windows dejó el disco a medias, se abre solo para leer, para no estropearlo.</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>Instalar</h2>
+<ol>
+<li>Cierra la Utilidad de Discos, abre el DMG y después <code>FlyFUSE-1.0.pkg</code>.</li>
+<li>Los formatos quedan desactivados. Actívalos en Preferencias (o Ajustes) del Sistema, en FlyFUSE.</li>
+<li>Opcional, en macOS 15.4 o posterior: activa «FlyFUSE NTFS» y «FlyFUSE ext» en Ajustes del Sistema → General → Ítems de inicio y extensiones → Extensiones del sistema de archivos. Va por usuario; sin activarlos, los discos también se abren y se escriben.</li>
+<li>Conecta el disco.</li>
+</ol>
+<p>Los ajustes y los discos abiertos valen para todos los usuarios del Mac: lo que conecta uno lo pueden leer, cambiar y borrar los demás.</p>
+<p>Si los formatos no salen en la Utilidad de Discos, reinicia el Mac.</p>
+</section>
+
+<section>
+<h2>Expulsar</h2>
+<p>Como cualquier disco: arrástralo a la Papelera o pulsa el botón de expulsar en el Finder, y espera a que desaparezca antes de quitarlo.</p>
+</section>
+
+<section>
+<h2>Antes de usarlo</h2>
+<ul>
+<li>Ten siempre copia de lo que haya en tus discos, y expúlsalos antes de quitarlos.</li>
+<li>Probado en Mojave y en macOS 15 Sequoia, con Intel y discos USB, y en macOS 12 Monterey, instalado desde cero. En Sequoia, ext se ha probado con imágenes de disco, y la 1.0 se ha instalado sobre la 0.4.12. <strong>Sin probar en los procesadores de Apple ni en macOS 10.15, 11, 13, 14 y 26.</strong></li>
+<li><strong>También sin probar:</strong> la versión final de ext con los módulos de macOS 15.4 o posterior, el desinstalador completo, el aviso del instalador si hay un disco abierto y el uso con dos cuentas reales (solo simulado).</li>
+<li>No abre discos cifrados con BitLocker ni LUKS.</li>
+<li>Funciona en Macs que también tienen Paragon instalado. Si usas otro programa para NTFS o ext, deja activado solo uno para cada formato.</li>
+</ul>
+</section>
+
+<section>
+<h2>Desinstalar</h2>
+<p>Expulsa los discos, escribe esto en Terminal y reinicia. Pide tu contraseña y lo lleva todo a la Papelera:</p>
+<p><code>sudo sh /Library/PreferencePanes/FlyFUSE.prefPane/Contents/Resources/desinstalar.sh</code></p>
+</section>
+
+<section>
+<h2>Descarga</h2>
+<p><a class="boton" href="descargas/FlyFUSE-1.0.dmg">Descargar FlyFUSE 1.0 (5 MB)</a></p>
+<p class="bajo">SHA-256: <code>352852468166f0ba84c666251cebfb83c6f0b50eaa859188eb64a8f874c9ee4d</code></p>
+<p class="bajo">También en <a href="https://github.com/lamosquita-net/softmac/releases/tag/flyfusemac-1.0">GitHub</a>, con las notas de la versión. <a href="https://github.com/lamosquita-net/softmac/tree/main/FlyFUSE">Código fuente</a>, con licencia GPL 2 o posterior.</p>
+<p class="bajo">¿Tienes un Power Mac? Hay <a href="https://ppc.lamosquita.net/">otro FlyFUSE para Leopard</a>.</p>
+</section>
+
+<section>
+<h2>Créditos</h2>
+<ul>
+<li>FlyFUSE es software libre, con licencia GPL 2 o posterior. El <a href="https://github.com/lamosquita-net/softmac/tree/main/FlyFUSE">código fuente</a> incluye nuestros cambios en los programas de otros.</li>
+<li>NTFS: <a href="https://github.com/tuxera/ntfs-3g">ntfs-3g</a>, de Tuxera y otros autores (GPL 2 o posterior).</li>
+<li>ext2, ext3 y ext4: motor propio, con el cálculo de nombres de FreeBSD y <a href="https://github.com/gkostka/lwext4">lwext4</a> (BSD). Para formatear y reparar, <a href="https://e2fsprogs.sourceforge.net">e2fsprogs</a>, de Theodore Ts’o y otros (GPL 2 y otras licencias libres).</li>
+</ul>
+</section>
+</main>
+
+<footer>
+<p>Windows, NTFS, macFUSE y Paragon son marcas de sus dueños; FlyFUSE no tiene relación con ellos.</p>
+<p>Contamos las descargas. Como cualquier servidor, este guarda por seguridad un registro de accesos con la IP, la fecha y el navegador; con él sabemos si una misma IP descarga varias veces. No usamos cookies, no pedimos nombres, no hacemos perfiles ni cruzamos datos, y no publicamos IP.</p>
+<p><a href="https://flyweb.lamosquita.net/cifras.html#tabla-software">Las cifras, sin IP, están aquí</a>.</p>
+<p>Esta página no carga nada de otros sitios.</p>
+<p><a href="../">lamosquita soft</a></p>
+</footer>
+</div>
+</body>
+</html>

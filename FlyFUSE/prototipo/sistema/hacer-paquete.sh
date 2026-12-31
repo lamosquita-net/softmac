@@ -1,0 +1,23 @@
+#!/bin/zsh -f
+# FlyFUSE: hace build/FlyFUSE-<versión>.pkg, universal y desde macOS 10.14, No instala nada. (GPL 2 o posterior)
+# Lleva el panel (siempre) y, con una casilla cada uno, NTFS y ext. Con FLYFUSE_APP=<FlyFUSE.app ya firmada> lleva también los módulos FSKit, que solo se instalan en macOS 15.4 o posterior.
+# Sin más, no se firma. Con FLYFUSE_FIRMA y FLYFUSE_FIRMA_PKG (huellas Developer ID Application e Installer) se firma todo con sello de tiempo, listo para notarizar.
+# Si hay build/e2fs/{mke2fs,e2fsck} nuestros, ext también formatea y repara; si no, solo reconoce y monta.
+set -e; V=${1:-0.4}; cd "${0:h}/.."; R=$PWD; B=$R/../build; T=$(mktemp -d "$B/paquete.XXXXXX"); BASE=(-mmacosx-version-min=10.14 -std=gnu11 -O2 -w -I$R/nucleo -I$R/comun)
+for a in x86_64 arm64; do N=$B/ntfs-$a; o=$T/$a; mkdir -p $o; NT=(-DHAVE_CONFIG_H -I$N -I$N/include/ntfs-3g); L=($N/libntfs-3g/.libs/libntfs-3g.a -framework CoreFoundation); G=(-DAHEAD=12 -DGROUP=4)
+ clang -arch $a $BASE $NT sistema/flyfuse.c nucleo/motor_ntfs.c $L -o $o/flyfuse_ntfs.util; clang -arch $a $BASE -DFLYEXT sistema/flyfuse.c -o $o/flyfuse_ext.util
+ clang -arch $a $BASE $NT $G nfs/flynfs.c comun/flyio.c nucleo/motor_ntfs.c $L -framework DiskArbitration -o $o/flynfs-ntfs; clang -arch $a $BASE $G nfs/flynfs.c comun/flyio.c nucleo/motor_ext.c nucleo/ext4_hash.c -framework CoreFoundation -framework DiskArbitration -o $o/flynfs-ext
+ clang -arch $a -mmacosx-version-min=10.14 -fobjc-arc -O2 -w -bundle panel/FlyFUSEPanel.m -framework Cocoa -framework PreferencePanes -o $o/panel; 
+ for t in mkntfs ntfsfix ntfsresize ntfslabel; do O=($N/ntfsprogs/$t.o $N/ntfsprogs/utils.o); [ $t = mkntfs ] && O=($N/ntfsprogs/mkntfs-*.o); clang -arch $a $BASE $NT $G ntfs-3g-arreglos/unix_io_mkntfs.c comun/flyio.c $O $L -o $o/$t; done; done      # las herramientas de NTFS van por /dev/rdiskN
+firma(){ if [ -n "$FLYFUSE_FIRMA" ]; then codesign -f --timestamp --options runtime -i net.lamosquita.flyfuse.${2:-${1:t}} -s $FLYFUSE_FIRMA $1; else codesign -s - -f $1 2>/dev/null; fi; }      # sin certificado, firma vacía («ad hoc»)
+u(){ lipo -create $T/x86_64/$1 $T/arm64/$1 -output $2; strip -S $2 2>/dev/null; firma $2 $1; }
+for x in ntfs ext; do c=$T/$x/Library/Filesystems/flyfuse_$x.fs/Contents; r=$c/Resources; mkdir -p $r; u flyfuse_$x.util $r/flyfuse_$x.util; u flynfs-$x $r/flynfs; cp recursos/FlyFUSE.icns $r/; for t in newfs fsck mount; do ln -s flyfuse_$x.util $r/${t}_flyfuse_$x; done; done
+for t in mkntfs ntfsfix ntfsresize ntfslabel; do u $t $T/ntfs/Library/Filesystems/flyfuse_ntfs.fs/Contents/Resources/$t; done
+sin=sin; if [ -x $B/e2fs/mke2fs -a -x $B/e2fs/e2fsck ]; then sin=; r=$T/ext/Library/Filesystems/flyfuse_ext.fs/Contents/Resources; cp $B/e2fs/{mke2fs,e2fsck,NOTICE.txt} $r/; firma $r/mke2fs; firma $r/e2fsck; fi
+python3 -I sistema/plist.py ntfs $V > $T/ntfs/Library/Filesystems/flyfuse_ntfs.fs/Contents/Info.plist; python3 -I sistema/plist.py ext $V $sin > $T/ext/Library/Filesystems/flyfuse_ext.fs/Contents/Info.plist
+P=$T/panel/Library/PreferencePanes/FlyFUSE.prefPane/Contents; mkdir -p $P/MacOS $P/Resources; u panel $P/MacOS/FlyFUSE; cp recursos/FlyFUSE.icns $P/Resources/FlyFUSE.icns; cp sistema/desinstalar.sh $P/Resources/; chmod 755 $P/Resources/desinstalar.sh; cp recursos/LICENCIA.txt $P/Resources/; sed "s/@V@/$V/g" panel/Info.plist > $P/Info.plist; firma ${P:h} panel
+mkdir -p $T/guiones; cp sistema/{preinstall,postinstall} $T/guiones/; chmod 755 $T/guiones/*
+LISTA=(panel ntfs ext); D=sistema/distribucion.xml; if [ -n "$FLYFUSE_APP" ]; then codesign --verify --deep --strict "$FLYFUSE_APP"; mkdir -p $T/app/Applications; ditto "$FLYFUSE_APP" $T/app/Applications/FlyFUSE.app; LISTA+=(app); fi
+for x in $LISTA; do g=(); [ $x = panel ] && g=(--scripts $T/guiones); [ $x = app ] || chmod -R go-w $T/$x; pkgbuild --analyze --root $T/$x $T/$x.plist >/dev/null; plutil -replace 0.BundleIsRelocatable -bool NO $T/$x.plist 2>/dev/null || true
+ pkgbuild --root $T/$x --component-plist $T/$x.plist --identifier net.lamosquita.flyfuse.pkg.$x --version $V --ownership recommended --install-location / $g $T/$x.pkg >/dev/null; done
+sed "s/@V@/$V/g" $D > $T/d.xml; [ -n "$FLYFUSE_APP" ] || sed -i "" "/APP-FSKIT/d" $T/d.xml; mkdir -p $T/res; cp sistema/leeme.html $T/res/; swift recursos/fondo.swift recursos/FlyFUSE-512.png $T/res/fondo.png; productbuild ${FLYFUSE_FIRMA_PKG:+--sign} ${FLYFUSE_FIRMA_PKG:+$FLYFUSE_FIRMA_PKG} ${FLYFUSE_FIRMA_PKG:+--timestamp} --distribution $T/d.xml --resources $T/res --package-path $T $B/FlyFUSE-$V.pkg >/dev/null; echo "$B/FlyFUSE-$V.pkg ${sin:+(ext sin formatear ni reparar)}"

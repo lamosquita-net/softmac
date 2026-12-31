@@ -1,0 +1,5 @@
+# re.sh: montar y expulsar sin pausa 15 veces; y velocidad: 600 ficheros de 8 KB + 100 MB
+X=$1; I=$2; V=$3; T=$4; R=$PWD/$V/flyfuse_$X.fs/Contents/Resources; P=$PWD/pre-$T; mkdir -p $P; O=; [ $X = ext ] && O=-4; D=$(hdiutil attach -nomount $I | awk '{print $1;exit}'); $R/newfs_flyfuse_$X $O -v p $D >/dev/null 2>&1; b=0
+t0=$(perl -MTime::HiRes=time -e 'print time'); $R/mount_flyfuse_$X $D $P; mkdir $P/m; for i in $(seq 1 600); do head -c 8192 /dev/zero > $P/m/$i; done; t1=$(perl -MTime::HiRes=time -e 'print time'); dd if=/dev/zero of=$P/g bs=1m count=100 2>/dev/null; ./expulsa finder $P >/dev/null; t2=$(perl -MTime::HiRes=time -e 'print time')
+[ $V = fs41 ] && { for i in $(seq 1 15); do $R/mount_flyfuse_$X $D $P 2>/dev/null; [ -f $P/g ] && b=$((b+1)); ./expulsa finder $P >/dev/null; done; }
+$R/fsck_flyfuse_$X -n $D >/dev/null 2>&1; echo "$V $X: 600 pequeños $(perl -e "printf '%.1f',$t1-$t0") s; 100 MB y expulsar $(perl -e "printf '%.1f',$t2-$t1") s; remontajes $b/15; revisión $?"; hdiutil detach $D >/dev/null

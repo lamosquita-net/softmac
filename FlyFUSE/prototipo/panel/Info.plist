@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>es</string><key>CFBundleExecutable</key><string>FlyFUSE</string>
+<key>CFBundleIdentifier</key><string>net.lamosquita.flyfuse.panel</string><key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleName</key><string>FlyFUSE</string><key>CFBundlePackageType</key><string>BNDL</string>
+<key>CFBundleShortVersionString</key><string>@V@</string><key>CFBundleVersion</key><string>@V@</string><key>LSMinimumSystemVersion</key><string>10.14</string>
+<key>NSPrincipalClass</key><string>FlyFUSEPanel</string><key>NSPrefPaneIconFile</key><string>FlyFUSE.icns</string><key>NSPrefPaneIconLabel</key><string>FlyFUSE</string>
+</dict></plist>

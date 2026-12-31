@@ -1,9 +1,10 @@
 #!/bin/bash
+echo "Guion cerrado: crea y borra imágenes de varios GB. Usar fskit/velocidad01.sh."; exit 2
 # Prueba repetible de velocidad. Solo imágenes propias. Uso: velocidad.sh [MB] ; cada lectura usa un clon nuevo (sin caché).
-cd "$(dirname "$0")"; . ./montar.sh; MB=${1:-1024}; FASE=${2:-todo}; N=$B/ntfs-x86_64/ntfsprogs; cd "$T"; R="$T/resultados.tsv"; : > "$R"
+cd "$(dirname "$0")"; . ./montar.sh; MB=${1:-1024}; FASE=${2:-todo}; N=$B/ntfs-x86_64/ntfsprogs; cd "$B"; R="$B/resultados.tsv"; : > "$R"
 trap 'cd /; umount -f "$MP" 2>/dev/null; kill $SRV 2>/dev/null; [ -n "$D" ] && hdiutil detach -quiet $D' EXIT
 ahora(){ perl -MTime::HiRes=time -e 'printf "%.4f",time'; }
-mide(){ local n="$1" c="$2" u="$3" a b; a=$(ahora); eval "$c" >/dev/null 2>"$T/err" || { echo "FALLO $n"; head -2 "$T/err"; }; b=$(ahora); perl -e 'printf "%-46s %9.1f %s\n",$ARGV[0],$ARGV[3]/($ARGV[2]-$ARGV[1]),$ARGV[4]' "$n" $a $b $u "$4" | tee -a "$R"; }
+mide(){ local n="$1" c="$2" u="$3" a b; a=$(ahora); eval "$c" >/dev/null 2>"$B/err" || { echo "FALLO $n"; head -2 "$B/err"; }; b=$(ahora); perl -e 'printf "%-46s %9.1f %s\n",$ARGV[0],$ARGV[3]/($ARGV[2]-$ARGV[1]),$ARGV[4]' "$n" $a $b $u "$4" | tee -a "$R"; }
 M=$(perl -e "print $MB*1.048576")
 if [ $FASE != leer ]; then
 mkfile -n 6g vel.img; "$N/mkntfs" -F -Q -L VEL vel.img >/dev/null 2>&1

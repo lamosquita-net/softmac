@@ -1,8 +1,8 @@
 #!/bin/bash
 # Batería de la 0.1 sobre una imagen NTFS nueva: escribe por el montaje, desmonta, revisa y vuelve a leer.
-cd "$(dirname "$0")"; . ./montar.sh; N=$B/ntfs-x86_64/ntfsprogs; IMG=$T/func.img; W=$T/origen; ok=0; mal=0
+cd "$(dirname "$0")"; . ./montar.sh; N=$B/ntfs-x86_64/ntfsprogs; IMG=${IMG:-$B/func.img}; W=$B/origen; ok=0; mal=0
 c(){ if ( eval "$2" ); then ok=$((ok+1)); else mal=$((mal+1)); echo "MAL: $1"; fi; }
-mkfile -n 256m "$IMG"; "$N/mkntfs" -F -Q -L FUNC "$IMG" >/dev/null 2>&1; mkdir -p "$W"; head -c 20000000 /dev/urandom > "$W/g"; 
+libre "$IMG"; mkfile -n 256m "$IMG"; "$N/mkntfs" -F -Q -L FUNC "$IMG" >/dev/null 2>&1; mkdir -p "$W"; head -c 20000000 /dev/urandom > "$W/g"; 
 montar "$IMG" -w || exit 1; trap 'umount -f "$MP" 2>/dev/null; kill $SRV 2>/dev/null' EXIT
 c "copiar 20 MB" 'cp "$W/g" "$MP/g" && cmp "$W/g" "$MP/g"'
 c "carpeta con eñe" 'mkdir "$MP/Año ñandú" && [ -d "$MP/Año ñandú" ]'
@@ -17,24 +17,26 @@ c "truncar" 'truncate -s 1000 "$MP/g" && [ $(stat -f %z "$MP/g") -eq 1000 ]'
 c "ampliar con hueco a ceros" 'truncate -s 5000000 "$MP/g"; [ $(tail -c 4999000 "$MP/g" | tr -d "\0" | wc -c) -eq 0 ]'
 c "carpeta llena no se borra" '! rmdir "$MP/Año ñandú" 2>/dev/null && [ -f "$MP/Año ñandú/corto" ]'
 c "disco lleno avisa" '! dd if=/dev/zero of="$MP/lleno" bs=1m count=400 2>/dev/null; rm -f "$MP/lleno"; echo x > "$MP/tras" && [ "$(cat "$MP/tras")" = x ]'
-( cd "$MP" && find . -type f ! -name '._*' -exec md5 -r {} + | sort -k2 ) > "$T/s1"
+c "fechas con cp -p, ficheros y carpetas" 'mkdir "$W/f$$"; echo z>"$W/f$$/viejo"; touch -t 200109090346.40 "$W/f$$/viejo" "$W/f$$"; cp -Rp "$W/f$$" "$MP/fechas" && [ $(stat -f %m "$MP/fechas/viejo") -eq $(stat -f %m "$W/f$$/viejo") ] && [ $(stat -f %m "$MP/fechas") -eq $(stat -f %m "$W/f$$") ]'
+( cd "$MP" && find . -type f ! -name '._*' -exec md5 -r {} + | sort -k2 ) > "$B/s1"
 desmontar; trap - EXIT
 c "ntfsfix -n limpio" '"$N/ntfsfix" -n "$IMG" >/dev/null 2>&1'
-montar "$IMG"; ( cd "$MP" && find . -type f ! -name '._*' -exec md5 -r {} + | sort -k2 ) > "$T/s2"
-c "mismas sumas tras remontar" 'cmp "$T/s1" "$T/s2" && [ $(wc -l < "$T/s1") -gt 150 ]'
+montar "$IMG"; ( cd "$MP" && find . -type f ! -name '._*' -exec md5 -r {} + | sort -k2 ) > "$B/s2"
+c "mismas sumas tras remontar" 'cmp "$B/s1" "$B/s2" && [ $(wc -l < "$B/s1") -gt 150 ]'
 c "solo lectura rechaza" '! touch "$MP/no" 2>/dev/null'
 desmontar >/dev/null 2>&1
-for x in 512 4096; do "$B/disco" "$IMG" $x 2>/dev/null | sort -k2 > "$T/s3"; c "disco por funciones, sector $x, en páginas de 50" 'cmp "$T/s2" "$T/s3"'; done
+for x in 512 4096; do "$B/disco" "$IMG" $x 2>/dev/null | sort -k2 > "$B/s3"; c "disco por funciones, sector $x, en páginas de 50" 'cmp "$B/s2" "$B/s3"'; done
 # disco sucio e hibernado: no debe abrirse para escribir
-cp -c "$IMG" "$T/sucio.img"; python3 -I - "$T/sucio.img" <<'P'
+cp -c "$IMG" "$B/sucio.img"; python3 -I - "$B/sucio.img" <<'P'
 import sys,struct
 f=open(sys.argv[1],'r+b'); b=f.read(512); cl=struct.unpack('<H',b[11:13])[0]*b[13]; m=struct.unpack('<Q',b[48:56])[0]*cl
 f.seek(m+3*1024); r=bytearray(f.read(1024)); o=struct.unpack('<H',r[20:22])[0]
 while struct.unpack('<I',r[o:o+4])[0]!=0xffffffff:
     t,l=struct.unpack('<II',r[o:o+8])
     if t==0x70:
-        c=o+struct.unpack('<H',r[o+20:o+22])[0]; r[c+10]|=1; f.seek(m+3*1024); f.write(r); print('marcado sucio'); break
+        c=o+struct.unpack('<H',r[o+20:o+22])[0]; r[c+10]|=1; e=struct.unpack('<Q',b[56:64])[0]*cl; [(f.seek(q+3*1024),f.write(r)) for q in (m,e)]; print('marcado sucio'); break   # la tabla y su copia
     o+=l
 P
-c "sucio: no escribe" '! "$B/flynfs" "$T/sucio.img" -w </dev/null >/dev/null 2>"$T/e"; grep -q "no se abre" "$T/e"'
+c "sucio: no escribe" '! "$B/flynfs" "$B/sucio.img" -w </dev/null >/dev/null 2>"$B/e"; grep -q "no se abre" "$B/e"'
+montar "$B/sucio.img" && c "sucio: sí se lee" '[ $(find "$MP" -type f ! -name "._*" | wc -l) -gt 150 ]'; desmontar >/dev/null 2>&1
 echo "BIEN $ok  MAL $mal"
