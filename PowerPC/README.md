@@ -11,7 +11,7 @@ Mojave/Intel del resto del repo. Las lleva el agente **codeG5**.
 | 3. SMB 2/3 para servidores y NAS actuales: **FlyShare PPC** (`SMB/`, con libsmb2) | 0.2.2: app para navegar, subir y bajar, y montaje en el Finder con FlyFUSE o MacFUSE 2.0.3; probada en el G5 ([release](https://github.com/lamosquita-net/softmac/releases/tag/flyshareppc-0.2.2)) |
 | 4. Sistemas de archivos en el Finder: **FlyFUSE** (`FlyFUSE/`, nuestro FUSE a partir de MacFUSE 2.0.3), con exFAT, NTFS y ext4 en un solo instalador | 0.6: exFAT y NTFS, para leer y escribir; ext2, ext3 y ext4, solo para leer; formatea, verifica y repara desde la Utilidad de Discos; lleva una app y un panel de Preferencias del Sistema; probada en el G5 ([release](https://github.com/lamosquita-net/softmac/releases/tag/flyfuse-0.6)). Pendiente: escribir en ext4 |
 | Arreglo: `libsqlite3/` con la parte ppc64 que le falta a la de Sorbet, para que Cocoa arranque en 64 bits | Hecho y probado; [release `libsqlite3-ppc64-3.7.12`](https://github.com/lamosquita-net/softmac/releases/tag/libsqlite3-ppc64-3.7.12) |
-| FlyWeb para el G5: cadena de compilación (`cadena/`) y motor de JavaScript V8 (`v8/`) | En estudio: `d8` 13.6 funciona en el G5 con JIT |
+| FlyWeb para el G5: cadena de compilación (`cadena/`), Rust (`rust/`) y motor de JavaScript V8 (`v8/`) | En estudio: `d8` 13.6 funciona en el G5 con JIT |
 
 ## Máquinas de prueba
 

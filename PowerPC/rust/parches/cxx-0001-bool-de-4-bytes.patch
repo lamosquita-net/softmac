@@ -1,0 +1,190 @@
+diff -ruN a/cxx/src/cxx.cc b/cxx/src/cxx.cc
+--- a/cxx/src/cxx.cc	2026-12-31 09:19:21
++++ b/cxx/src/cxx.cc	2026-12-31 09:19:21
+@@ -455,8 +455,13 @@
+ // pattern for bool. In practice on all platforms supported by Rust, it is
+ // compatible with Rust's bool. The libc crate freely uses Rust bool in
+ // foreign function signatures.
++#if defined(__APPLE__) && defined(__ppc__) && !defined(__ppc64__)
++// FlyWeb G5: aquí bool ocupa 4 bytes en C++ y 1 en Rust. Por valor viaja en un
++// registro y no importa; en memoria, cxxbridge pone 1 byte o no deja compilar.
++#else
+ static_assert(sizeof(bool) == 1, "unsupported bool size");
+ static_assert(alignof(bool) == 1, "unsupported bool alignment");
++#endif
+ #ifdef __cpp_lib_bit_cast
+ static_assert(std::bit_cast<std::uint8_t>(false) == 0,
+               "unsupported bit representation of false");
+@@ -849,9 +854,14 @@
+   FOR_EACH_TRIVIAL_STD_VECTOR(MACRO)                                           \
+   MACRO(string, std::string)
+ 
++#if defined(__APPLE__) && defined(__ppc__) && !defined(__ppc64__)
++#define FOR_RUST_VEC_BOOL(MACRO)
++#else
++#define FOR_RUST_VEC_BOOL(MACRO) MACRO(bool, bool)
++#endif
+ #define FOR_EACH_RUST_VEC(MACRO)                                               \
+   FOR_EACH_NUMERIC(MACRO)                                                      \
+-  MACRO(bool, bool)                                                            \
++  FOR_RUST_VEC_BOOL(MACRO)                                                     \
+   MACRO(char, rust::detail::char_if_unique)                                    \
+   MACRO(usize, rust::detail::usize_if_unique)                                  \
+   MACRO(isize, rust::detail::isize_if_unique)                                  \
+diff -ruN a/cxxbridge-cmd/src/bridge/write.rs b/cxxbridge-cmd/src/bridge/write.rs
+--- a/cxxbridge-cmd/src/bridge/write.rs	2026-12-31 09:19:21
++++ b/cxxbridge-cmd/src/bridge/write.rs	2026-12-31 09:24:08
+@@ -38,6 +38,29 @@
+ }
+ 
+ fn write_macros(out: &mut OutFile, apis: &[Api]) {
++    // FlyWeb G5: en el PowerPC de 32 bits de Apple, bool ocupa 4 bytes en C++ y 1
++    // en Rust. CXXBRIDGE1_BOOL es para lo que está en memoria; lo que apuntaría a
++    // un bool de C++ (referencias, listas) no compila allí.
++    out.next_section();
++    writeln!(out, "#ifndef CXXBRIDGE1_BOOL");
++    writeln!(out, "#if defined(__APPLE__) && defined(__ppc__) && !defined(__ppc64__)");
++    // Un número no vale: «x.a = i & 2» guardaría un 2, y para Rust eso no es un bool.
++    writeln!(out, "namespace rust {{");
++    writeln!(out, "struct bool_de_1_byte {{");
++    writeln!(out, "  unsigned char v;");
++    writeln!(out, "  bool_de_1_byte() = default;");
++    writeln!(out, "  constexpr bool_de_1_byte(bool b) noexcept : v(b) {{}}");
++    writeln!(out, "  constexpr operator bool() const noexcept {{ return v; }}");
++    writeln!(out, "}};");
++    writeln!(out, "}} // namespace rust");
++    writeln!(out, "#define CXXBRIDGE1_BOOL ::rust::bool_de_1_byte");
++    writeln!(out, "#define CXXBRIDGE1_BOOL_REF bool_ocupa_4_bytes_en_powerpc");
++    writeln!(out, "#else");
++    writeln!(out, "#define CXXBRIDGE1_BOOL bool");
++    writeln!(out, "#define CXXBRIDGE1_BOOL_REF bool");
++    writeln!(out, "#endif");
++    writeln!(out, "#endif");
++
+     let mut needs_default_value = false;
+     for api in apis {
+         if let Api::Struct(strct) = api
+@@ -304,7 +327,11 @@
+     for field in &strct.fields {
+         write_doc(out, "  ", &field.doc);
+         write!(out, "  ");
+-        write_type_space(out, &field.ty);
++        if field.ty == Bool {
++            write!(out, "CXXBRIDGE1_BOOL ");
++        } else {
++            write_type_space(out, &field.ty);
++        }
+         write!(out, "{}", field.name.cxx);
+         if let Some(primitive) = primitive::kind(&field.ty) {
+             let default_value = match primitive {
+@@ -1101,6 +1128,7 @@
+                 }
+                 write!(out, "*");
+             }
++            ret if *ret == Bool => write!(out, "CXXBRIDGE1_BOOL "),
+             ret => write_type_space(out, ret),
+         }
+         write!(out, "*return$");
+@@ -1230,6 +1258,7 @@
+                 }
+                 write!(out, "*");
+             }
++            ret if *ret == Bool => write!(out, "CXXBRIDGE1_BOOL"),
+             ret => write_type(out, ret),
+         }
+         writeln!(out, "> return$;");
+@@ -1357,6 +1386,7 @@
+             }
+             write!(out, "*");
+         }
++        ty if *ty == Bool => write!(out, "CXXBRIDGE1_BOOL"),
+         _ => write_type(out, ty),
+     }
+ }
+@@ -1424,43 +1454,43 @@
+         },
+         Type::RustBox(ty) => {
+             write!(out, "::rust::Box<");
+-            write_type_to_generic_writer(out, &ty.inner, types);
++            write_inner(out, &ty.inner, types);
+             write!(out, ">");
+         }
+         Type::RustVec(ty) => {
+             write!(out, "::rust::Vec<");
+-            write_type_to_generic_writer(out, &ty.inner, types);
++            write_inner(out, &ty.inner, types);
+             write!(out, ">");
+         }
+         Type::UniquePtr(ptr) => {
+             write!(out, "::std::unique_ptr<");
+-            write_type_to_generic_writer(out, &ptr.inner, types);
++            write_inner(out, &ptr.inner, types);
+             write!(out, ">");
+         }
+         Type::SharedPtr(ptr) => {
+             write!(out, "::std::shared_ptr<");
+-            write_type_to_generic_writer(out, &ptr.inner, types);
++            write_inner(out, &ptr.inner, types);
+             write!(out, ">");
+         }
+         Type::WeakPtr(ptr) => {
+             write!(out, "::std::weak_ptr<");
+-            write_type_to_generic_writer(out, &ptr.inner, types);
++            write_inner(out, &ptr.inner, types);
+             write!(out, ">");
+         }
+         Type::CxxVector(ty) => {
+             write!(out, "::std::vector<");
+-            write_type_to_generic_writer(out, &ty.inner, types);
++            write_inner(out, &ty.inner, types);
+             write!(out, ">");
+         }
+         Type::Ref(r) => {
+-            write_type_space_to_generic_writer(out, &r.inner, types);
++            write_inner_space(out, &r.inner, types);
+             if !r.mutable {
+                 write!(out, "const ");
+             }
+             write!(out, "&");
+         }
+         Type::Ptr(p) => {
+-            write_type_space_to_generic_writer(out, &p.inner, types);
++            write_inner_space(out, &p.inner, types);
+             if !p.mutable {
+                 write!(out, "const ");
+             }
+@@ -1471,7 +1501,7 @@
+         }
+         Type::SliceRef(slice) => {
+             write!(out, "::rust::Slice<");
+-            write_type_space_to_generic_writer(out, &slice.inner, types);
++            write_inner_space(out, &slice.inner, types);
+             if slice.mutability.is_none() {
+                 write!(out, "const");
+             }
+@@ -1494,11 +1524,24 @@
+         }
+         Type::Array(a) => {
+             write!(out, "::std::array<");
+-            write_type_to_generic_writer(out, &a.inner, types);
++            write_inner(out, &a.inner, types);
+             write!(out, ", {}>", a.len);
+         }
+         Type::Void(_) => unreachable!(),
+     }
++}
++
++fn write_inner(out: &mut impl InfallibleWrite, ty: &Type, types: &Types) {
++    if *ty == Bool {
++        write!(out, "CXXBRIDGE1_BOOL_REF");
++    } else {
++        write_type_to_generic_writer(out, ty, types);
++    }
++}
++
++fn write_inner_space(out: &mut impl InfallibleWrite, ty: &Type, types: &Types) {
++    write_inner(out, ty, types);
++    write_space_after_type(out, ty);
+ }
+ 
+ fn write_atom(out: &mut impl InfallibleWrite, atom: Atom) {
