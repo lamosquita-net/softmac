@@ -1,0 +1,18 @@
+comp3 d8-smoke: estado 0 == 112/112 checks passed — ALL PASS ==
+comp3 conversiones-exactas: estado 0 conversiones: 394584 de 394584 bien
+comp3 indices-altos: estado 0 índices altos: 409 comprobaciones, 0 MAL
+comp3 typed-arrays-le: estado 1 Error: typed-arrays-le: 20 fallos
+comp3 atomicos-wasm: estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+comp3 asmjs-memoria: estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+970 d8-smoke: estado 0 == 112/112 checks passed — ALL PASS ==
+970 conversiones-exactas: estado 0 conversiones: 394584 de 394584 bien
+970 indices-altos: estado 0 índices altos: 409 comprobaciones, 0 MAL
+970 typed-arrays-le: estado 1 Error: typed-arrays-le: 20 fallos
+970 atomicos-wasm: estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+970 asmjs-memoria: estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+sin970 d8-smoke: estado 0 == 112/112 checks passed — ALL PASS ==
+sin970 conversiones-exactas: estado 0 conversiones: 394584 de 394584 bien
+sin970 indices-altos: estado 0 índices altos: 409 comprobaciones, 0 MAL
+sin970 typed-arrays-le: estado 1 Error: typed-arrays-le: 20 fallos
+sin970 atomicos-wasm: estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+sin970 asmjs-memoria: estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true

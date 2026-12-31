@@ -4,24 +4,25 @@ Compila en la MacPro7,1 el `d8` de V8 13.6.233.17 para `powerpc-apple-darwin9` (
 [`powerpc-ports`](https://github.com/macos-powerpc/powerpc-ports) sin tocar, y lo prueba en el G5. Usa la cadena de [`../cadena/`](../cadena/).
 Aquí solo hay guiones, cabeceras y parches propios, y resultados: ni binarios, ni SDK, ni fuentes ajenas.
 
-**Estado (30-12-2026).** `d8` funciona en el G5 (970MP, Leopard 10.5.9) **con el JIT**: TurboFan compila y optimiza funciones de verdad.
+**Estado (31-12-2026).** `d8` funciona en el G5 (970MP, Leopard 10.5.9) **con el JIT**: TurboFan compila y optimiza funciones de verdad.
 
 La V8 pública tal cual ya arranca y pasa la prueba de humo del port (112 de 112). Le faltaban cuatro cosas, que ponemos nosotros (ver «Lo nuestro»):
 un fallo con las opciones `bool`, una opción de compilación, los typed arrays en little-endian y los atómicos de WebAssembly de 8, 16 y 64 bits.
 
-**Faltan:** test262, una prueba larga de memoria y `mjsunit` entero con las comprobaciones internas. Están en marcha o en cola.
+Pasadas también test262, una prueba larga de memoria y `mjsunit` entero con las comprobaciones internas de V8. **Toda diferencia con la V8 de Intel
+tiene causa conocida**, en las tablas de abajo.
 
 ## Pruebas en el G5
 
 | Batería | V8 pública | Con el parche de los `bool` | Con todo lo nuestro |
 |---|---|---|---|
-| `mjsunit` (7.287) | 6.921 bien | 6.939 bien | **6.986 bien**, 8 fallan como V8 espera, 293 no |
+| `mjsunit` (7.287) | 6.921 bien | 6.939 bien | **6.987 bien**, 8 fallan como V8 espera, 292 no |
 | WebAssembly oficial (345) | 257 bien | No repetida | 257 bien, 17 fallan como V8 espera, 71 no |
 
-Del segundo al tercero, 48 pruebas pasan a ir bien y 1 deja de ir: `fast-api-sequences`, cuyo propio C++ lee la memoria de un typed array sin darle
+Del segundo al tercero, 49 pruebas pasan a ir bien y 1 deja de ir: `fast-api-sequences`, cuyo propio C++ lee la memoria de un typed array sin darle
 la vuelta (ver «Lo que tiene que saber el navegador»). **No he visto ningún fallo en el que TurboFan calcule mal JavaScript.**
 
-| Causa de los 293 de `mjsunit` | N.º | ¿Importa para el navegador? |
+| Causa de los 292 de `mjsunit` | N.º | ¿Importa para el navegador? |
 |---|---|---|
 | Piden opciones que esta compilación no tiene (Maglev, `verify-heap`, `debug-code`, Liftoff…) | 190 | No. 88 de ellas se han pasado aparte, ver abajo |
 | SIMD de WebAssembly | 77 | Las webs que lo exigen no van |
@@ -35,8 +36,7 @@ la vuelta (ver «Lo que tiene que saber el navegador»). **No he visto ningún f
 | `fast-api-sequences` | 1 | El fallo, no; lo que enseña, sí |
 | Fallan igual en la V8 de Intel: `iterator-prototype` (cambio de Node) y `array-literal-feedback` (inestable según V8) | 2 | No |
 | Sueltas sin importancia: resumen de módulo, la que se cae a propósito | 2 | No |
-| **Sin explicar:** `wasm-to-js-tierup` | 1 | Parece solo de velocidad; sin comprobar |
-| `--prof` tira `d8` al arrancar, con cualquier programa | 1 | No; es el perfilador |
+| `wasm-to-js-tierup`: cuenta los puentes genéricos de WebAssembly a JavaScript. V8 no los usa en `ppc` de 32 bits (`UseGenericWasmToJSWrapper`): compila siempre el bueno | 1 | No |
 
 De las 71 de WebAssembly oficial, 65 son de SIMD, 3 del mismo NaN (V8 ya se las salta en `ppc64`), 2 un cambio de Node y 1 el espacio para código.
 Listas y mensajes en [`resultados/`](resultados/). Reparte las causas `pruebas/causas.py`, unas por el mensaje y otras por el nombre de la prueba,
@@ -56,13 +56,15 @@ Los 20 que faltan son **un fallo de V8 en cualquier máquina**: `new Float16Arra
 
 **test262** (la batería oficial de JavaScript, 94.913 pruebas, 66 minutos con dos procesos): 92.221 bien, 2.389 fallan como V8 espera, 174 van bien sin
 que V8 lo espere y 129 no van. **Prueba a prueba, el resultado es el mismo que el de esta V8 en Intel**, mensaje incluido. Es la V8 anterior al parche
-de velocidad. Lista en [`resultados/test262/`](resultados/test262/).
+de velocidad; se está repitiendo con la definitiva. Lista en [`resultados/test262/`](resultados/test262/).
 
 **Memoria** ([`pruebas/memoria-larga.js`](pruebas/memoria-larga.js), 81 minutos): 153 millones de objetos, ninguno estropeado y sin crecer. El montón se
 queda en 3,5-3,8 MB y el proceso en 127-130 MB; con recolecciones forzadas, en 25 MB. También es la V8 anterior al parche de velocidad.
 
-**V8 con sus comprobaciones internas** (`V8_COMPROBACION`): pasan las 88 pruebas que piden `verify-heap`, `slow-asserts` o `debug-code`, y ninguna
-comprobación interna ha saltado. Va unas 8 veces más lenta.
+**V8 con sus comprobaciones internas** (`V8_COMPROBACION`, con `V8_PPC_970`): `mjsunit` entero salvo las que V8 excluye de una compilación así y
+`serialization-with-compilation-hints`. **Solo salta una comprobación, en `verify-assert-false`, que la provoca a propósito.** Pasan las 88 pruebas que piden
+`verify-heap`, `slow-asserts` o `debug-code`; de las otras 7.173 van bien 6.978 y 8 fallan como V8 espera. Las 187 restantes son esa y 186 que tampoco van
+en la V8 normal. Listas en [`resultados/final/`](resultados/final/).
 
 ## Rapidez en el G5
 
@@ -107,10 +109,12 @@ typed arrays, ns por elemento ([`pruebas/medir-typed-arrays.js`](pruebas/medir-t
 
 Los typed arrays de enteros no cambian y cuestan igual en big que en little-endian: el PowerPC lee y escribe del revés con una instrucción.
 Ordenar 200.000 números baja de 501 a 441 ms con el 970, pero sube a 567 sin él; no sé por qué, y en una compilación anterior no pasaba. El resto de
-pruebas generales queda igual. **Recomendación: encender `V8_PPC_970` en FlyWeb para el G5.** Todo en [`resultados/velocidad/`](resultados/velocidad/).
+pruebas generales queda igual. **Recomendación: encender `V8_PPC_970` en FlyWeb para el G5**,
+cumpliendo la regla de `SA_SIGINFO` de más abajo. Todo en [`resultados/velocidad/`](resultados/velocidad/).
 
 Calculan bien las dos: [`pruebas/conversiones-exactas.js`](pruebas/conversiones-exactas.js) da 394.584 de 394.584 en los tres modos con JIT y
-228.072 de 228.072 sin él. `mjsunit` (7.285, sin dos muy lentas) y WebAssembly oficial (345) dan, prueba a prueba, lo mismo que la V8 anterior. Las cifras de typed arrays de la versión anterior de este documento eran peores en parte por la propia medida: V8
+228.072 de 228.072 sin él. `mjsunit` (7.285, sin dos muy lentas) y WebAssembly oficial (345) dan, prueba a prueba, lo mismo que la V8 anterior,
+salvo la prueba del perfilador, que ahora va. Las cifras de typed arrays de la versión anterior de este documento eran peores en parte por la propia medida: V8
 comparte entre funciones de igual texto lo que aprende de los tipos, y el acceso se medía mezclado.
 
 Cada valor de 64 bits vive solo entre dos instrucciones seguidas, sin llamadas en medio. Aguanta las señales **siempre que no se usen manejadores
