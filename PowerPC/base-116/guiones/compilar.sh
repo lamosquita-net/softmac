@@ -10,7 +10,7 @@ export PATH="$S/buildtools/mac:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" PYT
 BC=$S/brave; export PYTHONPATH="$BC/chromium_src/python_modules:$BC/script:$S/tools/grit/grit/extern:$BC/vendor/requests:$S/build:$S/third_party/depot_tools"
 otra() { pgrep -lf '^([^ ]*/)?ninja ' | grep -v "$B" || true; }
 [ "${SOLO_GN:-}" = 1 ] || [ -z "$(otra)" ] || { echo "Hay otra compilación: $(otra | cut -c1-120)"; exit 3; }
-LIBRE=$(df -g "$B" | awk 'NR==2{print $4}'); [ "$LIBRE" -ge 380 ] || { echo "Solo $LIBRE GiB libres"; exit 4; }
+LIBRE=$(df -g "$B" | awk 'NR==2{print $4}'); [ "$LIBRE" -ge 320 ] || { echo "Solo $LIBRE GiB libres"; exit 4; }
 cd "$S"
 if [ ! -x "$W" ]; then
   gn gen out/redirect_cc --root-target=//brave/tools/redirect_cc \

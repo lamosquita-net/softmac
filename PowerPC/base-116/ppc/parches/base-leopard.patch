@@ -1,0 +1,1029 @@
+--- a/base/enterprise_util_mac.mm
++++ b/base/enterprise_util_mac.mm
+@@ -4,7 +4,9 @@
+ 
+ #include "base/enterprise_util.h"
+ 
++#if !defined(FLYWEB_LEOPARD)
+ #import <OpenDirectory/OpenDirectory.h>
++#endif
+ 
+ #include <string>
+ #include <vector>
+@@ -194,6 +196,7 @@
+   static DeviceUserDomainJoinState state = [] {
+     DeviceUserDomainJoinState state{false, false};
+ 
++#if !defined(FLYWEB_LEOPARD)  // OpenDirectory is 10.6 and later.
+     @autoreleasepool {
+       ODSession* session = [ODSession defaultSession];
+       if (session == nil) {
+@@ -293,6 +296,7 @@
+         }
+       }
+     }
++#endif
+ 
+     return state;
+   }();
+--- a/base/immediate_crash_unittest.cc
++++ b/base/immediate_crash_unittest.cc
+@@ -45,6 +45,13 @@
+ constexpr Instruction kRequiredBody[] = {0xcc, 0x0f, 0x0b};
+ constexpr Instruction kOptionalFooter[] = {};
+ 
++#elif defined(ARCH_CPU_PPC)
++using Instruction = uint32_t;
++
++constexpr Instruction kRet = 0x4e800020;               // blr
++constexpr Instruction kRequiredBody[] = {0x7fe00008};  // trap
++constexpr Instruction kOptionalFooter[] = {};
++
+ #elif defined(ARCH_CPU_ARMEL)
+ using Instruction = uint16_t;
+ 
+--- a/base/native_library_mac.mm
++++ b/base/native_library_mac.mm
+@@ -25,6 +25,13 @@
+   if (!dladdr(function_pointer, &info))
+     return OBJC_UNKNOWN;
+ 
++#if defined(FLYWEB_LEOPARD)
++  // 32-bit images have it in __OBJC,__image_info.
++  uint32_t info_size = 0;
++  getsectdatafromheader(static_cast<const mach_header*>(info.dli_fbase),
++                        "__OBJC", "__image_info", &info_size);
++  return info_size > 0 ? OBJC_PRESENT : OBJC_NOT_PRESENT;
++#else
+   // See if the image contains an "ObjC image info" segment. This method
+   // of testing is used in _CFBundleGrokObjcImageInfoFromFile in
+   // CF-1153.18/CFBundle_Grok.c, around line 349.
+@@ -41,6 +48,7 @@
+   // __DATA_CONST,__objc_image_info (see https://crbug.com/1220459#c16)
+   getsectiondata(header, "__DATA_CONST", "__objc_imageinfo", &size);
+   return size > 0 ? OBJC_PRESENT : OBJC_NOT_PRESENT;
++#endif
+ }
+ 
+ std::string NativeLibraryLoadError::ToString() const {
+--- a/base/values_unittest.cc
++++ b/base/values_unittest.cc
+@@ -51,7 +51,8 @@
+ #elif defined(__GLIBCXX__)
+   // libstdc++ std::string takes already 4 machine words, so the absl::variant
+   // takes 5
+-  constexpr size_t kExpectedSize = 5 * sizeof(void*);
++  constexpr size_t kExpectedSize =
++      sizeof(std::string) + sizeof(void*);
+ #else   // !BUILDFLAG(IS_WIN) && !defined(__GLIBCXX__)
+   // libc++'s std::string and std::vector both take 3 machine words. An
+   // additional word is used by absl::variant for the type index.
+--- a/base/allocator/partition_allocator/page_allocator_internals_posix.h
++++ b/base/allocator/partition_allocator/page_allocator_internals_posix.h
+@@ -47,7 +47,7 @@
+ #define MAP_ANONYMOUS MAP_ANON
+ #endif
+ 
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+ 
+ // SecTaskGetCodeSignStatus is marked as unavailable on macOS, although it’s
+ // available on iOS and other Apple operating systems. It is, in fact, present
+@@ -89,7 +89,14 @@
+ #endif
+ #endif  // BUILDFLAG(IS_ANDROID)
+ 
+-#if BUILDFLAG(IS_MAC)
++#if defined(FLYWEB_LEOPARD)
++bool UseMapJit() {
++  return false;
++}
++#ifndef MAP_JIT
++#define MAP_JIT 0
++#endif
++#elif BUILDFLAG(IS_MAC)
+ // Tests whether the version of macOS supports the MAP_JIT flag and if the
+ // current process is signed with the hardened runtime and the allow-jit
+ // entitlement, returning whether MAP_JIT should be used to allocate regions
+--- a/base/allocator/partition_allocator/shim/allocator_interception_mac_unittest.mm
++++ b/base/allocator/partition_allocator/shim/allocator_interception_mac_unittest.mm
+@@ -49,7 +49,7 @@
+   }
+ };
+ 
+-#if !defined(MEMORY_TOOL_REPLACES_ALLOCATOR)
++#if !defined(MEMORY_TOOL_REPLACES_ALLOCATOR) && !defined(FLYWEB_LEOPARD)
+ TEST_F(AllocatorInterceptionTest, ShimNewMallocZones) {
+   InitializeAllocatorShim();
+   ChromeMallocZone* default_malloc_zone =
+--- a/base/apple/backup_util.mm
++++ b/base/apple/backup_util.mm
+@@ -18,7 +18,23 @@
+ 
+ namespace base::apple {
+ 
++#if defined(FLYWEB_LEOPARD)
++// The NSURL resource keys are 10.6 and later.
+ bool GetBackupExclusion(const FilePath& file_path) {
++  Boolean by_path = false;
++  return CSBackupIsItemExcluded(
++      (__bridge CFURLRef)mac::FilePathToNSURL(file_path), &by_path);
++}
++
++namespace {
++bool SetBackupState(const FilePath& file_path, bool excluded) {
++  return CSBackupSetItemExcluded(
++             (__bridge CFURLRef)mac::FilePathToNSURL(file_path), excluded,
++             /*excludeByPath=*/false) == noErr;
++}
++}  // namespace
++#else
++bool GetBackupExclusion(const FilePath& file_path) {
+   base::ScopedBlockingCall scoped_blocking_call(FROM_HERE,
+                                                 base::BlockingType::MAY_BLOCK);
+ 
+@@ -56,6 +72,7 @@
+ }
+ 
+ }  // namespace
++#endif
+ 
+ bool SetBackupExclusion(const FilePath& file_path) {
+   return SetBackupState(file_path, true);
+--- a/base/containers/flat_map_unittest.cc
++++ b/base/containers/flat_map_unittest.cc
+@@ -52,6 +52,7 @@
+ 
+ }  // namespace
+ 
++#if !defined(__GLIBCXX__)  // libstdc++ vectors need the complete type here.
+ TEST(FlatMap, IncompleteType) {
+   struct A {
+     using Map = flat_map<A, A>;
+@@ -65,6 +66,7 @@
+ 
+   A a;
+ }
++#endif
+ 
+ TEST(FlatMap, RangeConstructor) {
+   flat_map<int, int>::value_type input_vals[] = {
+--- a/base/containers/id_map.h
++++ b/base/containers/id_map.h
+@@ -178,8 +178,8 @@
+     }
+ 
+     const Iterator& operator=(const Iterator& iter) {
+-      map_ = iter.map;
+-      iter_ = iter.iter;
++      map_ = iter.map_;
++      iter_ = iter.iter_;
+       Init();
+       return *this;
+     }
+--- a/base/debug/debugger_posix.cc
++++ b/base/debug/debugger_posix.cc
+@@ -259,6 +259,10 @@
+ #define DEBUG_BREAK_ASM() asm("break 2")
+ #elif defined(ARCH_CPU_X86_FAMILY)
+ #define DEBUG_BREAK_ASM() asm("int3")
++#endif
++
++#if defined(ARCH_CPU_PPC)
++#define DEBUG_BREAK_ASM() asm("trap")
+ #endif
+ 
+ #if defined(NDEBUG) && !BUILDFLAG(IS_APPLE) && !BUILDFLAG(IS_ANDROID)
+--- a/base/files/file_path_watcher_fsevents.cc
++++ b/base/files/file_path_watcher_fsevents.cc
+@@ -235,7 +235,15 @@
+                                         start_event,
+                                         kEventLatencySeconds,
+                                         kFSEventStreamCreateFlagWatchRoot);
++#if defined(FLYWEB_LEOPARD)
++  // FSEventStreamSetDispatchQueue is 10.6 and later.
++  FSEventStreamScheduleWithRunLoop(
++      fsevent_stream_,
++      static_cast<CFRunLoopRef>(flyweb_dispatch_queue_runloop(queue_)),
++      kCFRunLoopDefaultMode);
++#else
+   FSEventStreamSetDispatchQueue(fsevent_stream_, queue_);
++#endif
+ 
+   if (!FSEventStreamStart(fsevent_stream_)) {
+     task_runner()->PostTask(FROM_HERE,
+--- a/base/mac/foundation_util.h
++++ b/base/mac/foundation_util.h
+@@ -116,7 +116,9 @@
+ TYPE_NAME_FOR_CF_TYPE_DECL(CTFont);
+ TYPE_NAME_FOR_CF_TYPE_DECL(CTRun);
+ 
++#if !defined(FLYWEB_LEOPARD)
+ TYPE_NAME_FOR_CF_TYPE_DECL(SecAccessControl);
++#endif
+ TYPE_NAME_FOR_CF_TYPE_DECL(SecCertificate);
+ TYPE_NAME_FOR_CF_TYPE_DECL(SecKey);
+ TYPE_NAME_FOR_CF_TYPE_DECL(SecPolicy);
+@@ -252,7 +254,9 @@
+ CF_CAST_DECL(CTFontDescriptor);
+ CF_CAST_DECL(CTRun);
+ 
++#if !defined(FLYWEB_LEOPARD)
+ CF_CAST_DECL(SecAccessControl);
++#endif
+ CF_CAST_DECL(SecCertificate);
+ CF_CAST_DECL(SecKey);
+ CF_CAST_DECL(SecPolicy);
+--- a/base/mac/foundation_util.mm
++++ b/base/mac/foundation_util.mm
+@@ -228,7 +228,9 @@
+ TYPE_NAME_FOR_CF_TYPE_DEFN(CTRun)
+ 
+ #if !BUILDFLAG(IS_IOS)
++#if !defined(FLYWEB_LEOPARD)  // 10.10 and later.
+ TYPE_NAME_FOR_CF_TYPE_DEFN(SecAccessControl)
++#endif
+ TYPE_NAME_FOR_CF_TYPE_DEFN(SecCertificate)
+ TYPE_NAME_FOR_CF_TYPE_DEFN(SecKey)
+ TYPE_NAME_FOR_CF_TYPE_DEFN(SecPolicy)
+@@ -416,7 +418,9 @@
+ #endif
+ 
+ #if !BUILDFLAG(IS_IOS)
++#if !defined(FLYWEB_LEOPARD)
+ CF_CAST_DEFN(SecAccessControl)
++#endif
+ CF_CAST_DEFN(SecKey)
+ CF_CAST_DEFN(SecPolicy)
+ #endif
+--- a/base/mac/launch_application.mm
++++ b/base/mac/launch_application.mm
+@@ -48,6 +48,7 @@
+   return @[];
+ }
+ 
++#if !defined(FLYWEB_LEOPARD)
+ NSWorkspaceOpenConfiguration* GetOpenConfiguration(
+     LaunchApplicationOptions options,
+     const CommandLineArgs& command_line_args) API_AVAILABLE(macos(10.15)) {
+@@ -77,6 +78,7 @@
+ 
+   return launch_options;
+ }
++#endif
+ 
+ }  // namespace
+ 
+@@ -107,6 +109,35 @@
+     }
+   }
+ 
++#if defined(FLYWEB_LEOPARD)
++  // Launch Services is all there is in 10.5, and there is no
++  // NSRunningApplication to return: on success the callback gets nil and nil.
++  LSApplicationParameters params = {};
++  FSRef app_ref;
++  params.flags = kLSLaunchDefaults;
++  if (!options.activate)
++    params.flags |= kLSLaunchDontSwitch;
++  if (options.create_new_instance)
++    params.flags |= kLSLaunchNewInstance;
++  params.application = &app_ref;
++  NSArray* args = CommandLineArgsToArgsArray(command_line_args);
++  params.argv = (__bridge CFArrayRef)args;
++  OSStatus status = fnfErr;
++  if (CFURLGetFSRef((__bridge CFURLRef)bundle_url, &app_ref)) {
++    status = ns_urls ? LSOpenURLsWithRole((__bridge CFArrayRef)ns_urls,
++                                          kLSRolesAll, nullptr, &params,
++                                          nullptr, 0)
++                     : LSOpenApplication(&params, nullptr);
++  }
++  NSError* error = status == noErr
++                       ? nil
++                       : [NSError errorWithDomain:NSOSStatusErrorDomain
++                                             code:status
++                                         userInfo:nil];
++  dispatch_async(dispatch_get_main_queue(), ^{
++    std::move(callback_block_access).Run(nil, error);
++  });
++#else
+   if (@available(macOS 10.15, *)) {
+     void (^action_block)(NSRunningApplication*, NSError*) =
+         ^void(NSRunningApplication* app, NSError* error) {
+@@ -165,6 +196,7 @@
+       }
+     });
+   }
++#endif
+ }
+ 
+ }  // namespace base::mac
+--- a/base/mac/mac_util.h
++++ b/base/mac/mac_util.h
+@@ -170,6 +170,7 @@
+   kIntel,
+   kTranslatedIntel,  // Rosetta
+   kArm,
++  kPowerPC,
+ };
+ 
+ // Returns the type of CPU this is being executed on.
+--- a/base/mac/mac_util.mm
++++ b/base/mac/mac_util.mm
+@@ -82,8 +82,14 @@
+       // kLSSharedFileListDoNotMountVolumes is used so that we don't trigger
+       // mounting when it's not expected by a user. Just listing the login
+       // items should not cause any side-effects.
++#if defined(FLYWEB_LEOPARD)
++      ScopedCFTypeRef<CFURLRef> item_url;
++      LSSharedFileListItemResolve(item, kLSSharedFileListDoNotMountVolumes,
++                                  item_url.InitializeInto(), nullptr);
++#else
+       ScopedCFTypeRef<CFURLRef> item_url(LSSharedFileListItemCopyResolvedURL(
+           item, kLSSharedFileListDoNotMountVolumes, nullptr));
++#endif
+ #pragma clang diagnostic pop
+ 
+       if (item_url && CFEqual(item_url, url)) {
+@@ -382,6 +388,8 @@
+   return CPUType::kArm;
+ #elif defined(ARCH_CPU_X86_64)
+   return ProcessIsTranslated() ? CPUType::kTranslatedIntel : CPUType::kIntel;
++#elif defined(ARCH_CPU_PPC)
++  return CPUType::kPowerPC;
+ #else
+ #error Time for another chip transition?
+ #endif  // ARCH_CPU_*
+--- a/base/mac/mach_port_rendezvous.cc
++++ b/base/mac/mach_port_rendezvous.cc
+@@ -142,7 +142,7 @@
+   std::string bootstrap_name =
+       StringPrintf(kBootstrapNameFormat, mac::BaseBundleID(), getpid());
+   kern_return_t kr = bootstrap_check_in(
+-      bootstrap_port, bootstrap_name.c_str(),
++      bootstrap_port, const_cast<char*>(bootstrap_name.c_str()),
+       mac::ScopedMachReceiveRight::Receiver(server_port_).get());
+   BOOTSTRAP_CHECK(kr == KERN_SUCCESS, kr)
+       << "bootstrap_check_in " << bootstrap_name;
+--- a/base/posix/unix_domain_socket.cc
++++ b/base/posix/unix_domain_socket.cc
+@@ -208,9 +208,13 @@
+ 
+   if (out_pid) {
+ #if BUILDFLAG(IS_APPLE)
++#if defined(FLYWEB_LEOPARD)
++    pid = -1;  // LOCAL_PEERPID is 10.8 and later.
++#else
+     socklen_t pid_size = sizeof(pid);
+     if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &pid_size) != 0)
+       pid = -1;
++#endif
+ #else
+     // |pid| will legitimately be -1 if we read EOF, so only DCHECK if we
+     // actually received a message.  Unfortunately, Linux allows sending zero
+--- a/base/power_monitor/iopm_power_source_sampling_event_source.cc
++++ b/base/power_monitor/iopm_power_source_sampling_event_source.cc
+@@ -39,8 +39,14 @@
+     return false;
+   }
+ 
++#if defined(FLYWEB_LEOPARD)
++  CFRunLoopAddSource(CFRunLoopGetMain(),
++                     IONotificationPortGetRunLoopSource(notify_port_.get()),
++                     kCFRunLoopCommonModes);
++#else
+   IONotificationPortSetDispatchQueue(notify_port_.get(),
+                                      dispatch_get_main_queue());
++#endif
+ 
+   kern_return_t result = IOServiceAddInterestNotification(
+       notify_port_.get(), service_, kIOGeneralInterest, OnNotification, this,
+--- a/base/power_monitor/thermal_state_observer_mac.h
++++ b/base/power_monitor/thermal_state_observer_mac.h
+@@ -15,6 +15,10 @@
+ #include "base/gtest_prod_util.h"
+ #include "base/power_monitor/power_observer.h"
+ 
++#if defined(FLYWEB_LEOPARD)
++#define kIOPMCPUPowerNotificationKey ""
++#endif
++
+ namespace base {
+ 
+ // This class is used to listen for the thermal state change notification
+--- a/base/power_monitor/thermal_state_observer_mac.mm
++++ b/base/power_monitor/thermal_state_observer_mac.mm
+@@ -20,6 +20,25 @@
+ #include "base/power_monitor/power_monitor_source.h"
+ #include "base/power_monitor/power_observer.h"
+ 
++#if defined(FLYWEB_LEOPARD)
++// There is no thermal state before 10.10.3 and no CPU power status before 10.7.
++namespace base {
++struct ThermalStateObserverMac::ObjCStorage {};
++ThermalStateObserverMac::ThermalStateObserverMac(StateUpdateCallback,
++                                                 SpeedLimitUpdateCallback,
++                                                 const char* key)
++    : power_notification_key_(key) {}
++ThermalStateObserverMac::~ThermalStateObserverMac() = default;
++PowerThermalObserver::DeviceThermalState
++ThermalStateObserverMac::GetCurrentThermalState() {
++  return state_for_testing_;
++}
++int ThermalStateObserverMac::GetCurrentSpeedLimit() {
++  return PowerThermalObserver::kSpeedLimitMax;
++}
++}  // namespace base
++#else
++
+ namespace {
+ 
+ base::PowerThermalObserver::DeviceThermalState
+@@ -133,3 +152,4 @@
+   return PowerThermalObserver::kSpeedLimitMax;
+ }
+ }
++#endif  // !defined(FLYWEB_LEOPARD)
+--- a/base/power_monitor/thermal_state_observer_mac_unittest.mm
++++ b/base/power_monitor/thermal_state_observer_mac_unittest.mm
+@@ -23,6 +23,7 @@
+ #error "This file requires ARC support."
+ #endif
+ 
++#if !defined(FLYWEB_LEOPARD)  // 10.10.3 and later.
+ using DeviceThermalState = base::PowerThermalObserver::DeviceThermalState;
+ using ::testing::MockFunction;
+ using ::testing::Mock;
+@@ -70,3 +71,4 @@
+   CFRunLoopRun();
+ }
+ }  // namespace base
++#endif  // !defined(FLYWEB_LEOPARD)
+--- a/base/process/launch_mac.cc
++++ b/base/process/launch_mac.cc
+@@ -5,6 +5,7 @@
+ #include "base/process/launch.h"
+ 
+ #include <crt_externs.h>
++#include <fcntl.h>
+ #include <mach/mach.h>
+ #include <os/availability.h>
+ #include <spawn.h>
+@@ -16,7 +17,9 @@
+ #include "base/logging.h"
+ #include "base/mac/mach_port_rendezvous.h"
+ #include "base/memory/raw_ptr.h"
++#include "base/no_destructor.h"
+ #include "base/posix/eintr_wrapper.h"
++#include "base/synchronization/lock.h"
+ #include "base/process/environment_internal.h"
+ #include "base/threading/scoped_blocking_call.h"
+ #include "base/threading/thread_restrictions.h"
+@@ -29,6 +32,9 @@
+ // the syscall is issued directly.
+ int pthread_chdir_np(const char* dir) API_AVAILABLE(macosx(10.12));
+ int pthread_fchdir_np(int fd) API_AVAILABLE(macosx(10.12));
++#if defined(FLYWEB_LEOPARD)
++int getdtablesize(void);
++#endif
+ 
+ int responsibility_spawnattrs_setdisclaim(posix_spawnattr_t attrs, int disclaim)
+     API_AVAILABLE(macosx(10.14));
+@@ -82,11 +88,33 @@
+         posix_spawn_file_actions_adddup2(&file_actions_, filedes, newfiledes));
+   }
+ 
++#if defined(FLYWEB_LEOPARD)
+   void Inherit(int filedes) {
++    if (filedes > STDERR_FILENO)
++      inherited_.push_back(filedes);
++  }
++
++  // Before 10.7 there is no POSIX_SPAWN_CLOEXEC_DEFAULT: everything that the
++  // child must not get is marked close-on-exec here. dup2 clears the mark on
++  // the copies. The caller holds SpawnLock().
++  void CloseOnExecTheRest() const {
++    const int last = std::min(getdtablesize(), 10240);
++    for (int fd = STDERR_FILENO + 1; fd < last; ++fd)
++      fcntl(fd, F_SETFD, FD_CLOEXEC);
++    for (int fd : inherited_)
++      fcntl(fd, F_SETFD, 0);
++  }
++  static Lock& SpawnLock() {
++    static NoDestructor<Lock> lock;
++    return *lock;
++  }
++#else
++  void Inherit(int filedes) {
+     DPSXCHECK(posix_spawn_file_actions_addinherit_np(&file_actions_, filedes));
+   }
++#endif
+ 
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+   void Chdir(const char* path) API_AVAILABLE(macos(10.15)) {
+     DPSXCHECK(posix_spawn_file_actions_addchdir_np(&file_actions_, path));
+   }
+@@ -96,6 +124,9 @@
+ 
+  private:
+   posix_spawn_file_actions_t file_actions_;
++#if defined(FLYWEB_LEOPARD)
++  std::vector<int> inherited_;
++#endif
+ };
+ 
+ int ChangeCurrentThreadDirectory(const char* path) {
+@@ -186,7 +217,11 @@
+ 
+   PosixSpawnAttr attr;
+ 
++#if defined(FLYWEB_LEOPARD)
++  short flags = 0;
++#else
+   short flags = POSIX_SPAWN_CLOEXEC_DEFAULT;
++#endif
+   if (options.new_process_group) {
+     flags |= POSIX_SPAWN_SETPGROUP;
+     DPSXCHECK(posix_spawnattr_setpgroup(attr.get(), 0));
+@@ -225,7 +260,7 @@
+     file_actions.Inherit(STDERR_FILENO);
+   }
+ 
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+   if (options.disclaim_responsibility) {
+     if (__builtin_available(macOS 10.14, *)) {
+       DPSXCHECK(responsibility_spawnattrs_setdisclaim(attr.get(), 1));
+@@ -253,15 +288,17 @@
+                                     ? options.real_path.value().c_str()
+                                     : argv_cstr[0];
+ 
++#if !defined(FLYWEB_LEOPARD)
+   if (__builtin_available(macOS 11.0, *)) {
+     if (options.enable_cpu_security_mitigations) {
+       DPSXCHECK(posix_spawnattr_set_csm_np(attr.get(), POSIX_SPAWN_NP_CSM_ALL));
+     }
+   }
++#endif
+ 
+   if (!options.current_directory.empty()) {
+     const char* chdir_str = options.current_directory.value().c_str();
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+     if (__builtin_available(macOS 10.15, *)) {
+       file_actions.Chdir(chdir_str);
+     } else
+@@ -291,6 +328,10 @@
+             ? &MachPortRendezvousServer::GetInstance()->GetLock()
+             : nullptr);
+ 
++#if defined(FLYWEB_LEOPARD)
++    AutoLock spawn_lock(PosixSpawnFileActions::SpawnLock());
++    file_actions.CloseOnExecTheRest();
++#endif
+     // Use posix_spawnp as some callers expect to have PATH consulted.
+     rv = posix_spawnp(&pid, executable_path, file_actions.get(), attr.get(),
+                       &argv_cstr[0], new_environ);
+--- a/base/process/memory_mac.mm
++++ b/base/process/memory_mac.mm
+@@ -10,6 +10,7 @@
+ #include "base/allocator/partition_allocator/partition_alloc_buildflags.h"
+ #include "base/allocator/partition_allocator/shim/allocator_interception_mac.h"
+ #include "base/allocator/partition_allocator/shim/allocator_shim.h"
++#include "base/logging.h"
+ #include "build/build_config.h"
+ 
+ namespace base {
+--- a/base/process/process_mac.cc
++++ b/base/process/process_mac.cc
+@@ -129,6 +129,7 @@
+ 
+ // static
+ void Process::SetCurrentTaskDefaultRole() {
++#if !defined(FLYWEB_LEOPARD)
+   if (!base::FeatureList::IsEnabled(kMacSetDefaultTaskRole)) {
+     return;
+   }
+@@ -138,6 +139,7 @@
+   task_policy_set(mach_task_self(), TASK_CATEGORY_POLICY,
+                   reinterpret_cast<task_policy_t>(&category_policy),
+                   TASK_CATEGORY_POLICY_COUNT);
++#endif
+ }
+ 
+ }  // namespace base
+--- a/base/process/process_metrics_apple_internal.cc
++++ b/base/process/process_metrics_apple_internal.cc
+@@ -103,12 +103,16 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+ double GetEnergyImpactInternal(mach_port_t task, uint64_t mach_time) {
++#if defined(FLYWEB_LEOPARD)
++  return 0.0;
++#else
+   OpaquePMTaskEnergyData energy_info{};
+ 
+   if (pm_sample_task(task, &energy_info, mach_time, kPMSampleFlags) != 0) {
+     return 0.0;
+   }
+   return pm_energy_impact(&energy_info);
++#endif
+ }
+ #endif
+ 
+@@ -173,8 +177,7 @@
+ 
+ task_power_info ProcessMetricsAppleInternal::GetTaskPowerInfo() {
+   mach_port_t task = TaskForPid(process_);
+-  task_power_info power_info_data;
+-
++  task_power_info power_info_data = {};
+   GetPowerInfo(task, &power_info_data);
+   return power_info_data;
+ }
+@@ -279,6 +282,15 @@
+   DCHECK_EQ(HOST_BASIC_INFO_COUNT, count);
+   meminfo->total = static_cast<int>(hostinfo.max_mem / 1024);
+ 
++#if defined(FLYWEB_LEOPARD)
++  vm_statistics_data_t vm_info;
++  count = HOST_VM_INFO_COUNT;
++  if (host_statistics(host.get(), HOST_VM_INFO,
++                      reinterpret_cast<host_info_t>(&vm_info),
++                      &count) != KERN_SUCCESS) {
++    return false;
++  }
++#else
+   vm_statistics64_data_t vm_info;
+   count = HOST_VM_INFO64_COUNT;
+ 
+@@ -288,6 +300,7 @@
+     return false;
+   }
+   DCHECK_EQ(HOST_VM_INFO64_COUNT, count);
++#endif
+ 
+ #if defined(ARCH_CPU_ARM64) || \
+     MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_16
+@@ -301,8 +314,12 @@
+       PAGE_SIZE / 1024 * (vm_info.free_count - vm_info.speculative_count));
+   meminfo->speculative =
+       saturated_cast<int>(PAGE_SIZE / 1024 * vm_info.speculative_count);
++#if defined(FLYWEB_LEOPARD)
++  meminfo->file_backed = 0;  // Not reported before 10.9.
++#else
+   meminfo->file_backed =
+       saturated_cast<int>(PAGE_SIZE / 1024 * vm_info.external_page_count);
++#endif
+   meminfo->purgeable =
+       saturated_cast<int>(PAGE_SIZE / 1024 * vm_info.purgeable_count);
+ 
+--- a/base/process/process_util_unittest.cc
++++ b/base/process/process_util_unittest.cc
+@@ -996,6 +996,9 @@
+ // <http://crbug.com/338157>.  This function allows querying whether the file
+ // descriptor is guarded before attempting to close it.
+ bool CanGuardFd(int fd) {
++#if defined(FLYWEB_LEOPARD)
++  return fcntl(fd, F_GETFD) != -1;  // Guards are 10.9 and later.
++#else
+   // Saves the original flags to reset later.
+   int original_fdflags = 0;
+ 
+@@ -1016,6 +1019,7 @@
+   DPCHECK(ret == 0);
+ 
+   return true;
++#endif
+ }
+ #endif  // BUILDFLAG(IS_APPLE)
+ 
+--- a/base/profiler/frame_pointer_unwinder.cc
++++ b/base/profiler/frame_pointer_unwinder.cc
+@@ -11,8 +11,10 @@
+ #include "build/build_config.h"
+ 
+ #if BUILDFLAG(IS_APPLE)
++#if !defined(FLYWEB_LEOPARD)
+ #include <pthread/stack_np.h>
+ #endif
++#endif
+ 
+ namespace {
+ 
+@@ -23,7 +25,7 @@
+ // NB: The caller *must* ensure that there are 2+ uintptr_t's worth of memory at
+ // `frame_pointer`.
+ uintptr_t DecodeFrame(uintptr_t frame_pointer, uintptr_t* return_address) {
+-#if BUILDFLAG(IS_APPLE)
++#if BUILDFLAG(IS_APPLE) && !defined(FLYWEB_LEOPARD)
+   if (__builtin_available(macOS 10.14, iOS 12, *))
+     return pthread_stack_frame_decode_np(frame_pointer, return_address);
+ #endif
+@@ -53,6 +55,8 @@
+   constexpr uintptr_t align_mask = 0x1;
+ #elif defined(ARCH_CPU_X86_64)
+   constexpr uintptr_t align_mask = 0xf;
++#else
++  constexpr uintptr_t align_mask = sizeof(uintptr_t) - 1;
+ #endif
+ 
+   uintptr_t next_frame = RegisterContextFramePointer(thread_context);
+--- a/base/profiler/module_cache_mac.cc
++++ b/base/profiler/module_cache_mac.cc
+@@ -89,11 +89,13 @@
+       if (strncmp(segment_cmd->segname, SEG_TEXT,
+                   sizeof(segment_cmd->segname)) == 0) {
+         *text_size = segment_cmd->vmsize;
++#if !defined(FLYWEB_LEOPARD)
+         // Compare result with library function call, which is slower than this
+         // code.
+         unsigned long text_size_from_libmacho;
+         DCHECK(getsegmentdata(mach_header, SEG_TEXT, &text_size_from_libmacho));
+         DCHECK_EQ(*text_size, text_size_from_libmacho);
++#endif
+       }
+       if (found_uuid)
+         return;
+--- a/base/profiler/stack_sampling_profiler.cc
++++ b/base/profiler/stack_sampling_profiler.cc
+@@ -804,7 +804,8 @@
+ // The profiler is currently supported for Windows x64, macOS, iOS 64-bit,
+ // Android ARM32, and Android ARM64.
+ bool StackSamplingProfiler::IsSupportedForCurrentPlatform() {
+-#if (BUILDFLAG(IS_WIN) && defined(ARCH_CPU_X86_64)) || BUILDFLAG(IS_MAC) || \
++#if (BUILDFLAG(IS_WIN) && defined(ARCH_CPU_X86_64)) ||                      \
++    (BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)) ||                      \
+     (BUILDFLAG(IS_IOS) && defined(ARCH_CPU_64_BITS)) ||                     \
+     (BUILDFLAG(IS_ANDROID) &&                                               \
+      ((defined(ARCH_CPU_ARMEL) && BUILDFLAG(ENABLE_ARM_CFI_TABLE)) ||       \
+--- a/base/profiler/suspendable_thread_delegate_mac.cc
++++ b/base/profiler/suspendable_thread_delegate_mac.cc
+@@ -36,10 +36,16 @@
+ 
+ // Fills |state| with |target_thread|'s context. NO HEAP ALLOCATIONS.
+ bool GetThreadContextImpl(thread_act_t target_thread, RegisterContext* state) {
++#if defined(ARCH_CPU_PPC)
++  // The profiler is off; see StackSamplingProfiler::IsSupportedForCurrentPlatform.
++  *state = {};
++  return false;
++#else
+   auto count = kThreadStateCount;
+   return thread_get_state(target_thread, kThreadStateFlavor,
+                           reinterpret_cast<thread_state_t>(state),
+                           &count) == KERN_SUCCESS;
++#endif
+ }
+ 
+ }  // namespace
+@@ -133,6 +139,8 @@
+       &AsUintPtr(&thread_context->__x[27]),
+       &AsUintPtr(&thread_context->__x[28]),
+   };
++#else
++  return {};
+ #endif                         // defined(ARCH_CPU_ARM64)
+ }
+ 
+--- a/base/system/sys_info_mac.mm
++++ b/base/system/sys_info_mac.mm
+@@ -108,6 +108,8 @@
+     case mac::CPUType::kIntel:
+       return "x86_64";
+     case mac::CPUType::kTranslatedIntel:
++    case mac::CPUType::kPowerPC:
++      return "ppc";
+     case mac::CPUType::kArm:
+       return "arm64";
+   }
+--- a/base/third_party/cityhash/city.cc
++++ b/base/third_party/cityhash/city.cc
+@@ -97,7 +97,7 @@
+ namespace internal {
+ namespace cityhash_v111 {
+ 
+-#ifdef WORDS_BIGENDIAN
++#if defined(WORDS_BIGENDIAN) || defined(__BIG_ENDIAN__)
+ #define uint32_in_expected_order(x) (bswap_32(x))
+ #define uint64_in_expected_order(x) (bswap_64(x))
+ #else
+--- /dev/null
++++ b/base/time/time64_leopard.h
+@@ -0,0 +1,112 @@
++// Copyright 2026 The FlyWeb Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Calendar conversions with 64-bit seconds for systems with a 32-bit time_t
++// (Mac OS X 10.5). GMT is plain arithmetic. Local time uses the system's rules
++// inside the range of time_t; outside, those of a year with the same calendar.
++
++#ifndef BASE_TIME_TIME64_LEOPARD_H_
++#define BASE_TIME_TIME64_LEOPARD_H_
++
++#include <limits.h>
++#include <stdint.h>
++#include <string.h>
++#include <time.h>
++
++namespace base::time64 {
++
++inline int64_t FloorDiv(int64_t a, int64_t b) {
++  return a / b - (a % b < 0);
++}
++
++// Days from 1970-01-01 of a proleptic Gregorian date; |month| is 1 to 12.
++inline int64_t DaysFromCivil(int64_t year, int month, int64_t day) {
++  year -= month <= 2;
++  const int64_t era = FloorDiv(year, 400);
++  const int64_t yoe = year - era * 400;
++  const int64_t doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
++  return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
++}
++
++inline bool IsLeap(int64_t year) {
++  return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
++}
++
++inline int Weekday(int64_t days) {
++  return static_cast<int>(days + 4 - FloorDiv(days + 4, 7) * 7);
++}
++
++inline int64_t TimeGm(const struct tm* t) {
++  const int64_t months = int64_t{t->tm_year} * 12 + t->tm_mon;
++  const int64_t year = FloorDiv(months, 12);
++  const int month = static_cast<int>(months - year * 12);
++  return ((DaysFromCivil(year + 1900, month + 1, t->tm_mday) * 24 +
++           t->tm_hour) * 60 + t->tm_min) * 60 + t->tm_sec;
++}
++
++inline void GmTime(int64_t seconds, struct tm* t) {
++  memset(t, 0, sizeof(*t));
++  const int64_t days = FloorDiv(seconds, 86400);
++  const int rest = static_cast<int>(seconds - days * 86400);
++  const int64_t z = days + 719468;
++  const int64_t era = FloorDiv(z, 146097);
++  const int64_t doe = z - era * 146097;
++  const int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
++  const int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
++  const int mp = static_cast<int>((5 * doy + 2) / 153);
++  const int month = mp < 10 ? mp + 3 : mp - 9;
++  const int64_t year = yoe + era * 400 + (month <= 2);
++  t->tm_year = static_cast<int>(year - 1900);
++  t->tm_mon = month - 1;
++  t->tm_mday = static_cast<int>(doy - (153 * mp + 2) / 5 + 1);
++  t->tm_yday = static_cast<int>(days - DaysFromCivil(year, 1, 1));
++  t->tm_wday = Weekday(days);
++  t->tm_hour = rest / 3600;
++  t->tm_min = rest / 60 % 60;
++  t->tm_sec = rest % 60;
++}
++
++// A year that time_t can hold, just as long and starting on the same weekday.
++inline int64_t EquivalentYear(int64_t year) {
++  const int wday = Weekday(DaysFromCivil(year, 1, 1));
++  int64_t y = year > 2000 ? 2009 : 1909;
++  while (IsLeap(y) != IsLeap(year) || Weekday(DaysFromCivil(y, 1, 1)) != wday)
++    ++y;
++  return y;
++}
++
++inline int64_t SecondsBetween(int64_t year, int64_t equivalent) {
++  return (DaysFromCivil(year, 1, 1) - DaysFromCivil(equivalent, 1, 1)) * 86400;
++}
++
++inline int64_t MkTime(struct tm* t) {
++  const int64_t year = int64_t{t->tm_year} + 1900 + FloorDiv(t->tm_mon, 12);
++  if (year > 1902 && year < 2037)
++    return mktime(t);
++  const int64_t y = EquivalentYear(year);
++  struct tm u = *t;
++  u.tm_mon -= static_cast<int>(FloorDiv(t->tm_mon, 12) * 12);
++  u.tm_year = static_cast<int>(y - 1900);
++  const time_t r = mktime(&u);
++  return r == -1 ? -1 : r + SecondsBetween(year, y);
++}
++
++inline void LocalTime(int64_t seconds, struct tm* t) {
++  // A day of margin for the time zone.
++  if (seconds > INT32_MIN + 86400 && seconds < INT32_MAX - 86400) {
++    const time_t s = static_cast<time_t>(seconds);
++    localtime_r(&s, t);
++    return;
++  }
++  GmTime(seconds, t);
++  const int64_t year = int64_t{t->tm_year} + 1900;
++  const int64_t y = EquivalentYear(year);
++  const time_t s = static_cast<time_t>(seconds - SecondsBetween(year, y));
++  localtime_r(&s, t);
++  t->tm_year += static_cast<int>(year - y);
++}
++
++}  // namespace base::time64
++
++#endif  // BASE_TIME_TIME64_LEOPARD_H_
+--- a/base/time/time_exploded_posix.cc
++++ b/base/time/time_exploded_posix.cc
+@@ -22,6 +22,9 @@
+ #if BUILDFLAG(IS_NACL)
+ #include "base/os_compat_nacl.h"
+ #endif
++#if defined(FLYWEB_LEOPARD)
++#include "base/time/time64_leopard.h"
++#endif
+ 
+ namespace {
+ 
+@@ -55,6 +58,24 @@
+     gmtime64_r(&t, timestruct);
+ }
+ 
++#elif defined(FLYWEB_LEOPARD)
++
++typedef int64_t SysTime;
++
++SysTime SysTimeFromTimeStruct(struct tm* timestruct, bool is_local) {
++  base::AutoLock locked(*GetSysTimeToTimeStructLock());
++  return is_local ? base::time64::MkTime(timestruct)
++                  : base::time64::TimeGm(timestruct);
++}
++
++void SysTimeToTimeStruct(SysTime t, struct tm* timestruct, bool is_local) {
++  base::AutoLock locked(*GetSysTimeToTimeStructLock());
++  if (is_local)
++    base::time64::LocalTime(t, timestruct);
++  else
++    base::time64::GmTime(t, timestruct);
++}
++
+ #elif BUILDFLAG(IS_AIX)
+ 
+ // The function timegm is not available on AIX.
+@@ -125,7 +146,7 @@
+       ToRoundedDownMillisecondsSinceUnixEpoch();
+ 
+   // For systems with a Y2038 problem, use ICU as the Explode() implementation.
+-  if (sizeof(SysTime) < 8) {
++  if constexpr (sizeof(SysTime) < 8) {
+ // TODO(b/167763382) Find an alternate solution for Chromecast devices, since
+ // adding the icui18n dep significantly increases the binary size.
+ #if !BUILDFLAG(IS_CASTOS) && !BUILDFLAG(IS_CAST_ANDROID)
+--- a/base/types/expected.h
++++ b/base/types/expected.h
+@@ -949,12 +949,12 @@
+          (x.has_value() ? equal_values(x, y) : x.error() == y.error());
+ }
+ 
+-template <typename T, typename E, typename U, internal::EnableIfNotVoid<T> = 0>
++template <typename T, typename E, typename U, internal::EnableIfPlainValue<T, U> = 0>
+ constexpr bool operator==(const expected<T, E>& x, const U& v) noexcept {
+   return x.has_value() && x.value() == v;
+ }
+ 
+-template <typename T, typename E, typename U, internal::EnableIfNotVoid<T> = 0>
++template <typename T, typename E, typename U, internal::EnableIfPlainValue<T, U> = 0>
+ constexpr bool operator==(const U& v, const expected<T, E>& x) noexcept {
+   return x == v;
+ }
+@@ -987,12 +987,12 @@
+   return !(x == y);
+ }
+ 
+-template <typename T, typename E, typename U, internal::EnableIfNotVoid<T> = 0>
++template <typename T, typename E, typename U, internal::EnableIfPlainValue<T, U> = 0>
+ constexpr bool operator!=(const expected<T, E>& x, const U& v) noexcept {
+   return !(x == v);
+ }
+ 
+-template <typename T, typename E, typename U, internal::EnableIfNotVoid<T> = 0>
++template <typename T, typename E, typename U, internal::EnableIfPlainValue<T, U> = 0>
+ constexpr bool operator!=(const U& v, const expected<T, E>& x) noexcept {
+   return !(v == x);
+ }
+--- a/base/types/expected_internal.h
++++ b/base/types/expected_internal.h
+@@ -209,6 +209,12 @@
+ 
+ template <typename T>
+ using EnableIfNotVoid = std::enable_if_t<std::negation_v<std::is_void<T>>, int>;
++
++// For the comparisons with a plain value: newer compilers find those ambiguous
++// with the comparison of two expected.
++template <typename T, typename U>
++using EnableIfPlainValue =
++    std::enable_if_t<!std::is_void_v<T> && !IsExpected<U>::value, int>;
+ 
+ template <typename T, typename E>
+ class ExpectedImpl {
+--- a/chrome/browser/ui/webui/version/version_ui.cc
++++ b/chrome/browser/ui/webui/version/version_ui.cc
+@@ -183,6 +183,8 @@
+       return IDS_VERSION_UI_64BIT_TRANSLATED_INTEL;
+     case base::mac::CPUType::kArm:
+       return IDS_VERSION_UI_64BIT_ARM;
++    case base::mac::CPUType::kPowerPC:
++      return IDS_VERSION_UI_32BIT;
+   }
+ #elif BUILDFLAG(IS_WIN)
+ #if defined(ARCH_CPU_ARM64)

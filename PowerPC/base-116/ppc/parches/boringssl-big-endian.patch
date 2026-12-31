@@ -1,0 +1,408 @@
+--- a/third_party/boringssl/src/crypto/internal.h
++++ b/third_party/boringssl/src/crypto/internal.h
+@@ -1031,56 +1031,78 @@
+ // The following functions load and store sized integers with the specified
+ // endianness. They use |memcpy|, and so avoid alignment or strict aliasing
+ // requirements on the input and output pointers.
++
++// FlyWeb: CRYPTO_leN and CRYPTO_beN turn a native word into its little- or
++// big-endian form, and back.
++#if defined(OPENSSL_BIG_ENDIAN)
++#define CRYPTO_le4(x) CRYPTO_bswap4(x)
++#define CRYPTO_le8(x) CRYPTO_bswap8(x)
++#define CRYPTO_be4(x) (x)
++#define CRYPTO_be8(x) (x)
++#else
++#define CRYPTO_le4(x) (x)
++#define CRYPTO_le8(x) (x)
++#define CRYPTO_be4(x) CRYPTO_bswap4(x)
++#define CRYPTO_be8(x) CRYPTO_bswap8(x)
++#endif
++#if defined(OPENSSL_64_BIT)
++#define CRYPTO_le_word(x) CRYPTO_le8(x)
++#else
++#define CRYPTO_le_word(x) CRYPTO_le4(x)
++#endif
+ 
+ static inline uint32_t CRYPTO_load_u32_le(const void *in) {
+   uint32_t v;
+   OPENSSL_memcpy(&v, in, sizeof(v));
+-  return v;
++  return CRYPTO_le4(v);
+ }
+ 
+ static inline void CRYPTO_store_u32_le(void *out, uint32_t v) {
++  v = CRYPTO_le4(v);
+   OPENSSL_memcpy(out, &v, sizeof(v));
+ }
+ 
+ static inline uint32_t CRYPTO_load_u32_be(const void *in) {
+   uint32_t v;
+   OPENSSL_memcpy(&v, in, sizeof(v));
+-  return CRYPTO_bswap4(v);
++  return CRYPTO_be4(v);
+ }
+ 
+ static inline void CRYPTO_store_u32_be(void *out, uint32_t v) {
+-  v = CRYPTO_bswap4(v);
++  v = CRYPTO_be4(v);
+   OPENSSL_memcpy(out, &v, sizeof(v));
+ }
+ 
+ static inline uint64_t CRYPTO_load_u64_le(const void *in) {
+   uint64_t v;
+   OPENSSL_memcpy(&v, in, sizeof(v));
+-  return v;
++  return CRYPTO_le8(v);
+ }
+ 
+ static inline void CRYPTO_store_u64_le(void *out, uint64_t v) {
++  v = CRYPTO_le8(v);
+   OPENSSL_memcpy(out, &v, sizeof(v));
+ }
+ 
+ static inline uint64_t CRYPTO_load_u64_be(const void *ptr) {
+   uint64_t ret;
+   OPENSSL_memcpy(&ret, ptr, sizeof(ret));
+-  return CRYPTO_bswap8(ret);
++  return CRYPTO_be8(ret);
+ }
+ 
+ static inline void CRYPTO_store_u64_be(void *out, uint64_t v) {
+-  v = CRYPTO_bswap8(v);
++  v = CRYPTO_be8(v);
+   OPENSSL_memcpy(out, &v, sizeof(v));
+ }
+ 
+ static inline crypto_word_t CRYPTO_load_word_le(const void *in) {
+   crypto_word_t v;
+   OPENSSL_memcpy(&v, in, sizeof(v));
+-  return v;
++  return CRYPTO_le_word(v);
+ }
+ 
+ static inline void CRYPTO_store_word_le(void *out, crypto_word_t v) {
++  v = CRYPTO_le_word(v);
+   OPENSSL_memcpy(out, &v, sizeof(v));
+ }
+ 
+@@ -1089,10 +1111,10 @@
+   OPENSSL_memcpy(&v, in, sizeof(v));
+ #if defined(OPENSSL_64_BIT)
+   static_assert(sizeof(v) == 8, "crypto_word_t has unexpected size");
+-  return CRYPTO_bswap8(v);
++  return CRYPTO_be8(v);
+ #else
+   static_assert(sizeof(v) == 4, "crypto_word_t has unexpected size");
+-  return CRYPTO_bswap4(v);
++  return CRYPTO_be4(v);
+ #endif
+ }
+ 
+--- a/third_party/boringssl/src/crypto/blake2/blake2.c
++++ b/third_party/boringssl/src/crypto/blake2/blake2.c
+@@ -157,7 +157,9 @@
+   blake2b_transform(b2b, b2b->block, b2b->block_used,
+                     /*is_final_block=*/1);
+   static_assert(BLAKE2B256_DIGEST_LENGTH <= sizeof(b2b->h), "");
+-  memcpy(out, b2b->h, BLAKE2B256_DIGEST_LENGTH);
++  for (size_t i = 0; i < BLAKE2B256_DIGEST_LENGTH / 8; i++) {
++    CRYPTO_store_u64_le(out + 8 * i, b2b->h[i]);
++  }
+ }
+ 
+ void BLAKE2B256(const uint8_t *data, size_t len,
+--- a/third_party/boringssl/src/crypto/chacha/chacha.c
++++ b/third_party/boringssl/src/crypto/chacha/chacha.c
+@@ -44,6 +44,11 @@
+   OPENSSL_memcpy(x, sigma, sizeof(sigma));
+   OPENSSL_memcpy(&x[4], key, 32);
+   OPENSSL_memcpy(&x[12], nonce, 16);
++#if defined(OPENSSL_BIG_ENDIAN)
++  for (size_t i = 0; i < 16; i++) {
++    x[i] = CRYPTO_bswap4(x[i]);
++  }
++#endif
+ 
+   for (size_t i = 0; i < 20; i += 2) {
+     QUARTERROUND(0, 4, 8, 12)
+@@ -56,6 +61,11 @@
+     QUARTERROUND(3, 4, 9, 14)
+   }
+ 
++#if defined(OPENSSL_BIG_ENDIAN)
++  for (size_t i = 0; i < 16; i++) {
++    x[i] = CRYPTO_bswap4(x[i]);
++  }
++#endif
+   OPENSSL_memcpy(out, &x[0], sizeof(uint32_t) * 4);
+   OPENSSL_memcpy(&out[16], &x[12], sizeof(uint32_t) * 4);
+ }
+--- a/third_party/boringssl/src/crypto/curve25519/spake25519.c
++++ b/third_party/boringssl/src/crypto/curve25519/spake25519.c
+@@ -385,6 +385,11 @@
+ 
+   scalar password_scalar;
+   OPENSSL_memcpy(&password_scalar, password_tmp, sizeof(password_scalar));
++#if defined(OPENSSL_BIG_ENDIAN)
++  for (size_t i = 0; i < OPENSSL_ARRAY_SIZE(password_scalar.words); i++) {
++    password_scalar.words[i] = CRYPTO_load_word_le(&password_scalar.words[i]);
++  }
++#endif
+ 
+   // |password_scalar| is the result of |x25519_sc_reduce| and thus is, at
+   // most, $l-1$ (where $l$ is |kOrder|, the order of the prime-order subgroup
+@@ -415,6 +420,11 @@
+     assert((password_scalar.words[0] & 7) == 0);
+   }
+ 
++#if defined(OPENSSL_BIG_ENDIAN)
++  for (size_t i = 0; i < OPENSSL_ARRAY_SIZE(password_scalar.words); i++) {
++    CRYPTO_store_word_le(&password_scalar.words[i], password_scalar.words[i]);
++  }
++#endif
+   OPENSSL_memcpy(ctx->password_scalar, password_scalar.words,
+                  sizeof(ctx->password_scalar));
+ 
+--- a/third_party/boringssl/src/crypto/ec_extra/hash_to_curve.c
++++ b/third_party/boringssl/src/crypto/ec_extra/hash_to_curve.c
+@@ -164,10 +164,16 @@
+   assert(len <= num_words * sizeof(BN_ULONG));
+   // Ensure any excess bytes are zeroed.
+   OPENSSL_memset(out, 0, num_words * sizeof(BN_ULONG));
++#if defined(OPENSSL_BIG_ENDIAN)
++  for (size_t i = 0; i < len; i++) {
++    out[i / BN_BYTES] |= (BN_ULONG)in[len - 1 - i] << (8 * (i % BN_BYTES));
++  }
++#else
+   uint8_t *out_u8 = (uint8_t *)out;
+   for (size_t i = 0; i < len; i++) {
+     out_u8[len - 1 - i] = in[i];
+   }
++#endif
+ }
+ 
+ // hash_to_field implements the operation described in section 5.2
+--- a/third_party/boringssl/src/crypto/evp/scrypt.c
++++ b/third_party/boringssl/src/crypto/evp/scrypt.c
+@@ -192,9 +192,24 @@
+     goto err;
+   }
+ 
++#if defined(OPENSSL_BIG_ENDIAN)
++  // The words of |B| are little-endian.
++  for (size_t i = 0; i < B_blocks; i++) {
++    for (size_t j = 0; j < 16; j++) {
++      B[i].words[j] = CRYPTO_bswap4(B[i].words[j]);
++    }
++  }
++#endif
+   for (uint64_t i = 0; i < p; i++) {
+     scryptROMix(B + 2 * r * i, r, N, T, V);
+   }
++#if defined(OPENSSL_BIG_ENDIAN)
++  for (size_t i = 0; i < B_blocks; i++) {
++    for (size_t j = 0; j < 16; j++) {
++      B[i].words[j] = CRYPTO_bswap4(B[i].words[j]);
++    }
++  }
++#endif
+ 
+   if (!PKCS5_PBKDF2_HMAC(password, password_len, (const uint8_t *)B, B_bytes, 1,
+                          EVP_sha256(), key_len, out_key)) {
+--- a/third_party/boringssl/src/crypto/fipsmodule/aes/aes_nohw.c
++++ b/third_party/boringssl/src/crypto/fipsmodule/aes/aes_nohw.c
+@@ -354,10 +354,10 @@
+   out[0] = (a0 & UINT64_C(0x00000000ffffffff)) | (a1 << 32);
+   out[1] = (a1 & UINT64_C(0xffffffff00000000)) | (a0 >> 32);
+ #else
+-  uint32_t a0 = aes_nohw_compact_word(out[0]);
+-  uint32_t a1 = aes_nohw_compact_word(out[1]);
+-  uint32_t a2 = aes_nohw_compact_word(out[2]);
+-  uint32_t a3 = aes_nohw_compact_word(out[3]);
++  uint32_t a0 = aes_nohw_compact_word(CRYPTO_le4(out[0]));
++  uint32_t a1 = aes_nohw_compact_word(CRYPTO_le4(out[1]));
++  uint32_t a2 = aes_nohw_compact_word(CRYPTO_le4(out[2]));
++  uint32_t a3 = aes_nohw_compact_word(CRYPTO_le4(out[3]));
+   // Note clang, when building for ARM Thumb2, will sometimes miscompile
+   // expressions such as (a0 & 0x0000ff00) << 8, particularly when building
+   // without optimizations. This bug was introduced in
+@@ -403,10 +403,10 @@
+   b1 = aes_nohw_uncompact_word(b1);
+   b2 = aes_nohw_uncompact_word(b2);
+   b3 = aes_nohw_uncompact_word(b3);
+-  memcpy(out, &b0, 4);
+-  memcpy(out + 4, &b1, 4);
+-  memcpy(out + 8, &b2, 4);
+-  memcpy(out + 12, &b3, 4);
++  CRYPTO_store_u32_le(out, b0);
++  CRYPTO_store_u32_le(out + 4, b1);
++  CRYPTO_store_u32_le(out + 8, b2);
++  CRYPTO_store_u32_le(out + 12, b3);
+ #endif
+ }
+ 
+--- a/third_party/boringssl/src/crypto/fipsmodule/bn/bytes.c
++++ b/third_party/boringssl/src/crypto/fipsmodule/bn/bytes.c
+@@ -61,6 +61,16 @@
+ 
+ #include "internal.h"
+ 
++#if defined(OPENSSL_BIG_ENDIAN)
++// words_get_byte returns byte |i| of |words|, least significant first.
++static inline uint8_t words_get_byte(const BN_ULONG *words, size_t i) {
++  return (uint8_t)(words[i / BN_BYTES] >> (8 * (i % BN_BYTES)));
++}
++#define WORDS_BYTE(bytes, words, i) words_get_byte((words), (i))
++#else
++#define WORDS_BYTE(bytes, words, i) ((bytes)[(i)])
++#endif
++
+ void bn_big_endian_to_words(BN_ULONG *out, size_t out_len, const uint8_t *in,
+                             size_t in_len) {
+   for (size_t i = 0; i < out_len; i++) {
+@@ -145,7 +155,14 @@
+ 
+   // We only support little-endian platforms, so we can simply memcpy the
+   // internal representation.
++#if defined(OPENSSL_BIG_ENDIAN)
++  OPENSSL_memset(ret->d, 0, num_words * sizeof(BN_ULONG));
++  for (size_t i = 0; i < len; i++) {
++    ret->d[i / BN_BYTES] |= (BN_ULONG)in[i] << (8 * (i % BN_BYTES));
++  }
++#else
+   OPENSSL_memcpy(ret->d, in, len);
++#endif
+   return ret;
+ }
+ 
+@@ -154,10 +171,11 @@
+ static int fits_in_bytes(const BN_ULONG *words, size_t num_words,
+                          size_t num_bytes) {
+   const uint8_t *bytes = (const uint8_t *)words;
++  (void)bytes;
+   size_t tot_bytes = num_words * sizeof(BN_ULONG);
+   uint8_t mask = 0;
+   for (size_t i = num_bytes; i < tot_bytes; i++) {
+-    mask |= bytes[i];
++    mask |= WORDS_BYTE(bytes, words, i);
+   }
+   return mask == 0;
+ }
+@@ -166,9 +184,11 @@
+   const uint8_t *bytes = (const uint8_t *)bn->d;
+   size_t tot_bytes = bn->width * sizeof(BN_ULONG);
+   if (tot_bytes > num) {
++#if !defined(OPENSSL_BIG_ENDIAN)
+     CONSTTIME_DECLASSIFY(bytes + num, tot_bytes - num);
++#endif
+     for (size_t i = num; i < tot_bytes; i++) {
+-      assert(bytes[i] == 0);
++      assert(WORDS_BYTE(bytes, bn->d, i) == 0);
+     }
+     (void)bytes;
+   }
+@@ -182,13 +202,14 @@
+   // We only support little-endian platforms, so the internal representation is
+   // also little-endian as bytes. We can simply copy it in reverse.
+   const uint8_t *bytes = (const uint8_t *)in;
++  (void)bytes;
+   size_t num_bytes = in_len * sizeof(BN_ULONG);
+   if (out_len < num_bytes) {
+     num_bytes = out_len;
+   }
+ 
+   for (size_t i = 0; i < num_bytes; i++) {
+-    out[out_len - i - 1] = bytes[i];
++    out[out_len - i - 1] = WORDS_BYTE(bytes, in, i);
+   }
+   // Pad out the rest of the buffer with zeroes.
+   OPENSSL_memset(out, 0, out_len - num_bytes);
+@@ -213,7 +234,14 @@
+     num_bytes = len;
+   }
+ 
++#if defined(OPENSSL_BIG_ENDIAN)
++  (void)bytes;
++  for (size_t i = 0; i < num_bytes; i++) {
++    out[i] = words_get_byte(in->d, i);
++  }
++#else
+   OPENSSL_memcpy(out, bytes, num_bytes);
++#endif
+   // Pad out the rest of the buffer with zeroes.
+   OPENSSL_memset(out + num_bytes, 0, len - num_bytes);
+   return 1;
+--- a/third_party/boringssl/src/crypto/keccak/keccak.c
++++ b/third_party/boringssl/src/crypto/keccak/keccak.c
+@@ -157,6 +157,13 @@
+   assert(ctx->rate_bytes % 8 == 0);
+ }
+ 
++// FlyWeb: byte |i| of the state, in Keccak's little-endian order.
++#if defined(OPENSSL_BIG_ENDIAN)
++#define STATE_BYTE(i) ((i) ^ 7)
++#else
++#define STATE_BYTE(i) (i)
++#endif
++
+ void BORINGSSL_keccak(uint8_t *out, size_t out_len, const uint8_t *in,
+                       size_t in_len, enum boringssl_keccak_config_t config) {
+   struct BORINGSSL_keccak_st ctx;
+@@ -195,7 +202,7 @@
+     assert(ctx->absorb_offset < ctx->rate_bytes);
+     size_t first_block_len = ctx->rate_bytes - ctx->absorb_offset;
+     for (size_t i = 0; i < first_block_len && i < in_len; i++) {
+-      state_bytes[ctx->absorb_offset + i] ^= in[i];
++      state_bytes[STATE_BYTE(ctx->absorb_offset + i)] ^= in[i];
+     }
+ 
+     // This input didn't fill the block.
+@@ -222,7 +229,7 @@
+   // Absorb partial block.
+   assert(in_len < ctx->rate_bytes);
+   for (size_t i = 0; i < in_len; i++) {
+-    state_bytes[i] ^= in[i];
++    state_bytes[STATE_BYTE(i)] ^= in[i];
+   }
+   ctx->absorb_offset = in_len;
+ }
+@@ -245,8 +252,8 @@
+   // XOR the terminator. Accessing |ctx->state| as a |uint8_t*| is allowed by
+   // strict aliasing because we require |uint8_t| to be a character type.
+   uint8_t *state_bytes = (uint8_t *)ctx->state;
+-  state_bytes[ctx->absorb_offset] ^= terminator;
+-  state_bytes[ctx->rate_bytes - 1] ^= 0x80;
++  state_bytes[STATE_BYTE(ctx->absorb_offset)] ^= terminator;
++  state_bytes[STATE_BYTE(ctx->rate_bytes - 1)] ^= 0x80;
+   keccak_f(ctx->state);
+ }
+ 
+@@ -271,7 +278,13 @@
+     if (todo > remaining) {
+       todo = remaining;
+     }
++#if defined(OPENSSL_BIG_ENDIAN)
++    for (size_t i = 0; i < todo; i++) {
++      out[i] = state_bytes[STATE_BYTE(ctx->squeeze_offset + i)];
++    }
++#else
+     OPENSSL_memcpy(out, &state_bytes[ctx->squeeze_offset], todo);
++#endif
+     out += todo;
+     out_len -= todo;
+     ctx->squeeze_offset += todo;
+--- a/third_party/boringssl/src/include/openssl/base.h
++++ b/third_party/boringssl/src/include/openssl/base.h
+@@ -107,6 +107,11 @@
+ #define OPENSSL_RISCV64
+ #elif defined(__riscv) && __SIZEOF_POINTER__ == 4
+ #define OPENSSL_32_BIT
++#elif defined(__APPLE__) && defined(__ppc__) && !defined(__LP64__)
++// FlyWeb: big-endian. Every place that reads words as bytes is conditional on
++// OPENSSL_BIG_ENDIAN; crypto_test must pass on real hardware.
++#define OPENSSL_32_BIT
++#define OPENSSL_BIG_ENDIAN
+ #elif defined(__pnacl__)
+ #define OPENSSL_32_BIT
+ #define OPENSSL_PNACL

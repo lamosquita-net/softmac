@@ -1,26 +1,56 @@
-# FlyWeb 1.15.2 para PowerPC: árbol y `gn gen` (bloque 3)
+# FlyWeb 1.15.2 para PowerPC: base, Mojo y red (bloque 3)
 
-**`gn gen` termina para PowerPC de 32 bits y Leopard. No hay nada compilado todavía (31-12-2026).** Que GN acabe no dice que el código compile.
+**`base_unittests`, `mojo_unittests`, `net_unittests` y las dos pruebas de BoringSSL compilan y enlazan para PowerPC de 32 bits y Leopard (31-12-2026). Ninguna se ha ejecutado todavía en el G5:**
+que enlacen no dice que funcionen. `content_shell` es el bloque 5 y no se ha compilado.
 
 ## Qué hay
 
 | Fichero | Para qué |
 |---|---|
-| `aplicar.py <src>` | Cambia 17 ficheros del árbol (16 de compilación y cabeceras, y `icu_util.cc`) y añade `v8/tools/run_ppc.py`. Se puede repetir |
-| `args.gn` y `gn.sh <src> <out>` | Preparan la carpeta de salida. Solo `gn gen` |
+| `aplicar.py <src>` | Cambia 18 ficheros del árbol (17 de compilación y cabeceras, y `icu_util.cc`) y añade `v8/tools/run_ppc.py`. Se puede repetir |
+| `parches/` y `parches.py` | Los cambios de código, un parche por tema. `parches.py pon <src>` los aplica; `saca` los rehace desde un árbol cambiado y comprueba que coinciden |
+| `leopard/` | Lo que a Leopard le falta: cabeceras, `libleopard.a` y su prueba |
+| `args.gn` y `gn.sh <src> <out>` | Construyen la capa de Leopard y preparan la carpeta de salida |
+| `compilar.sh <src> <out> <registro> <objetivos>` | Compila con `nice 19` y `-j 24`. No arranca si hay otra compilación o menos de 320 GiB libres; para si baja de ahí o si la salida pasa de 40 GB |
+| `lote.sh` | Empaqueta una prueba con sus datos y un `todo.sh` para el G5 |
 | `herramientas/` | Lo que GN ve como `clang`, `strip`, `otool`…: V8 y los enlaces van a GCC; el resto, a `ppc-clang` |
 | `comprobar-intel.sh` | Genera Intel con y sin estos cambios y compara |
 
 El árbol es el de [`../README.md`](../README.md) con `v8/` y `third_party/abseil-cpp/` cambiados por los que saca [`../../v8/union-116/montar.sh`](../../v8/union-116/).
 Las huellas de la unión coinciden con las de su README. La cadena es solo `temp/g5-cadena-definitiva`.
 
-Los cambios van en un guion y no en parches por temas (§6.7 del plan) porque aún se moverán al compilar. Se separan cuando enlace `base_unittests`.
+Orden: montar el árbol, `aplicar.py`, `parches.py pon`, `gn.sh`, `compilar.sh`.
+
+## La capa de Leopard
+
+Chromium 116 pide macOS 10.13. Lo que se puede imitar está en `leopard/`; lo que no, va en los parches con `#if defined(FLYWEB_LEOPARD)`, que solo define el envoltorio.
+Los parches de orden de bytes y unos pocos de `base/` (errores que clang 23 sí ve) no llevan esa condición. En Intel deberían dar lo mismo, pero no se ha compilado Intel con ellos.
+
+- **Avisos del núcleo:** `kevent64`, `dispatch` y los puertos se montan sobre `kqueue` y `mach_msg`. En 10.5 `EVFILT_MACHPORT` solo admite conjuntos de puertos.
+- **Security:** certificados, llaveros y firmas (RSA, RSA-PSS y ECDSA) con la API de 10.5 y CSSM (`seguridad.c`).
+- **Fechas:** `time_t` es de 32 bits. `base/time/time64_leopard.h` cuenta con 64 para que las fechas de después de 2038 funcionen. Comparado con el sistema en la 7,1: 78.390 fechas, 0 distintas.
+- **Descriptores entre procesos (`fileport`, `fileport.c`):** Mojo manda ficheros abiertos dentro de mensajes de Mach, y eso es de 10.6. Aquí un hilo del proceso que envía
+  guarda el descriptor y lo entrega por un socket Unix cuando se lo piden. **Diferencia: si quien envía termina antes de que se lo pidan, el descriptor se pierde.** Probado
+  en la 7,1 (Intel, con los comprobadores de memoria y de hilos), dentro de un proceso y entre padre e hijo.
+- **Se queda sin función, porque 10.5 no la tiene:** aviso de calor, perfilador por muestreo, guardas de descriptores UDP y exclusión de copias de seguridad por atributo.
+
+## Pruebas de Mojo que faltan
+
+`mojo_unittests` va sin la variante de Blink de las pruebas de *bindings* (`pickle_unittest.cc` y `struct_traits_unittest.cc`): arrastraban Skia, WebRTC y `media/`.
+Vuelven con el bloque 5.
+
+## Orden de los bytes
+
+- **BoringSSL** solo admite oficialmente little-endian. Diez ficheros cambiados: **`boringssl_crypto_tests` tiene que pasar entero en el G5 antes de abrir una página segura.**
+- **Perfetto** trae una guarda contra big-endian que no salta: le faltan unos paréntesis y la condición sale siempre falsa. Compilaba en silencio y escribía mal los números.
+- **QUIC** llama «orden del equipo» a little-endian. Ahora la conversión es explícita.
+- **Lista de certificados revocados:** leía dos longitudes tal cual.
 
 ## Comprobado
 
 - **Intel no cambia:** los 7.656 ficheros `.ninja` salen iguales con y sin `aplicar.py`. No cubre los cambios de V8 de la unión, solo los de aquí.
 - **`ninja -n`** (no ejecuta nada) resuelve `content_shell`, con 44.304 pasos, `base_unittests` (4.157), `boringssl_crypto_tests` (3.724), `boringssl_ssl_tests` (3.658),
-  `net_unittests` (7.607) y `mojo_unittests` (19.415).
+  `net_unittests` (7.607) y `mojo_unittests` (19.415, antes de quitar la variante de Blink).
 - **Con las órdenes reales y un fichero de juguete:** `base` y V8 dan `ppc_7400`; los generadores, `x86_64`. Un programa con un objeto de clang y otro de GCC enlaza y solo
   depende de `libSystem`. No se ha ejecutado.
 - **`v8.h` y `cppgc/member.h`** se compilan con GCC y con clang.
@@ -31,8 +61,10 @@ Los cambios van en un guion y no en parches por temas (§6.7 del plan) porque a�
 **Un solo programa de PowerPC se ejecuta a mitad de la compilación: `mksnapshot`.** Va por `run_ppc.py`, que llama al programa de `CORRER_PPC` (`PowerPC/v8/guiones/correr-ppc.py`).
 La primera pasada de `content_shell` se parará ahí hasta que codeG5 lo ejecute. `base_unittests` no lo necesita.
 
-## Dos trampas ya evitadas
+## Trampas ya evitadas
 
+- **`build_config.h` tomaba el G5 por PowerPC de 64 bits**, porque su rama de ppc64 acepta también `__PPC__`. Habría compilado con tamaños equivocados. Ahora la de 32 va delante.
+- **clang 23 se cae con `-O2`** en `str_format/float_conversion.cc` y `quic_framer.cc` («Invalid global physical register»). Esos dos van con `-O1`.
 - **`torque` corre en la 7,1 en 64 bits.** Sin `-m32` escribe la disposición de memoria de una V8 de 64 bits, sin avisar. GN solo lo ponía para la prueba propia de V8.
 - **`/usr/bin/python3` mete el SDK de Xcode en el entorno**, y GCC lo usa. El envoltorio limpia esas variables.
 
@@ -45,19 +77,23 @@ La primera pasada de `content_shell` se parará ahí hasta que codeG5 lo ejecute
   `css_parser_fast_paths.cc`, en una función común a todos.
 - **Pendiente de SEGURIDAD-PORTES:** el grupo «ARM/32-bit only» del FS.36. No bloquea compilar; sí abrir webs de fuera.
 
-## Lo que va a parar al compilar
+## Lo que va a parar al compilar los bloques 4 y 5
 
 Paradas `#error` por procesador u orden de bytes, buscadas por texto. Algunas pueden quedar dentro de una condición que no se cumpla.
 
 | Dónde | Bloque |
 |---|---|
-| `base/immediate_crash.h` y su copia en PartitionAlloc, `base/debug/debugger_posix.cc` (instrucción de parada) | 3 |
-| `net/cert/crl_set.cc`, `boringssl/include/openssl/base.h`, `ui/base/resource/data_pack.cc`, `variations_murmur_hash.cc` | 3 |
-| Perfetto: `field.cc`, `message.cc`, `proto_decoder.cc` | 3 |
-| Crashpad: `simulate_crash_mac.cc` y las fotos de hilos y excepciones | 3 o quitarlo |
+| `ui/base/resource/data_pack.cc`, `variations_murmur_hash.cc` | 4 o 5 |
+| Crashpad: `simulate_crash_mac.cc` y las fotos de hilos y excepciones | 5 o quitarlo |
 | Skia: `SkLoadUserConfig.h` | 4 |
 | Blink: decodificadores de JPEG, WebP y AVIF | 5 |
 | `media/`: `ffmpeg_common.cc`, `box_definitions.cc`, `webp_parser.cc`; WebRTC: `arch.h`, `wav_file.cc`, `wav_header.cc` | 5 |
 
-**Lo peligroso es lo que no para:** código que lee números tal cual de memoria. Habrá que mirar Mojo e IPC, los `.pak`, la caché de red, IndexedDB, `serialized_script_value.cc`
+**Para el bloque 5, sin comprobar: los booleanos de Mojo en JavaScript.** El C++ los guarda como campos de un bit, y en PowerPC el primero ocupa el bit alto. El JavaScript de
+las páginas internas probablemente espera el bajo. Entre C++ y C++ no afecta.
+
+**Al compilar Skia y WebRTC ya se vio** (vuelta 16, parada a medias): `SkRasterPipeline_opts.h` pide `musttail`, imposible aquí; faltan nombres de CoreText posteriores a 10.5;
+`libpng` busca `fp.h` del Mac clásico; `pffft` toma la ruta de AltiVec sin activarla; WebRTC pide `pthread_spis.h`, y Crashpad llama a `mig` con una arquitectura que no conoce.
+
+**Lo peligroso es lo que no para:** código que lee números tal cual de memoria. Mojo, IPC y la caché de red hablan solo con el mismo equipo. Faltan los `.pak`, IndexedDB, `serialized_script_value.cc`
 y el C++ de Blink que lee *typed arrays* (WebGL, audio, canvas), que en el G5 van en little-endian.

@@ -5,13 +5,16 @@
 - Sin -c, -S ni -E enlaza, siempre con el g++ de la cadena.
 Quita lo que cada uno no entiende. G5 es la carpeta de la cadena; CADENA_PPC, la de ppc-clang.
 """
-import os, sys
+import glob, os, shlex, sys
 
 G5 = os.environ.get("G5") or os.path.expanduser("~/proyectos/softmac/temp/g5-cadena-definitiva")
 BIN = G5 + "/cadena/bin/powerpc-apple-darwin9-"
 AQUI = os.path.dirname(os.path.realpath(__file__))
 ENVOLTORIOS = os.environ.get("CADENA_PPC") or os.path.join(AQUI, "../../../cadena")
 COMPAT = os.path.join(AQUI, "../../../v8/guiones/compat")
+LEOPARD = os.path.join(AQUI, "../leopard")
+FLYWEB = G5 + "/cadena/flyweb"
+MARCOS = G5 + "/sdk/MacOSX10.5.sdk/System/Library/Frameworks/"
 # /usr/bin/python3 es un puente de Xcode que mete su SDK en el entorno, y GCC le hace caso.
 for v in ("SDKROOT", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "MACOSX_DEPLOYMENT_TARGET"): os.environ.pop(v, None)
 cxx = os.path.basename(sys.argv[0]).endswith("++")
@@ -29,10 +32,23 @@ def limpia(args, quita, con_valor=CON_VALOR):
 
 compila = any(a in ("-c", "-S", "-E", "-fsyntax-only") for a in args)
 if not compila:
+    args = [y for x in args for y in (shlex.split(open(x[1:]).read()) if x.startswith("@") else [x])]
     a = limpia(args, ("-mmacos-version-min", "-mmacosx-version-min", "-fuse-ld", "-Wl,-no_", "-Wl,-dead_strip_dylibs",
-                      "-Wl,-fatal_warnings", "-nostdlib++", "--unwindlib", "-Wl,-mllvm", "-no-canonical-prefixes"))
-    prog = BIN + "g++"
-    a = [prog, "-mmacosx-version-min=10.5", "-nodefaultrpaths", "-static-libstdc++", "-static-libgcc"] + a
+                      "-Wl,-fatal_warnings", "-nostdlib++", "--unwindlib", "-Wl,-mllvm", "-no-canonical-prefixes", "-fobjc-link-runtime", "-lpmenergy", "-lpmsample"))
+    # Los marcos que 10.5 no tiene se quitan; los que aún viven dentro de otro entran por su marco paraguas.
+    r, i = [], 0
+    while i < len(a):
+        if a[i] in ("-framework", "-weak_framework"):
+            m, i = a[i + 1], i + 2
+            if os.path.isdir(MARCOS + m + ".framework"): r += ["-framework", m]
+            elif glob.glob(MARCOS + "ApplicationServices.framework/Frameworks/" + m + ".framework"): r += ["-framework", "ApplicationServices"]
+            continue
+        if "libclang_rt" not in a[i]: r.append(a[i])
+        i += 1
+    a, prog = r, BIN + "g++"
+    a = [prog, "-mmacosx-version-min=10.5", "-nodefaultrpaths", "-static-libstdc++", "-static-libgcc"] + a + \
+        ["leopard/leopard-objc.o", "leopard/libleopard.a", FLYWEB + "/libarc.a", glob.glob(G5 + "/cadena/powerpc-apple-darwin9/lib/libatomic.a")[0],
+         "-framework", "Foundation", "-framework", "CoreServices", "-lobjc"]
 elif "-DFLYWEB_PPC_GCC" in args:
     # Los avisos de clang no existen en GCC, y los errores de V8 los decide -fpermissive, como en PowerPC/v8/guiones/g5-gcc.cmake.
     a = limpia(args, ("-W", "-mmacos-version-min", "-mmacosx-version-min", "-fcolor-diagnostics", "-fcrash-diagnostics", "-ffile-compilation-dir",
@@ -40,11 +56,26 @@ elif "-DFLYWEB_PPC_GCC" in args:
                       "-fansi-escape-codes", "-fno-aligned-new", "-fno-sized-deallocation", "-fexperimental"))
     a = [{"-O3": "-O2", "-std=c++20": "-std=gnu++20"}.get(x, x) for x in a]   # como el d8 probado
     prog = BIN + ("g++" if cxx else "gcc")
-    a = [prog, "-mmacosx-version-min=10.5", "-ffp-contract=off", "-fno-strict-aliasing", "-I" + COMPAT, "-w"] + \
+    a = [prog, "-mmacosx-version-min=10.5", "-ffp-contract=off", "-fno-strict-aliasing", "-isystem", LEOPARD + "/include", "-I" + COMPAT, "-w"] + \
         (["-fpermissive", "-D_GLIBCXX_USE_C99_MATH=1"] if cxx else []) + a
 else:
     a = limpia(args, ("-mmacos-version-min", "-mmacosx-version-min"), {"-arch", "-isysroot", "-target"})
     prog = os.path.join(ENVOLTORIOS, "ppc-clang++" if cxx else "ppc-clang")
-    a = [prog] + a
+    m = ["-isystem", LEOPARD + "/include", "-isystem", COMPAT, "-isystem", FLYWEB, "-iframework", MARCOS + "ApplicationServices.framework/Frameworks",
+         "-iframework", MARCOS + "CoreServices.framework/Frameworks",
+         "-DFLYWEB_LEOPARD", "-D_DARWIN_USE_64_BIT_INODE=1", "-D__STDC_LIMIT_MACROS", "-D__STDC_CONSTANT_MACROS", "-D__STDC_FORMAT_MACROS"]
+    fuente = next((x for x in a if x.endswith((".c", ".cc", ".cpp", ".cxx", ".m", ".mm"))), "")
+    if fuente: m += ["-fblocks", "-include", LEOPARD + "/previo.h"]
+    if cxx: m += ["-faligned-allocation", "-Wno-missing-template-arg-list-after-template-kw"]
+    if fuente.endswith((".m", ".mm")):
+        m += ["-fobjc-exceptions", "-fobjc-fragile-hidden-ivars", "-fobjc-ignore-class-type-args", "-Werror=objc-property-implementation",
+              "-include", FLYWEB + "/leopard-objc.h", "-include", LEOPARD + "/previo-objc.h"]
+    if fuente.endswith(("str_format/float_conversion.cc", "quic/core/quic_framer.cc")):   # clang 23 se cae con -O2 («Invalid global physical register»)
+        a = [{"-O2": "-O1", "-O3": "-O1"}.get(x, x) for x in a]
+    a = [prog] + m + a
+if not compila:
+    salida = a[a.index("-o") + 1] if "-o" in a else "a.out"
+    with open(salida + ".enlace", "w") as f: f.write("\n".join(shlex.quote(x) for x in a[1:]))
+    a = [prog, "@" + salida + ".enlace"]
 if os.environ.get("FLYWEB_PPC_VER"): print(" ".join(a), file=sys.stderr)
 os.execv(prog, a)

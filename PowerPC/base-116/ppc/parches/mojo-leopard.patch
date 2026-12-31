@@ -1,0 +1,10 @@
+--- a/third_party/ipcz/src/reference_drivers/single_process_reference_driver_base.cc
++++ b/third_party/ipcz/src/reference_drivers/single_process_reference_driver_base.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "reference_drivers/single_process_reference_driver_base.h"
+ 
++#include <limits>
+ #include <cstddef>
+ #include <cstdint>
+ #include <cstring>

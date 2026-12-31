@@ -11,4 +11,5 @@ BC=$S/brave; export PYTHONPATH="$BC/chromium_src/python_modules:$BC/script:$S/to
 cd "$S"; mkdir -p "out/$O"
 { cat "$AQUI/args.gn"; echo "mac_sdk_path = \"$G5/sdk/MacOSX10.5.sdk\""; echo "flyweb_host_sdk_path = \"$SDK_MAC\""
   echo "flyweb_ppc_tools = \"$AQUI/herramientas/\""; echo "cc_wrapper = \"$REDIRIGE\""; } > "out/$O/args.gn"
+bash "$AQUI/leopard/construye.sh" "out/$O/leopard"
 gn gen "out/$O" --root-target="$R"

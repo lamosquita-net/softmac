@@ -66,13 +66,16 @@ cambia("build/toolchain/mac/BUILD.gn", [('''# Specialisation of the apple_toolch
 
 mac_toolchain("clang_arm64") {''')])
 
-cambia("build/build_config.h", [('''#elif defined(__ARMEL__)
-''', '''#elif defined(__ppc__) || (defined(__powerpc__) && !defined(__powerpc64__))
+# Delante de la rama de ppc64, que también acepta __PPC__ y daría 64 bits.
+cambia("build/build_config.h", [('''#elif (defined(__PPC64__) || defined(__PPC__)) && defined(__BIG_ENDIAN__)
+#define ARCH_CPU_PPC64_FAMILY 1
+''', '''#elif defined(__APPLE__) && defined(__ppc__)
 #define ARCH_CPU_PPC_FAMILY 1
 #define ARCH_CPU_PPC 1
 #define ARCH_CPU_32_BITS 1
 #define ARCH_CPU_BIG_ENDIAN 1
-#elif defined(__ARMEL__)
+#elif (defined(__PPC64__) || defined(__PPC__)) && defined(__BIG_ENDIAN__)
+#define ARCH_CPU_PPC64_FAMILY 1
 ''')])
 
 cambia("third_party/icu/BUILD.gn", [('''    host_byteorder == "big") {''', '''    host_byteorder == "big" || current_cpu == "ppc") {''')])
@@ -276,3 +279,8 @@ if not correr:
   sys.exit('run_ppc.py: CORRER_PPC is not set')
 os.execv(sys.executable, [sys.executable, correr] + sys.argv[1:])
 ''')
+
+# Bloque 3: las pruebas de la variante de Blink arrastran Skia, WebRTC y media/. Vuelven con el bloque 5.
+cambia("mojo/public/cpp/bindings/tests/BUILD.gn", [('''  if (!use_blink) {
+    assert_no_deps''', '''  if (!use_blink || current_cpu == "ppc") {
+    assert_no_deps''')])
