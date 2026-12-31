@@ -1,5 +1,5 @@
 #!/bin/sh
-# FlyFUSE: desinstalar. Mueve lo instalado a la Papelera de quien desinstala, en una carpeta con la fecha.
+# FlyFUSE-ppc: desinstalar. Mueve lo instalado a la Papelera de quien desinstala, en una carpeta con la fecha.
 # No borra nada. Con «restaurar», devuelve a su sitio lo que la instalación había apartado (p. ej. MacFUSE).
 # Los avisos van por stderr: es lo que AppleScript enseña en la ventana de error.
 # Uso (como root): desinstalar.sh <carpeta de la Papelera> <usuario> [restaurar]
@@ -8,8 +8,8 @@ RZ=""   # raíz del sistema; solo cambia en los ensayos sobre una copia
 S="$RZ/Library/Application Support/FlyFUSE"
 case "$U" in ''|*[!A-Za-z0-9._-]*) echo "usuario no válido" >&2; exit 1;; esac
 [ -d "$PAPELERA" ] || { echo "no encuentro la Papelera" >&2; exit 1; }
-[ -f "$S/instalado.txt" ] || { echo "FlyFUSE no está instalado" >&2; exit 1; }
-if mount | grep -q '(fusefs'; then echo "Antes expulsa los discos montados con FlyFUSE." >&2; exit 1; fi
+[ -f "$S/instalado.txt" ] || { echo "FlyFUSE-ppc no está instalado" >&2; exit 1; }
+if mount | grep -q '(fusefs'; then echo "Antes expulsa los discos montados con FlyFUSE-ppc." >&2; exit 1; fi
 kextunload -b net.softmac.flyfuse 2>/dev/null
 D="$PAPELERA/FlyFUSE desinstalado $(date +%Y-%m-%d_%H%M%S)"
 mkdir -p "$D" || { echo "no puedo crear la carpeta en la Papelera" >&2; exit 1; }
@@ -35,22 +35,22 @@ while read -r r; do
     if hay "$RZ$r"; then mover "$RZ$r" "$D$r"; fi
 done < "$S/instalado.txt"
 # Con fallos se queda aquí: la lista y lo apartado siguen en su sitio y se puede repetir
-comprobar "FlyFUSE no se ha desinstalado del todo. No se ha podido mover a la Papelera:"
+comprobar "FlyFUSE-ppc no se ha desinstalado del todo. No se ha podido mover a la Papelera:"
 
-# Lo apartado al instalar: la vez más antigua es lo que había antes de FlyFUSE
+# Lo apartado al instalar: la vez más antigua es lo que había antes de FlyFUSE-ppc
 if [ "$R" = restaurar ] && [ -d "$S/apartado" ]; then
     A="$S/apartado/$(ls "$S/apartado" | head -1)"
     while read -r r; do
         case "$r" in /*) ;; *) continue;; esac
         if hay "$A$r" && ! hay "$RZ$r"; then mover "$A$r" "$RZ$r"; fi
     done < "$S/instalado.txt"
-    comprobar "FlyFUSE está quitado, pero no se ha podido devolver a su sitio:"
+    comprobar "FlyFUSE-ppc está quitado, pero no se ha podido devolver a su sitio:"
 fi
-mover "$S" "$D/FlyFUSE (Application Support)"
+mover "$S" "$D/FlyFUSE-ppc (Application Support)"
 for r in "$RZ"/Library/Receipts/Instalar\ FlyFUSE*.pkg; do
     if hay "$r"; then mover "$r" "$D/$(basename "$r")"; fi
 done
 [ -z "$RZ" ] && pkgutil --forget net.softmac.flyfuse.pkg >/dev/null 2>&1
-comprobar "FlyFUSE está quitado, pero ha quedado sin mover:"
+comprobar "FlyFUSE-ppc está quitado, pero ha quedado sin mover:"
 chown -R "$U" "$D"
 exit 0

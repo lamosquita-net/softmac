@@ -1,4 +1,9 @@
-# FlyFUSE
+# FlyFUSE-ppc
+
+Hasta la 0.6 se llamaba FlyFUSE. La 0.7 es la misma con otro nombre, para distinguirla de la
+[FlyFUSE de los Mac Intel y Apple](../../FlyFUSE/). Por dentro, la carpeta `/Library/Application Support/FlyFUSE`, los
+identificadores `net.softmac.flyfuse` y el formato «NTFS (FlyFUSE)» de la Utilidad de Discos no cambian: así se conservan
+los ajustes. En este documento, «FlyFUSE» es siempre esta.
 
 Nuestro FUSE para **Mac OS X 10.5 Leopard en PowerPC** (G4 y G5). Permite montar en el Finder sistemas
 de archivos hechos en espacio de usuario: exFAT, NTFS y, solo para leer, ext2, ext3 y ext4, incluidos, y FlyShare
@@ -198,7 +203,7 @@ ofreció reparar al conectarla, y sus ficheros estaban bien.
 
 ## La app (`app/`)
 
-`/Applications/FlyFUSE.app` enseña los discos exFAT, NTFS y de Linux conectados y si se puede escribir en ellos, verifica
+`/Applications/FlyFUSE-ppc.app` enseña los discos exFAT, NTFS y de Linux conectados y si se puede escribir en ellos, verifica
 y repara los dos primeros con `diskutil`, y lista los ficheros que se quedaron a medio copiar. Esa lista la escribe `sistema/cortados.c` en
 `/Library/Application Support/FlyFUSE/a-medias-<uid>.txt`, que solo puede leer ese usuario, y la app enseña los que siguen
 en rojo. No formatea: abre la Utilidad de Discos.
@@ -209,7 +214,7 @@ vuelve a montar el disco con `panel/aplicar.sh`. `mount_exfat` y `mount_ntfs-3g`
 
 ## El panel (`panel/`)
 
-`FlyFUSE.prefPane`, en Preferencias del Sistema, tiene los ajustes de todo el Mac: si se monta cada formato y si se puede
+`FlyFUSE-ppc.prefPane`, en Preferencias del Sistema, tiene los ajustes de todo el Mac: si se monta cada formato y si se puede
 escribir en él. Los guarda en `ajustes.txt` (`exfat cargar no`, `ntfs escritura si`…) con `ajustes.sh`, que pide la
 contraseña de administrador una vez mientras el panel está abierto. Después ofrece volver a montar los discos conectados.
 
@@ -220,8 +225,11 @@ contraseña de administrador una vez mientras el panel está abierto. Después o
 
     ./hacer-paquete.sh
 
-Se ejecuta después de `./compilar.sh`, sin sudo, y no instala nada: deja en `build/FlyFUSE-<versión>.dmg`
+Se ejecuta después de `./compilar.sh`, sin sudo, y no instala nada: deja en `build/FlyFUSE-ppc-<versión>.dmg`
 el instalador, el desinstalador, el Léeme y las licencias.
+
+Para publicar, copia antes la carpeta fuera de la tuya (por ejemplo, a `/private/tmp`) y compila allí: los programas llevan
+dentro la ruta donde se compilaron, y `hacer-paquete.sh` se niega si aparece tu carpeta personal.
 
 **Montaje al insertar el disco.** Leopard solo busca sistemas de archivos en `/System/Library/Filesystems`,
 así que el paquete pone allí `exfat.fs`, `ntfs-3g.fs` y `ext4.fs`, con la misma forma que los de Apple:
@@ -259,12 +267,14 @@ así que el paquete pone allí `exfat.fs`, `ntfs-3g.fs` y `ext4.fs`, con la mism
 `/Library/Application Support/FlyFUSE/instalar`. Su `postinstall` coloca cada pieza de `lista.txt`
 (FUSE, libfuse con sus cabeceras, los tres bundles, los guiones de montaje y las herramientas de ntfs-3g en
 `/usr/local/sbin`) y, **antes, aparta lo que hubiera en ese sitio** (el MacFUSE de Google u otra FlyFUSE) a
-`/Library/Application Support/FlyFUSE/apartado/<fecha>`. No borra nada. Si hay discos FUSE montados, no
+`/Library/Application Support/FlyFUSE/apartado/<fecha>`. También
+aparta lo que puso una versión anterior y la nueva ya no lleva (la app y el panel, que hasta la 0.6 se llamaban
+`FlyFUSE.app` y `FlyFUSE.prefPane`). No borra nada. Si hay discos FUSE montados, no
 instala. También aparta, a `restos-volumes/<fecha>`, las carpetas vacías que la 0.1 dejaba en `/Volumes`: solo las
 que no tienen nada montado y no contienen más que una `.Trashes` vacía.
 
-**Desinstalador**. «Desinstalar FlyFUSE» pide la contraseña de administrador y mueve todo lo instalado a la
-Papelera, a una carpeta «FlyFUSE desinstalado». Si al instalar se apartó algo, ofrece devolverlo a su sitio.
+**Desinstalador**. «Desinstalar FlyFUSE-ppc» pide la contraseña de administrador y mueve todo lo instalado a la
+Papelera, a una carpeta «FlyFUSE-ppc desinstalado». Si al instalar se apartó algo, ofrece devolverlo a su sitio.
 
 Probado instalado en un Power Mac G5 con Leopard: al arrancar, el Finder monta solo una memoria USB exFAT, y
 al abrir imágenes exFAT y NTFS las monta con fuse-exfat y con ntfs-3g (no con el `ntfs.fs` de Apple), de solo

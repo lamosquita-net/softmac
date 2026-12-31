@@ -18,5 +18,5 @@
 /usr/local/sbin/ntfsinfo
 /usr/local/sbin/ntfsls
 /usr/local/sbin/ntfscat
-/Applications/FlyFUSE.app
-/Library/PreferencePanes/FlyFUSE.prefPane
+/Applications/FlyFUSE-ppc.app
+/Library/PreferencePanes/FlyFUSE-ppc.prefPane

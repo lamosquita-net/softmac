@@ -15,7 +15,7 @@ shift $((OPTIND - 1))
 D=${1##*/}; D=${D#r}
 S=$(dd if="$1" bs=512 skip=2 count=1 2>/dev/null | od -An -tx1 -j104 -N16 | tr -d ' \n')
 mkdir -p /var/run/flyfuse && echo "ext4-$S" > "/var/run/flyfuse/$D"
-grep -qix 'ext4 cargar no' "$AJ" 2>/dev/null && { echo "mount_ext4: los discos de Linux están desactivados en el panel de FlyFUSE" >&2; exit 1; }
+grep -qix 'ext4 cargar no' "$AJ" 2>/dev/null && { echo "mount_ext4: los discos de Linux están desactivados en el panel de FlyFUSE-ppc" >&2; exit 1; }
 U=$(stat -f %u /dev/console 2>/dev/null); G=$(stat -f %g /dev/console 2>/dev/null)
 N=$(basename "$2" | tr -d ,)
 O="fssubtype=102,uid=${U:-0},gid=${G:-0},local,volname=$N"
@@ -26,7 +26,7 @@ E=$("$F" "$1" "$2" "$O" 2>&1); r=$?
 # En segundo plano: el aviso no retrasa el montaje
 if [ $r -ne 0 ]; then
   t="Este disco de Linux está dañado o no se deja leer. Revísalo en un Linux."
-  [ $r -eq 2 ] && t="Este disco de Linux usa funciones que FlyFUSE no conoce. Ábrelo en un Linux."
+  [ $r -eq 2 ] && t="Este disco de Linux usa funciones que FlyFUSE-ppc no conoce. Ábrelo en un Linux."
   "$AVISO" "No se ha podido montar «$N»" "$t" >/dev/null 2>&1 &
   exit 1
 fi

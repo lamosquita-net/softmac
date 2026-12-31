@@ -22,7 +22,7 @@ shift $((OPTIND - 1))
 D=${1##*/}; D=${D#r}
 S=$(dd if="$1" bs=512 count=1 2>/dev/null | od -An -tx1 -j100 -N4 | awk '{for (i = 4; i; i--) printf "%s", $i}')
 mkdir -p /var/run/flyfuse && echo "exfat-$S" > "/var/run/flyfuse/$D"
-grep -qix 'exfat cargar no' "$AJ" 2>/dev/null && { echo "mount_exfat: los discos exFAT están desactivados en el panel de FlyFUSE" >&2; exit 1; }
+grep -qix 'exfat cargar no' "$AJ" 2>/dev/null && { echo "mount_exfat: los discos exFAT están desactivados en el panel de FlyFUSE-ppc" >&2; exit 1; }
 grep -qix 'exfat escritura si' "$AJ" 2>/dev/null || ro=1
 [ -e "/Library/Application Support/FlyFUSE/solo-lectura/exfat-$S" ] && ro=1
 # El byte 106 del disco dice si se quitó sin expulsar (bit 2). exfatfsck -n solo mira, no cambia nada, y tiene

@@ -1,4 +1,4 @@
-/* FlyFUSE.prefPane: los ajustes de todo el sistema. Qué formatos monta FlyFUSE y si se puede escribir en ellos.
+/* FlyFUSE-ppc.prefPane: los ajustes de todo el sistema. Qué formatos monta FlyFUSE y si se puede escribir en ellos.
  * Mac OS X 10.5 PowerPC, sin nib. Los guarda ajustes.sh, como administrador; aplicar.sh vuelve a montar los discos. */
 #import <PreferencePanes/PreferencePanes.h>
 #import <Security/Authorization.h>
@@ -54,15 +54,15 @@ static const char *formato[N] = { "exfat", "exfat", "ntfs", "ntfs", "ext4" },
     [self casilla:EXFAT_CARGAR titulo:@"Montar los discos exFAT" en:NSMakePoint(38, 308)];
     [self casilla:EXFAT_ESCRITURA titulo:@"Permitir escribir en ellos" en:NSMakePoint(58, 284)];
     [self rotulo:@"Discos NTFS" en:NSMakeRect(37, 246, 400, 20) negrita:YES];
-    [self casilla:NTFS_CARGAR titulo:@"Montar los discos NTFS con FlyFUSE" en:NSMakePoint(38, 220)];
+    [self casilla:NTFS_CARGAR titulo:@"Montar los discos NTFS con FlyFUSE-ppc" en:NSMakePoint(38, 220)];
     [self casilla:NTFS_ESCRITURA titulo:@"Permitir escribir en ellos" en:NSMakePoint(58, 196)];
     [self rotulo:@"Si quitas la primera marca, los monta Leopard, solo para leer." en:NSMakeRect(57, 174, 500, 17) negrita:NO];
     [self rotulo:@"Discos de Linux" en:NSMakeRect(37, 136, 400, 20) negrita:YES];
     [self casilla:EXT4_CARGAR titulo:@"Montar los discos ext2, ext3 y ext4" en:NSMakePoint(38, 110)];
-    [self rotulo:@"Solo para leer: FlyFUSE no escribe nada en ellos." en:NSMakeRect(57, 88, 500, 17) negrita:NO];
-    [self rotulo:@"Para impedir la escritura en un solo disco, usa la app FlyFUSE." en:NSMakeRect(37, 28, 370, 17) negrita:NO];
+    [self rotulo:@"Solo para leer: FlyFUSE-ppc no escribe nada en ellos." en:NSMakeRect(57, 88, 500, 17) negrita:NO];
+    [self rotulo:@"Para impedir la escritura en un solo disco, usa la app FlyFUSE-ppc." en:NSMakeRect(37, 28, 370, 17) negrita:NO];
     a = [[[NSButton alloc] initWithFrame:NSMakeRect(420, 18, 150, 32)] autorelease];
-    [a setTitle:@"Abrir FlyFUSE"];
+    [a setTitle:@"Abrir FlyFUSE-ppc"];
     [a setBezelStyle:NSRoundedBezelStyle];
     [a setTarget:self];
     [a setAction:@selector(abre:)];
@@ -160,5 +160,5 @@ static const char *formato[N] = { "exfat", "exfat", "ntfs", "ntfs", "ext4" },
         @"esté usando, expúlsalos y vuelve a conectarlos.", s]];
 }
 
-- (void)abre:(id)x { [[NSWorkspace sharedWorkspace] launchApplication:@"/Applications/FlyFUSE.app"]; }
+- (void)abre:(id)x { [[NSWorkspace sharedWorkspace] launchApplication:@"/Applications/FlyFUSE-ppc.app"]; }
 @end

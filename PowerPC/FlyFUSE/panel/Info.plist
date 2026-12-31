@@ -6,12 +6,12 @@
 	<key>CFBundleExecutable</key><string>FlyFUSE</string>
 	<key>CFBundleIdentifier</key><string>net.softmac.flyfuse.panel</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleName</key><string>FlyFUSE</string>
+	<key>CFBundleName</key><string>FlyFUSE-ppc</string>
 	<key>CFBundlePackageType</key><string>BNDL</string>
 	<key>CFBundleShortVersionString</key><string>VERSION</string>
 	<key>CFBundleVersion</key><string>VERSION</string>
 	<key>NSPrefPaneIconFile</key><string>FlyFUSE.icns</string>
-	<key>NSPrefPaneIconLabel</key><string>FlyFUSE</string>
+	<key>NSPrefPaneIconLabel</key><string>FlyFUSE-ppc</string>
 	<key>NSPrincipalClass</key><string>FlyFUSEPane</string>
 </dict>
 </plist>
