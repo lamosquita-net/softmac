@@ -28,7 +28,8 @@ install_name_tool -id @loader_path/Python "$R/python/lib/Python"
 install_name_tool -change "$PY/Python" @executable_path/../lib/Python "$R/python/bin/python3"
 cp "$AQUI"/motor/*.py "$R/motor/"; cp "$AQUI/icono/FontFly.icns" "$R/"
 
-# 3. licencias de lo que va dentro
+# 3. licencias: la nuestra y las de lo que va dentro
+cp "$AQUI/LICENSE" "$R/licencias/FontFly.txt"
 cp "$PY/lib/python3.11/LICENSE.txt" "$R/licencias/Python.txt"
 for L in fonttools brotli; do F=$(find "${BROTLI:-$SITIO}" "$SITIO" -ipath "*/$L-*.dist-info/*LICENSE*" -type f | head -1); [ -n "$F" ] && cp "$F" "$R/licencias/$L.txt" || echo "OJO: falta la licencia de $L"; done
 

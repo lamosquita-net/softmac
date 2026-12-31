@@ -39,7 +39,7 @@ Funciona en Mojave, que las versiones oficiales de Chrome y Brave ya no soportan
 **Cada software va con su propia licencia**, la que herede de su proyecto de origen:
 [`FlyWeb/LICENSE`](FlyWeb/LICENSE) (MPL-2.0), [`FlyHand/LICENSE`](FlyHand/LICENSE) (MPL-2.0),
 [`FlyFUSE/LICENSE`](FlyFUSE/LICENSE) (GPL-2.0 o posterior),
-[`BackupDrive/LICENSE`](BackupDrive/LICENSE) (MIT), [`FontFly/LICENSE`](FontFly/LICENSE) (MIT), [`PowerPC/LICENSE`](PowerPC/LICENSE) (MIT) y
+[`BackupDrive/LICENSE`](BackupDrive/LICENSE) (MIT), [`FontFly/LICENSE`](FontFly/LICENSE) (GPL-3.0 o posterior), [`PowerPC/LICENSE`](PowerPC/LICENSE) (MIT) y
 [`Alcurnia/LICENSE`](Alcurnia/LICENSE) (GPL-3.0 o posterior). El [`LICENSE`](LICENSE) (MIT) de la raíz cubre solo el código
 propio del repositorio que no esté en una carpeta con licencia propia (documentación, scripts comunes).
 
