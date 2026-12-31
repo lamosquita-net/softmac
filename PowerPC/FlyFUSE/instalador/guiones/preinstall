@@ -1,9 +1,9 @@
 #!/bin/sh
-# FlyFUSE: antes de instalar. Comprueba el Mac y apunta los permisos de las carpetas del sistema que toca el
+# FlyFUSE-ppc: antes de instalar. Comprueba el Mac y apunta los permisos de las carpetas del sistema que toca el
 # paquete, para que postinstall los deje igual.
 stat -f "%Lp %Su:%Sg %N" / /Library "/Library/Application Support" > /var/run/flyfuse-permisos.txt 2>/dev/null
-[ "$(uname -p)" = powerpc ] || { echo "FlyFUSE es para Mac con procesador PowerPC (G4 o G5)."; exit 1; }
-case "$(sw_vers -productVersion)" in 10.5|10.5.*) ;; *) echo "FlyFUSE necesita Mac OS X 10.5 Leopard."; exit 1;; esac
+[ "$(uname -p)" = powerpc ] || { echo "FlyFUSE-ppc es para Mac con procesador PowerPC (G4 o G5)."; exit 1; }
+case "$(sw_vers -productVersion)" in 10.5|10.5.*) ;; *) echo "FlyFUSE-ppc necesita Mac OS X 10.5 Leopard."; exit 1;; esac
 if mount | grep -q '(fusefs'; then
     echo "Hay discos montados con FUSE (MacFUSE o FlyFUSE). Expúlsalos y vuelve a instalar."
     exit 1

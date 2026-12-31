@@ -1,0 +1,30 @@
+Thu Dec 31 09:31:27 CET 2026
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+== r1-gcc
+8426aafb1f62f105d5feb9d80d433ee3
+vueltas iguales a Intel: 100 de 100
+quejas de malloc: 0
+dato: 4487 señales, 5646 vueltas de AltiVec
+./lote.sh: line 4:  2225 Abort trap              "./$p" panico > "$p.panico" 2>&1
+error a proposito: salida=134 (debe 134)
+0
+antes
+
+thread '<unnamed>' (267) panicked at src/lib.rs:142:57:
+index out of bounds: the len is 3 but the index is 7
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+== r1-clang
+e88f4c40a827238363cb1bf21bb6ffe2
+vueltas iguales a Intel: 100 de 100
+quejas de malloc: 0
+dato: 4500 señales, 4906 vueltas de AltiVec
+./lote.sh: line 4:  2436 Abort trap              "./$p" panico > "$p.panico" 2>&1
+error a proposito: salida=134 (debe 134)
+0
+antes
+
+thread '<unnamed>' (267) panicked at src/lib.rs:142:57:
+index out of bounds: the len is 3 but the index is 7
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

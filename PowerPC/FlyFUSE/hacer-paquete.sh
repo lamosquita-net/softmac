@@ -1,6 +1,6 @@
 #!/bin/bash
-# FlyFUSE: monta el instalador (.pkg), el desinstalador y el DMG a partir de build/ (antes, ./compilar.sh).
-# Se ejecuta en el Mac PowerPC, sin sudo. No instala nada. Resultado: build/FlyFUSE-<versión>.dmg.
+# FlyFUSE-ppc: monta el instalador (.pkg), el desinstalador y el DMG a partir de build/ (antes, ./compilar.sh).
+# Se ejecuta en el Mac PowerPC, sin sudo. No instala nada. Resultado: build/FlyFUSE-ppc-<versión>.dmg.
 #
 # El paquete solo deja una copia en /Library/Application Support/FlyFUSE/instalar; postinstall la coloca
 # pieza a pieza (lista en instalador/lista.txt) y aparta antes lo que hubiera en cada sitio.
@@ -12,7 +12,7 @@ B=build
 [ -e $B/paquete ] && { mkdir -p antiguo; mv $B/paquete "antiguo/paquete-$(date +%Y%m%d-%H%M%S)"; }
 [ -e $B/dmg ] && { mkdir -p antiguo; mv $B/dmg "antiguo/dmg-$(date +%Y%m%d-%H%M%S)"; }
 # hdiutil no sobrescribe un DMG que ya existe: el anterior también se aparta
-[ -e "$B/FlyFUSE-$V.dmg" ] && { mkdir -p antiguo; mv "$B/FlyFUSE-$V.dmg" "antiguo/FlyFUSE-$V-$(date +%Y%m%d-%H%M%S).dmg"; }
+[ -e "$B/FlyFUSE-ppc-$V.dmg" ] && { mkdir -p antiguo; mv "$B/FlyFUSE-ppc-$V.dmg" "antiguo/FlyFUSE-ppc-$V-$(date +%Y%m%d-%H%M%S).dmg"; }
 I="$B/paquete/Library/Application Support/FlyFUSE/instalar"
 mkdir -p "$I/Library/Filesystems" "$I/System/Library/Filesystems" "$I/sbin" "$I/usr/local/lib/pkgconfig" \
          "$I/usr/local/include/fuse" "$I/usr/local/sbin" "$I/Applications" "$I/Library/PreferencePanes" $B/dmg $B/obj
@@ -49,10 +49,10 @@ cp $B/ext4/ext4-fuse "$I/System/Library/Filesystems/ext4.fs/Contents/Resources/"
 cp sistema/ntfs-3g.util "$I/System/Library/Filesystems/ntfs-3g.fs/"
 cp $B/ntfs/ntfs-3g $B/ntfs/ntfslabel $B/ntfs/mkntfs $B/ntfs/ntfsfix "$I/System/Library/Filesystems/ntfs-3g.fs/Contents/Resources/"
 for p in mkntfs ntfsfix ntfslabel ntfsinfo ntfsls ntfscat; do cp $B/ntfs/$p "$I/usr/local/sbin/"; done
-ditto $B/FlyFUSE.app "$I/Applications/FlyFUSE.app"
-ditto $B/FlyFUSE.prefPane "$I/Library/PreferencePanes/FlyFUSE.prefPane"
+ditto $B/FlyFUSE-ppc.app "$I/Applications/FlyFUSE-ppc.app"
+ditto $B/FlyFUSE-ppc.prefPane "$I/Library/PreferencePanes/FlyFUSE-ppc.prefPane"
 # El número lo pone compilar.sh: si solo se empaqueta, podría ser el de la versión anterior (le pasó a la 0.4.5)
-for f in Applications/FlyFUSE.app Library/PreferencePanes/FlyFUSE.prefPane; do
+for f in Applications/FlyFUSE-ppc.app Library/PreferencePanes/FlyFUSE-ppc.prefPane; do
     [ "$(defaults read "$PWD/$I/$f/Contents/Info" CFBundleShortVersionString)" = "$V" ] ||
         { echo "$f no es de la versión $V: ejecuta antes ./compilar.sh"; exit 1; }
 done
@@ -67,12 +67,12 @@ while read -r r; do [ -e "$I$r" ] || [ -L "$I$r" ] || { echo "Falta en el paquet
 done
 chmod -R go-w "$B/paquete"
 # Paquete «de carpeta», como el de Sentinel; los mismos guiones al instalar y al actualizar
-K="$B/dmg/Instalar FlyFUSE $V.pkg"
+K="$B/dmg/Instalar FlyFUSE-ppc $V.pkg"
 mkdir -p $B/obj/guiones
 cp -p instalador/guiones/preinstall instalador/guiones/postinstall $B/obj/guiones/
 cp -p instalador/guiones/preinstall $B/obj/guiones/preupgrade
 cp -p instalador/guiones/postinstall $B/obj/guiones/postupgrade
-/Developer/usr/bin/packagemaker --root $B/paquete --id net.softmac.flyfuse.pkg --version "$V" --title "FlyFUSE $V" \
+/Developer/usr/bin/packagemaker --root $B/paquete --id net.softmac.flyfuse.pkg --version "$V" --title "FlyFUSE-ppc $V" \
     --scripts $B/obj/guiones --target 10.4 --domain system --root-volume-only --discard-forks --out "$K"
 # Lo que el Instalador enseña antes de instalar
 cp instalador/Antes.html "$K/Contents/Resources/ReadMe.html"
@@ -85,9 +85,12 @@ plutil -convert xml1 "$P"
 plutil -lint "$P"
 [ -f "$K/Contents/Resources/TokenDefinitions.plist" ] && mv "$K/Contents/Resources/TokenDefinitions.plist" $B/obj/
 grep -q IFPkgPathMappings "$P" && { echo "Info.plist: siguen las reubicaciones"; exit 1; }
-osacompile -o "$B/dmg/Desinstalar FlyFUSE.app" instalador/Desinstalar.applescript
-cp instalador/desinstalar.sh "$B/dmg/Desinstalar FlyFUSE.app/Contents/Resources/"
+osacompile -o "$B/dmg/Desinstalar FlyFUSE-ppc.app" instalador/Desinstalar.applescript
+cp instalador/desinstalar.sh "$B/dmg/Desinstalar FlyFUSE-ppc.app/Contents/Resources/"
 cp instalador/Leeme.txt LICENCIAS.txt $B/dmg/
-hdiutil create -quiet -srcfolder $B/dmg -volname "FlyFUSE $V" -format UDZO -imagekey zlib-level=9 -o "$B/FlyFUSE-$V.dmg"
-echo "$B/FlyFUSE-$V.dmg  $(wc -c < "$B/FlyFUSE-$V.dmg" | tr -d ' ') bytes"
-echo "sha1: $(openssl sha1 < "$B/FlyFUSE-$V.dmg")  (el sha256 se calcula fuera: Leopard no lo trae)"
+# Los programas guardan la ruta donde se compilan (__FILE__): que no salga el nombre de nadie. Se compila, p. ej., en /private/tmp
+U=$(basename "$HOME")
+if grep -rlF "/$U/" $B/paquete $B/dmg; then echo "Llevan dentro tu carpeta personal: compila fuera de ella, p. ej. en /private/tmp"; exit 1; fi
+hdiutil create -quiet -srcfolder $B/dmg -volname "FlyFUSE-ppc $V" -format UDZO -imagekey zlib-level=9 -o "$B/FlyFUSE-ppc-$V.dmg"
+echo "$B/FlyFUSE-ppc-$V.dmg  $(wc -c < "$B/FlyFUSE-ppc-$V.dmg" | tr -d ' ') bytes"
+echo "sha1: $(openssl sha1 < "$B/FlyFUSE-ppc-$V.dmg")  (el sha256 se calcula fuera: Leopard no lo trae)"
