@@ -9,7 +9,7 @@ que enlacen no dice que funcionen. `content_shell` es el bloque 5 y no se ha com
 |---|---|
 | `aplicar.py <src>` | Cambia 18 ficheros del árbol (17 de compilación y cabeceras, y `icu_util.cc`) y añade `v8/tools/run_ppc.py`. Se puede repetir |
 | `parches/` y `parches.py` | Los cambios de código, un parche por tema. `parches.py pon <src>` los aplica; `saca` los rehace desde un árbol cambiado y comprueba que coinciden |
-| `leopard/` | Lo que a Leopard le falta: cabeceras, `libleopard.a` y su prueba |
+| `leopard/` | Lo que a Leopard le falta: cabeceras, `libleopard.a` y sus dos pruebas (`pruebas.sh`) |
 | `args.gn` y `gn.sh <src> <out>` | Construyen la capa de Leopard y preparan la carpeta de salida |
 | `compilar.sh <src> <out> <registro> <objetivos>` | Compila con `nice 19` y `-j 24`. No arranca si hay otra compilación o menos de 320 GiB libres; para si baja de ahí o si la salida pasa de 40 GB |
 | `lote.sh` | Empaqueta una prueba con sus datos y un `todo.sh` para el G5. La parte en trozos: si se corta, sigue por el que falte |
@@ -69,6 +69,9 @@ La primera pasada de `content_shell` se parará ahí hasta que codeG5 lo ejecute
 
 ## Trampas ya evitadas
 
+- **Ninguna imagen puede exportar C++.** Los marcos de 10.5 traen su propio `libstdc++`, y dyld une por nombre los símbolos débiles de todo el proceso: el viejo acabó usando el
+  nuestro y todo se caía al arrancar (visto en el G5 por codeG5). El envoltorio enlaza con una lista de lo que se exporta (`herramientas/exporta/`): los ejecutables, seis símbolos;
+  cada biblioteca, su API. Sin lista, una biblioteca no enlaza. **El marco de `content_shell` necesitará la suya.** `lote.sh` avisa si queda alguno, y `prueba-cxx` lo comprueba en el G5.
 - **`build_config.h` tomaba el G5 por PowerPC de 64 bits**, porque su rama de ppc64 acepta también `__PPC__`. Habría compilado con tamaños equivocados. Ahora la de 32 va delante.
 - **clang 23 se cae con `-O2`** en `str_format/float_conversion.cc` y `quic_framer.cc` («Invalid global physical register»). Es un fallo de la pasada
   `PPCReduceCRLogicals`, localizado por G5-CADENA. El envoltorio la desactiva en todo lo que compila clang (`-mllvm -ppc-reduce-cr-logicals=false`). G5-CADENA no descarta
@@ -96,7 +99,8 @@ Valen para las pruebas del bloque 3. **Hay que decidirlas antes de abrir webs de
 | `_FORTIFY_SOURCE=2` | Comprueba tamaños en `memcpy`, `strcpy`… | GN la quita en `ppc`. Falta ver si las cabeceras de 10.5 la admiten |
 
 **Límites de `vector` comprobados: sí los lleva lo que compila clang**, con `-D_GLIBCXX_ASSERTIONS` (en Intel, `_LIBCPP_ENABLE_ASSERTIONS`). V8 va con GCC y no los lleva:
-falta decidirlo y medir lo que cuesta.
+falta decidirlo y medir lo que cuesta. Esas comprobaciones guardan la ruta de las cabeceras: el envoltorio la recorta desde el 31-12-2026 por la noche. `out/G5b` es anterior y
+lleva la ruta de la 7,1 dentro: **no publicar esos binarios**.
 
 **`-ftrivial-auto-var-init` en V8 no es una diferencia:** `v8/gni/v8.gni` la quita en toda compilación que no sea de depuración, también en Intel. `base` sí la lleva en los dos.
 El envoltorio ya no la descarta: si algún día llega, GCC 15.3 la admite.

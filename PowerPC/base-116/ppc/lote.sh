@@ -4,14 +4,16 @@
 # TROZOS=n parte cada prueba en n; FILTRO=… va a --gtest_filter.
 # En el G5: bash todo.sh   No borra nada y todo queda en la carpeta del lote, en salida/.
 set -eu
-AQUI=$(cd "$(dirname "$0")" && pwd)
+AQUI=$(cd "$(dirname "$0")" && pwd); G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}
 S=$(cd "$1" && pwd); O=$2; L=$3; N=$4; shift 4; D=$L/$N
 [ ! -e "$D" ] || { echo "ya existe $D"; exit 1; }
 export PATH="$S/buildtools/mac:$PATH"; mkdir -p "$D/src/out/$O" "$D/salida"; cd "$S/out/$O"
 copia() { [ -e "$1" ] || return 0; local d="$D/src/out/$O/$(dirname "$1")"; mkdir -p "$d"; cp -Rc "${1%/}" "$d/"; }
 PRUEBAS=
 for t in "$@"; do
-  if [ "$t" = leopard ]; then copia leopard/prueba; PRUEBAS="$PRUEBAS leopard/prueba"; continue; fi
+  if [ "$t" = leopard ]; then
+    copia leopard/prueba; copia prueba-cxx; copia Libraries/libtest_trace_processor.dylib; PRUEBAS="$PRUEBAS leopard/prueba prueba-cxx"; continue
+  fi
   p=${t##*:}; PRUEBAS="$PRUEBAS $p"
   gn desc . "$t" runtime_deps | grep -vE '\.py$|/testing/|/build/util/|\.vpython|^bin/' | while read -r f; do copia "$f"; done
 done
@@ -25,12 +27,12 @@ H=; trap corta TERM INT HUP
 di() { echo "\$*" | tee -a "\$A/resumen.txt"; }
 sw_vers > "\$A/equipo.txt"; sysctl -n hw.model hw.ncpu hw.memsize >> "\$A/equipo.txt"
 for p in $PRUEBAS; do
-  n=\$(basename \$p); T=${TROZOS:-1}; [ \$n = prueba ] && T=1
+  n=\$(basename \$p); T=${TROZOS:-1}; case \$n in prueba*) T=1;; esac
   for ((i = 0; i < T; i++)); do
     r="\$A/\$n-\$i"; [ -e "\$r.fin" ] && continue
     # En serie y sin límite corto: el G5 es más lento que los equipos para los que se midieron los plazos.
     m="--test-launcher-total-shards=\$T --test-launcher-shard-index=\$i --test-launcher-jobs=1 --test-launcher-timeout=180000 --ui-test-action-timeout=60000 --ui-test-action-max-timeout=120000 --test-launcher-retry-limit=0 --test-launcher-bot-mode ${FILTRO:+--gtest_filter=$FILTRO}"
-    [ \$n = prueba ] && m=
+    case \$n in prueba*) m=;; esac
     di "== \$n, trozo \$((i + 1)) de \$T: \$(date)"
     ./\$p \$m > "\$r.txt" 2>&1 & H=\$!
     wait \$H; e=\$?; H=
@@ -40,6 +42,9 @@ for p in $PRUEBAS; do
 done
 di "terminado: \$(date)"; tar czf "\$A/../resultados.tgz" -C "\$A/.." salida
 T
+# Una imagen con símbolos débiles a la vista se mezcla con el libstdc++ del sistema: ver herramientas/clang.
+find "$D/src/out/$O" -type f | while read -r f; do case $(file -b "$f") in Mach-O*)
+  if "$G5/cadena/bin/powerpc-apple-darwin9-otool" -hv "$f" | grep -q WEAK_DEFINES; then echo "EXPORTA SÍMBOLOS DÉBILES: $f"; fi;; esac; done
 # Fuera la información de depuración: lleva las rutas de este equipo. Solo en la copia.
 find "$D/src/out/$O" -type f | while read -r f; do case $(file -b "$f") in Mach-O*) "$AQUI/herramientas/strip" -S "$f";; esac; done
 ! grep -raq "$(id -un)" "$D" || { echo "RUTA LOCAL en:"; grep -ral "$(id -un)" "$D" | head; }

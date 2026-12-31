@@ -1,0 +1,6 @@
+start
+_NXArgc
+_NXArgv
+_environ
+___progname
+__mh_execute_header

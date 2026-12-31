@@ -45,6 +45,15 @@ if not compila:
             continue
         if "libclang_rt" not in a[i]: r.append(a[i])
         i += 1
+    # Ninguna imagen exporta C++. dyld une por nombre los símbolos débiles de todo el proceso, y el libstdc++ de 10.5, que traen
+    # los marcos, acabaría usando el nuestro, con otra disposición (visto en el G5). Cada biblioteca dice en exporta/ lo que da.
+    if not any("-exported_symbols_list" in x for x in r) and not {"-r", "-Wl,-r"} & set(r):
+        salida = os.path.basename(r[r.index("-o") + 1]) if "-o" in r else "a.out"
+        lista = AQUI + "/exporta/" + salida + ".txt"
+        if not os.path.exists(lista):
+            if {"-shared", "-dynamiclib", "-bundle"} & set(r): sys.exit("falta herramientas/exporta/" + salida + ".txt: qué exporta esa biblioteca")
+            lista = AQUI + "/exporta/ejecutable.txt"
+        r.append("-Wl,-exported_symbols_list," + lista)
     a, prog = r, BIN + "g++"
     a = [prog, "-mmacosx-version-min=10.5", "-nodefaultrpaths", "-static-libstdc++", "-static-libgcc"] + a + \
         ["leopard/leopard-objc.o", "leopard/libleopard.a", FLYWEB + "/libarc.a", glob.glob(G5 + "/cadena/powerpc-apple-darwin9/lib/libatomic.a")[0],
@@ -63,7 +72,7 @@ else:
     prog = os.path.join(ENVOLTORIOS, "ppc-clang++" if cxx else "ppc-clang")
     m = ["-isystem", LEOPARD + "/include", "-isystem", COMPAT, "-isystem", FLYWEB, "-iframework", MARCOS + "ApplicationServices.framework/Frameworks",
          "-iframework", MARCOS + "CoreServices.framework/Frameworks",
-         "-DFLYWEB_LEOPARD", "-D_GLIBCXX_ASSERTIONS", "-D_DARWIN_USE_64_BIT_INODE=1", "-D__STDC_LIMIT_MACROS", "-D__STDC_CONSTANT_MACROS", "-D__STDC_FORMAT_MACROS"]
+         "-DFLYWEB_LEOPARD", "-D_GLIBCXX_ASSERTIONS", "-fmacro-prefix-map=" + G5 + "=cadena", "-D_DARWIN_USE_64_BIT_INODE=1", "-D__STDC_LIMIT_MACROS", "-D__STDC_CONSTANT_MACROS", "-D__STDC_FORMAT_MACROS"]
     fuente = next((x for x in a if x.endswith((".c", ".cc", ".cpp", ".cxx", ".m", ".mm"))), "")
     if fuente: m += ["-fblocks", "-include", LEOPARD + "/previo.h"]
     if cxx: m += ["-faligned-allocation", "-Wno-missing-template-arg-list-after-template-kw"]

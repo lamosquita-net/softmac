@@ -1,0 +1,6 @@
+_GetExportedValue
+_GetIncrementValue
+_GetSimpleTestValue
+_NativeLibraryTestIncrement
+_SetExportedValue
+_g_native_library_exported_value

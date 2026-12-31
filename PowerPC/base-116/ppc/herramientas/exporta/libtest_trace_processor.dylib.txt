@@ -1,0 +1,2 @@
+__ZN4base4test22TestTraceProcessorImpl*
+__ZNK4base4test22TestTraceProcessorImpl*
