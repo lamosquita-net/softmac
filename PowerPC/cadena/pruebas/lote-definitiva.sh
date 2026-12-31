@@ -7,6 +7,7 @@ paso 'bool' "$P/bool/compilar.sh" "$S/lote/bool"
 paso 'arc' "$P/arc/compila.sh" "$X"; mkdir -p "$S/lote/arc"; cp "$X"/lote/* "$S/lote/arc/"
 paso 'cadena' "$P/compilar.sh" "$S/lote/base"
 paso 'r1' "$P/../../rust/pruebas/r1/compilar.sh" "$S/lote/r1"
+paso 'mira-g4' "$P/g4/compilar.sh"
 paso 'G4' "$P/mira-g4.sh" "$S"/lote/bool/bool-* "$S"/lote/arc/{arc,oculta,hilos}-* "$S"/lote/base/{1,3}-* "$S"/lote/base/2-*/Contents/MacOS/2-cocoa "$S"/lote/r1/r1-* "$G5"/cadena/powerpc-apple-darwin9/lib/lib{stdc++,supc++,atomic}.a "$G5"/cadena/lib/gcc/powerpc-apple-darwin9/*/libgcc{,_eh}.a "$G5"/cadena/flyweb/libarc.a
 cat > "$S/lote/todo.sh" <<'L'
 #!/bin/bash
