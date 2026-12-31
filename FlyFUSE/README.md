@@ -13,7 +13,7 @@ la Utilidad de Discos. Sin macFUSE y sin extensiones del núcleo.
 |---|---|---|
 | macOS 10.14 Mojave | Intel | Probado con USB en NTFS y ext4 |
 | macOS 15 Sequoia | Intel | NTFS, probado con USB. ext, con imágenes de disco |
-| macOS 12 Monterey | Sin anotar | Probado: instalación desde cero y uso |
+| macOS 12 Monterey | Intel | Probado: instalación desde cero y uso |
 | 10.15, 11, 13, 14 y 26 | Intel | Debería funcionar. **Sin probar** |
 | Cualquiera | Apple (M1 y posteriores) | Compilado. Debería funcionar. **Sin probar** |
 
