@@ -100,6 +100,10 @@ contrasta con el `.s`):
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - Las herramientas de PowerPC no pueden ir en el PATH sin prefijo: tapan `ar` y `ranlib` del Mac y rompen GCC.
 
+## Objective-C con ARC
+Compila y corre en el G5 con dos opciones y una biblioteca pequeña. Lo que clang no admite son las variables declaradas fuera de
+`@interface`. Detalle y propuesta en [`pruebas/arc/`](pruebas/arc/README.md).
+
 ## G4, G5 y 64 bits
 - GCC y clang marcan los binarios como `ppc7400`, así que en principio sirven en G4 y G5. No se ha probado en un G4.
 - Atan el resultado al G5: `G5_CPU=ppc970` en los envoltorios, `-mcpu=970` y `-mcpu=G5` en GCC, y cualquier ensamblador con
