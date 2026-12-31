@@ -1,0 +1,42 @@
+Thu Dec 31 08:57:46 CET 2026
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+== arc-O0
+cd2f0dbeda45c95f90b5fc082106f6dc
+BIEN  valores: 78 (debe 78)
+BIEN  locales liberados: 0 (debe 0)
+BIEN  dentro de la caja: 54 (debe 54)
+BIEN  al cambiar: 53 (debe 53)
+BIEN  ivars liberadas (.cxx_destruct): 0 (debe 0)
+BIEN  debil viva: 9 (debe 9)
+BIEN  debil a nil: 1 (debe 1)
+BIEN  structs de C++: 1 (debe 1)
+BIEN  structs liberados: 0 (debe 0)
+BIEN  @try: 2020 (debe 2020)
+dato: objetos sin liberar tras 20 @throw: 20
+BIEN  try de C++: 2040 (debe 2040)
+BIEN  liberados tras throw de C++: 0 (debe 0)
+BIEN  puentes con CF: 123456 (debe 123456)
+BIEN  200.000 vueltas: 0 (debe 0)
+RESULTADO: BIEN
+salida=0
+== arc-O2
+90bde7027b53b8cc689d46bf2dc98ddb
+BIEN  valores: 78 (debe 78)
+BIEN  locales liberados: 0 (debe 0)
+BIEN  dentro de la caja: 54 (debe 54)
+BIEN  al cambiar: 53 (debe 53)
+BIEN  ivars liberadas (.cxx_destruct): 0 (debe 0)
+BIEN  debil viva: 9 (debe 9)
+BIEN  debil a nil: 1 (debe 1)
+BIEN  structs de C++: 1 (debe 1)
+BIEN  structs liberados: 0 (debe 0)
+BIEN  @try: 2020 (debe 2020)
+dato: objetos sin liberar tras 20 @throw: 20
+BIEN  try de C++: 2040 (debe 2040)
+BIEN  liberados tras throw de C++: 0 (debe 0)
+BIEN  puentes con CF: 123456 (debe 123456)
+BIEN  200.000 vueltas: 0 (debe 0)
+RESULTADO: BIEN
+salida=0
