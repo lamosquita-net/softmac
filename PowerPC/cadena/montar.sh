@@ -77,6 +77,7 @@ paso_llvm() { # clang cruzado; el port rechaza ppc64 a propósito
     -DLLVM_DEFAULT_TARGET_TRIPLE=powerpc-apple-darwin9 -DCMAKE_INSTALL_PREFIX="$CADENA/llvm" \
     -DLLVM_DISTRIBUTION_COMPONENTS="clang;clang-resource-headers;llc;llvm-mc;llvm-objdump;dsymutil"
   $LENTO ninja -C "$G5/obra/llvm" -j "$JOBS" install-distribution
+  "$AQUI/pruebas/acarreo/mira-llc.sh" "$CADENA/llvm/bin/llc"
 }
 
 paso_sdk() { # codeG5 deja el tar del SDK en $G5/sdk; aquí solo se abre. No sale nunca de esta máquina.

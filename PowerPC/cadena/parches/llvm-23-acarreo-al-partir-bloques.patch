@@ -1,0 +1,24 @@
+PPCReduceCRLogicals: el bloque nuevo de splitMBB no apuntaba los registros físicos vivos a la entrada (CARRY).
+Mismo arreglo que LLVM en su rama principal (e2bc9a542211, PR 236355). Sobra cuando pasemos a una versión que lo traiga.
+
+--- a/llvm/lib/Target/PowerPC/PPCReduceCRLogicals.cpp
++++ b/llvm/lib/Target/PowerPC/PPCReduceCRLogicals.cpp
+@@ -18,6 +18,7 @@
+ #include "PPCInstrInfo.h"
+ #include "PPCTargetMachine.h"
+ #include "llvm/ADT/Statistic.h"
++#include "llvm/CodeGen/LivePhysRegs.h"
+ #include "llvm/CodeGen/MachineBranchProbabilityInfo.h"
+ #include "llvm/CodeGen/MachineDominators.h"
+ #include "llvm/CodeGen/MachineFunctionPass.h"
+@@ -249,6 +250,10 @@
+   }
+   addIncomingValuesToPHIs(NewBRTarget, ThisMBB, NewMBB, MRI);
+ 
++  // Physical registers (such as CARRY) may be live across the split point.
++  LivePhysRegs LiveRegs;
++  computeAndAddLiveIns(LiveRegs, *NewMBB);
++
+   // Set the call frame size on ThisMBB to the new basic blocks.
+   // See https://reviews.llvm.org/D156113.
+   NewMBB->setCallFrameSize(TII->getCallFrameSizeAt(ThisMBB->back()));

@@ -24,7 +24,7 @@ La ventana la comprueba el propio programa (visible y con sus colores en su siti
 | Pieza | Origen y versión | Licencia | Estado en la 7,1 |
 |---|---|---|---|
 | Enlazador, ensamblador, `ar`, `lipo`, `otool` | `iains/darwin-xtools` 0.7.0r1 (`7e5dec82`): ld64-236.3 y cctools-855 | APSL 2.0 y otras; solo herramienta | Compila; ppc y ppc64 |
-| clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) + 4 nuestros (`parches/`) | Apache 2.0 con excepción | Compila, 12 min; solo ppc |
+| clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) + 5 nuestros (`parches/`) | Apache 2.0 con excepción | Compila, 12 min; solo ppc |
 | GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila, con cuatro retoques (`parches/gcc-retoques.py`); ppc y ppc64 (ppc64 sin probar en el G5) |
 | SDK 10.5 | Xcode 3.1.4 del G5, lo copia codeG5. **Nunca al repositorio** | Apple | Copiado, 11.976 entradas; se apartan sus dos enlaces absolutos y se retocan 12 cabeceras (abajo) |
 | GMP 6.2.1, MPFR 4.1.0, MPC 1.2.1 | gcc.gnu.org, con el sha512 de `contrib/prerequisites.sha512` | LGPL 3 (GMP también GPL 2); solo para compilar GCC | Compiladas dentro de GCC |
@@ -102,6 +102,12 @@ contrasta con el `.s`):
   En 3.000 programas al azar, con `-O2` y `-O3`: antes fallaban unos 90; ahora ninguno. Sin esa opción, y en 64 bits, el código que genera
   es idéntico al de antes. `pruebas/4-direcciones.c` lo vigila y `compilar.sh` falla si vuelve. En el G5 pasa, y hecho con el
   compilador anterior se cae con «Bus error» ([`lote8-g5.txt`](resultados/lote8-g5.txt)). Con una cadena sin este arreglo: `-fno-gcse`.
+- **clang abortaba con `-O2` en código con selecciones de 64 bits** («Invalid global physical register»). Lo encontró G5-BASE en dos ficheros
+  de Chromium. Al partir un bloque, la pasada `PPCReduceCRLogicals` no apuntaba que el acarreo seguía vivo.
+  `parches/llvm-23-acarreo-al-partir-bloques.patch`. LLVM lo corrigió igual en su rama principal
+  ([PR 236355](https://github.com/llvm/llvm-project/pull/236355)), pero no en la 23.1.8. No hemos visto código malo sin aborto, pero por la causa
+  no se puede descartar. Con un clang sin el arreglo: `-mllvm -ppc-reduce-cr-logicals=false`. `montar.sh` lo comprueba al acabar clang
+  (`pruebas/acarreo/mira-llc.sh`), y `pruebas/acarreo/compilar.sh` hace el lote que compara en el G5 las dos soluciones.
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - Las herramientas de PowerPC no pueden ir en el PATH sin prefijo: tapan `ar` y `ranlib` del Mac y rompen GCC.
 
@@ -127,7 +133,9 @@ Funciona con ficheros escritos como los de Chromium, con variables y propiedades
   los programas de prueba: ninguna instrucción de 64 bits, del 970 ni raíz cuadrada, que son las que un G4 no tiene. **No se ha ejecutado en un G4.**
 - Para el G4 falta: probarlo en uno; compilar V8 sin `V8_PPC_970`; y no usar en FlyWeb ninguna opción de la línea siguiente.
 - Atan el resultado al G5: `G5_CPU=ppc970` en los envoltorios, `-mcpu=970` y `-mcpu=G5` en GCC, y cualquier ensamblador con
-  instrucciones del 970 o de 64 bits. `mira-g4.sh programa` lo dice.
+  instrucciones del 970 o de 64 bits. `mira-g4.sh programa` lo dice. No cuenta las tablas de saltos que GCC
+  deja dentro del código: `otool` lee algunas de sus distancias como `fctid` o `fcfid`. `pruebas/g4/compilar.sh` lo prueba con y sin instrucciones
+  de verdad al lado.
 - ppc64: enlazador, ensamblador y GCC (multilib) lo admiten. El clang de cmstuberg lo rechaza a propósito y `dsymutil` no lo lee.
 
 ## Huella de lo compilado
