@@ -197,12 +197,15 @@ WebAssembly se bajan de `storage.googleapis.com/v8-wasm-spec-tests/` con el nomb
 - **El C++ que lea o escriba typed arrays directamente en memoria** (WebGL, audio, canvas…) se encontrará los datos en little-endian y tendrá que
   darles la vuelta.
 - **Los atómicos de 64 bits usan un cerrojo** (`libatomic`): el G5 en 32 bits no tiene otra forma sin instrucciones del 970. Entre ellos son atómicos;
-  mezclar a la vez accesos de 32 y de 64 bits sobre los mismos datos puede no serlo.
+  mezclar a la vez accesos de 64 bits y de otro tamaño sobre los mismos datos **no lo es**: `atomics64-stress` falla la mitad de las veces.
 - JSPI tiene que seguir apagado.
 
 ## Siguiente
 
-**Hecho (paso 1 del §6.8):** la serie entera entra sobre la V8 13.6.233.10 de FlyWeb, solo fuentes. Guion, retoques y lo que falta: [`union-116/`](union-116/README.md).
+**Hecho (pasos 1 y 3 del §6.8):** la serie entera sobre la V8 13.6.233.10 de FlyWeb, con la cadena definitiva y los arreglos de seguridad que afectan al
+G5. El `d8` funciona, también la variante para G4 (sin probar en un G4). Todo en [`union-116/`](union-116/README.md).
+
+Lo de este documento se midió con la V8 de Node y la cadena anterior.
 
 FlyWeb con esta V8 (G5-BASE).
 

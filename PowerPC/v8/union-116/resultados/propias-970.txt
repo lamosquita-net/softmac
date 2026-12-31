@@ -1,0 +1,30 @@
+970 d8-smoke : estado 0 == 112/112 checks passed — ALL PASS ==
+970 d8-smoke --no-opt: estado 0 == 112/112 checks passed — ALL PASS ==
+970 d8-smoke --always-turbofan: estado 0 == 112/112 checks passed — ALL PASS ==
+970 d8-smoke --jitless: estado 1 == 93/98 checks passed — 5 FAILED ==
+970 json-claves : estado 0 BIEN 78
+970 json-claves --no-opt: estado 0 BIEN 78
+970 json-claves --always-turbofan: estado 0 BIEN 78
+970 json-claves --jitless: estado 0 BIEN 78
+970 join-separadores : estado 0 BIEN 461
+970 join-separadores --no-opt: estado 0 BIEN 461
+970 join-separadores --always-turbofan: estado 0 BIEN 461
+970 join-separadores --jitless: estado 0 BIEN 461
+970 conversiones-exactas : estado 0 conversiones: 394584 de 394584 bien
+970 conversiones-exactas --no-opt: estado 0 conversiones: 394584 de 394584 bien
+970 conversiones-exactas --always-turbofan: estado 0 conversiones: 394584 de 394584 bien
+970 conversiones-exactas --jitless: estado 0 conversiones: 228072 de 228072 bien
+970 indices-altos : estado 0 índices altos: 409 comprobaciones, 0 MAL
+970 indices-altos --no-opt: estado 0 índices altos: 409 comprobaciones, 0 MAL
+970 indices-altos --always-turbofan: estado 0 índices altos: 409 comprobaciones, 0 MAL
+970 indices-altos --jitless: estado 0 índices altos: 409 comprobaciones, 0 MAL
+970 typed-arrays-le : estado 0 typed arrays little-endian: 21818 de 21818 bien
+970 typed-arrays-le --no-opt: estado 0 typed arrays little-endian: 21818 de 21818 bien
+970 typed-arrays-le --always-turbofan: estado 0 typed arrays little-endian: 21818 de 21818 bien
+970 typed-arrays-le --jitless: estado 0 typed arrays little-endian: 20586 de 20586 bien
+970 atomicos-wasm : estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+970 atomicos-wasm --no-opt: estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+970 atomicos-wasm --always-turbofan: estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+970 asmjs-memoria : estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+970 asmjs-memoria --no-opt: estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+970 asmjs-memoria --always-turbofan: estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true

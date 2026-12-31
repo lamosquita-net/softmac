@@ -47,7 +47,7 @@ for p in "$PORT"/0*.patch; do
   esac
 done; fase "Port de PowerPC"
 for p in "$PPC"/v8/parches/*.patch; do pon . 1 "$p"; done; fase "Nuestros de PowerPC"
-for p in "$AQUI"/parches/{json,ppc}-*.patch; do pon . 1 "$p"; done; fase "Retoques de la unión"
+for p in "$AQUI"/parches/{json,ppc,seguridad}-*.patch; do pon . 1 "$p"; done; fase "Retoques de la unión"
 
 suma() { (cd "$S" && find "$@" -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1); }
 echo "resultado: v8 $(suma v8) abseil $(suma third_party/abseil-cpp)" | tee -a "$REG"
@@ -55,7 +55,9 @@ echo "resultado: v8 $(suma v8) abseil $(suma third_party/abseil-cpp)" | tee -a "
 if [ "${D8:-0}" = 1 ]; then
   # Van las de Node, y no las de la 116, porque la 13.6 pide versiones más nuevas y son las del d8 que ya funciona en el G5.
   for d in abseil-cpp simdutf zlib jinja2 markupsafe ittapi; do cp -Rc "$NODE/third_party/$d" "$S/v8/third_party/$d"; done
-  for d in fast_float highway fp16; do cp -Rc "$NODE/third_party/$d/src" "$S/v8/third_party/$d/src"; done
+  for d in fast_float googletest highway fp16; do cp -Rc "$NODE/third_party/$d/src" "$S/v8/third_party/$d/src"; done
+  # Brave mete aquí código suyo desde chromium_src, que un d8 suelto no tiene.
+  echo 'set_source_files_properties(v8/src/codegen/compiler.cc PROPERTIES COMPILE_DEFINITIONS "BRAVE_COMPILER_GET_FUNCTION_FROM_EVAL=")' >> "$S/CMakeLists.txt"
   for p in "$PORT"/000[123]-*.patch; do pon . 1 "$p"; done; fase "Abseil de Node, para d8"
   echo "resultado con D8=1: $(suma v8)" | tee -a "$REG"
 fi

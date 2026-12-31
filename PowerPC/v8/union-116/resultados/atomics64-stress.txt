@@ -1,0 +1,3 @@
+entregas2/lote62-vuelta/union/salida/repite.txt:atomics64-stress antes: 70 bien, 80 mal
+entregas2/lote62-vuelta/union/salida/repite.txt:atomics64-stress 970: 77 bien, 73 mal
+entregas2/lote62-vuelta/union/salida/repite.txt:atomics64-stress g4: 70 bien, 80 mal

@@ -1,0 +1,30 @@
+vigila d8-smoke : estado 0 == 112/112 checks passed — ALL PASS ==
+vigila d8-smoke --no-opt: estado 0 == 112/112 checks passed — ALL PASS ==
+vigila d8-smoke --always-turbofan: estado 0 == 112/112 checks passed — ALL PASS ==
+vigila d8-smoke --jitless: estado 1 == 93/98 checks passed — 5 FAILED ==
+vigila json-claves : estado 0 BIEN 78
+vigila json-claves --no-opt: estado 0 BIEN 78
+vigila json-claves --always-turbofan: estado 0 BIEN 78
+vigila json-claves --jitless: estado 0 BIEN 78
+vigila join-separadores : estado 0 BIEN 461
+vigila join-separadores --no-opt: estado 0 BIEN 461
+vigila join-separadores --always-turbofan: estado 0 BIEN 461
+vigila join-separadores --jitless: estado 0 BIEN 461
+vigila conversiones-exactas : estado 0 conversiones: 394584 de 394584 bien
+vigila conversiones-exactas --no-opt: estado 0 conversiones: 394584 de 394584 bien
+vigila conversiones-exactas --always-turbofan: estado 0 conversiones: 394584 de 394584 bien
+vigila conversiones-exactas --jitless: estado 0 conversiones: 228072 de 228072 bien
+vigila indices-altos : estado 0 índices altos: 409 comprobaciones, 0 MAL
+vigila indices-altos --no-opt: estado 0 índices altos: 409 comprobaciones, 0 MAL
+vigila indices-altos --always-turbofan: estado 0 índices altos: 409 comprobaciones, 0 MAL
+vigila indices-altos --jitless: estado 0 índices altos: 409 comprobaciones, 0 MAL
+vigila typed-arrays-le : estado 0 typed arrays little-endian: 21818 de 21818 bien
+vigila typed-arrays-le --no-opt: estado 0 typed arrays little-endian: 21818 de 21818 bien
+vigila typed-arrays-le --always-turbofan: estado 0 typed arrays little-endian: 21818 de 21818 bien
+vigila typed-arrays-le --jitless: estado 0 typed arrays little-endian: 20586 de 20586 bien
+vigila atomicos-wasm : estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+vigila atomicos-wasm --no-opt: estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+vigila atomicos-wasm --always-turbofan: estado 0 atómicos de WebAssembly: 336704 de 336704 bien
+vigila asmjs-memoria : estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+vigila asmjs-memoria --no-opt: estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true
+vigila asmjs-memoria --always-turbofan: estado 0 asm.js y memoria: 54732 de 54732 bien; compilado como asm.js: true

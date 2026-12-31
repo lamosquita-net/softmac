@@ -1,0 +1,86 @@
+diff --git a/v8/src/builtins/array-join.tq b/v8/src/builtins/array-join.tq
+--- a/v8/src/builtins/array-join.tq
++++ b/v8/src/builtins/array-join.tq
+@@ -202,11 +202,10 @@
+ 
+     const nofSeparatorsInt: intptr = nofSeparators;
+     const sepsLen: intptr = separatorLength * nofSeparatorsInt;
+-    // Detect integer overflow
+-    // TODO(turbofan): Replace with overflow-checked multiplication.
+-    if (sepsLen / separatorLength != nofSeparatorsInt) deferred {
+-        ThrowInvalidStringLength(context);
+-      }
++    // CycleProtectedArrayJoin() already checked that all the separators
++    // together fit in a string, so this cannot overflow.
++    dcheck(nofSeparatorsInt > 0);
++    dcheck(sepsLen / separatorLength == nofSeparatorsInt);
+ 
+     this.totalStringLength = AddStringLength(this.totalStringLength, sepsLen);
+     if (write) deferred {
+@@ -627,6 +626,32 @@
+   // 4. Else, let sep be ? ToString(separator).
+   const sep: String = sepObj == Undefined ? ',' : ToString_Inline(sepObj);
+ 
++  // Check early if the separators might overflow.
++  const separatorLength: intptr = sep.length_intptr;
++  if (separatorLength >= 1) {
++    typeswitch (len) {
++      case (lenSmi: Smi): {
++        const lenInt: int32 = Convert<int32>(lenSmi);
++        if (lenInt > 1) {
++          try {
++            const sepLenInt: int32 = Convert<int32>(separatorLength);
++            const res = TryInt32Mul(lenInt - 1, sepLenInt) otherwise IfOverflow;
++            if (res > Convert<int32>(kStringMaxLength)) goto IfOverflow;
++          } label IfOverflow deferred {
++            ThrowInvalidStringLength(context);
++          }
++        }
++      }
++      case (HeapNumber): {
++        // If len is a HeapNumber (and positive), it must be > kSmiMaxValue.
++        // Since kSmiMaxValue > kStringMaxLength, any join with a non-empty
++        // separator will inevitably exceed the maximum string length.
++        static_assert(kSmiMaxValue > Convert<uintptr>(kStringMaxLength));
++        ThrowInvalidStringLength(context);
++      }
++    }
++  }
++
+   // If the receiver is not empty and not already being joined, continue with
+   // the normal join algorithm.
+   if (len > 0 && JoinStackPushInline(o)) {
+diff --git a/v8/test/mjsunit/regress/regress-522126182.js b/v8/test/mjsunit/regress/regress-522126182.js
+new file mode 100644
+--- /dev/null
++++ b/v8/test/mjsunit/regress/regress-522126182.js
+@@ -0,0 +1,17 @@
++// Copyright 2026 the V8 project authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++(function TestLargeArrayJoinWithSeparator() {
++  let len = 0xfffffffc;
++  let a = new Array(len);
++  a[0] = "A".repeat(0x100000);  // Force slow path loop (dictionary elements)
++  assertThrows(() => a.join(","), RangeError);
++})();
++
++(function TestLargeArrayJoinEmptySeparator() {
++  let len = 0xfffffffc;
++  let a = new Array(len);
++  // Should not throw because separator is empty, and array has no elements.
++  assertEquals("", a.join(""));
++})();
+diff --git a/v8/test/mjsunit/regress/regress-crbug-897404.js b/v8/test/mjsunit/regress/regress-crbug-897404.js
+--- a/v8/test/mjsunit/regress/regress-crbug-897404.js
++++ b/v8/test/mjsunit/regress/regress-crbug-897404.js
+@@ -4,7 +4,7 @@
+ 
+ function TestError() {}
+ 
+-const a = new Array(2**32 - 1);
++const a = new Array(2**16 - 1);
+ 
+ // Force early exit to avoid an unreasonably long test.
+ a[0] = {
