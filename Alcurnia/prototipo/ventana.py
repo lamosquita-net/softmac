@@ -10,7 +10,7 @@ from PySide6.QtCore import QLibraryInfo, QPointF, QRectF, QEvent, QObject, QSett
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog, QDockWidget, QFormLayout, QFileDialog, QFrame, QGraphicsItem, QGraphicsPathItem, QGraphicsScene, QGraphicsView,
                                QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton,
-                               QScrollArea, QSizePolicy, QSlider, QSpinBox, QToolBar, QVBoxLayout, QWidget)
+                               QScrollArea, QSizePolicy, QSlider, QSpinBox, QStackedWidget, QToolBar, QVBoxLayout, QWidget)
 
 ARGS = list(sys.argv)  # el núcleo estropea sys.argv si no hay GTK
 import puente  # noqa: E402
@@ -18,6 +18,7 @@ import editar  # noqa: E402
 import exportar  # noqa: E402
 import fotos  # noqa: E402
 import adn  # noqa: E402
+import resultados  # noqa: E402
 import genes  # noqa: E402
 import fuentes  # noqa: E402
 import papel  # noqa: E402
@@ -531,6 +532,7 @@ class Panel(QScrollArea):
     quita = Signal(str)
     fotos = Signal(str)
     adn = Signal(str)
+    ve_adn = Signal(str)
 
     def __init__(self):
         super().__init__(); self.setWidgetResizable(True); self.setFrameShape(QFrame.NoFrame); self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -710,6 +712,7 @@ class Preferencias(QDialog):
             s.valueChanged.connect(lambda x, n=n, c=clave: (n.setText(f"{x} %"), v.pon_pref(c, x))); s.setAccessibleName(titulo); fila.addWidget(s); fila.addWidget(n); f.addRow(titulo, fila)
         c = QCheckBox("Un color por cada abuelo"); c.setChecked(bool(v.pref("colores"))); c.toggled.connect(lambda x: v.pon_pref("colores", int(x))); f.addRow("Colores:", c)
         c = QCheckBox("Acerca y aleja (con Cmd, mueve el árbol)"); c.setChecked(bool(v.pref("rueda"))); c.toggled.connect(lambda x: v.pon_pref("rueda", int(x))); f.addRow("Rueda del ratón:", c)
+        c = QComboBox(); c.addItems(["En la pantalla «ADN»", "En una ventana aparte"]); c.setCurrentIndex(v.pref("adn_forma")); c.currentIndexChanged.connect(lambda x: v.pon_pref("adn_forma", x)); c.setAccessibleName("Resultados de ADN"); f.addRow("Resultados de ADN:", c)
         b = QPushButton("Cerrar"); b.setDefault(True); b.clicked.connect(self.accept); f.addRow("", b)
 
 
@@ -1016,7 +1019,7 @@ class Quitar(QDialog):
         return next((k for k, r in self.radios.items() if r.isChecked()), None)
 
 
-BASE = {"anillos": 5, "letra_arbol": 100, "letra_ventana": 115, "colores": 1, "rueda": 1, "arriba": 3, "abajo": 2}
+BASE = {"anillos": 5, "letra_arbol": 100, "letra_ventana": 115, "colores": 1, "rueda": 1, "arriba": 3, "abajo": 2, "adn_forma": 0}
 
 
 class Ventana(QMainWindow):
@@ -1024,10 +1027,10 @@ class Ventana(QMainWindow):
         super().__init__(); self.setWindowTitle("Alcurnia"); z = QApplication.primaryScreen().availableGeometry(); self.resize(min(1900, int(z.width() * .9)), min(1250, int(z.height() * .9))); self.setUnifiedTitleAndToolBarOnMac(True); self.setStyleSheet(ESTILO)
         self.guardado = QSettings(os.path.join(puente.DATOS, "preferencias.ini"), QSettings.IniFormat); self.letra_base = QApplication.font().pointSizeF()
         self._letra_ventana(); self.vista = VistaArbol(); self.panel = Panel(); self.leyenda = Leyenda(self.vista); self.vista.letra = self.pref("letra_arbol") / 100; self.vista.colores, self.vista.rueda = bool(self.pref("colores")), bool(self.pref("rueda")); self.vista._tema()
-        c = QWidget(); v = QVBoxLayout(c); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0); v.addWidget(self.vista, 1); v.addWidget(self.leyenda); self.setCentralWidget(c); self.setAcceptDrops(True); self.vista.setAcceptDrops(False)
+        c = QWidget(); v = QVBoxLayout(c); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0); v.addWidget(self.vista, 1); v.addWidget(self.leyenda); self.pantalla = resultados.Pantalla(self); self.pila = QStackedWidget(); self.pila.addWidget(c); self.pila.addWidget(self.pantalla); self.setCentralWidget(self.pila); self.setAcceptDrops(True); self.vista.setAcceptDrops(False)
         self.aviso = QWidget(); k = QHBoxLayout(self.aviso); k.setContentsMargins(16, 4, 14, 8); self.aviso_t = QLabel(); self.aviso_t.setWordWrap(True); self.aviso_t.setTextInteractionFlags(Qt.TextSelectableByMouse); x = QPushButton("Entendido"); x.clicked.connect(self.aviso.hide); k.addWidget(self.aviso_t, 1); k.addWidget(x); v.insertWidget(0, self.aviso); self.aviso.hide()
         self.muelle = QDockWidget("Persona", self); self.muelle.setWidget(self.panel); self.muelle.setFeatures(QDockWidget.NoDockWidgetFeatures); self.muelle.setTitleBarWidget(QWidget()); self.panel.setMinimumWidth(310); self.addDockWidget(Qt.RightDockWidgetArea, self.muelle)
-        self.vista.elegida_cambia.connect(self._ficha); self.vista.foco_cambia.connect(self.leyenda.pon); self.panel.pide.connect(self.vista.centra); self.panel.principal.connect(self._principal); self.panel.edita.connect(self.edita); self.panel.anade.connect(self.anade); self.panel.quita.connect(self.quita); self.panel.fotos.connect(self.fotos); self.panel.adn.connect(self.adn); self.vista.anade.connect(self.anade); self.vista.falta.connect(self.anade)
+        self.vista.elegida_cambia.connect(self._ficha); self.vista.foco_cambia.connect(self.leyenda.pon); self.panel.pide.connect(self.vista.centra); self.panel.principal.connect(self._principal); self.panel.edita.connect(self.edita); self.panel.anade.connect(self.anade); self.panel.quita.connect(self.quita); self.panel.fotos.connect(self.fotos); self.panel.adn.connect(self.adn); self.panel.ve_adn.connect(self.ve_adn); self.vista.anade.connect(self.anade); self.vista.falta.connect(self.anade)
         self._mandos(); self._ordenes(); self.lista = QListWidget(self); self.lista.hide(); self.lista.itemActivated.connect(self._elige_resultado); self.lista.itemClicked.connect(self._elige_resultado)
 
     # Preferencias
@@ -1042,6 +1045,8 @@ class Ventana(QMainWindow):
             self.vista.letra = x / 100; self.vista.rehaz()
         elif clave == "rueda":
             self.vista.rueda = bool(x)
+        elif clave == "adn_forma":
+            x and self.a_arbol()
         elif clave == "colores":
             self.vista.colores = bool(x); self.vista.rehaz()
         else:
@@ -1053,6 +1058,8 @@ class Ventana(QMainWindow):
     def _ficha(self, h):
         if h and self.vista.arbol:
             self.panel.muestra(self.vista.arbol, h, self.vista.tonos.de(h) if self.vista.colores else ((), False))
+        if self.pila.currentIndex():
+            QTimer.singleShot(0, self.pantalla.rehaz)
 
     def _principal(self, h):
         self.vista.arbol.pon_principal(h); self.vista.resalta = None; self.vista.cambiado()
@@ -1070,6 +1077,7 @@ class Ventana(QMainWindow):
             s = QSpinBox(); s.setRange(0, 15); s.setValue(self.pref(clave)); v.generaciones(**{clave: s.value()}); s.valueChanged.connect(lambda x, k=clave: self.pon_pref("anillos" if k == "arriba" and v.est.modo == "abanico" else k, x)); s.setAccessibleName("Generaciones " + clave); t.addWidget(QLabel(clave)); t.addWidget(s); self.gen[clave] = s
         for x, ayuda, fn in (("−", "Alejar", lambda: v.zum(.8)), ("+", "Acercar", lambda: v.zum(1.25)), ("Ver todo", "Encajar el árbol entero", lambda: v.ver_todo(True)), ("Recoger ramas", "Volver a las generaciones elegidas", v.recoge)):
             boton(x, ayuda, fn)
+        self.b_adn = boton("ADN", "Ver los resultados de ADN de la persona elegida", self.cambia_adn)
         hueco = QWidget(); hueco.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred); t.addWidget(hueco)
         self.busca = QLineEdit(); self.busca.setPlaceholderText("Buscar persona"); self.busca.setClearButtonEnabled(True); self.busca.setMinimumWidth(150); self.busca.setMaximumWidth(290); self.busca.textChanged.connect(self._busca); self.busca.returnPressed.connect(lambda: self.lista.count() and self._elige_resultado(self.lista.item(0))); t.addWidget(self.busca)
 
@@ -1117,6 +1125,29 @@ class Ventana(QMainWindow):
         d = adn.Adn(self, h)
         if d.exec() == QDialog.Accepted:
             self.guarda(h, d.viejo, d.nuevo(), genes.guarda)
+
+    def ve_adn(self, h=None):
+        """Los resultados de ADN: en la pantalla «ADN» o en una ventana aparte, según las preferencias."""
+        h = h or self.vista.elegida
+        if not h or not self.vista.arbol:
+            return
+        if self.pref("adn_forma"):
+            d = self.aparte = resultados.Aparte(self, h)
+            if not os.environ.get("GENEA_FOTO"):
+                d.exec()
+            return
+        self.pantalla.muestra(self.vista.arbol, h); self.pila.setCurrentIndex(1); self.muelle.hide(); self.b_adn.setText("Volver al árbol"); self.b_adn.setToolTip("Volver al árbol")
+
+    def a_arbol(self):
+        self.pantalla.cierra(); self.pila.setCurrentIndex(0); self.muelle.show(); self.b_adn.setText("ADN"); self.b_adn.setToolTip("Ver los resultados de ADN de la persona elegida")
+
+    def cambia_adn(self):
+        self.a_arbol() if self.pila.currentIndex() else self.ve_adn()
+
+    def ve_en_arbol(self, h):
+        if getattr(self, "aparte", None) and self.aparte.isVisible():
+            self.aparte.accept()
+        self.a_arbol(); self.vista.centra(h)
 
     def guarda_fotos(self, h, viejo, nuevo):
         self.guarda(h, viejo, nuevo, editar.guarda_fotos)
@@ -1200,7 +1231,7 @@ class Ventana(QMainWindow):
         ve = m.addMenu("Visualización")
         for i, (_, t) in enumerate(MODOS):
             self._accion(ve, t, lambda i=i: self.modos.setCurrentIndex(i), f"Ctrl+{i + 1}")
-        ve.addSeparator(); self._accion(ve, "Acercar", lambda: v.zum(1.25), QKeySequence.ZoomIn); self._accion(ve, "Alejar", lambda: v.zum(.8), QKeySequence.ZoomOut); self._accion(ve, "Ver todo", lambda: v.ver_todo(True), "Ctrl+0"); self._accion(ve, "Tamaño cómodo", v.ver_todo, "Ctrl+9"); ve.addSeparator(); self._accion(ve, "Recoger ramas", v.recoge, "Ctrl+R")
+        ve.addSeparator(); self._accion(ve, "Acercar", lambda: v.zum(1.25), QKeySequence.ZoomIn); self._accion(ve, "Alejar", lambda: v.zum(.8), QKeySequence.ZoomOut); self._accion(ve, "Ver todo", lambda: v.ver_todo(True), "Ctrl+0"); self._accion(ve, "Tamaño cómodo", v.ver_todo, "Ctrl+9"); ve.addSeparator(); self._accion(ve, "Recoger ramas", v.recoge, "Ctrl+R"); ve.addSeparator(); self._accion(ve, "Resultados de ADN", self.ve_adn, "Ctrl+Shift+D"); self._accion(ve, "Volver al árbol", self.a_arbol, "Ctrl+Shift+A")
         ir = m.addMenu("Ir"); self._accion(ir, "Persona anterior", v.vuelve, "Ctrl+["); self._accion(ir, "Inicio: persona principal", self.a_inicio, "Ctrl+Shift+H"); self._accion(ir, "Buscar", lambda: self.busca.setFocus(), QKeySequence.Find)
         ay = m.addMenu("Ayuda"); self._accion(ay, "Privacidad…", lambda: Privacidad(self).exec())
 
@@ -1281,7 +1312,7 @@ class Ventana(QMainWindow):
                 raise
             QMessageBox.warning(self, "Alcurnia", f"No se ha podido abrir este árbol. El fichero original no se ha tocado.\n\n{e}"); return False
         QApplication.restoreOverrideCursor()
-        viejo = self.vista.arbol; fotos._caras.clear(); self.vista.abre(nuevo)
+        self.a_arbol(); viejo = self.vista.arbol; fotos._caras.clear(); self.vista.abre(nuevo)
         if viejo:
             viejo.cerrar()
         self.guardado.setValue("ultimo", nuevo.carpeta); self.setWindowTitle(nuevo.nombre); self.aviso.hide()
@@ -1290,6 +1321,7 @@ class Ventana(QMainWindow):
         return True
 
     def closeEvent(self, e):
+        self.pantalla.cierra()
         if self.vista.arbol:
             self.vista.arbol.cerrar(); self.vista.arbol = None
         super().closeEvent(e)

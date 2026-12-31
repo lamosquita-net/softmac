@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alcurnia · maqueta de resultados de ADN</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --fondo: #e9eeee; --panel: #fbfcfc; --panel2: #f1f5f5; --tinta: #17272c; --suave: #566a70;
+  --raya: #cfd9da; --foco: #0b6e84; --foco-t: #ffffff; --bien: #2f7f4f; --aviso: #9a4a12; --aviso-f: #fbeadd;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --via: #dfe7e8;
+  --sombra: 0 1px 2px rgba(20,45,52,.10), 0 6px 18px rgba(20,45,52,.08);
+  --nombre: "Avenir Next", "Ubuntu", "Segoe UI", system-ui, sans-serif;
+  --texto: -apple-system, BlinkMacSystemFont, "Ubuntu", "Segoe UI", system-ui, sans-serif;
+}
+:root[data-tema="noche"] {
+  color-scheme: dark;
+  --fondo: #101a1d; --panel: #18262a; --panel2: #203135; --tinta: #e6eeee; --suave: #9db0b4;
+  --raya: #31464b; --foco: #5cc2d6; --foco-t: #08262c; --bien: #6cc08c; --aviso: #f0b184; --aviso-f: #3b2718;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --via: #2a3d42;
+  --sombra: 0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.3);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.45 var(--texto); color: var(--tinta); background: var(--fondo); display: flex; flex-direction: column; overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2, h3, .nombre { font-family: var(--nombre); text-wrap: balance; }
+.num { font-variant-numeric: tabular-nums; }
+.suave { color: var(--suave); }
+.chico { font-size: 12.5px; }
+.boton { padding: 6px 12px; border: 1px solid var(--raya); border-radius: 8px; background: var(--panel); white-space: nowrap; }
+.boton.fuerte { background: var(--foco); border-color: var(--foco); color: var(--foco-t); font-weight: 600; }
+.enlace { color: var(--foco); }
+
+/* Mando de la maqueta (no es parte del programa) */
+#mando { flex: none; display: flex; gap: 14px; align-items: center; padding: 5px 12px; background: #2b2233; color: #f1e9f7; font-size: 12.5px; }
+#mando b { font-weight: 600; }
+#mando span { display: flex; gap: 2px; }
+#mando a { color: #d9c9e6; text-decoration: none; padding: 2px 8px; border-radius: 6px; }
+#mando a[aria-current] { background: #f1e9f7; color: #2b2233; font-weight: 600; }
+
+/* Barra del programa */
+#barra { flex: none; display: flex; align-items: center; gap: 18px; padding: 9px 16px; background: var(--panel); border-bottom: 1px solid var(--raya); }
+#barra .arbol { font: 600 14px var(--nombre); white-space: nowrap; }
+#barra .arbol small { display: block; font: 12px var(--texto); color: var(--suave); }
+#nav { display: flex; gap: 2px; background: var(--panel2); padding: 3px; border-radius: 9px; }
+#nav a { padding: 5px 13px; border-radius: 7px; color: var(--suave); white-space: nowrap; }
+#nav a[aria-current] { background: var(--panel); color: var(--tinta); font-weight: 600; box-shadow: 0 1px 2px rgba(20,45,52,.18); }
+#caja { margin-left: auto; width: 260px; padding: 7px 12px; border: 1px solid var(--raya); border-radius: 8px; background: var(--fondo); color: var(--suave); }
+#cuerpo { flex: 1; min-height: 0; display: flex; position: relative; }
+
+/* Pantalla de ADN */
+#lado { flex: none; width: 232px; background: var(--panel); border-right: 1px solid var(--raya); padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; }
+#lado h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); padding: 0 8px 6px; }
+#lado li { display: flex; gap: 9px; align-items: center; padding: 7px 8px; border-radius: 8px; }
+#lado li[aria-current] { background: var(--panel2); box-shadow: inset 3px 0 0 var(--foco); }
+#lado li small { display: block; color: var(--suave); font-size: 12px; }
+.cara { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--via); color: var(--suave); display: grid; place-items: center; font: 600 13px var(--nombre); }
+#lado .mas { margin-top: 8px; padding: 7px 8px; color: var(--foco); }
+#hoja { flex: 1; min-width: 0; overflow: auto; padding: 18px 22px 22px; }
+.quien { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.quien .cara { width: 52px; height: 52px; font-size: 19px; }
+.quien h1 { font-size: 23px; line-height: 1.15; }
+.quien .lado { margin-left: auto; display: flex; gap: 8px; }
+.candado { display: inline-flex; gap: 6px; align-items: center; color: var(--bien); font-size: 12.5px; }
+.candado::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--bien); }
+.rejilla { display: grid; grid-template-columns: 1.22fr 1fr; gap: 14px; align-items: start; }
+.col { display: grid; gap: 14px; }
+.tarjeta { background: var(--panel); border: 1px solid var(--raya); border-radius: 12px; padding: 14px 16px 16px; box-shadow: var(--sombra); }
+.tarjeta > header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+.tarjeta h2 { font-size: 15.5px; }
+.tarjeta > header .suave { margin-left: auto; font-size: 12.5px; }
+
+/* Gráficas */
+.rosca { display: flex; gap: 22px; align-items: center; }
+.rosca svg { flex: none; }
+.rosca .centro b { font: 700 30px var(--nombre); fill: var(--tinta); }
+.lista { flex: 1; display: grid; gap: 9px; }
+.lista li { display: grid; grid-template-columns: 12px 1fr auto; gap: 9px; align-items: center; }
+.lista i, .leyenda i { width: 12px; height: 12px; border-radius: 3px; display: block; }
+.lista b { font: 600 15px var(--nombre); }
+.tira { display: flex; gap: 2px; height: 26px; }
+.tira span { border-radius: 4px; min-width: 4px; }
+.leyenda { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; }
+.leyenda li { display: flex; gap: 7px; align-items: center; }
+.leyenda b { font-weight: 600; }
+.filas { display: grid; gap: 9px; }
+.filas li { display: grid; grid-template-columns: minmax(0, 1.1fr) 1fr minmax(2.4em, auto); gap: 10px; align-items: center; }
+.filas small { display: block; color: var(--suave); font-size: 12px; }
+.filas .via, .paso .via { height: 8px; border-radius: 4px; background: var(--via); overflow: hidden; }
+.filas .via span, .paso .via span { display: block; height: 100%; border-radius: 4px; background: var(--foco); }
+.filas b { text-align: right; font-weight: 600; white-space: nowrap; }
+.tiempo { position: relative; height: 74px; margin: 4px 6px 12px; }
+.tiempo::before { content: ""; position: absolute; left: 0; right: 0; top: 30px; height: 2px; background: var(--raya); }
+.tiempo .hito { position: absolute; top: 20px; transform: translateX(-50%); text-align: center; }
+.tiempo .hito i { display: block; margin: 0 auto; border-radius: 50%; background: var(--foco); border: 2px solid var(--panel); }
+.tiempo .hito span { display: block; white-space: nowrap; font-size: 11.5px; color: var(--suave); margin-top: 4px; }
+.tiempo .hito.poco i { background: var(--raya); }
+.grupos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grupo { background: var(--panel2); border-radius: 10px; padding: 11px 12px; }
+.grupo .cual { font: 700 24px var(--nombre); letter-spacing: -.01em; margin: 2px 0 5px; }
+.camino { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; color: var(--suave); }
+.camino span { padding: 1px 7px; border: 1px solid var(--raya); border-radius: 20px; }
+.camino span:last-child { border-color: var(--foco); color: var(--tinta); font-weight: 600; }
+.seguro { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; margin-top: 7px; }
+.seguro::before { content: "✓"; color: var(--bien); font-weight: 700; }
+.nota { margin-top: 12px; font-size: 12.5px; color: var(--suave); }
+
+/* Sin datos */
+.suelta { border: 2px dashed var(--raya); border-radius: 14px; padding: 30px 24px; text-align: center; background: var(--panel); }
+.suelta h2 { font-size: 19px; margin-bottom: 6px; }
+.suelta .boton { margin-top: 14px; display: inline-block; }
+.veras { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 14px; }
+.veras .tarjeta { box-shadow: none; }
+.veras h3 { font-size: 14px; margin: 10px 0 3px; }
+.veras svg { display: block; opacity: .55; }
+
+/* Calculando */
+.pasos { display: grid; gap: 13px; }
+.paso { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center; }
+.paso .via { grid-column: 2 / 4; }
+.paso i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 13px; border: 2px solid var(--raya); color: var(--suave); }
+.paso.ya i { background: var(--bien); border-color: var(--bien); color: var(--panel); }
+.paso.va i { border-color: var(--foco); border-top-color: transparent; animation: gira 1s linear infinite; }
+.paso.luego { color: var(--suave); }
+@keyframes gira { to { transform: rotate(360deg); } }
+.hueso { height: 12px; border-radius: 6px; background: var(--via); margin: 9px 0; }
+
+/* Emergente */
+#detras { flex: 1; padding: 20px 26px; filter: blur(1.5px); opacity: .7; }
+#detras .tarjeta { margin-bottom: 14px; }
+#velo { position: absolute; inset: 0; background: rgba(12,24,28,.42); display: grid; place-items: center; }
+#emergente { width: 880px; max-height: calc(100% - 36px); background: var(--panel); border-radius: 14px; box-shadow: 0 18px 60px rgba(0,0,0,.35); display: flex; flex-direction: column; overflow: hidden; }
+#emergente > header { padding: 16px 20px 0; }
+#emergente .quien { margin-bottom: 12px; }
+#emergente .quien h1 { font-size: 20px; }
+.pestanas { display: flex; gap: 20px; border-bottom: 1px solid var(--raya); }
+.pestanas a { padding: 7px 0 9px; color: var(--suave); }
+.pestanas a[aria-current] { color: var(--tinta); font-weight: 600; box-shadow: inset 0 -2px 0 var(--foco); }
+#emergente .dentro { padding: 18px 20px; overflow: auto; }
+#emergente .dentro h2 { font-size: 15px; margin-bottom: 9px; }
+#emergente .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 18px; }
+#emergente footer { display: flex; gap: 8px; align-items: center; padding: 11px 20px; border-top: 1px solid var(--raya); background: var(--panel2); }
+#emergente footer .candado { margin-right: auto; }
+#emergente footer { justify-content: flex-end; }
+
+/* Hoja de comparación de gráficas */
+#tres { flex: 1; padding: 22px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-content: start; }
+#tres .letra { font: 700 13px var(--nombre); color: var(--foco); letter-spacing: .05em; }
+</style>
+</head>
+<body>
+<div id="mando"></div>
+<header id="barra">
+  <div class="arbol">Familia Valdorre<small>Maqueta: todo es inventado</small></div>
+  <nav id="nav"><a>Árbol</a><a>Ficha</a><a>Línea de tiempo</a><a>Fotos y documentos</a><a id="n-adn">ADN</a><a>Buscar</a></nav>
+  <div id="caja">Buscar en el árbol</div>
+</header>
+<main id="cuerpo"></main>
+<script>
+// Todo lo de aquí es inventado: no hay ningún dato real.
+const P = new URLSearchParams(location.search);
+const forma = P.get("forma") || "pantalla", estado = P.get("estado") || "hecho", tema = P.get("tema") || "claro";
+document.documentElement.dataset.tema = tema === "noche" ? "noche" : "";
+if (P.get("foto")) document.getElementById("mando").hidden = true;
+
+const ORIGENES = [["Península Ibérica", 58], ["Francia y los Alpes", 17], ["Italia", 11], ["Islas Británicas", 8], ["Norte de África", 6]];
+const CERCANAS = [["Aragón", "España", 96], ["Cataluña", "España", 93], ["Valencia", "España", 91], ["Gascuña", "Francia", 84], ["Castilla y León", "España", 82]];
+const ANTIGUAS = [["Cazadores del Mesolítico", "hace 8.000 años", 6, 38], ["Primeros agricultores", "hace 7.000 años", 23, 71], ["Edad del Cobre", "hace 4.300 años", 43, 64], ["Edad del Bronce", "hace 3.600 años", 60, 83], ["Íberos, Edad del Hierro", "hace 2.300 años", 77, 92], ["Época romana", "hace 1.800 años", 93, 88]];
+const PARIENTES = [["Remedios Valdorre Sot", "prima hermana", 874], ["Julián Munt Ardiaca", "primo segundo", 231], ["Aurora Peix Valdorre", "prima segunda", 198], ["Tomás Ardiaca Ro", "primo lejano", 61]];
+const c = i => `var(--s${i + 1})`;
+const pct = n => `${n}&nbsp;%`;
+
+function rosca(t = 168) {
+  const r = 62, largo = 2 * Math.PI * r; let ido = 0;
+  const arcos = ORIGENES.map(([n, p], i) => {
+    const l = largo * p / 100, a = `<circle r="${r}" fill="none" stroke="${c(i)}" stroke-width="22" stroke-dasharray="${Math.max(l - 2.5, 1)} ${largo}" stroke-dashoffset="${-ido}"><title>${n}: ${p} %</title></circle>`;
+    ido += l; return a;
+  }).join("");
+  return `<svg width="${t}" height="${t}" viewBox="-84 -84 168 168" role="img" aria-label="Reparto de orígenes"><g transform="rotate(-90)">${arcos}</g>
+    <g class="centro" text-anchor="middle"><text y="2"><tspan style="font:700 30px var(--nombre)" fill="currentColor">58 %</tspan></text><text y="21" font-size="10.5" fill="currentColor" opacity=".75">Península Ibérica</text></g></svg>`;
+}
+const lista = () => `<ul class="lista">${ORIGENES.map(([n, p], i) => `<li><i style="background:${c(i)}"></i><span>${n}</span><b class="num">${pct(p)}</b></li>`).join("")}</ul>`;
+const tira = () => `<div class="tira" role="img" aria-label="Reparto de orígenes">${ORIGENES.map(([n, p], i) => `<span title="${n}: ${p} %" style="flex:${p};background:${c(i)}"></span>`).join("")}</div>
+  <ul class="leyenda">${ORIGENES.map(([n, p], i) => `<li><i style="background:${c(i)}"></i>${n} <b class="num">${pct(p)}</b></li>`).join("")}</ul>`;
+const barras = () => `<ul class="filas">${ORIGENES.map(([n, p]) => `<li><span>${n}</span><div class="via"><span style="width:${p / 58 * 100}%"></span></div><b class="num">${pct(p)}</b></li>`).join("")}</ul>`;
+const cercanas = (k = 5) => `<ul class="filas">${CERCANAS.slice(0, k).map(([n, z, p]) => `<li><span>${n}<small>${z}</small></span><div class="via" title="Parecido: ${p} de 100"><span style="width:${p}%"></span></div><b class="num">${p}</b></li>`).join("")}</ul>`;
+const tiempo = () => `<div class="tiempo">${ANTIGUAS.map(([n, e, x, p]) => `<div class="hito${p < 80 ? " poco" : ""}" style="left:${x}%" title="${n}, ${e}: parecido ${p} de 100"><i style="width:${8 + p / 6}px;height:${8 + p / 6}px;margin-top:${(22 - 8 - p / 6) / 2}px"></i><span>${e.replace("hace ", "")}</span></div>`).join("")}</div>`;
+const antiguas = () => tiempo() + `<ul class="filas">${ANTIGUAS.slice().sort((a, b) => b[3] - a[3]).slice(0, 3).map(([n, e, , p]) => `<li><span>${n}<small>${e}</small></span><div class="via"><span style="width:${p}%"></span></div><b class="num">${p}</b></li>`).join("")}</ul>`;
+const grupo = (t, cual, camino, donde, seguro) => `<div class="grupo"><div class="chico suave">${t}</div><div class="cual">${cual}</div><div class="camino">${camino.map(x => `<span>${x}</span>`).join("›")}</div><p class="chico" style="margin-top:7px">${donde}</p><div class="seguro">${seguro}</div></div>`;
+const grupos = () => `<div class="grupos">${grupo("Línea paterna · de padre a padre", "R-DF27", ["R", "R1b", "P312", "DF27"], "Muy corriente en la Península Ibérica y el suroeste de Francia.", "Bastante seguro")}${grupo("Línea materna · de madre a madre", "H1e", ["H", "H1", "H1e"], "Repartido por toda Europa occidental.", "Probable")}</div>`;
+const parientes = (k = 4) => `<ul class="filas">${PARIENTES.slice(0, k).map(([n, q, cm]) => `<li><span>${n}<small>Puede ser: ${q}</small></span><div class="via"><span style="width:${Math.sqrt(cm / 874) * 100}%"></span></div><b class="num">${cm} cM</b></li>`).join("")}</ul>`;
+const tarjeta = (t, lado, dentro) => `<section class="tarjeta"><header><h2>${t}</h2><span class="suave">${lado}</span></header>${dentro}</section>`;
+const NOTA = "Es una estimación orientativa. El fichero se lee en este ordenador: no se copia, no se guarda y no sale de aquí.";
+const quien = (extra = "", botones = "") => `<div class="quien"><div class="cara">AV</div><div><h1>Anselmo Valdorre Munt</h1><div class="suave">1946 · Benasque ${extra}</div></div><div class="lado">${botones}</div></div>`;
+
+const PASOS = [["ya", "Leer el fichero", "612.304 marcadores", 100], ["ya", "Línea paterna y línea materna", "hecho", 100], ["va", "Orígenes de hoy", "64 %", 64], ["luego", "Orígenes antiguos", "esperando", 0], ["luego", "Poblaciones más parecidas", "esperando", 0]];
+const pasos = () => `<div class="pasos">${PASOS.map(([k, t, d, p]) => `<div class="paso ${k}"><i>${k === "ya" ? "✓" : ""}</i><span>${t}</span><span class="suave chico num">${d}</span>${k === "va" ? `<div class="via"><span style="width:${p}%"></span></div>` : ""}</div>`).join("")}</div>`;
+const VERAS = [["Orígenes de hoy", "De qué zonas viene tu familia, en porcentajes.", `<svg width="46" height="46" viewBox="-23 -23 46 46"><circle r="16" fill="none" stroke="var(--s1)" stroke-width="8" stroke-dasharray="55 101"/><circle r="16" fill="none" stroke="var(--s2)" stroke-width="8" stroke-dasharray="26 101" stroke-dashoffset="-57"/><circle r="16" fill="none" stroke="var(--s3)" stroke-width="8" stroke-dasharray="16 101" stroke-dashoffset="-85"/></svg>`],
+  ["Orígenes antiguos", "A qué pueblos de hace miles de años te pareces más.", `<svg width="90" height="46"><line x1="2" x2="88" y1="23" y2="23" stroke="var(--raya)" stroke-width="2"/><circle cx="14" cy="23" r="5" fill="var(--raya)"/><circle cx="46" cy="23" r="8" fill="var(--foco)"/><circle cx="76" cy="23" r="6" fill="var(--foco)"/></svg>`],
+  ["Línea paterna y materna", "El grupo que se hereda de padre a padre y de madre a madre.", `<svg width="90" height="46"><rect x="2" y="14" width="24" height="18" rx="9" fill="none" stroke="var(--raya)" stroke-width="2"/><rect x="33" y="14" width="24" height="18" rx="9" fill="none" stroke="var(--raya)" stroke-width="2"/><rect x="64" y="14" width="24" height="18" rx="9" fill="none" stroke="var(--foco)" stroke-width="2"/></svg>`],
+  ["Parientes", "Compara dos ficheros y te dice qué parentesco puede haber.", `<svg width="90" height="46"><rect x="2" y="10" width="80" height="7" rx="3.5" fill="var(--foco)"/><rect x="2" y="22" width="44" height="7" rx="3.5" fill="var(--foco)"/><rect x="2" y="34" width="22" height="7" rx="3.5" fill="var(--foco)"/></svg>`]];
+const suelta = () => `<div class="suelta"><h2>Arrastra aquí el fichero de ADN de Anselmo</h2><p class="suave">Vale el que te deja bajar MyHeritage, Ancestry, 23andMe o FamilyTreeDNA, tal como viene.</p><span class="boton fuerte">Elegir fichero…</span><p class="candado" style="display:flex;justify-content:center;margin-top:14px">Todo se calcula en este ordenador. Nada sale de aquí.</p></div>`;
+const veras = k => `<div class="veras" style="grid-template-columns:repeat(${k},1fr)">${VERAS.map(([t, d, s]) => `<div class="tarjeta">${s}<h3>${t}</h3><p class="chico suave">${d}</p></div>`).join("")}</div>`;
+
+function pantalla() {
+  document.getElementById("n-adn").setAttribute("aria-current", "page");
+  const gente = [["AV", "Anselmo Valdorre Munt", estado === "hecho" ? "Calculado el 31-12-2026" : estado === "calculando" ? "Calculando…" : "Sin fichero todavía", 1], ["RV", "Remedios Valdorre Sot", "Calculado el 28-12-2026"], ["JM", "Julián Munt Ardiaca", "Solo parientes"]];
+  const lado = `<aside id="lado"><h3>Personas con ADN</h3><ul>${gente.map(([i, n, d, yo]) => `<li${yo ? ' aria-current="true"' : ""}><div class="cara">${i}</div><div>${n}<small>${d}</small></div></li>`).join("")}</ul><div class="mas">＋ Añadir a otra persona…</div></aside>`;
+  let hoja;
+  if (estado === "sin") hoja = quien("", "") + suelta() + veras(4);
+  else if (estado === "calculando") hoja = quien("· MyHeritage", `<span class="boton">Parar</span>`) + `<div class="rejilla"><div class="col">${tarjeta("Calculando los resultados", "Falta poco más de un minuto", pasos() + `<p class="nota">Puedes seguir usando el programa mientras tanto. ${NOTA}</p>`)}</div><div class="col">${tarjeta("Línea paterna y línea materna", "ya está", grupos())}${tarjeta("Orígenes de hoy", "calculando…", `<div class="hueso" style="width:90%"></div><div class="hueso" style="width:70%"></div><div class="hueso" style="width:45%"></div>`)}</div></div>`;
+  else hoja = quien("· MyHeritage · 612.304 marcadores", `<span class="boton">Otro fichero…</span><span class="boton">Guardar como PDF</span>`) + `<div class="rejilla"><div class="col">
+      ${tarjeta("Orígenes de hoy", "5 zonas · fiabilidad alta", `<div class="rosca">${rosca()}${lista()}</div><p class="nota">${NOTA}</p>`)}
+      ${tarjeta("Orígenes antiguos", "a quién te pareces más, de 0 a 100", antiguas())}
+    </div><div class="col">
+      ${tarjeta("Línea paterna y línea materna", "", grupos())}
+      ${tarjeta("Poblaciones más parecidas", "de 0 a 100", cercanas(4))}
+      ${tarjeta("Parientes de ADN", `4 personas · <span class="enlace">Ver todos</span>`, parientes(3))}
+    </div></div>`;
+  return lado + `<div id="hoja">${hoja}</div>`;
+}
+
+function emergente() {
+  document.querySelectorAll("#nav a")[1].setAttribute("aria-current", "page");
+  const detras = `<div id="detras">${quien()}<div class="rejilla"><div class="col">${tarjeta("Vida", "", '<div class="hueso"></div><div class="hueso" style="width:80%"></div><div class="hueso" style="width:60%"></div><div class="hueso" style="width:72%"></div>')}${tarjeta("Familia", "", '<div class="hueso"></div><div class="hueso" style="width:66%"></div><div class="hueso" style="width:85%"></div><div class="hueso" style="width:50%"></div><div class="hueso" style="width:70%"></div>')}</div><div class="col">${tarjeta("Fotos y documentos", "", '<div class="hueso" style="height:120px"></div>')}${tarjeta("Notas", "", '<div class="hueso"></div><div class="hueso" style="width:60%"></div>')}</div></div></div>`;
+  const pest = (k, apagadas) => `<nav class="pestanas">${["Resumen", "Orígenes de hoy", "Orígenes antiguos", "Líneas paterna y materna", "Parientes"].map((t, i) => `<a${i === k ? ' aria-current="page"' : ""}${apagadas && i ? ' style="opacity:.45"' : ""}>${t}</a>`).join("")}</nav>`;
+  let cab, dentro, pie;
+  if (estado === "sin") { cab = quien("", "") + pest(0, true); dentro = suelta() + veras(4); pie = `<span class="boton">Cerrar</span>`; }
+  else if (estado === "calculando") { cab = quien("· MyHeritage", "") + pest(0, true); dentro = `<h2>Calculando los resultados</h2>${pasos()}<p class="nota">Falta poco más de un minuto. Puedes cerrar esta ventana y seguir con el árbol: te avisaremos al terminar.</p>`; pie = `<span class="candado">Todo se calcula en este ordenador</span><span class="boton">Parar</span><span class="boton">Seguir en segundo plano</span>`; }
+  else { cab = quien("· MyHeritage · 612.304 marcadores", "") + pest(0);
+    dentro = `<h2>Orígenes de hoy</h2>${tira()}<div class="dos"><div><h2>Líneas paterna y materna</h2>${grupos()}</div><div><h2>Poblaciones más parecidas</h2>${cercanas(3)}<h2 style="margin-top:16px">Parientes de ADN</h2>${parientes(2)}</div></div><p class="nota">${NOTA}</p>`;
+    pie = `<span class="candado">Calculado en este ordenador el 31-12-2026</span><span class="boton">Guardar como PDF</span><span class="boton fuerte">Cerrar</span>`; }
+  return detras + `<div id="velo"><div id="emergente"><header>${cab}</header><div class="dentro">${dentro}</div><footer>${pie}</footer></div></div>`;
+}
+
+function graficas() {
+  document.getElementById("barra").hidden = true;
+  return `<div id="tres">
+    <section class="tarjeta"><div class="letra">A · ROSCA</div><header style="margin-top:4px"><h2>Orígenes de hoy</h2></header><div class="rosca" style="flex-direction:column;align-items:stretch"><div style="align-self:center">${rosca(190)}</div>${lista()}</div></section>
+    <section class="tarjeta"><div class="letra">B · TIRA DE COLORES</div><header style="margin-top:4px"><h2>Orígenes de hoy</h2></header>${tira()}</section>
+    <section class="tarjeta"><div class="letra">C · BARRAS</div><header style="margin-top:4px"><h2>Orígenes de hoy</h2></header>${barras()}</section>
+  </div>`;
+}
+
+document.getElementById("cuerpo").innerHTML = forma === "emergente" ? emergente() : forma === "graficas" ? graficas() : pantalla();
+const va = (k, v) => { const q = new URLSearchParams(P); q.set(k, v); return "?" + q; };
+const grupoM = (t, k, ops, ahora) => `<b>${t}</b><span>${ops.map(([v, n]) => `<a href="${va(k, v)}"${v === ahora ? ' aria-current="true"' : ""}>${n}</a>`).join("")}</span>`;
+document.getElementById("mando").innerHTML = grupoM("Maqueta:", "forma", [["pantalla", "Pantalla"], ["emergente", "Emergente"], ["graficas", "Tres gráficas"]], forma) + grupoM("Estado:", "estado", [["sin", "Sin datos"], ["calculando", "Calculando"], ["hecho", "Hecho"]], estado) + grupoM("Tema:", "tema", [["claro", "Claro"], ["noche", "Oscuro"]], tema);
+</script>
+</body>
+</html>

@@ -22,7 +22,7 @@ cp "$Q"/PySide6/{__init__,_config,_git_pyside_version}.py "$Q"/PySide6/{QtCore,Q
 for l in QtCore QtGui QtWidgets QtDBus; do rsync -a --exclude Headers "$Q/PySide6/Qt/lib/$l.framework" "$S/Qt/lib/"; done
 cp "$Q/PySide6/Qt/plugins/platforms/libqcocoa.dylib" "$S/Qt/plugins/platforms/"; cp "$Q/PySide6/Qt/plugins/styles/libqmacstyle.dylib" "$S/Qt/plugins/styles/"
 cp "$Q"/PySide6/Qt/plugins/imageformats/libq{gif,jpeg,tiff,webp,macheif,macjp2}.dylib "$S/Qt/plugins/imageformats/"; cp "$Q/PySide6/Qt/translations/qtbase_es.qm" "$S/Qt/translations/"
-rsync -a --exclude __pycache__ "$B/nucleo" "$R/"; mkdir "$R/prototipo"; cp "$B"/prototipo/{puente,trazado,exportar,editar,fotos,fuentes,papel,genes,adn,comparar,comparar_mapa,haplo,haplo_y,haplo_mt,ancestria,ancestria_paneles,paneles,ventana}.py "$R/prototipo/"
+rsync -a --exclude __pycache__ "$B/nucleo" "$R/"; mkdir "$R/prototipo"; cp "$B"/prototipo/{puente,trazado,exportar,editar,fotos,fuentes,papel,genes,adn,comparar,comparar_mapa,haplo,haplo_y,haplo_mt,ancestria,ancestria_paneles,paneles,resultados,ventana}.py "$R/prototipo/"
 [ -d "$B/prototipo/paneles" ] && rsync -a --include '*.zip' --exclude '*' "$B/prototipo/paneles/" "$R/prototipo/paneles/"  # los paneles de poblaciones que vienen de serie, cuando los haya
 mkdir "$R/prototipo/ejemplos"; cp "$B/prototipo/ejemplos/"*.gramps "$B/prototipo/ejemplos/"*.ged "$R/prototipo/ejemplos/"
 cp "$B/empaquetar/icono/Alcurnia.icns" "$R/"  # del dibujo del autor; se rehace con icono/hacer_icns.py
