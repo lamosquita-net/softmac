@@ -1,0 +1,33 @@
+Ámbito: PowerPC (32 y 64 bits). Sin esto compila, y WebAssembly falla al ejecutar.
+
+La V8 de Node 24 trae dos correcciones que la 13.6.233.10 no tiene, y la serie de
+PowerPC se apoya en ellas (el comentario «44 - 8 - 4 = 32» del parche del port):
+- EmitJumpSlot: sin la máscara, un salto hacia atrás es negativo y su signo pisa el
+  código de operación. Lo escrito ya no es una instrucción de salto.
+- PatchFarJumpSlot: «tamaño - 8» solo vale con punteros de 8 bytes y sin relleno. En 32
+  bits la ranura mide 44 y el destino está en 32, no en 36: el cambio de destino se perdía.
+Líneas tomadas de node/deps/v8/src/wasm/jump-table-assembler.cc (Node 24.22.3, licencia BSD de V8).
+
+diff --git a/v8/src/wasm/jump-table-assembler.cc b/v8/src/wasm/jump-table-assembler.cc
+--- a/v8/src/wasm/jump-table-assembler.cc
++++ b/v8/src/wasm/jump-table-assembler.cc
+@@ -663,7 +663,7 @@
+ 
+   CHECK((relative_target & (kAAMask | kLKMask)) == 0);
+   // The jump table is updated live, so the write has to be atomic.
+-  emit<uint32_t>(inst[0] | relative_target, kRelaxedStore);
++  emit<uint32_t>(inst[0] | (relative_target & kImm26Mask), kRelaxedStore);
+   return true;
+ }
+ 
+@@ -728,7 +728,9 @@
+ // static
+ void JumpTableAssembler::PatchFarJumpSlot(WritableJitAllocation& jit_allocation,
+                                           Address slot, Address target) {
+-  Address target_addr = slot + kFarJumpTableSlotSize - 8;
++  // See {EmitFarJumpSlot} for the offset of the target.
++  Address target_addr =
++      slot + kFarJumpTableSlotSize - (2 * kInstrSize) - kSystemPointerSize;
+   jit_allocation.WriteValue(target_addr, target, kRelaxedStore);
+ }
+ 

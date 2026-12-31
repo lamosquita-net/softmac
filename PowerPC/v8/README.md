@@ -202,6 +202,8 @@ WebAssembly se bajan de `storage.googleapis.com/v8-wasm-spec-tests/` con el nomb
 
 ## Siguiente
 
+**Hecho (paso 1 del §6.8):** la serie entera entra sobre la V8 13.6.233.10 de FlyWeb, solo fuentes. Guion, retoques y lo que falta: [`union-116/`](union-116/README.md).
+
 FlyWeb con esta V8 (G5-BASE).
 
 Estudio en papel: [`docs/estudio-little-endian-y-13.1.md`](docs/estudio-little-endian-y-13.1.md) (typed arrays en little-endian y paso a

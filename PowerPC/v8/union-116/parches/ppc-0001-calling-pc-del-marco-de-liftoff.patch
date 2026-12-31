@@ -1,0 +1,19 @@
+Ámbito: PowerPC (32 y 64 bits). Sin esto no compila.
+
+El frames.cc de FlyWeb usa WasmLiftoffSetupFrameConstants::kCallingPCOffset en
+todas las arquitecturas, pero los parches de FlyWeb solo definen la constante en
+x64, ia32, arm y arm64. En PowerPC es la primera ranura: Generate_WasmLiftoffFrameSetup
+guarda la dirección de retorno (mflr) antes que la instancia, igual que en arm.
+Con Liftoff apagado, como en el G5, ese marco no llega a existir.
+
+diff --git a/v8/src/execution/ppc/frame-constants-ppc.h b/v8/src/execution/ppc/frame-constants-ppc.h
+--- a/v8/src/execution/ppc/frame-constants-ppc.h
++++ b/v8/src/execution/ppc/frame-constants-ppc.h
+@@ -33,6 +33,7 @@
+   static constexpr int kNumberOfSavedFpParamRegs = 8;
+ 
+   // There's one spilled value (which doesn't need visiting) below the instance.
++  static constexpr int kCallingPCOffset = TYPED_FRAME_PUSHED_VALUE_OFFSET(0);
+   static constexpr int kInstanceSpillOffset =
+       TYPED_FRAME_PUSHED_VALUE_OFFSET(1);
+ 
