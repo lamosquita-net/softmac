@@ -2,6 +2,9 @@
 
 **Aprobado por Titín el 30-12-2026**, con una segunda fase en 64 bits (§6.1). Lo decidido, en §9.
 
+**Objetivo, corregido por Titín el 31-12-2026: que las páginas modernas se pinten bien en el G5, empezando por las suyas.** Aurora y PowerFox son
+referencias; su velocidad no es la meta. Cómo se comprueba, en §6.3.
+
 Encargo de Titín: llevar FlyWeb al G5 con Leopard, por bloques y con un equipo. La decisión está tomada; aquí va el cómo.
 Sustituye la conclusión de [`g5-viabilidad.md`](g5-viabilidad.md) (20-10), que descartaba portar un motor. La máquina está
 descrita en [`PowerPC/docs/entorno.md`](../../PowerPC/docs/entorno.md).
@@ -140,7 +143,7 @@ números con el byte bajo primero (little-endian), como un PC. El V8 público ha
   pueda. **Nunca leer de la tarjeta:** a 40 MB/s, una pantalla entera tarda más de un tercio de segundo.
 - WebGL 1 es posible con ANGLE, pero el mapa de Google fue a 0,4 fotogramas por segundo en Aurora, y su proceso gráfico se cayó una vez. No es objetivo.
 
-**Los navegadores a batir**
+**Los otros dos navegadores, como referencia (no como meta)**
 
 | | Aurora (64 bits) | PowerFox Classic 26.4.1 (32 bits) |
 |---|---|---|
@@ -150,11 +153,13 @@ números con el byte bajo primero (little-endian), como un PC. El V8 público ha
 | Bucle de enteros / coma flotante | 1503 / 127 ms | 7894 / 1820 ms |
 | `fib(30)` / objetos y texto | 86 / 362 ms | 68 / 462 ms |
 | WebAssembly, 20 M vueltas | 318 ms | — |
-| YouTube | 640×360 a unos 30 fotogramas por segundo; sonido sin comprobar | Sin probar |
+| YouTube | 640×360 a unos 30 fotogramas por segundo | Sin probar |
+| Speedometer 2.1 / 3.1 (31-12, una pasada) | 11,5 ± 1,1 / 0,466 ± 0,052 | 4,37 ± 0,11 / 0,348 ± 0,0095 |
 
-**Lectura honrada:** Aurora ya hace casi todo lo que buscábamos. FlyWeb solo tiene sentido en el G5 por lo que Aurora no da: código
-abierto, un motor más nuevo (131 frente a 117), más arreglos de seguridad y bloqueador propio. Abrir las mismas webs ya no basta
-como meta.
+Speedometer es un dato, no una meta. «Batería: 18» quiere decir que cargan y sale su texto; en Aurora, además, las capturas se repasaron y se ven bien.
+
+**Lectura honrada:** Aurora pinta bien casi todo lo que se le ha puesto delante. Lo que FlyWeb añade es código abierto, un motor más nuevo (131 frente
+a 117), más arreglos de seguridad y bloqueador propio.
 
 **32 o 64 primero:** Aurora demuestra que los 64 bits funcionan en este sistema, pero no nos ahorra trabajo sin su código. El V8, el
 LLVM y el Rust que sí podemos usar siguen siendo de 32. **Mantengo el orden decidido.**
@@ -184,12 +189,12 @@ bits tampoco pasa de 4 GB.
 
 | Bloque | Qué entra | Depende de | Se cierra cuando | Se para si |
 |---|---|---|---|---|
-| **0. Medir** | Batería de 20 webs, TLS y OpenGL en el G5 con el navegador actual y PowerFox. También Aurora, con las condiciones de §9 | G5 encendido | **Hecho en lo principal** (§4.1). Faltan Speedometer, la interfaz a mano y el sonido | Nunca: no bloquea a los demás |
+| **0. Medir** | Batería de 20 webs, TLS y OpenGL en el G5 con el navegador actual y PowerFox. También Aurora, con las condiciones de §9 | G5 encendido | **Hecho** (§4.1) | Nunca: no bloquea a los demás |
 | **1. Cadena** | SDK, clang, GCC, libstdc++ y enlazador en la 7,1 | — | Corren en el G5, compilados **y enlazados** en la 7,1: C++20 con excepciones e hilos; una ventana Cocoa; un binario de más de 64 MB de código con saltos de punta a punta | Ni la 7,1 ni Ubuntu consiguen enlazar el binario grande |
-| **2. V8** | La 13.6 pública, para probar la cadena (**hecho**), y sobre ella lo que falta (§6.0) | 1 | `d8` supera en el G5 `mjsunit` y las pruebas de WebAssembly, con lista cerrada de fallos admitidos. Con JIT es claramente más rápida que sin él, y se compara con las cifras de Aurora (§4.1). Los *typed arrays* salen en little-endian | **Decide el proyecto.** Si la 13.6 falla con los dos compiladores, o el JIT no es fiable, se para y se cuenta |
+| **2. V8** | La 13.6 pública, para probar la cadena (**hecho**), y sobre ella lo que falta (§6.0) | 1 | `d8` supera en el G5 `mjsunit` y las pruebas de WebAssembly, con lista cerrada de fallos admitidos. Con JIT es claramente más rápida que sin él. Los *typed arrays* salen en little-endian | **Decide el proyecto.** Si la 13.6 falla con los dos compiladores, o el JIT no es fiable, se para y se cuenta |
 | **3. Base y red** | `base/`, PartitionAlloc, Mojo, BoringSSL, ICU, `net/` en 10.5 | 1 | `base_unittests` con lista de fallos conocida y una página bajada por HTTPS con TLS 1.3 | Mojo no funciona entre dos procesos en 10.5: se replantea con uno solo |
-| **4. Dibujo** | Skia por software, a trozos, y la composición con OpenGL 2.0, sola o con ANGLE | 1 | Una página de prueba, idéntica a la referencia de la 7,1 dentro de la tolerancia, con los colores bien. Medida a pantalla completa, 2560×1440 | OpenGL no va: se sigue por software. Si ni así se desplaza con soltura, se cuenta |
-| **5. Blink** | `content_shell` 1.15.2, un proceso y luego varios | 2, 3 y 4 | Abre las mismas 18 webs que Aurora, en tiempos parecidos o mejores, y alguna que Aurora no pueda por ser más antigua | Queda claramente por detrás de Aurora sin arreglo a la vista. Si lo que falla es el espacio por proceso (unos 3,2 GB), se adelanta la fase 2 |
+| **4. Dibujo** | Skia por software, a trozos, y la composición con OpenGL 2.0, sola o con ANGLE | 1 | La prueba de dibujo de §6.3, igual que la referencia de la 7,1 dentro de la tolerancia, con los colores bien. Medida a pantalla completa, 2560×1440 | OpenGL no va: se sigue por software. Si ni así se desplaza con soltura, se cuenta |
+| **5. Blink** | `content_shell` 1.15.2, un proceso y luego varios | 2, 3 y 4 | **Las webs modernas se ven y funcionan como en FlyWeb 1.15.2 en Intel**, comparando capturas (§6.3). Primero las de Titín; después, webs modernas que Aurora o PowerFox pinten mal | No se pintan bien y no hay arreglo a la vista, o va tan lento que no se puede usar. Si lo que falla es el espacio por proceso (unos 3,2 GB), se adelanta la fase 2 |
 | **R. Bloqueador** | `adblock` 0.7 con el Rust de 32 bits; reserva, Rust → WebAssembly → C (`w2c2`) | 1 | Mismas decisiones que en la 7,1 sobre la misma lista de URL | No bloquea: el bloque 5 no lo necesita |
 | **6. FlyWeb** | Interfaz, brave-core, vídeo y sonido, actualizaciones | 5 y R | FlyWeb arranca, navega con bloqueador y reproduce vídeo a 360p | Según lo medido |
 
@@ -316,6 +321,75 @@ quitar nada que solo falle con GCC.
 barata: pasarle el `d8` del bloque 2. En [`PowerPC/README.md`](../../PowerPC/README.md) consta un Power Mac G4, pero con **Tiger
 10.4**, y todo este plan apunta a 10.5: haría falta Leopard en él.
 
+### 6.3. Cómo se comprueba que las webs se pintan bien (31-12-2026)
+
+**Lo que usan nuestras webs.** Sacado del código con un guion que busca cada propiedad, valor, selector, etiqueta y función de JavaScript en los datos de
+compatibilidad de MDN (8.1.14). La columna de Chrome es la versión que hace falta para tenerlo **todo**.
+
+| Web | Código mirado | Pide | Lo más nuevo que usa |
+|---|---|---|---|
+| lamosquita.net | Portada, su CSS y sus moscas; aviso de cookies | Chrome 88 | `aspect-ratio`, `inset`, `margin-inline`, `:focus-visible`, `clamp()`, rejilla con áreas, `clip-path` animado |
+| flyweb | Las 6 páginas, el CSS y los 2 JS | Chrome 87 | `inset`, grosor y separación del subrayado, `::marker`, `??=`, `gap` en flex, `steps(…, jump-none)`, fuente variable, `ResizeObserver` |
+| soft | Portada y FontFly | Chrome 87 | Grosor y separación del subrayado, `color-scheme`, modo oscuro, `loading="lazy"` |
+| ppc | La página única | Cualquiera | HTML 4.01 y CSS básico, a propósito |
+
+**Ninguna usa nada que le falte a Aurora 117** [V]: todo es de Chrome 88 o anterior. Nuestras webs no demuestran la ventaja del nivel 131. Sirven para lo
+que pide Titín primero, que se vean bien; la ventaja se prueba con webs de fuera.
+
+**A PowerFox sí le faltan cosas de las nuestras** [V: código de la 26.4.1, `layout/style`; sin comprobar en pantalla]:
+
+| Falta | Qué se vería mal |
+|---|---|
+| `text-decoration-thickness` y `text-underline-offset` | flyweb (enlaces) y soft (al pasar el ratón): subrayados con el grosor y la posición de siempre |
+| `::marker` | flyweb: viñetas y números sin su color ni su negrita |
+| `steps(2, jump-none)` | flyweb: las moscas vuelan sin batir las alas |
+| Fuentes variables (solo reconoce la propiedad) | flyweb: JetBrains Mono sin sus pesos |
+| `color-scheme` | soft en modo oscuro: controles y barras en claro |
+
+**Dónde se nota el nivel 131.** Lo tienen nuestro Blink (portado y con prueba en `FlyWeb/tools/motor-119…131.html`), y no Aurora 117, según MDN. PowerFox, según su código:
+
+| Función | Desde Chrome | PowerFox | Si falta |
+|---|---|---|---|
+| Colores relativos, `rgb(from …)` | 119–131 | No | Se pierde el color: fondos o textos sin pintar |
+| `mask` sin prefijo | 120 | Sí | Iconos como cuadros lisos |
+| Anidado de CSS sin `&` | 120 | Sí; formas sueltas, sin mirar | Se pierden bloques enteros de estilo |
+| `round()`, `mod()`, `rem()` | 125 | No | Medidas perdidas |
+| `scrollbar-color` | 121 | No | Barras con otro color |
+| `light-dark()` | 123 | No | Colores perdidos |
+| `align-content` en bloques; `field-sizing` | 123 | Sin mirar; no | Contenido sin centrar; campos de otro tamaño |
+| *Anchor positioning* | 125–131 | No | Menús y globos fuera de sitio |
+| `Promise.withResolvers` | 119 | Sí | El guion se para y la web puede quedar en blanco |
+| Métodos de `Set`, ayudas de iteradores | 122 | No | Igual |
+
+Además, PowerFox no tiene, y Aurora sí, *container queries*, `@property`, `backdrop-filter` ni *subgrid* (este, apagado). **Nosotros tampoco tenemos** `@scope` (118),
+las transiciones entre páginas (126) ni `interpolate-size` (129): una web que falle por eso no cuenta como fallo del porte, porque falla igual en Intel.
+
+**Bloque 4: la prueba de dibujo.** En ese bloque aún no hay Blink, así que no se prueba CSS sino lo que ese CSS manda dibujar. Casi todo lo moderno de la tabla se
+resuelve antes, en el cálculo de estilos. La prueba, en C++ sobre Skia, con la misma salida en la 7,1 y en el G5, incluye:
+- **De las nuestras:** texto suavizado con D-DIN (OTF y WOFF2) y JetBrains Mono (WOFF2, y también como variable en dos pesos); subrayado con grosor y separación;
+  las moscas en SVG, con alas semitransparentes, giradas y en posiciones con decimales; esquinas redondeadas; sombra interior de la banda naranja y sombra
+  del aviso de cookies; recorte animado de la «persiana»; opacidad sobre un bloque entero; PNG con transparencia, reducido (256 → 96), y capturas de 1400 px reducidas al ancho de la página.
+- **De las modernas:** degradados, con colores `oklch` ya convertidos; máscaras de imagen; recortes con forma; desenfoque del fondo; modos de mezcla.
+- **Los colores, dos veces:** en software y ya subidos a la tarjeta. Los canales cambiados de sitio son el fallo típico del orden de bytes.
+- **Movimiento:** una mosca de 70 px sobre la página a 2560×1440, redibujando solo lo que cambia. Es el caso real de lamosquita.net y flyweb.
+
+**Bloque 5: la comparación.**
+1. **Referencia:** el mismo `content_shell` 1.15.2 en Intel, de [`PowerPC/base-116/`](../../PowerPC/base-116/README.md), contrastado una vez con el FlyWeb 1.15.2 publicado. Misma ventana, misma escala y mismo modo claro u oscuro.
+2. **Las nuestras, desde una copia del repositorio** servida por la 7,1, sin tocar los servidores. Hay que añadir D-DIN, que en la web de flyweb no está en el repositorio sino
+   en brave-core (`components/flyweb_ntp`), y la versión actual de lamosquita.net, que no está en el repositorio.
+3. **Capturas con «reducir movimiento»** a 1280 y 640 de ancho. En lamosquita.net las moscas no paran ni así: se congela el reloj de la página en las dos máquinas.
+   El vuelo se mira aparte, a ojo.
+4. **Se compara la colocación de cada caja y después la imagen.** El texto con fuentes de la propia web tiene que coincidir, salvo el suavizado. Las del sistema no
+   pueden: soft pide `-apple-system` y Leopard no tiene San Francisco, y Menlo tampoco viene en 10.5. Esas diferencias se apuntan en una lista cerrada, no se dan por buenas en general.
+5. **Que funcionen:** el vuelo, la tabla de cifras, el aviso de cookies, el modo oscuro, los enlaces y las descargas.
+6. **`motor-117.html` a `motor-131.html`** en el G5, con el mismo resultado que en Intel. Es la prueba directa del nivel 131.
+7. **Webs modernas de fuera.** La lista no existe todavía: en la batería, Aurora no pintó mal ninguna de las 18, y de PowerFox solo consta que El País y Marca no terminan de cargar.
+   Se buscan en la 7,1 páginas públicas cuyo CSS use lo de la segunda tabla, codeG5 las captura con los dos navegadores y se quedan las que salgan mal. La lista la aprueba Titín.
+   Se guarda una copia fija para comparar lo mismo en las dos máquinas, fuera del repositorio, que es público.
+
+**«Tan lento que no se puede usar»** no se fija con una nota. Se apuntan, en las webs de Titín, el tiempo hasta poder leer, si el desplazamiento sigue a la rueda y lo que tarda en
+responder un clic o una tecla. Con eso delante, decide Titín.
+
 ## 7. Equipo
 
 | Agente | Bloque | Modelo y esfuerzo | Empieza |
@@ -355,7 +429,7 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
 | La GeForce 6600 LE va justa a 2560×1440 [M] | Bloque 4 | Subir solo lo que cambia (§4.1) o ventana menor. Otra gráfica, solo si Titín quiere |
 | Una web se rompe por el orden de bytes | Bloques 2 y 5 | Pruebas propias desde el bloque 2 (§4.1) |
 | Un proyecto ajeno desaparece | — | Guardar copia de los parches con su licencia y versión exacta |
-| Es lento aunque funcione | Bloques 2 y 5 | El criterio es Aurora, no un Mac moderno |
+| Es lento aunque pinte bien | Bloques 4 y 5 | Se para solo si no se puede usar, y eso lo juzga Titín con sus webs delante (§6.3) |
 
 **Seguridad: es el punto más débil y no se resuelve del todo.**
 - **Motor:** la 1.15.2 tiene arreglos hasta el 21-10-2026. Desde entonces portamos para bases nuevas, así que nace con agujeros
@@ -396,7 +470,8 @@ Sobre el punto 4: no pidió la contraseña de administrador. Sigue siendo un bin
 
 ## 10. Lo que no sé todavía
 
-- **Del G5, sin medir todavía:** Speedometer, la interfaz de los dos navegadores a mano y el sonido.
+- Qué webs modernas pinta mal Aurora: en la batería, ninguna de las 18 que abrió. Hay que buscarlas (§6.3).
+- Si la copia de lamosquita.net con la que se ha hecho §6.3 (3-10-2026, solo la portada) sigue siendo la publicada.
 - Cuánto cuesta en velocidad invertir los bytes en los *typed arrays*. Se mide en el bloque 2.
 - Si Blink en 32 bits reserva algún trozo grande de direcciones por su cuenta.
 - Si los parches ajenos funcionan en **Sorbet** 10.5.9. Sus autores hablan de 10.5.8 y 10.6.
