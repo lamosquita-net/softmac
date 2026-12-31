@@ -146,6 +146,7 @@ números con el byte bajo primero (little-endian), como un PC. El V8 público ha
 **Gráfica** (GeForce 6600 LE, 128 MB; igual en 32 y 64 bits): OpenGL **2.0** y GLSL 1.20, texturas de hasta 4096.
 - A 2560×1440, pintar una capa opaca cuesta 16,2 ms; una con mezcla, 24,6; subir la página entera y pintarla, 33,5. Para 60
   fotogramas por segundo hay 16,7 ms.
+- **La ventana de referencia es de 1280 de ancho**, también en el G4 (Titín, 31-12); 2560×1440 queda como caso extremo. Las cifras de arriba son de ese extremo: falta medir a 1280.
 - **Diseño del bloque 4:** la página se dibuja por software, a trozos; solo se sube lo que cambia; y una sola capa opaca siempre que se
   pueda. **Nunca leer de la tarjeta:** a 40 MB/s, una pantalla entera tarda más de un tercio de segundo.
 - WebGL 1 es posible con ANGLE, pero el mapa de Google fue a 0,4 fotogramas por segundo en Aurora, y su proceso gráfico se cayó una vez. No es objetivo.
@@ -183,7 +184,7 @@ LLVM y el Rust que sí podemos usar siguen siendo de 32. **Mantengo el orden dec
 | Biblioteca de C++ | libstdc++ de GCC 15 (GPL con excepción: se puede distribuir) | **Dudoso**: Chromium usa su propia libc++; hay que apagarla |
 | **Enlazador** | `ld64` y `cctools` con PowerPC, compilados para la 7,1 (`iains/darwin-xtools` o los de powerpc-ports) | **El más dudoso.** El autor del LLVM dice que no existe para macOS moderno y enlaza en el PowerPC |
 | Saltos largos | Un salto de PowerPC alcanza ±32 MB y Blink ocupa más. El enlazador tiene que insertar puentes | **Dudoso**: se prueba en el bloque 1 con un binario grande de mentira |
-| Objective-C | clang o GCC con el entorno antiguo de 32 bits | **Dudoso**: la documentación que he leído no lo menciona |
+| Objective-C | clang con el entorno antiguo de 32 bits | Funciona, también con ARC; faltan piezas (§6.4) |
 | Bloques y `libdispatch` | No existen en 10.5. Se sustituyen por hilos | Conocido: la versión de 10.5 de Skia ya lo hace |
 | Variables por hilo | Emuladas | Seguro según su autor; más lento. El gcc-4.2 del G5 no las tiene en ninguna arquitectura [M] |
 | **Snapshot de V8** | **No se puede generar en la 7,1**: V8 no lo admite para big-endian y exige ejecutar `mksnapshot` en la máquina de destino [V: `gni/snapshot_toolchain.gni`] | Paso obligado por el G5 en cada cambio de V8: se manda el programa, se ejecuta y se recoge el resultado |
@@ -200,7 +201,7 @@ bits tampoco pasa de 4 GB.
 | **1. Cadena** | SDK, clang, GCC, libstdc++ y enlazador en la 7,1 | — | Corren en el G5, compilados **y enlazados** en la 7,1: C++20 con excepciones e hilos; una ventana Cocoa; un binario de más de 64 MB de código con saltos de punta a punta | Ni la 7,1 ni Ubuntu consiguen enlazar el binario grande |
 | **2. V8** | La 13.6 pública, para probar la cadena (**hecho**), y sobre ella lo que falta (§6.0) | 1 | `d8` supera en el G5 `mjsunit` y las pruebas de WebAssembly, con lista cerrada de fallos admitidos. Con JIT es claramente más rápida que sin él. Los *typed arrays* salen en little-endian | **Decide el proyecto.** Si la 13.6 falla con los dos compiladores, o el JIT no es fiable, se para y se cuenta |
 | **3. Base y red** | `base/`, PartitionAlloc, Mojo, BoringSSL, ICU, `net/` en 10.5 | 1 | `base_unittests` con lista de fallos conocida y una página bajada por HTTPS con TLS 1.3 | Mojo no funciona entre dos procesos en 10.5: se replantea con uno solo |
-| **4. Dibujo** | Skia por software, a trozos, y la composición con OpenGL 2.0, sola o con ANGLE | 1 | La prueba de dibujo de §6.3, igual que la referencia de la 7,1 dentro de la tolerancia, con los colores bien. Medida a pantalla completa, 2560×1440 | OpenGL no va: se sigue por software. Si ni así se desplaza con soltura, se cuenta |
+| **4. Dibujo** | Skia por software, a trozos, y la composición con OpenGL 2.0, sola o con ANGLE | 1 | La prueba de dibujo de §6.3, igual que la referencia de la 7,1 dentro de la tolerancia, con los colores bien. **Medida con una ventana de 1280 de ancho**; 2560×1440, como caso extremo | OpenGL no va: se sigue por software. Si ni así se desplaza con soltura, se cuenta |
 | **5. Blink** | `content_shell` 1.15.2, un proceso y luego varios | 2, 3 y 4 | **Las webs modernas se ven y funcionan como en FlyWeb 1.15.2 en Intel**, comparando capturas (§6.3). Primero las de Titín; después, webs modernas que Aurora o PowerFox pinten mal. **Claude y Gmail se prueban y se apunta lo que falle** (§6.5): aquí no cierran el bloque; en la 3.x, sí | No se pintan bien y no hay arreglo a la vista, o va tan lento que no se puede usar. Si lo que falla es el espacio por proceso (unos 3,2 GB), se adelanta la fase 2 |
 | **R. Rust** | Cuatro pasos (§6.4 y §6.6): «hola» unido a C++, el bloqueador, y las piezas de las bases 128 y 156 | 1 | R1 y R2 para el bloque 6; R3 para la 2.5.0; R4 para la 3.x | **Obligatorio.** No frena el bloque 5. Si R1 no sale, se avisa enseguida: sin Rust no hay 3.x |
 | **6. FlyWeb** | Interfaz, brave-core, vídeo y sonido, actualizaciones | 5 y R2 | FlyWeb 1.15.2 arranca, navega con bloqueador y reproduce vídeo a 360p | Según lo medido |
@@ -336,6 +337,8 @@ quitar nada que solo falle con GCC.
 
 **Recomiendo la primera**, cuando toque: mantiene rápido el G5 y no complica V8. Mientras tanto, ninguna instrucción del 970 sin interruptor.
 
+**Qué se le pide al G4** (Titín, 31-12): que cargue y se pueda usar, aunque vaya lento. Gmail, buscar en internet, descargar programas y archive.org, con la ventana a 1280 de ancho.
+
 El resto de lo que sabemos del G4:
 
 | | Lo permite | Lo impide |
@@ -399,13 +402,13 @@ resuelve antes, en el cálculo de estilos. La prueba, en C++ sobre Skia, con la 
   del aviso de cookies; recorte animado de la «persiana»; opacidad sobre un bloque entero; PNG con transparencia, reducido (256 → 96), y capturas de 1400 px reducidas al ancho de la página.
 - **De las modernas:** degradados, con colores `oklch` ya convertidos; máscaras de imagen; recortes con forma; desenfoque del fondo; modos de mezcla.
 - **Los colores, dos veces:** en software y ya subidos a la tarjeta. Los canales cambiados de sitio son el fallo típico del orden de bytes.
-- **Movimiento:** una mosca de 70 px sobre la página a 2560×1440, redibujando solo lo que cambia. Es el caso real de lamosquita.net y flyweb.
+- **Movimiento:** una mosca de 70 px sobre la página, con la ventana a 1280 de ancho y después a 2560×1440, redibujando solo lo que cambia. Es el caso real de lamosquita.net y flyweb.
 
 **Bloque 5: la comparación.**
 1. **Referencia:** el mismo `content_shell` 1.15.2 en Intel, de [`PowerPC/base-116/`](../../PowerPC/base-116/README.md), contrastado una vez con el FlyWeb 1.15.2 publicado. Misma ventana, misma escala y mismo modo claro u oscuro.
 2. **Las nuestras, desde una copia del repositorio** servida por la 7,1, sin tocar los servidores. Hay que añadir D-DIN, que en la web de flyweb no está en el repositorio sino
    en brave-core (`components/flyweb_ntp`), y la versión actual de lamosquita.net, que no está en el repositorio.
-3. **Capturas con «reducir movimiento»** a 1280 y 640 de ancho. En lamosquita.net las moscas no paran ni así: se congela el reloj de la página en las dos máquinas.
+3. **Capturas con «reducir movimiento»** a 1280 de ancho, sin tamaños menores. En lamosquita.net las moscas no paran ni así: se congela el reloj de la página en las dos máquinas.
    El vuelo se mira aparte, a ojo.
 4. **Se compara la colocación de cada caja y después la imagen.** El texto con fuentes de la propia web tiene que coincidir, salvo el suavizado. Las del sistema no
    pueden: soft pide `-apple-system` y Leopard no tiene San Francisco, y Menlo tampoco viene en 10.5. Esas diferencias se apuntan en una lista cerrada, no se dan por buenas en general.
@@ -464,11 +467,17 @@ El estudio de qué Rust, cómo se enlaza y qué se puede apagar, en §6.6. **La 
 
 | Punto | Por qué | Qué se hace |
 |---|---|---|
-| **Objective-C con ARC** (memoria automática) | En la 116 lo piden 210 de los 351 ficheros `.mm` mirados; en la 128 y la 156 es lo normal en todos [V]. Creo que clang no lo admite con el entorno antiguo de 32 bits [I] | **Prueba pequeña de G5-CADENA, pronto.** Si no va, se enseña a clang y se escribe la pequeña biblioteca que falta. No se convierten ficheros a mano: habría que repetirlo en cada base |
+| **Objective-C con ARC** (memoria automática) | En la 116 lo piden 210 de los 351 ficheros `.mm` mirados; en la 128 y la 156 es lo normal en todos [V] | **Probado por G5-CADENA el 31-12: ARC funciona en el G5** con dos opciones y una biblioteca pequeña ([detalle](../../PowerPC/cadena/pruebas/arc/README.md)). Falta la biblioteca definitiva y que clang admita variables fuera de `@interface`, que usan más de la mitad de las clases |
 | **Biblioteca de C++** | Chromium avisa en la 156 de que dejará de admitir una que no sea la suya [V] | Probar en el bloque 3 a compilar la suya, libc++, para 10.5. Si va, se queda; si no, libstdc++ |
-| **Compilador** | La 156 usa C++23 [V] y extensiones de clang | Blink, con clang siempre que se pueda. GCC, solo donde clang falle, y apuntado |
+| **Compilador** | La 156 usa C++23 [V] y extensiones de clang | **V8, con GCC; Blink y el resto, con clang** siempre que se pueda. Donde clang falle, GCC, y apuntado. Objective-C, solo clang: GCC no tiene ARC. Regla para mezclarlos, debajo |
 | **Dibujo por software** | Sigue existiendo en la 156 [V: `software_renderer.cc`]; el OpenGL de Skia puede pedir más que el 2.0 [I] | El diseño del bloque 4, sin depender de Skia sobre OpenGL |
 | **Lo que falta en 10.5** | Hilos en vez de `libdispatch`, CoreText, reloj, Mojo | Una capa aparte con las funciones que faltan, no cambios repartidos por Chromium |
+
+**Mezclar GCC y clang.** No se entienden al pasar por valor una unión con un solo decimal, como `union { double d; }` (G5-CADENA, 31-12). **No cambia el reparto, pero añade una regla:** no puede cruzar
+entre ficheros de uno y de otro; se pasa por puntero. Rust sigue a GCC, así que entre Rust y clang vale lo mismo.
+- He buscado esas uniones en V8, `base`, Skia, Blink, `cc`, abseil y gin, en la 116 y en la 156: **ninguna** [V]. Es una búsqueda por texto: no ve plantillas ni uniones con otras dentro.
+- No miré los códecs, ANGLE ni los paquetes de Rust. Antes de unir un módulo de GCC con uno de clang se repite la búsqueda en él.
+- V8 es la frontera grande, porque Blink la llama sin parar. La prueba R1 y otra igual entre V8 y Blink deben pasar decimales en los dos sentidos.
 
 **Los parches van en una capa propia, separados por tema y listos para portar** (§6.7).
 
@@ -690,7 +699,7 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
 | No se puede enlazar en la 7,1 | Bloque 1 | Ubuntu; después, el G5 |
 | clang genera mal código para PowerPC | Fallos en `d8` que GCC no da | Compilar ese módulo con GCC |
 | El código de 2023 no compila con clang 23 | Bloques 2 y 3 | Probar clang 22 o parchear |
-| La GeForce 6600 LE va justa a 2560×1440 [M] | Bloque 4 | Subir solo lo que cambia (§4.1) o ventana menor. Otra gráfica, solo si Titín quiere |
+| La GeForce 6600 LE va justa a 2560×1440 [M] | Bloque 4 | Es el caso extremo: decide la medida a 1280. Subir solo lo que cambia (§4.1). Otra gráfica, solo si Titín quiere |
 | Una web se rompe por el orden de bytes | Bloques 2 y 5 | Pruebas propias desde el bloque 2 (§4.1) |
 | Rust no enlaza, o la 1.100.1 no vale para alguna base | R1 y R3 | Pasar sus parches a la revisión de Chromium (§6.6). En la 128, seguir casi sin Rust |
 | La serie de parches crece y cada arreglo choca | Lista de cada tanda (§6.7) | Mover código a nuestra carpeta y dejar solo la llamada |
@@ -741,7 +750,8 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
 | 8 | Para quién (31-12-2026) | **Para el público**, no solo para su G5. De laboratorio hasta que esté lista; cada publicación la decide él. La velocidad no se compara con nada: que se pueda usar |
 | 9 | Cómo se monta (31-12-2026) | **Como una capa sobre el mismo FlyWeb** (§6.7), y con el Rust que ya existe para PowerPC (§6.6) |
 | 10 | Bajar binarios de terceros para Rust | **Pendiente.** Puede no hacer falta (§6.6) |
-| 11 | Con qué cuentas se prueban los dos primeros escalones (§8) | **Pendiente.** Recomiendo una cuenta aparte |
+| 11 | Ventana de referencia (31-12-2026) | **1280 de ancho en el G5 y en el G4**, nada menor; 2560×1440, caso extremo. El G4 puede ir lento, pero tiene que servir |
+| 12 | Con qué cuentas se prueban los dos primeros escalones (§8) | **Pendiente.** Recomiendo una cuenta aparte |
 
 Sobre el punto 4: no pidió la contraseña de administrador. Sigue siendo un binario sin código de un desconocido: no es para uso diario.
 
@@ -751,7 +761,7 @@ Sobre el punto 4: no pidió la contraseña de administrador. Sigue siendo un bin
 - Si el Rust 1.100.1 de `rust-darwin-ppc` funciona con nuestro enlazador y compila lo que piden las bases 116 y 128 (§6.6). En la 156 es lo esperable.
 - Cuántos parches tendrá la capa de PowerPC y cuántos chocarán en cada tanda (§6.7).
 - Si lo hecho en Sorbet funciona igual en un Leopard 10.5.8 normal (§6.2).
-- Si clang admite ARC con el entorno antiguo de Objective-C, y si la libc++ de Chromium funciona en 10.5 (§6.4).
+- Si la libc++ de Chromium funciona en 10.5 (§6.4).
 - Cuánto cuesta llevar los parches de V8 de 32 bits de la 14.6 a la 15.6: nadie lo ha hecho, que sepamos.
 - Qué webs modernas pinta mal Aurora: en la batería, ninguna de las 18 que abrió. Hay que buscarlas (§6.3).
 - Si la copia de lamosquita.net con la que se ha hecho §6.3 (3-10-2026, solo la portada) sigue siendo la publicada.
