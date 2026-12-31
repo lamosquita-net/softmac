@@ -343,6 +343,19 @@ Prueba con dos personas inventadas, guardando y volviendo a leer:
 - **Los ficheros no se tocan ni se copian:** solo se apunta dónde están. El mismo fichero no se repite en el árbol. Al quitarlo de una fuente no se borra.
 - **GEDCOM:** el texto sale con la fuente; los ficheros, solo si se marcan las fotos.
 
+## Resultados de ADN de un vistazo (0.0.25)
+
+Pedido el 31-12-2026, tras ver la maqueta (`maqueta/resultados/`): las dos formas, y que se elija.
+
+- **Pantalla «ADN»** (por defecto): botón «ADN» arriba y menú Visualización. A la izquierda, las personas con datos de ADN; a la derecha, los de la elegida. La ficha se esconde mientras tanto y el botón pasa a «Volver al árbol».
+- **Ventana aparte**, con pestañas (Resumen, Orígenes, Orígenes antiguos, Líneas, Parientes). Se elige en Preferencias: «Resultados de ADN».
+- Las dos usan las mismas piezas (`resultados.py`): rosca o tira de orígenes, las dos líneas, las poblaciones más parecidas por orden y los parientes con una barra por los cM.
+- **Sin datos:** se ofrece soltar o elegir el fichero de ADN. **Calculando:** los pasos a la vista (las dos líneas y luego los orígenes) y se puede parar. **Hecho:** se guarda solo en la prueba «Alcurnia (calculado aquí)» y con Cmd+Z se deshace.
+- Aquí no se calcula nada: se llama a `haplo.haplogrupos` y a `ancestria.analiza`, sin tocarlos. Del fichero no se guarda nada más que el resultado.
+- Solo se enseña lo que está guardado en el árbol. Las poblaciones salen por orden, sin barra: para la barra y la línea del tiempo hacen falta los datos que pide `maqueta/resultados/FORMATO-resultados.md`.
+- Los orígenes que no llegan al 1 % se juntan en «Otros» en la gráfica (en «Apuntar o corregir…» siguen todos). Ocho colores como mucho, elegidos para que se distingan con daltonismo, en claro y en oscuro.
+- Prueba: `prueba_resultados.py`.
+
 ## Fuentes
 
 1. Paquetes de Qt para Python: <https://pypi.org/project/PySide6-Essentials/>

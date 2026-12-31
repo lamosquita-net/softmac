@@ -10,7 +10,8 @@ import genes
 from genes import cantidad, cifra, compartido
 from puente import llano
 
-TONOS = {False: ["#2563a8", "#b5730c", "#2f7f4f", "#9a3f7e", "#0b6e84", "#a8452f", "#5b5fb8", "#6b7a1e"], True: ["#6ea8ea", "#e3aa4e", "#6cc08c", "#d987bf", "#5cc2d6", "#ea8f78", "#a3a6f0", "#bcc85e"]}
+# Ocho colores que se distinguen también con daltonismo, en este orden, en claro y en oscuro.
+TONOS = {False: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"], True: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]}
 CORTE = "Orientativo: son las cantidades más corrientes, no una prueba. En familias con primos casados entre sí se comparte más."
 
 
@@ -59,7 +60,7 @@ def resumen(panel, v, arbol, h):
     ps, us = genes.lee(arbol, h), genes.uniones(arbol, h)
     if not ps and not us:
         return
-    v.addWidget(_texto("ADN", True))
+    v.addWidget(_texto("ADN", True)); b = QPushButton("Ver los resultados de ADN"); b.setProperty("enlace", True); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda *_: panel.ve_adn.emit(h)); v.addWidget(b, 0, Qt.AlignLeft)
     for x in ps:
         q = _texto(x["empresa"] or "Prueba de ADN"); f = q.font(); f.setWeight(f.Weight.DemiBold); q.setFont(f); v.addWidget(q)
         for t in ("Reconstruido con el ADN de sus parientes" if x["clase"] == "reconstruido" else "", x["fecha"], f"Grupo paterno: {x['paterno']}" if x["paterno"] else "", f"Grupo materno: {x['materno']}" if x["materno"] else "", "(privada)" if x["privado"] else ""):
