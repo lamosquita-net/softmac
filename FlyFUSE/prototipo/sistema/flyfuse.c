@@ -191,7 +191,9 @@ static int por_fskit(const char *d, const char *m, const char *ops)
 static int monta(int c, char **a)
 {
 	int o, ro=0; char op[512]=""; while((o=getopt(c,a,"o:rw"))!=-1) if(o=='o'){ char *t=strdup(optarg), *p; while((p=strsep(&t,","))){ if(!strcmp(p,"ro")||!strcmp(p,"rdonly")) ro=1; else if(!strcmp(p,"nobrowse")||!strcmp(p,"nosuid")||!strcmp(p,"nodev")||!strcmp(p,"noowners")){ strlcat(op,",",sizeof op); strlcat(op,p,sizeof op); } } } else if(o=='r') ro=1; else if(o=='?') return 64;
-	if(optind!=c-2) return 64; char *d=disco(a[optind]), *m=a[optind+1]; if(!ajuste("escritura",1)) ro=1; char ops[600]; snprintf(ops,sizeof ops,"%s%s",ro?"rdonly":"nosuid",op);
+	if(optind!=c-2) return 64; char *d=disco(a[optind]), *m=a[optind+1]; if(!ajuste("escritura",1)) ro=1;
+	if(!strstr(op,"noowners")) strlcat(op,",noowners",sizeof op);      /* siempre, como FAT y exFAT: lo que monta un usuario lo usan entero los demás */
+	char ops[600]; snprintf(ops,sizeof ops,"%s%s",ro?"rdonly":"nosuid",op);
 	int ma=0, mi=0; char ver[32]=""; size_t l=sizeof ver; sysctlbyname("kern.osproductversion",ver,&l,NULL,0); sscanf(ver,"%d.%d",&ma,&mi);
 	/* FSKit solo si están nuestros módulos, que van en su aplicación. Sin ella, el puente NFS, igual que en los sistemas de antes: hasta la 0.4.4, sin ella no se montaba nada. */
 	if((ma>15||(ma==15&&mi>=4))&&!access(MODULOS,F_OK)&&!(geteuid()&&getenv("FLYFUSE_NFS"))){      /* la variable, solo para pruebas y nunca como root */

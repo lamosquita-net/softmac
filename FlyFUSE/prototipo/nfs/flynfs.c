@@ -50,7 +50,8 @@ static uint64_t gfh(B*b){ uint32_t n; uint64_t f[2]={0,0}; unsigned char*x=gop(b
 static void gname(B*b,char*s){ uint32_t n; unsigned char*x=gop(b,&n); if(n>1023||memchr(x,'/',n)||memchr(x,0,n)){b->mal=1;n=0;} memcpy(s,x,n); s[n]=0; }
 static uint32_t st(int e){ switch(e){ case 0:return 0; case EPERM:return 1; case ENOENT:return 2; case EIO:return 5; case EACCES:return 13; case EEXIST:return 17; case ENOTDIR:return 20; case EISDIR:return 21; case EINVAL:return 22; case EFBIG:return 27; case ENOSPC:return 28; case EROFS:return 30; case ENAMETOOLONG:return 63; case ENOTEMPTY:return 66; case ESTALE:return 70; case ENOTSUP:case EOPNOTSUPP:return 10004; default:return 5; } }
 static void ptime(B*b,struct timespec t){ p32(b,(uint32_t)t.tv_sec); p32(b,(uint32_t)t.tv_nsec); }
-static void pattr(B*b,fv_attr*a){ int l=a->tipo==S_IFLNK; p32(b,a->dir?2:l?5:1); p32(b,a->dir||l?0755:0644); p32(b,a->nlink); p32(b,UID); p32(b,GID); p64(b,a->size); p64(b,a->alloc); p64(b,0); p64(b,7); p64(b,a->ino); ptime(b,a->atime); ptime(b,a->mtime); ptime(b,a->ctime); }
+/* Como FAT y exFAT en macOS: el disco es de todos los usuarios del Mac. Los comprimidos y cifrados de NTFS, solo para leer. */
+static void pattr(B*b,fv_attr*a){ int l=a->tipo==S_IFLNK; p32(b,a->dir?2:l?5:1); p32(b,a->dir||l?0777:a->motor==2?0444:0666); p32(b,a->nlink); p32(b,UID); p32(b,GID); p64(b,a->size); p64(b,a->alloc); p64(b,0); p64(b,7); p64(b,a->ino); ptime(b,a->atime); ptime(b,a->mtime); ptime(b,a->ctime); }
 /* Icono del disco en el Finder. Por NFS macOS pone el de un disco de red, salvo que la raíz tenga icono propio: un «.VolumeIcon.icns» y, en «._.», la
  * marca que lo dice. Los dos se inventan aquí: en el disco no se escribe nada y no salen al listar. Si el disco trae los suyos, valen esos. */
 #define VICO 0xF1F0000000000001ULL
@@ -83,7 +84,7 @@ static void nfs(uint32_t pr,B*i,B*o){
 	case 1: e=ga(f,&a); p32(o,st(e)); if(!e) pattr(o,&a); break;
 	case 2: { sat s; sattr(i,&s); e=i->mal?EINVAL:aplica(f,&s); p32(o,st(e)); wcc(o,f,&x); break; }
 	case 3: gname(i,n); if(!strcmp(n,".")||!strcmp(n,"..")){ ino=f==FV_ROOT?f:0; e=ino?0:!strcmp(n,".")?(ino=f,0):ENOENT; } else e=busca(f,n,&ino); p32(o,st(e)); if(!e){ pfh(o,ino); post(o,ino);} post(o,f); break;
-	case 4: { uint32_t q=g32(i); p32(o,0); post(o,f); p32(o,RW?q:q&~0x1cu); break; }
+	case 4: { uint32_t q=g32(i); p32(o,0); post(o,f); fv_attr a; int solo=!virt(f)&&!ga(f,&a)&&!a.dir&&a.motor==2; p32(o,!RW?q&~0x1cu:solo?q&~0xcu:q); break; }
 	case 5: { char l[4200]; e=fv_readlink(V,f,l,sizeof l); p32(o,st(e)); post(o,f); if(!e) pop(o,l,(uint32_t)strlen(l)); break; }
 	case 6: { uint64_t off=g64(i); uint32_t c=g32(i); if(c>MAXIO)c=MAXIO; unsigned char*ini=o->p; p32(o,0); post(o,f); unsigned char*cab=o->p; unsigned char*dat=cab+12;
 		int64_t r=fv_read(V,f,off,dat,c); if(r<0){ o->p=ini; p32(o,st((int)-r)); post(o,f); break; }
