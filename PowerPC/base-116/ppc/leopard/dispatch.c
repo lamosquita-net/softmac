@@ -11,6 +11,7 @@
 #include <sys/event.h>
 #include <sys/time.h>
 #include <unistd.h>
+#include "puertos.h"
 
 struct tarea { struct tarea* sig; dispatch_function_t f; void* ctx; dispatch_semaphore_t fin; };
 enum clase { SERIE, PRINCIPAL, GLOBAL, SEMAFORO, FUENTE };
@@ -30,6 +31,7 @@ struct flyweb_dispatch_object {
   volatile int32_t internas, cancelada;
   int tipo, corriendo, tubo[2];
   uintptr_t que;
+  mach_port_t conjunto, despierta;  // de una fuente de puerto
   dispatch_queue_t cola;
   dispatch_block_t suceso, cancela;
 };
@@ -212,7 +214,8 @@ static void fuente_suelta(dispatch_source_t s) {
   if (OSAtomicDecrement32Barrier(&s->internas)) return;
   if (s->suceso) Block_release(s->suceso);
   if (s->cancela) Block_release(s->cancela);
-  if (s->tubo[0] >= 0) { close(s->tubo[0]); close(s->tubo[1]); }
+  if (s->conjunto) flyweb_suelta(s->conjunto, s->despierta);
+  else { close(s->tubo[0]); close(s->tubo[1]); }
   dispatch_release(s->cola);
   destruye(s);
 }
@@ -225,22 +228,20 @@ static void da_cancela(void* p) {
   if (s->cancela) s->cancela();
   fuente_suelta(s);
 }
-static void* hilo_fuente(void* p) {
-  dispatch_source_t s = p;
-  mach_port_t conjunto = MACH_PORT_NULL;
+static void espera_puerto(dispatch_source_t s) {
+  while (!s->cancelada) {
+    if (flyweb_tiene((mach_port_t)s->que)) dispatch_sync_f(s->cola, s, da_suceso);
+    else flyweb_espera(s->conjunto, -1);
+  }
+}
+static void espera_proceso(dispatch_source_t s) {
   struct kevent k[2];
   int kq = kqueue();
   int vive = 1;
   EV_SET(&k[0], s->tubo[0], EVFILT_READ, EV_ADD, 0, 0, 0);
   kevent(kq, k, 1, 0, 0, 0);
-  if (s->tipo == DISPATCH_SOURCE_TYPE_MACH_RECV) {
-    mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_PORT_SET, &conjunto);
-    mach_port_insert_member(mach_task_self(), (mach_port_t)s->que, conjunto);
-    EV_SET(&k[0], conjunto, EVFILT_MACHPORT, EV_ADD, 0, 0, 0);
-  } else {
-    EV_SET(&k[0], s->que, EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT, 0, 0);
-  }
-  if (kevent(kq, k, 1, 0, 0, 0) < 0 && s->tipo == DISPATCH_SOURCE_TYPE_PROC) dispatch_sync_f(s->cola, s, da_suceso);  // ya había terminado
+  EV_SET(&k[0], s->que, EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT, 0, 0);
+  if (kevent(kq, k, 1, 0, 0, 0) < 0) dispatch_sync_f(s->cola, s, da_suceso);  // ya había terminado
   while (vive && !s->cancelada) {
     int n = kevent(kq, 0, 0, k, 2, 0);
     if (n < 0 && errno != EINTR) break;
@@ -250,7 +251,10 @@ static void* hilo_fuente(void* p) {
     }
   }
   close(kq);
-  if (conjunto) mach_port_mod_refs(mach_task_self(), conjunto, MACH_PORT_RIGHT_PORT_SET, -1);
+}
+static void* hilo_fuente(void* p) {
+  dispatch_source_t s = p;
+  if (s->conjunto) espera_puerto(s); else espera_proceso(s);
   dispatch_async_f(s->cola, s, da_cancela);  // suelta la referencia de este hilo
   return 0;
 }
@@ -263,7 +267,11 @@ dispatch_source_t dispatch_source_create(dispatch_source_type_t t, uintptr_t h, 
   s->que = h;
   s->cola = q;
   dispatch_retain(q);
-  if (pipe(s->tubo)) abort();
+  if (t == DISPATCH_SOURCE_TYPE_MACH_RECV) {
+    if (!(s->conjunto = flyweb_conjunto(&s->despierta)) || flyweb_mete((mach_port_t)h, s->conjunto)) abort();
+  } else if (pipe(s->tubo)) {
+    abort();
+  }
   return s;
 }
 void dispatch_source_set_event_handler(dispatch_source_t s, dispatch_block_t b) {
@@ -275,7 +283,9 @@ void dispatch_source_set_cancel_handler(dispatch_source_t s, dispatch_block_t b)
   s->cancela = b ? Block_copy(b) : 0;
 }
 void dispatch_source_cancel(dispatch_source_t s) {
-  if (OSAtomicCompareAndSwap32Barrier(0, 1, (int32_t*)&s->cancelada)) (void)!write(s->tubo[1], "", 1);
+  if (OSAtomicCompareAndSwap32Barrier(0, 1, (int32_t*)&s->cancelada)) {
+    if (s->conjunto) flyweb_avisa(s->despierta); else (void)!write(s->tubo[1], "", 1);
+  }
 }
 long dispatch_source_testcancel(dispatch_source_t s) { return s->cancelada; }
 

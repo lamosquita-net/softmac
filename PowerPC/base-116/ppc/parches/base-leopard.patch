@@ -365,6 +365,21 @@
        mac::ScopedMachReceiveRight::Receiver(server_port_).get());
    BOOTSTRAP_CHECK(kr == KERN_SUCCESS, kr)
        << "bootstrap_check_in " << bootstrap_name;
+--- a/base/message_loop/message_pump_kqueue.cc
++++ b/base/message_loop/message_pump_kqueue.cc
+@@ -148,7 +148,11 @@
+   PCHECK(rv == 0) << "kevent64";
+ }
+ 
+-MessagePumpKqueue::~MessagePumpKqueue() {}
++MessagePumpKqueue::~MessagePumpKqueue() {
++#if defined(FLYWEB_LEOPARD)
++  flyweb_kevent64_forget(kqueue_.get());
++#endif
++}
+ 
+ void MessagePumpKqueue::InitializeFeatures() {
+   g_use_simplified_version.store(
 --- a/base/posix/unix_domain_socket.cc
 +++ b/base/posix/unix_domain_socket.cc
 @@ -208,9 +208,13 @@
@@ -786,6 +801,29 @@
  #endif                         // defined(ARCH_CPU_ARM64)
  }
  
+--- a/base/synchronization/waitable_event_mac.cc
++++ b/base/synchronization/waitable_event_mac.cc
+@@ -14,6 +14,7 @@
+ #include "base/mac/mach_logging.h"
+ #include "base/notreached.h"
+ #include "base/posix/eintr_wrapper.h"
++#include "base/scoped_clear_last_error.h"
+ #include "base/threading/scoped_blocking_call.h"
+ #include "base/threading/thread_restrictions.h"
+ #include "base/time/time.h"
+@@ -153,6 +154,12 @@
+     const int count_int = checked_cast<int>(count);
+     int rv = HANDLE_EINTR(kevent64(wait_many.get(), events.data(), count_int,
+                                    out_events.data(), count_int, 0, nullptr));
++#if defined(FLYWEB_LEOPARD)
++    {
++      ScopedClearLastError keep_errno;
++      flyweb_kevent64_forget(wait_many.get());
++    }
++#endif
+     PCHECK(rv > 0) << "kevent64";
+ 
+     size_t triggered = std::numeric_limits<size_t>::max();
 --- a/base/system/sys_info_mac.mm
 +++ b/base/system/sys_info_mac.mm
 @@ -108,6 +108,8 @@

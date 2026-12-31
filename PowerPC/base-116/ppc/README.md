@@ -26,7 +26,10 @@ Orden: montar el árbol, `aplicar.py`, `parches.py pon`, `gn.sh`, `compilar.sh`.
 Chromium 116 pide macOS 10.13. Lo que se puede imitar está en `leopard/`; lo que no, va en los parches con `#if defined(FLYWEB_LEOPARD)`, que solo define el envoltorio.
 Los parches de orden de bytes y unos pocos de `base/` (errores que clang 23 sí ve) no llevan esa condición. En Intel deberían dar lo mismo, pero no se ha compilado Intel con ellos.
 
-- **Avisos del núcleo:** `kevent64`, `dispatch` y los puertos se montan sobre `kqueue` y `mach_msg`. En 10.5 `EVFILT_MACHPORT` solo admite conjuntos de puertos.
+- **Avisos del núcleo:** `kevent64`, `dispatch` y los puertos se montan sobre `kqueue` y `mach_msg`. **Leopard 10.5.8 declara `EVFILT_MACHPORT`, pero contesta siempre ENOTSUP** (medido
+  por codeG5). Los puertos se esperan con `mach_msg` sobre un conjunto (`puertos.c`); si hay también descriptores o relojes, un hilo despierta a `kevent` por un tubo.
+  Eso cuesta dos cambios de hilo cuando el bucle de mensajes duerme: medirlo en el bloque 5. Antes de cerrar un `kqueue` hay que llamar a `flyweb_kevent64_forget`.
+- **Para saber si un puerto tiene un mensaje no vale `mps_msgcount`:** sube un instante antes de que se pueda sacar. Falló 2 de 26 veces en la 7,1. Se prueba a leer sin sitio.
 - **Security:** certificados, llaveros y firmas (RSA, RSA-PSS y ECDSA) con la API de 10.5 y CSSM (`seguridad.c`).
 - **Fechas:** `time_t` es de 32 bits. `base/time/time64_leopard.h` cuenta con 64 para que las fechas de después de 2038 funcionen. Comparado con el sistema en la 7,1: 78.390 fechas, 0 distintas.
 - **Descriptores entre procesos (`fileport`, `fileport.c`):** Mojo manda ficheros abiertos dentro de mensajes de Mach, y eso es de 10.6. Aquí un hilo del proceso que envía

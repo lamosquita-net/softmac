@@ -3,6 +3,7 @@
 #include <dispatch/dispatch.h>
 #include <mach/mach.h>
 #include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,6 +136,118 @@ static void eventos(void) {
   flyweb_kevent64_forget(k); close(k);
 }
 
+static double seg(void) { struct timeval v; gettimeofday(&v, 0); return v.tv_sec + v.tv_usec / 1e6; }
+static int espera_ms(int k, struct kevent64_s *o, int n, int ms) {
+  struct timespec t = {ms / 1000, ms % 1000 * 1000000};
+  return kevent64(k, 0, 0, o, n, 0, &t);
+}
+static void vigila_puerto(int k, mach_port_t p, unsigned mas, uint64_t u) {
+  struct kevent64_s e; EV_SET64(&e, p, EVFILT_MACHPORT, EV_ADD | mas, 0, 0, u, 0, 0); SI(!kevent64(k, &e, 1, 0, 0, 0, 0));
+}
+static void suelta_puerto(mach_port_t p) { mach_port_mod_refs(mach_task_self(), p, MACH_PORT_RIGHT_RECEIVE, -1); mach_port_deallocate(mach_task_self(), p); }
+
+// Solo puertos, como WaitableEvent::WaitMany: plazo, varios a la vez, uno en dos kqueue y el mismo número reutilizado
+static void solo_puertos(void) {
+  struct kevent64_s o[4];
+  mach_port_t p = puerto(), q = puerto(), r;
+  int k = kqueue(), k2 = kqueue();
+  double a = seg(); SI(espera_ms(k, o, 4, 50) == 0); a = seg() - a; SI(a > 0.045 && a < 0.5);
+  vigila_puerto(k, p, 0, 1); vigila_puerto(k, q, 0, 2); vigila_puerto(k2, p, 0, 3);
+  a = seg(); SI(espera_ms(k, o, 4, 50) == 0); a = seg() - a; SI(a > 0.045 && a < 0.5);
+  manda(p); manda(q);
+  SI(espera_ms(k, o, 4, 5000) == 2 && o[0].udata + o[1].udata == 3);
+  SI(espera_ms(k, o, 1, 5000) == 1);
+  SI(espera_ms(k2, o, 4, 5000) == 1 && o[0].udata == 3);
+  SI(saca(p) && saca(q)); SI(espera_ms(k, o, 4, 0) == 0);
+  vigila_puerto(k, p, EV_ONESHOT, 4); manda(p);
+  SI(espera_ms(k, o, 4, 5000) == 1 && o[0].udata == 4); SI(espera_ms(k, o, 4, 20) == 0);
+  SI(espera_ms(k2, o, 4, 5000) == 1); SI(saca(p));
+  suelta_puerto(q); SI(espera_ms(k, o, 4, 20) == 0);  // un puerto que muere sin avisar
+  manda(p); flyweb_kevent64_forget(k); close(k); flyweb_kevent64_forget(k2); close(k2);
+  k = kqueue(); r = puerto(); vigila_puerto(k, r, 0, 5);
+  SI(espera_ms(k, o, 4, 20) == 0); manda(r); SI(espera_ms(k, o, 4, 5000) == 1 && o[0].udata == 5);
+  flyweb_kevent64_forget(k); close(k); suelta_puerto(p); suelta_puerto(r);
+}
+
+// Dos hilos mandan sin parar mientras otro espera con descriptores y relojes: ni un aviso perdido
+struct carga { mach_port_t p; int fd, n; int hechos; };
+static void* carga_puerto(void* x) {
+  struct carga* c = x;
+  for (int i = 0; i < c->n; i++) {
+    manda(c->p); if (i % 7 == 0) usleep(i % 300);
+    while (__atomic_load_n(&c->hechos, __ATOMIC_ACQUIRE) <= i) sched_yield();
+  }
+  return 0;
+}
+static void* carga_tubo(void* x) {
+  struct carga* c = x;
+  for (int i = 0; i < c->n; i++) { SI(write(c->fd, "x", 1) == 1); if (i % 5 == 0) usleep(i % 200); while (__atomic_load_n(&c->hechos, __ATOMIC_ACQUIRE) <= i) sched_yield(); }
+  return 0;
+}
+static void sin_perder(void) {
+  enum { N = 5000 };
+  struct kevent64_s e, o[4];
+  int t[2], k = kqueue(), n, relojes = 0; char x;
+  SI(!pipe(t));
+  struct carga a = {puerto(), 0, N, 0}, b = {puerto(), 0, N, 0}, c = {0, t[1], N, 0};
+  vigila_puerto(k, a.p, 0, 1); vigila_puerto(k, b.p, 0, 2);
+  EV_SET64(&e, t[0], EVFILT_READ, EV_ADD, 0, 0, 3, 0, 0); SI(!kevent64(k, &e, 1, 0, 0, 0, 0));
+  pthread_t h[3]; double z = seg();
+  pthread_create(&h[0], 0, carga_puerto, &a); pthread_create(&h[1], 0, carga_puerto, &b); pthread_create(&h[2], 0, carga_tubo, &c);
+  while (a.hechos < N || b.hechos < N || c.hechos < N) {
+    EV_SET64(&e, 0, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_USECONDS, 5000000, 9, 0, 0); SI(!kevent64(k, &e, 1, 0, 0, 0, 0));
+    n = espera_ms(k, o, 4, 10000); SI(n > 0);
+    for (int i = 0; i < n; i++) {
+      if (o[i].udata == 1) { SI(saca(a.p)); __atomic_fetch_add(&a.hechos, 1, __ATOMIC_RELEASE); }
+      else if (o[i].udata == 2) { SI(saca(b.p)); __atomic_fetch_add(&b.hechos, 1, __ATOMIC_RELEASE); }
+      else if (o[i].udata == 3) { SI(read(t[0], &x, 1) == 1); __atomic_fetch_add(&c.hechos, 1, __ATOMIC_RELEASE); }
+      else relojes++;
+    }
+  }
+  for (int i = 0; i < 3; i++) pthread_join(h[i], 0);
+  printf("%d avisos en %.2f s\n", 3 * N, seg() - z);
+  SI(!relojes);
+  flyweb_kevent64_forget(k); close(k); close(t[0]); close(t[1]); suelta_puerto(a.p); suelta_puerto(b.p);
+}
+
+// Añadir desde otro hilo mientras se espera, y despertar a un kqueue que esperaba sin puertos
+static int kq_otro; static mach_port_t pt_otro; static int fd_otro;
+static void* mete_puerto(void* x) { usleep(50000); vigila_puerto(kq_otro, pt_otro, 0, 6); manda(pt_otro); return x; }
+static void* mete_tubo(void* x) {
+  struct kevent64_s e; usleep(50000);
+  EV_SET64(&e, fd_otro, EVFILT_READ, EV_ADD, 0, 0, 7, 0, 0); SI(!kevent64(kq_otro, &e, 1, 0, 0, 0, 0)); return x;
+}
+static void desde_otro_hilo(void) {
+  struct kevent64_s e, o[4]; pthread_t h; int t[2], u[2];
+  SI(!pipe(t)); SI(!pipe(u)); SI(write(t[1], "x", 1) == 1);
+  for (int caso = 0; caso < 4; caso++) {  // vacío + puerto, vacío + tubo, tubo + puerto, puerto + tubo
+    mach_port_t p = puerto(); pt_otro = puerto(); kq_otro = kqueue(); fd_otro = t[0];
+    if (caso == 2) { EV_SET64(&e, u[0], EVFILT_READ, EV_ADD, 0, 0, 8, 0, 0); SI(!kevent64(kq_otro, &e, 1, 0, 0, 0, 0)); }
+    if (caso == 3) vigila_puerto(kq_otro, p, 0, 9);
+    pthread_create(&h, 0, caso & 1 ? mete_tubo : mete_puerto, 0);
+    int n = espera_ms(kq_otro, o, 4, 3000); if (n != 1) printf("caso %d: %d\n", caso, n);
+    SI(n == 1 && o[0].udata == (caso & 1 ? 7 : 6)); pthread_join(h, 0);
+    flyweb_kevent64_forget(kq_otro); close(kq_otro); suelta_puerto(p); suelta_puerto(pt_otro);
+  }
+}
+
+// Crear y soltar muchas veces no deja puertos ni descriptores abiertos
+static void sin_fugas(void) {
+  mach_msg_type_number_t antes = 0; int fd = 0;
+  for (int v = 0; v < 300; v++) {
+    struct kevent64_s e, o[4]; mach_port_t p = puerto(); int k = kqueue();
+    vigila_puerto(k, p, 0, 1);
+    if (v & 1) { EV_SET64(&e, 0, EVFILT_TIMER, EV_ADD | EV_ONESHOT, 0, 5, 2, 0, 0); SI(!kevent64(k, &e, 1, 0, 0, 0, 0)); }
+    if (v & 1) SI(espera_ms(k, o, 4, 5000) == 1 && o[0].udata == 2);
+    manda(p); SI(espera_ms(k, o, 4, 5000) == 1 && o[0].udata == 1);
+    flyweb_kevent64_forget(k); close(k); suelta_puerto(p);
+    if (v == 49) { usleep(200000); antes = nombres(); fd = dup(0); close(fd); }
+  }
+  usleep(200000);
+  int f = dup(0); close(f); printf("puertos %u y %u, descriptor %d y %d\n", antes, nombres(), fd, f);
+  SI(nombres() <= antes + 3 && f == fd);
+}
+
 static void colas(void) {
   // Colas en orden, síncronas, y soltarlas con trabajo pendiente
   for (int v = 0; v < 200; v++) {
@@ -196,7 +309,8 @@ static void hilos(void) {
 
 extern char **environ;
 int main(int n, char **v) {
-  static const struct { const char *nombre; void (*f)(void); } b[] = {{"puertos", puertos}, {"kevent64", eventos}, {"colas", colas},
+  static const struct { const char *nombre; void (*f)(void); } b[] = {{"puertos", puertos}, {"kevent64", eventos}, {"solo_puertos", solo_puertos}, {"sin_perder", sin_perder},
+    {"desde_otro_hilo", desde_otro_hilo}, {"sin_fugas", sin_fugas}, {"colas", colas},
     {"fuentes_puerto", fuentes_puerto}, {"fuentes_proceso", fuentes_proceso}, {"hilos", hilos}, {"descriptores", descriptores}};
   int mal = 0, visto = 0;
   for (unsigned i = 0; i < sizeof b / sizeof *b; i++) {
