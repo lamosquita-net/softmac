@@ -13,10 +13,13 @@ la Utilidad de Discos. Sin macFUSE y sin extensiones del núcleo.
 |---|---|---|
 | macOS 10.14 Mojave | Intel | Probado con USB en NTFS y ext4 |
 | macOS 15 Sequoia | Intel | NTFS, probado con USB. ext, con imágenes de disco |
-| De 10.15 a 14, y 26 | Intel | Debería funcionar. **Sin probar** |
+| macOS 12 Monterey | Sin anotar | Probado: instalación desde cero y uso |
+| 10.15, 11, 13, 14 y 26 | Intel | Debería funcionar. **Sin probar** |
 | Cualquiera | Apple (M1 y posteriores) | Compilado. Debería funcionar. **Sin probar** |
 
-**También sin probar:** la versión final de los módulos de macOS 15.4 o posterior (NTFS y ext), el desinstalador completo, la instalación de la 1.0 sobre una versión anterior, el aviso del instalador si hay un disco abierto y el uso con dos cuentas reales (solo simulado).
+La 1.0 también se ha instalado sobre la 0.4.12 en Sequoia. Funciona en Macs que además tienen Paragon instalado; deja activado solo un programa para cada formato.
+
+**También sin probar:** la versión final de ext con los módulos de macOS 15.4 o posterior, el desinstalador completo, el aviso del instalador si hay un disco abierto y el uso con dos cuentas reales (solo simulado).
 
 Si algo falla, cuéntalo en [Issues](https://github.com/lamosquita-net/softmac/issues).
 
@@ -31,7 +34,7 @@ Si algo falla, cuéntalo en [Issues](https://github.com/lamosquita-net/softmac/i
 
 Los ajustes y los discos abiertos valen para todos los usuarios del Mac: lo que conecta uno lo pueden leer, cambiar y borrar los demás.
 
-Si los formatos no salen en la Utilidad de Discos, reinicia. Si usas otro programa para el mismo formato, deja activado solo uno.
+Si los formatos no salen en la Utilidad de Discos, reinicia. Si usas otro programa para el mismo formato, como los de Paragon, deja activado solo uno.
 
 **Desinstalar:** expulsa los discos, ejecuta esto y reinicia. Lo lleva todo a la Papelera.
 
@@ -79,4 +82,4 @@ Para incluir la app hay que firmarla con un perfil de Apple para FSKit: `fskit/f
 **GPL 2 o posterior** ([`LICENSE`](LICENSE)). Usa [ntfs-3g](https://github.com/tuxera/ntfs-3g), de Tuxera y otros autores, y
 [e2fsprogs 1.47.4](https://e2fsprogs.sourceforge.net), de Theodore Ts'o y otros, con los cambios de las carpetas de arreglos.
 El cálculo de nombres de ext4 viene de FreeBSD y lwext4 (BSD). Todos los avisos están en [`LICENCIA.txt`](prototipo/recursos/LICENCIA.txt), que va en el instalador.
-macFUSE, Windows y NTFS son marcas de sus dueños; FlyFUSE no tiene relación con ellos.
+Paragon, macFUSE, Windows y NTFS son marcas de sus dueños; FlyFUSE no tiene relación con ellos.
