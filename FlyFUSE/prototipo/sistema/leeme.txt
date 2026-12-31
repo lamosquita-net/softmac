@@ -21,6 +21,8 @@ FUNCIONA EN
 macOS 10.14 (Mojave) o posterior, con procesador Intel o de Apple. Probado en
 Mojave y en macOS 15 con Intel. En procesadores de Apple (M1 y posteriores) y
 en los sistemas intermedios debería funcionar, pero todavía no lo hemos probado.
+También están sin probar la versión final de ext con los módulos de macOS 15.4 o
+posterior, el desinstalador completo y la instalación de la 1.0 sobre una anterior.
 
 ANTES DE USARLO
 Ten siempre copia de lo que haya en los discos y expúlsalos antes de quitarlos.

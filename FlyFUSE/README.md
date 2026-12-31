@@ -16,6 +16,8 @@ la Utilidad de Discos. Sin macFUSE y sin extensiones del núcleo.
 | De 10.15 a 14, y 26 | Intel | Debería funcionar. **Sin probar** |
 | Cualquiera | Apple (M1 y posteriores) | Compilado. Debería funcionar. **Sin probar** |
 
+**También sin probar:** la versión final de ext con los módulos de macOS 15.4 o posterior, el desinstalador completo y la instalación de la 1.0 sobre una versión anterior.
+
 Si algo falla, cuéntalo en [Issues](https://github.com/lamosquita-net/softmac/issues).
 
 ## Instalar
