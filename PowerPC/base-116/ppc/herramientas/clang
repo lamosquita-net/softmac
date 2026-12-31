@@ -52,7 +52,7 @@ if not compila:
 elif "-DFLYWEB_PPC_GCC" in args:
     # Los avisos de clang no existen en GCC, y los errores de V8 los decide -fpermissive, como en PowerPC/v8/guiones/g5-gcc.cmake.
     a = limpia(args, ("-W", "-mmacos-version-min", "-mmacosx-version-min", "-fcolor-diagnostics", "-fcrash-diagnostics", "-ffile-compilation-dir",
-                      "-fcomplete-member-pointers", "-fno-global-isel", "-fmerge-all-constants", "-gsimple", "-gno-", "-ftrivial-auto-var-init",
+                      "-fcomplete-member-pointers", "-fno-global-isel", "-fmerge-all-constants", "-gsimple", "-gno-",
                       "-fansi-escape-codes", "-fno-aligned-new", "-fno-sized-deallocation", "-fexperimental"))
     a = [{"-O3": "-O2", "-std=c++20": "-std=gnu++20"}.get(x, x) for x in a]   # como el d8 probado
     prog = BIN + ("g++" if cxx else "gcc")

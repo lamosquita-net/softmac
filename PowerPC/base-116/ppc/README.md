@@ -77,6 +77,20 @@ La primera pasada de `content_shell` se parará ahí hasta que codeG5 lo ejecute
   `css_parser_fast_paths.cc`, en una función común a todos.
 - **Pendiente de SEGURIDAD-PORTES:** el grupo «ARM/32-bit only» del FS.36. No bloquea compilar; sí abrir webs de fuera.
 
+## Protecciones que faltan frente a Intel
+
+Valen para las pruebas del bloque 3. **Hay que decidirlas antes de abrir webs de fuera.**
+
+| Falta en PowerPC | Qué hace en Intel | Qué se puede hacer |
+|---|---|---|
+| PartitionAlloc como `malloc` (`use_partition_alloc_as_malloc`, `use_allocator_shim`) | Separa la memoria y dificulta aprovechar un fallo | Sin estudiar para 32 bits y Leopard |
+| BackupRefPtr (`enable_backup_ref_ptr_support`) | Protege los punteros `raw_ptr` a memoria ya liberada | Depende de lo anterior |
+| Límites comprobados en la biblioteca de C++ (`_LIBCPP_ENABLE_ASSERTIONS`) | Para el programa si se sale de un `vector` | `-D_GLIBCXX_ASSERTIONS`: probado con un `vector` de juguete en los dos compiladores. Obliga a compilar todo de nuevo |
+| `_FORTIFY_SOURCE=2` | Comprueba tamaños en `memcpy`, `strcpy`… | GN la quita en `ppc`. Falta ver si las cabeceras de 10.5 la admiten |
+
+**`-ftrivial-auto-var-init` en V8 no es una diferencia:** `v8/gni/v8.gni` la quita en toda compilación que no sea de depuración, también en Intel. `base` sí la lleva en los dos.
+El envoltorio ya no la descarta: si algún día llega, GCC 15.3 la admite.
+
 ## Lo que va a parar al compilar los bloques 4 y 5
 
 Paradas `#error` por procesador u orden de bytes, buscadas por texto. Algunas pueden quedar dentro de una condición que no se cumpla.
