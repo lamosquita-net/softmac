@@ -197,7 +197,8 @@ int fileport_makefd(mach_port_t puerto) {
   memset(&m, 0, sizeof m);
   uint8_t azar[8];
   if (getentropy(m.clave, sizeof m.clave) || getentropy(azar, sizeof azar)) return -1;
-  // La carpeta temporal del usuario: nadie más puede entrar en ella.
+  // La carpeta temporal del usuario: nadie más puede entrar en ella. En 10.5 confstr necesita el puerto de arranque de
+  // siempre: un proceso que lo cambie tiene que haberla pedido antes.
   char carpeta[PATH_MAX];
   size_t n = confstr(_CS_DARWIN_USER_TEMP_DIR, carpeta, sizeof carpeta);
   if (!n || n > sizeof carpeta) { errno = ENOENT; return -1; }

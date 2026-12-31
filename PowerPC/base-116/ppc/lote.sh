@@ -1,6 +1,7 @@
 #!/bin/bash
 # Prepara una prueba para el G5: el ejecutable, los ficheros que GN dice que lee y un todo.sh.
 # Uso: lote.sh <src> <out> <carpeta de lotes> <nombre> <//objetivo:prueba>...     «leopard» es la prueba de la capa.
+# TROZOS=n parte cada prueba en n; FILTRO=… va a --gtest_filter.
 # En el G5: bash todo.sh   No borra nada y todo queda en la carpeta del lote, en salida/.
 set -eu
 AQUI=$(cd "$(dirname "$0")" && pwd)
@@ -16,17 +17,28 @@ for t in "$@"; do
 done
 cat > "$D/todo.sh" <<T
 #!/bin/bash
+# Se puede cortar (TERM o Control-C) y volver a lanzar: los trozos terminados no se repiten.
 cd "\$(dirname "\$0")" || exit 1
 A=\$PWD/salida; cd src/out/$O || exit 1
+corta() { trap - TERM INT HUP; [ -n "\$H" ] && { kill "\$H"; wait "\$H"; } 2>/dev/null; echo "cortado: \$(date)" >> "\$A/resumen.txt"; exit 130; }
+H=; trap corta TERM INT HUP
+di() { echo "\$*" | tee -a "\$A/resumen.txt"; }
 sw_vers > "\$A/equipo.txt"; sysctl -n hw.model hw.ncpu hw.memsize >> "\$A/equipo.txt"
 for p in $PRUEBAS; do
-  n=\$(basename \$p); echo "== \$n: \$(date)"
-  # En serie y sin límite corto: el G5 es más lento que los equipos para los que se midieron los plazos.
-  m="--test-launcher-jobs=1 --test-launcher-timeout=180000 --ui-test-action-timeout=60000 --ui-test-action-max-timeout=120000 --test-launcher-retry-limit=0 --test-launcher-bot-mode"
-  [ \$n = prueba ] && m=
-  ./\$p \$m > "\$A/\$n.txt" 2>&1; echo "== \$n: estado \$?"
-done 2>&1 | tee "\$A/resumen.txt"
-tar czf "\$A/../resultados.tgz" -C "\$A/.." salida
+  n=\$(basename \$p); T=${TROZOS:-1}; [ \$n = prueba ] && T=1
+  for ((i = 0; i < T; i++)); do
+    r="\$A/\$n-\$i"; [ -e "\$r.fin" ] && continue
+    # En serie y sin límite corto: el G5 es más lento que los equipos para los que se midieron los plazos.
+    m="--test-launcher-total-shards=\$T --test-launcher-shard-index=\$i --test-launcher-jobs=1 --test-launcher-timeout=180000 --ui-test-action-timeout=60000 --ui-test-action-max-timeout=120000 --test-launcher-retry-limit=0 --test-launcher-bot-mode ${FILTRO:+--gtest_filter=$FILTRO}"
+    [ \$n = prueba ] && m=
+    di "== \$n, trozo \$((i + 1)) de \$T: \$(date)"
+    ./\$p \$m > "\$r.txt" 2>&1 & H=\$!
+    wait \$H; e=\$?; H=
+    echo \$e > "\$r.fin"; di "== \$n, trozo \$((i + 1)) de \$T: estado \$e, \$(date)"
+    tar czf "\$A/../resultados.tgz" -C "\$A/.." salida
+  done
+done
+di "terminado: \$(date)"; tar czf "\$A/../resultados.tgz" -C "\$A/.." salida
 T
 # Fuera la información de depuración: lleva las rutas de este equipo. Solo en la copia.
 find "$D/src/out/$O" -type f | while read -r f; do case $(file -b "$f") in Mach-O*) "$AQUI/herramientas/strip" -S "$f";; esac; done

@@ -12,7 +12,7 @@ que enlacen no dice que funcionen. `content_shell` es el bloque 5 y no se ha com
 | `leopard/` | Lo que a Leopard le falta: cabeceras, `libleopard.a` y su prueba |
 | `args.gn` y `gn.sh <src> <out>` | Construyen la capa de Leopard y preparan la carpeta de salida |
 | `compilar.sh <src> <out> <registro> <objetivos>` | Compila con `nice 19` y `-j 24`. No arranca si hay otra compilación o menos de 320 GiB libres; para si baja de ahí o si la salida pasa de 40 GB |
-| `lote.sh` | Empaqueta una prueba con sus datos y un `todo.sh` para el G5 |
+| `lote.sh` | Empaqueta una prueba con sus datos y un `todo.sh` para el G5. La parte en trozos: si se corta, sigue por el que falte |
 | `herramientas/` | Lo que GN ve como `clang`, `strip`, `otool`…: V8 y los enlaces van a GCC; el resto, a `ppc-clang` |
 | `comprobar-intel.sh` | Genera Intel con y sin estos cambios y compara |
 
@@ -31,7 +31,9 @@ Los parches de orden de bytes y unos pocos de `base/` (errores que clang 23 sí 
 - **Fechas:** `time_t` es de 32 bits. `base/time/time64_leopard.h` cuenta con 64 para que las fechas de después de 2038 funcionen. Comparado con el sistema en la 7,1: 78.390 fechas, 0 distintas.
 - **Descriptores entre procesos (`fileport`, `fileport.c`):** Mojo manda ficheros abiertos dentro de mensajes de Mach, y eso es de 10.6. Aquí un hilo del proceso que envía
   guarda el descriptor y lo entrega por un socket Unix cuando se lo piden. **Diferencia: si quien envía termina antes de que se lo pidan, el descriptor se pierde.** Probado
-  en la 7,1 (Intel, con los comprobadores de memoria y de hilos), dentro de un proceso y entre padre e hijo.
+  en la 7,1 (Intel, con los comprobadores de memoria y de hilos), dentro de un proceso y entre padre e hijo. **En el G5 falló la primera vez** (31-12-2026): la prueba cambiaba
+  el puerto de arranque y `confstr`, en 10.5, lo necesita para dar la carpeta temporal. Corregida la prueba, sin repetir aún allí. En `base`, `mojo`, `net`, `ipc`, `content`, Crashpad y
+  `brave` nadie cambia ese puerto.
 - **Se queda sin función, porque 10.5 no la tiene:** aviso de calor, perfilador por muestreo, guardas de descriptores UDP y exclusión de copias de seguridad por atributo.
 
 ## Pruebas de Mojo que faltan

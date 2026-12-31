@@ -54,6 +54,9 @@ static mach_msg_type_number_t nombres(void) {
 // Un descriptor pasa a este mismo proceso y a un hijo; al soltar el puerto no queda nada abierto.
 static void descriptores(void) {
   int t[2], v, estado; char c = 0; mach_port_t p;
+  // En 10.5 confstr pregunta por el puerto de arranque, que aquí se cambia. Pedida antes, la carpeta queda guardada y
+  // el hijo la hereda.
+  char carpeta[1024]; SI(confstr(_CS_DARWIN_USER_TEMP_DIR, carpeta, sizeof carpeta));
   SI(!pipe(t));
   SI(!fileport_makeport(t[1], &p));
   mach_msg_type_number_t antes = nombres();
