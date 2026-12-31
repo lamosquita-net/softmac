@@ -1,0 +1,411 @@
+FlyWeb para el G5: «bool» de 1 byte con su marca (-mno-one-byte-bool vuelve a 4), ARC desde 10.5 en PowerPC,
+variables fuera de @interface (-fobjc-fragile-hidden-ivars) y clases con parámetros de SDK antiguos (-fobjc-ignore-class-type-args).
+--- a/clang/include/clang/AST/ASTContext.h
++++ b/clang/include/clang/AST/ASTContext.h
+@@ -3403,6 +3403,10 @@
+ 
+   void ResetObjCLayout(const ObjCInterfaceDecl *D);
+ 
++  /// A subclass of \p D, direct or not, whose layout has already been used.
++  const ObjCInterfaceDecl *
++  getLaidOutObjCSubClass(const ObjCInterfaceDecl *D) const;
++
+   void addObjCSubClass(const ObjCInterfaceDecl *D,
+                        const ObjCInterfaceDecl *SubClass) {
+     ObjCSubClasses[D].push_back(SubClass);
+--- a/clang/include/clang/AST/DeclObjC.h
++++ b/clang/include/clang/AST/DeclObjC.h
+@@ -1480,6 +1480,9 @@
+   }
+   void setIvarList(ObjCIvarDecl *ivar) { data().IvarList = ivar; }
+ 
++  /// Forget the cached list of instance variables: there are new ones.
++  void resetIvarList();
++
+   /// setProtocolList - Set the list of protocols that this interface
+   /// implements.
+   void setProtocolList(ObjCProtocolDecl *const* List, unsigned Num,
+--- a/clang/include/clang/Basic/DiagnosticSemaKinds.td
++++ b/clang/include/clang/Basic/DiagnosticSemaKinds.td
+@@ -6684,6 +6684,9 @@
+ 
+ def err_redefinition_of_enumerator : Error<"redefinition of enumerator %0">;
+ def err_duplicate_member : Error<"duplicate member %0">;
++def err_fragile_hidden_ivar_after_subclass : Error<
++  "%0 gets instance variables outside its @interface after its subclass %1 "
++  "has been used; declare them in the @interface">;
+ def err_misplaced_ivar : Error<
+   "instance variables may not be placed in %select{categories|class extension}0">;
+ def warn_ivars_in_interface : Warning<
+--- a/clang/include/clang/Basic/LangOptions.def
++++ b/clang/include/clang/Basic/LangOptions.def
+@@ -326,6 +326,9 @@
+ LANGOPT(ObjCWeakRuntime     , 1, 0, NotCompatible, "__weak support in the ARC runtime")
+ LANGOPT(ObjCWeak            , 1, 0, NotCompatible, "Objective-C __weak in ARC and MRC files")
+ LANGOPT(ObjCSubscriptingLegacyRuntime         , 1, 0, NotCompatible, "Subscripting support in legacy ObjectiveC runtime")
++LANGOPT(ObjCFragileHiddenIvars, 1, 0, NotCompatible, "instance variables outside @interface in the fragile Objective-C runtime")
++LANGOPT(ObjCIgnoreClassTypeArgs, 1, 0, NotCompatible, "ignoring type arguments of non-parameterized Objective-C classes")
++LANGOPT(DarwinPPCFourByteBool, 1, 0, NotCompatible, "4-byte bool on 32-bit PowerPC Darwin")
+ LANGOPT(CompatibilityQualifiedIdBlockParamTypeChecking, 1, 0, Benign,
+         "compatibility mode for type checking block parameters "
+         "involving qualified id types")
+--- a/clang/include/clang/Basic/LangOptions.h
++++ b/clang/include/clang/Basic/LangOptions.h
+@@ -674,6 +674,12 @@
+            !ObjCSubscriptingLegacyRuntime;
+   }
+ 
++  /// May instance variables live in class extensions and @implementations, and
++  /// be synthesized for properties? Always in the non-fragile runtimes.
++  bool allowsHiddenObjCIvars() const {
++    return ObjCRuntime.isNonFragile() || ObjCFragileHiddenIvars;
++  }
++
+   bool isCompatibleWith(ClangABI Version) const {
+     return getClangABICompat() <= Version;
+   }
+--- a/clang/include/clang/Basic/ObjCRuntime.h
++++ b/clang/include/clang/Basic/ObjCRuntime.h
+@@ -151,8 +151,8 @@
+   bool allowsARC() const {
+     switch (getKind()) {
+     case FragileMacOSX:
+-      // No stub library for the fragile runtime.
+-      return getVersion() >= VersionTuple(10, 7);
++      // On PowerPC the program brings its own ARC library.
++      return getVersion() >= VersionTuple(10, 5);
+     case MacOSX: return true;
+     case iOS: return true;
+     case WatchOS: return true;
+@@ -170,7 +170,7 @@
+   /// library.
+   bool hasNativeARC() const {
+     switch (getKind()) {
+-    case FragileMacOSX: return getVersion() >= VersionTuple(10, 7);
++    case FragileMacOSX: return getVersion() >= VersionTuple(10, 5);
+     case MacOSX: return getVersion() >= VersionTuple(10, 7);
+     case iOS: return getVersion() >= VersionTuple(5);
+     case WatchOS: return true;
+--- a/clang/include/clang/Options/Options.td
++++ b/clang/include/clang/Options/Options.td
+@@ -3997,6 +3997,23 @@
+   PosFlag<SetTrue, [], [ClangOption, CC1Option],
+           "Use EH-safe code when synthesizing retains and releases in -fobjc-arc">,
+   NegFlag<SetFalse>>;
++defm objc_fragile_hidden_ivars : BoolFOption<"objc-fragile-hidden-ivars",
++  LangOpts<"ObjCFragileHiddenIvars">, DefaultFalse,
++  PosFlag<SetTrue, [], [ClangOption, CC1Option],
++          "Allow instance variables outside @interface in the fragile Objective-C runtime. "
++          "Subclasses in other files do not see them: check the linked program">,
++  NegFlag<SetFalse>>;
++defm objc_ignore_class_type_args : BoolFOption<"objc-ignore-class-type-args",
++  LangOpts<"ObjCIgnoreClassTypeArgs">, DefaultFalse,
++  PosFlag<SetTrue, [], [ClangOption, CC1Option],
++          "Ignore the type arguments of Objective-C classes that take none (old SDKs)">,
++  NegFlag<SetFalse>>;
++def mone_byte_bool : Flag<["-"], "mone-byte-bool">, Group<m_Group>,
++  HelpText<"Use a 1-byte bool on 32-bit PowerPC Darwin (default)">;
++def mno_one_byte_bool : Flag<["-"], "mno-one-byte-bool">, Group<m_Group>,
++  Visibility<[ClangOption, CC1Option]>,
++  HelpText<"Use the 4-byte bool of the system on 32-bit PowerPC Darwin">,
++  MarshallingInfoFlag<LangOpts<"DarwinPPCFourByteBool">>;
+ def fobjc_atdefs : Flag<["-"], "fobjc-atdefs">, Group<clang_ignored_f_Group>;
+ def fobjc_call_cxx_cdtors : Flag<["-"], "fobjc-call-cxx-cdtors">, Group<clang_ignored_f_Group>;
+ defm objc_exceptions : BoolFOption<"objc-exceptions",
+@@ -8854,6 +8871,7 @@
+   NegFlag<SetFalse, [], [ClangOption], "Undefines">,
+   BothFlags<[], [ClangOption], " the __DEPRECATED macro">>;
+ def fobjc_subscripting_legacy_runtime : Flag<["-"], "fobjc-subscripting-legacy-runtime">,
++  Visibility<[ClangOption, CC1Option]>,
+   HelpText<"Allow Objective-C array and dictionary subscripting in legacy runtime">;
+ // TODO: Enforce values valid for MSVtorDispMode.
+ def vtordisp_mode_EQ : Joined<["-"], "vtordisp-mode=">,
+--- a/clang/include/clang/Sema/SemaObjC.h
++++ b/clang/include/clang/Sema/SemaObjC.h
+@@ -400,6 +400,9 @@
+ 
+   /// CheckImplementationIvars - This routine checks if the instance variables
+   /// listed in the implelementation match those listed in the interface.
++  /// \p IDecl gets instance variables outside its \@interface.
++  void HiddenIvarsAdded(ObjCInterfaceDecl *IDecl, SourceLocation Loc);
++
+   void CheckImplementationIvars(ObjCImplementationDecl *ImpDecl,
+                                 ObjCIvarDecl **Fields, unsigned nIvars,
+                                 SourceLocation Loc);
+--- a/clang/lib/AST/ASTContext.cpp
++++ b/clang/lib/AST/ASTContext.cpp
+@@ -12342,6 +12342,17 @@
+   return true;
+ }
+ 
++const ObjCInterfaceDecl *
++ASTContext::getLaidOutObjCSubClass(const ObjCInterfaceDecl *D) const {
++  for (auto *SubClass : ObjCSubClasses.lookup(D)) {
++    if (ObjCLayouts.lookup(SubClass))
++      return SubClass;
++    if (auto *Deeper = getLaidOutObjCSubClass(SubClass))
++      return Deeper;
++  }
++  return nullptr;
++}
++
+ void ASTContext::ResetObjCLayout(const ObjCInterfaceDecl *D) {
+   if (auto It = ObjCLayouts.find(D); It != ObjCLayouts.end()) {
+     It->second = nullptr;
+--- a/clang/lib/AST/DeclObjC.cpp
++++ b/clang/lib/AST/DeclObjC.cpp
+@@ -1667,6 +1667,18 @@
+ /// added by an extension or the implementation when they are
+ /// encountered.
+ /// See also ObjCIvarDecl::Create().
++void ObjCInterfaceDecl::resetIvarList() {
++  if (!hasDefinition())
++    return;
++  for (ObjCIvarDecl *IV = data().IvarList; IV;) {
++    ObjCIvarDecl *Next = IV->getNextIvar();
++    IV->setNextIvar(nullptr);
++    IV = Next;
++  }
++  data().IvarList = nullptr;
++  data().IvarListMissingImplementation = true;
++}
++
+ ObjCIvarDecl *ObjCInterfaceDecl::all_declared_ivar_begin() {
+   // FIXME: Should make sure no callers ever do this.
+   if (!hasDefinition())
+--- a/clang/lib/Basic/Targets/PPC.h
++++ b/clang/lib/Basic/Targets/PPC.h
+@@ -520,13 +520,19 @@
+   DarwinPPC32TargetInfo(const llvm::Triple &Triple, const TargetOptions &Opts)
+       : DarwinTargetInfo<PPC32TargetInfo>(Triple, Opts) {
+     HasAlignMac68kSupport = true;
+-    BoolWidth = BoolAlign = 32; // XXX support -mone-byte-bool?
++    BoolWidth = BoolAlign = 32; // The system's; see adjust().
+     PtrDiffType = SignedInt;    // for http://llvm.org/bugs/show_bug.cgi?id=15726
+     LongLongAlign = 32;
+     DoubleAlign = 32;
+     // thread_local / __thread via emulated TLS (no native TLV before 10.7).
+     TLSSupported = true;
+     resetDataLayout();
++  }
++
++  void adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
++              const TargetInfo *Aux) override {
++    DarwinTargetInfo<PPC32TargetInfo>::adjust(Diags, Opts, Aux);
++    BoolWidth = BoolAlign = Opts.DarwinPPCFourByteBool ? 32 : 8;
+   }
+ 
+   bool defaultsToAIXPowerAlignment() const override { return true; }
+--- a/clang/lib/CodeGen/CodeGenModule.cpp
++++ b/clang/lib/CodeGen/CodeGenModule.cpp
+@@ -1191,6 +1191,15 @@
+   CodeGenPGO(*this).setProfileVersion(getModule());
+   if (CoverageMapping)
+     CoverageMapping->emit();
++  // 32-bit PowerPC Darwin: files with a 4-byte bool and with a 1-byte one must
++  // not be mixed. The first need a symbol that nobody defines, so the link
++  // fails; the second carry a local mark that ld drops. Our GCC does the same.
++  if (getTriple().isOSDarwin() && getTriple().getArch() == llvm::Triple::ppc)
++    getModule().appendModuleInlineAsm(llvm::StringRef(
++        LangOpts.DarwinPPCFourByteBool
++            ? "\t.section __DATA,__fw_bool,regular,no_dead_strip\n"
++              "\t.long ___MEZCLA_bool_de_4_bytes_con_bool_de_1_byte\n\t.text\n"
++            : "\t.set l_flyweb_bool_1, 1\n"));
+   if (CodeGenOpts.SanitizeCfiCrossDso) {
+     CodeGenFunction(*this).EmitCfiCheckFail();
+     CodeGenFunction(*this).EmitCfiCheckStub();
+--- a/clang/lib/Driver/ToolChains/Clang.cpp
++++ b/clang/lib/Driver/ToolChains/Clang.cpp
+@@ -1943,6 +1943,8 @@
+                              ArgStringList &CmdArgs) const {
+   const Driver &D = getToolChain().getDriver();
+   const llvm::Triple &T = getToolChain().getTriple();
++  Args.addOptOutFlag(CmdArgs, options::OPT_mone_byte_bool,
++                     options::OPT_mno_one_byte_bool);
+   if (Arg *A = Args.getLastArg(options::OPT_mtune_EQ)) {
+     CmdArgs.push_back("-tune-cpu");
+     StringRef CPU = llvm::PPC::getNormalizedPPCTuneCPU(T, A->getValue());
+@@ -4388,9 +4390,14 @@
+ 
+   // When ObjectiveC legacy runtime is in effect on MacOSX, turn on the option
+   // to do Array/Dictionary subscripting by default.
+-  if (Arch == llvm::Triple::x86 && T.isMacOSX() &&
+-      Runtime.getKind() == ObjCRuntime::FragileMacOSX && Runtime.isNeXTFamily())
++  if ((Arch == llvm::Triple::x86 || Arch == llvm::Triple::ppc) &&
++      T.isMacOSX() && Runtime.getKind() == ObjCRuntime::FragileMacOSX && Runtime.isNeXTFamily())
+     CmdArgs.push_back("-fobjc-subscripting-legacy-runtime");
++
++  Args.addOptInFlag(CmdArgs, options::OPT_fobjc_fragile_hidden_ivars,
++                    options::OPT_fno_objc_fragile_hidden_ivars);
++  Args.addOptInFlag(CmdArgs, options::OPT_fobjc_ignore_class_type_args,
++                    options::OPT_fno_objc_ignore_class_type_args);
+ 
+   // Allow -fno-objc-arr to trump -fobjc-arr/-fobjc-arc.
+   // NOTE: This logic is duplicated in ToolChains.cpp.
+--- a/clang/lib/Driver/ToolChains/Darwin.cpp
++++ b/clang/lib/Driver/ToolChains/Darwin.cpp
+@@ -4129,7 +4129,10 @@
+   if (!isTargetInitialized())
+     return;
+   if (isTargetIOSBased() || isTargetWatchOSBased() || isTargetXROS() ||
+-      (isTargetMacOSBased() && !isMacosxVersionLT(10, 6)))
++      (isTargetMacOSBased() &&
++       (!isMacosxVersionLT(10, 6) ||
++        // The program brings its own ARC library.
++        (getTriple().isPPC() && !isMacosxVersionLT(10, 5)))))
+     return;
+   getDriver().Diag(diag::err_arc_unsupported_on_toolchain);
+ }
+--- a/clang/lib/Sema/SemaDecl.cpp
++++ b/clang/lib/Sema/SemaDecl.cpp
+@@ -19992,12 +19992,20 @@
+     switch (DC->getKind()) {
+     default: break;
+     case Decl::ObjCCategory:
++      ObjC().HiddenIvarsAdded(cast<ObjCCategoryDecl>(DC)->getClassInterface(),
++                              Fields.front()->getLocation());
+       Context.ResetObjCLayout(cast<ObjCCategoryDecl>(DC)->getClassInterface());
+       break;
+-    case Decl::ObjCImplementation:
+-      Context.
+-        ResetObjCLayout(cast<ObjCImplementationDecl>(DC)->getClassInterface());
++    case Decl::ObjCImplementation: {
++      auto *IDecl = cast<ObjCImplementationDecl>(DC)->getClassInterface();
++      // CheckImplementationIvars does it when these are hidden variables of the
++      // fragile runtime, after looking for subclasses already laid out.
++      if (!getLangOpts().ObjCRuntime.isFragile() ||
++          !getLangOpts().allowsHiddenObjCIvars() || !IDecl ||
++          IDecl->isImplicitInterfaceDecl())
++        Context.ResetObjCLayout(IDecl);
+       break;
++    }
+     }
+   }
+ 
+--- a/clang/lib/Sema/SemaDeclObjC.cpp
++++ b/clang/lib/Sema/SemaDeclObjC.cpp
+@@ -2143,6 +2143,18 @@
+   return SemaRef.BuildDeclaratorGroup(DeclsInGroup);
+ }
+ 
++void SemaObjC::HiddenIvarsAdded(ObjCInterfaceDecl *IDecl, SourceLocation Loc) {
++  if (!IDecl || getLangOpts().ObjCRuntime.isNonFragile())
++    return;
++  // Offsets are constants in the fragile runtime, and code already emitted for
++  // the subclass has the old ones.
++  if (const ObjCInterfaceDecl *Sub =
++          getASTContext().getLaidOutObjCSubClass(IDecl))
++    Diag(Loc, diag::err_fragile_hidden_ivar_after_subclass) << IDecl << Sub;
++  IDecl->resetIvarList();
++  getASTContext().ResetObjCLayout(IDecl);
++}
++
+ void SemaObjC::CheckImplementationIvars(ObjCImplementationDecl *ImpDecl,
+                                         ObjCIvarDecl **ivars, unsigned numIvars,
+                                         SourceLocation RBrace) {
+@@ -2175,7 +2187,12 @@
+     return;
+ 
+   assert(ivars && "missing @implementation ivars");
+-  if (getLangOpts().ObjCRuntime.isNonFragile()) {
++  // Old code may repeat in the @implementation the variables of the @interface.
++  bool Repeats = getLangOpts().ObjCRuntime.isFragile() && !IDecl->ivar_empty() &&
++                 IDecl->ivar_begin()->getIdentifier() ==
++                     ivars[0]->getIdentifier();
++  if (getLangOpts().allowsHiddenObjCIvars() && !Repeats) {
++    HiddenIvarsAdded(IDecl, ivars[0]->getLocation());
+     if (ImpDecl->getSuperClass())
+       Diag(ImpDecl->getLocation(), diag::warn_on_superclass_use);
+     for (unsigned i = 0; i < numIvars; i++) {
+@@ -3016,7 +3033,7 @@
+   // of the property in the @implementation.
+   if (const ObjCInterfaceDecl *IDecl = dyn_cast<ObjCInterfaceDecl>(CDecl)) {
+     bool SynthesizeProperties = getLangOpts().ObjCDefaultSynthProperties &&
+-                                getLangOpts().ObjCRuntime.isNonFragile() &&
++                                getLangOpts().allowsHiddenObjCIvars() &&
+                                 !IDecl->isObjCRequiresPropertyDefs();
+     DiagnoseUnimplementedProperties(S, IMPDecl, CDecl, SynthesizeProperties);
+   }
+@@ -4175,7 +4192,7 @@
+       if (IDecl->hasAttr<ObjCClassStubAttr>())
+         Diag(IC->getLocation(), diag::err_implementation_of_class_stub);
+ 
+-      if (getLangOpts().ObjCRuntime.isNonFragile()) {
++      if (getLangOpts().allowsHiddenObjCIvars()) {
+         while (IDecl->getSuperClass()) {
+           DiagnoseDuplicateIvars(IDecl, IDecl->getSuperClass());
+           IDecl = IDecl->getSuperClass();
+@@ -5629,7 +5646,10 @@
+   ObjCContainerDecl *EnclosingContext;
+   if (ObjCImplementationDecl *IMPDecl =
+           dyn_cast<ObjCImplementationDecl>(EnclosingDecl)) {
+-    if (getLangOpts().ObjCRuntime.isFragile()) {
++    if (!getLangOpts().allowsHiddenObjCIvars() ||
++        (getLangOpts().ObjCRuntime.isFragile() &&
++         IMPDecl->getClassInterface() &&
++         IMPDecl->getClassInterface()->isImplicitInterfaceDecl())) {
+       // Case of ivar declared in an implementation. Context is that of its
+       // class.
+       EnclosingContext = IMPDecl->getClassInterface();
+@@ -5638,7 +5658,7 @@
+       EnclosingContext = EnclosingDecl;
+   } else {
+     if (ObjCCategoryDecl *CDecl = dyn_cast<ObjCCategoryDecl>(EnclosingDecl)) {
+-      if (getLangOpts().ObjCRuntime.isFragile() || !CDecl->IsClassExtension()) {
++      if (!getLangOpts().allowsHiddenObjCIvars() || !CDecl->IsClassExtension()) {
+         Diag(Loc, diag::err_misplaced_ivar) << CDecl->IsClassExtension();
+         return nullptr;
+       }
+--- a/clang/lib/Sema/SemaObjC.cpp
++++ b/clang/lib/Sema/SemaObjC.cpp
+@@ -519,6 +519,8 @@
+   ObjCInterfaceDecl *objcClass = objcObjectType->getInterface();
+   ObjCTypeParamList *typeParams = objcClass->getTypeParamList();
+   if (!typeParams) {
++    if (S.getLangOpts().ObjCIgnoreClassTypeArgs)
++      return type;
+     S.Diag(loc, diag::err_objc_type_args_non_parameterized_class)
+         << objcClass->getDeclName() << FixItHint::CreateRemoval(typeArgsRange);
+ 
+--- a/clang/lib/Sema/SemaObjCProperty.cpp
++++ b/clang/lib/Sema/SemaObjCProperty.cpp
+@@ -1297,9 +1297,11 @@
+       ClassImpDecl->addDecl(Ivar);
+       IDecl->makeDeclVisibleInContext(Ivar);
+ 
+-      if (getLangOpts().ObjCRuntime.isFragile())
++      if (!getLangOpts().allowsHiddenObjCIvars())
+         Diag(PropertyDiagLoc, diag::err_missing_property_ivar_decl)
+             << PropertyId;
++      else
++        HiddenIvarsAdded(IDecl, PropertyDiagLoc);
+       // Note! I deliberately want it to fall thru so, we have a
+       // a property implementation and to avoid future warnings.
+     } else if (getLangOpts().ObjCRuntime.isNonFragile() &&
+@@ -1525,7 +1527,7 @@
+     }
+     IC->addPropertyImplementation(PIDecl);
+     if (getLangOpts().ObjCDefaultSynthProperties &&
+-        getLangOpts().ObjCRuntime.isNonFragile() &&
++        getLangOpts().allowsHiddenObjCIvars() &&
+         !IDecl->isObjCRequiresPropertyDefs()) {
+       // Diagnose if an ivar was lazily synthesdized due to a previous
+       // use and if 1) property is @dynamic or 2) property is synthesized
+@@ -1937,7 +1939,7 @@
+ void SemaObjC::DefaultSynthesizeProperties(Scope *S, Decl *D,
+                                            SourceLocation AtEnd) {
+   if (!getLangOpts().ObjCDefaultSynthProperties ||
+-      getLangOpts().ObjCRuntime.isFragile())
++      !getLangOpts().allowsHiddenObjCIvars())
+     return;
+   ObjCImplementationDecl *IC=dyn_cast_or_null<ObjCImplementationDecl>(D);
+   if (!IC)
+@@ -1977,7 +1979,7 @@
+     S.Diag(IMPDecl->getLocation(), diag) << Prop->getDeclName() << Method;
+     S.Diag(Prop->getLocation(), diag::note_property_declare);
+     if (S.LangOpts.ObjCDefaultSynthProperties &&
+-        S.LangOpts.ObjCRuntime.isNonFragile())
++        S.LangOpts.allowsHiddenObjCIvars())
+       if (ObjCInterfaceDecl *ID = dyn_cast<ObjCInterfaceDecl>(CDecl))
+         if (const ObjCInterfaceDecl *RID = ID->isObjCRequiresPropertyDefs())
+           S.Diag(RID->getLocation(), diag::note_suppressed_class_declare);

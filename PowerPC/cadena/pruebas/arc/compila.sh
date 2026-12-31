@@ -1,14 +1,13 @@
 #!/bin/bash
-# ¿Qué admite nuestro clang con ARC y el entorno Objective-C antiguo de 32 bits? Compila cada caso y deja el lote del G5 en $1.
+# ARC en Leopard de 32 bits: compila cada caso, comprueba que lo peligroso se rechaza y deja el lote del G5 en $1.
 set -uo pipefail
-P=$(cd "$(dirname "$0")" && pwd); S=${1:?carpeta de salida}; export G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena}; mkdir -p "$S/casos"
+P=$(cd "$(dirname "$0")" && pwd); S=${1:?carpeta de salida}; export G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}; mkdir -p "$S/casos"
 K=$P/../../ppc-clang++; T=$G5/cadena/bin/powerpc-apple-darwin9
-# El «driver» no deja usar -fobjc-arc por debajo de 10.6 ni el entorno antiguo de 10.5. Con -Xclang y «fragile-10.7» sí genera el código.
-ARC=(-std=c++20 -fobjc-exceptions -Xclang -fobjc-runtime=macosx-fragile-10.7 -Xclang -fobjc-arc -Xclang -fobjc-arc-exceptions -Xclang -fobjc-subscripting-legacy-runtime)
-echo "-fobjc-arc a secas: $("$K" -fobjc-arc -c -x objective-c++ /dev/null -o /dev/null 2>&1 | head -1)"
-caso() { local n=$1 c=$2; printf '#include "%s/cabecera.h"\n#include <vector>\n%s\n' "$P" "$c" > "$S/casos/$n.mm"
-  if "$K" -O2 "${ARC[@]}" -Werror=objc-property-implementation -c "$S/casos/$n.mm" -o "$S/casos/$n.o" 2> "$S/casos/$n.err"; then echo "BIEN  $n"
-  else echo "NO    $n: $(grep -m1 'error:' "$S/casos/$n.err" | sed 's/.*error: //')"; fi; }
+D=$G5/cadena/flyweb; mal=0
+ARC=(-std=c++20 -fobjc-exceptions -fobjc-arc -fobjc-fragile-hidden-ivars -fobjc-ignore-class-type-args -fblocks -Werror=objc-property-implementation -include "$D/leopard-objc.h")
+caso() { local n=$1 c=$2; printf '#include <vector>\n%s\n' "$c" > "$S/casos/$n.mm"
+  if "$K" -O2 "${ARC[@]}" -c "$S/casos/$n.mm" -o "$S/casos/$n.o" 2> "$S/casos/$n.err"; then echo "BIEN  $n"
+  else mal=1; echo "NO    $n: $(grep -m1 'error:' "$S/casos/$n.err" | sed 's/.*error: //')"; fi; }
 I='@interface C:NSObject'; M='@implementation C'
 caso 'locales y retorno' 'id f(){ NSMutableArray*a=[[NSMutableArray alloc] init]; [a addObject:@"x"]; return a; }'
 caso '@autoreleasepool' 'void f(){ @autoreleasepool { NSLog(@"x"); } }'
@@ -35,12 +34,27 @@ caso 'NSError**' 'BOOL g(NSError*__autoreleasing*e); id f(){ NSError*e=nil; g(&e
 caso 'objc_direct' '__attribute__((objc_direct_members)) @interface C:NSObject -(int)n; @end @implementation C -(int)n{return 1;} @end int f(C*c){return [c n];}'
 caso '@available' 'int f(){ if(@available(macOS 10.13,*)) return 1; return 0; }'
 caso 'NSArray<NSString*>*' 'NSArray<NSString*>*g(){return nil;}'
-echo; echo "Funciones que piden esos casos y que no están en Leopard:"
-for l in libobjc.A libSystem.B; do "$T-nm" -arch ppc7400 -g "$G5/sdk/MacOSX10.5.sdk/usr/lib/$l.dylib" 2>/dev/null || "$T-nm" -arch ppc -g "$G5/sdk/MacOSX10.5.sdk/usr/lib/$l.dylib"; done | awk '{print $NF}' | sort -u > "$S/leopard.txt"
-for o in "$S"/casos/*.o; do "$T-nm" -u "$o"; done | awk '{print $NF}' | grep -E '^_(objc_|_NSConc|_isPl)' | sort -u | grep -vxFf "$S/leopard.txt" | tr '\n' ' '; echo
+caso 'elemento con su tipo' 'int f(NSArray<NSArray<NSString*>*>*a, NSDictionary<NSString*,NSString*>*d){ return a[0][1].length + d[@"k"].length + a.lastObject.count; }'
+caso 'clase con parámetros que el SDK no tiene' 'NSHashTable<NSString*>*g(){return nil;}'
+# Lo que tiene que dar error: variables ocultas cuando ya se ha usado una hija, y todo ello sin la opción.
+no() { local n=$1 e=$2 c=$3; shift 3; printf '#import <Foundation/Foundation.h>\n%s\n' "$c" > "$S/casos/no.mm"
+  if "$K" -O2 "${ARC[@]}" "$@" -c "$S/casos/no.mm" -o "$S/casos/no.o" 2> "$S/casos/no.err"; then mal=1; echo "FALLO se admite: $n"; elif grep -q "$e" "$S/casos/no.err"; then echo "BIEN  se rechaza: $n"; else mal=1; echo "FALLO otro error: $n"; head -3 "$S/casos/no.err"; fi; }
+U="$I{ int a; } @end @interface H:C{ @public int h; } @end int f(H*x){ return x->h; }"
+no 'variable en @implementation, con una hija ya usada' 'after its subclass' "$U $M { int o; } @end"
+no 'variable en una extensión, con una hija ya usada' 'after its subclass' "$U @interface C(){ int o; } @end $M @end"
+no 'propiedad automática, con una hija ya usada' 'after its subclass' "$I @property(nonatomic,strong) id p; @end @interface H:C{ @public int h; } @end int f(H*x){ return x->h; } $M @end"
+no 'variable oculta sin la opción' 'inconsistent number' "$I @end $M { int o; } @end" -fno-objc-fragile-hidden-ivars
+no 'propiedad automática sin la opción' 'property' "$I @property(nonatomic,strong) id p; @end $M @end" -fno-objc-fragile-hidden-ivars
+no 'NSHashTable<NSString*> sin la opción' 'parameterized' 'NSHashTable<NSString*>*g(){return nil;}' -fno-objc-ignore-class-type-args
 printf '_main\n' > "$S/exporta.txt"; mkdir -p "$S/lote"
-for O in O0 O2; do
-  "$K" -$O "${ARC[@]}" -ffile-prefix-map="$G5"=. -c "$P/arc.mm" -o "$S/arc-$O.o" && "$K" -$O -fobjc-exceptions -ffile-prefix-map="$G5"=. -c "$P/sondeo.mm" -o "$S/sondeo-$O.o" &&
-  "$T-g++" -mmacosx-version-min=10.5 -o "$S/lote/arc-$O" "$S/arc-$O.o" "$S/sondeo-$O.o" -nodefaultrpaths -static-libstdc++ -static-libgcc "-Wl,-exported_symbols_list,$S/exporta.txt" -framework Foundation -lobjc && "$T-strip" -S "$S/lote/arc-$O"
-done
-if LC_ALL=C grep -a -r -l "$HOME" "$S/lote"; then echo "FALLO: esos programas llevan rutas de esta máquina"; exit 1; fi
+SOLO=(-nodefaultrpaths -static-libstdc++ -static-libgcc "-Wl,-exported_symbols_list,$S/exporta.txt" -framework Foundation -lobjc)
+for O in O0 O2; do for f in arc oculta hilos; do
+  "$K" -$O "${ARC[@]}" -ffile-prefix-map="$G5"=. -ffile-prefix-map="$P"=arc -c "$P/$f.mm" -o "$S/$f-$O.o" &&
+  "$T-g++" -mmacosx-version-min=10.5 -o "$S/lote/$f-$O" "$S/$f-$O.o" "$D/revisa-clases.o" "$D/libarc.a" "${SOLO[@]}" && "$T-strip" -S "$S/lote/$f-$O" && python3 -I "$D/revisa-clases.py" "$S/lote/$f-$O" || mal=1
+done; done
+# Una hija que no ve la variable que esconde su madre: el guion lo para al enlazar; sin él, la memoria se pisa.
+for f in madre hija; do "$K" -O2 "${ARC[@]}" -c "$P/$f.mm" -o "$S/$f.o" || mal=1; done
+"$T-g++" -mmacosx-version-min=10.5 -o "$S/lote/pisa-sin-revisar" "$S"/{madre,hija}.o "$D/libarc.a" "${SOLO[@]}"; "$T-g++" -mmacosx-version-min=10.5 -o "$S/lote/pisa-revisado" "$S"/{madre,hija}.o "$D/revisa-clases.o" "$D/libarc.a" "${SOLO[@]}"
+"$T-strip" -S "$S"/lote/pisa-*; if python3 -I "$D/revisa-clases.py" "$S/lote/pisa-revisado"; then mal=1; echo "FALLO revisa-clases no lo ve"; else echo "BIEN  revisa-clases para el enlace"; fi
+if LC_ALL=C grep -a -r -l "$HOME" "$S/lote"; then echo "FALLO: esos programas llevan rutas de esta máquina"; mal=1; fi
+exit $mal

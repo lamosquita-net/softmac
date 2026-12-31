@@ -6,9 +6,11 @@ Rust 1.100.1 con LLVM 22.1.8, que funciona en la MacPro7,1 y produce código par
 **Resultado (31-12-2026): R1 se da por buena.** En el G5, 100 pasadas de 100 iguales a Intel, byte a byte, con el C++ de GCC y con el de clang; ninguna
 queja de `malloc`; el error de Rust a propósito cierra el proceso; los programas solo dependen de `libSystem` y no llevan rutas de la 7,1.
 Salida en [`resultados/r1-g5.txt`](resultados/r1-g5.txt).
+Repetida el mismo día con la cadena definitiva, sin el parche de `cxx` y con los casos nuevos de `bool`: otra vez 100 de 100 con los dos compiladores
+([`definitiva-g5.txt`](../cadena/resultados/definitiva-g5.txt)).
 
 ## Cómo se hace
-Hace falta la cadena de [`PowerPC/cadena`](../cadena/README.md) (`G5`; si no se dice, `~/proyectos/softmac/temp/g5-cadena-desde-cero-3`).
+Hace falta la cadena de [`PowerPC/cadena`](../cadena/README.md) (`G5`; si no se dice, `~/proyectos/softmac/temp/g5-cadena-definitiva`).
 
 ```bash
 ./montar.sh
@@ -30,20 +32,15 @@ Además trae las fuentes del compilador, y `x.py` las enlaza encima de las nuest
 |---|---|
 | `parches/rust-0001-sin-macports.patch` | El original enlaza con GCC y otras bibliotecas de MacPorts. Aquí el enlace lo hace siempre nuestro `g++`, con un único desenrollador, el de GCC, estático |
 | `parches/rust-0002-un-solo-decimal-en-fpr.patch` | **Fallo del original.** `struct { double a; }` va en un registro de decimales; Rust lo buscaba en los enteros. Leía basura sin avisar |
-| `parches/cxx-0001-bool-de-4-bytes.patch` | El `bool` de C++ ocupa 4 bytes en este PowerPC y el de Rust, 1. Abajo |
+| `parches/cxx-0001-bool-de-4-bytes.patch` | **En desuso.** Era para el `bool` de C++ de 4 bytes. Abajo |
 | `capa/leopard.cc` | Las tres funciones que a Leopard le faltan en esta prueba: `dirfd`, `posix_memalign` y `pthread_setname_np`. Otra pieza puede pedir más: se ve al enlazar |
 
-## El `bool`, importante para la 3.x
-- **Por valor**, en un argumento o un resultado, viaja en un registro: funciona.
-- **Dentro de una estructura compartida o de `Result<bool>`**, el parche usa en C++ `rust::bool_de_1_byte`, que se comporta como un `bool`.
-- **`&mut bool`, `Vec<bool>`, `&[bool]`**: no compilan para el G5, a propósito. Hay que cambiar el puente.
-- **Fuera de `cxx`** (`extern "C"` a mano, o cabeceras de `cbindgen` y `bindgen`) nadie avisa: hay que mirarlo.
+## El `bool`
+Con la [cadena definitiva](../cadena/README.md) el `bool` de C++ ocupa 1 byte, como el de Rust. R1 se compila con el `cxx` de crates.io, **sin tocar**, y cubre
+además lo que antes era imposible: `&mut bool`, `Vec<bool>`, `&[bool]` y estructuras con `bool` en `extern "C"` a mano, por puntero y por valor.
+Los puentes de Chromium no hay que cambiarlos.
 
-En las carpetas revisadas de Chromium 156, 31 puentes usan `bool` y 12 lo llevan en memoria: 9 en estructuras, que el parche resuelve, y 3 con
-`&mut bool`, que hay que cambiar. Uno de esos tres es de pruebas; los otros son `child_process_security_policy_impl.rs` y `xml_ffi.rs`.
-
-La otra salida sería que todo FlyWeb usara `bool` de 1 byte. GCC tiene `-mone-byte-bool`; clang no, y habría que recompilar `libstdc++`.
-Quitaría de raíz esta clase de fallos, también los del código generado de V8, pero cambia la forma de hablar con el sistema. **Lo decide ARQUITECTURA.**
+`parches/cxx-0001-bool-de-4-bytes.patch` ya no se usa. Se queda hasta que `d8` pase con el `bool` de 1 byte (paso 3 del plan); después sobra.
 
 ## Otras cosas que conviene saber
 - **Uniones con un solo decimal** (`union { double d; }`) por valor: GCC las pasa en registros enteros y clang en uno de decimales. **No coinciden

@@ -3,35 +3,38 @@
 Compila **y enlaza** en la MacPro7,1 (macOS 15, x86_64) para `powerpc-apple-darwin9` (Leopard 10.5, 32 bits). No instala nada en
 el sistema. El plan está en [`FlyWeb/docs/g5-plan.md`](../../FlyWeb/docs/g5-plan.md).
 
-**Estado (30-12-2026).** La cadena está completa y `montar.sh` la rehace desde cero (comprobado en una
-carpeta vacía, solo con las descargas y el SDK puestos). En el G5 (Leopard 10.5.9):
+**Estado (31-12-2026): cadena definitiva**, con `bool` de 1 byte y ARC. `montar.sh` la ha hecho dos veces, la segunda desde una carpeta vacía con las
+descargas y el SDK puestos: los programas de prueba salen iguales salvo los 16 bytes del identificador (UUID) que pone el enlazador.
+En el G5 (Leopard 10.5.9), con los programas de la primera ([`definitiva-g5.txt`](resultados/definitiva-g5.txt)), sin ninguna queja de `malloc`:
 
 | Prueba | GCC 15 | clang 23 |
 |---|---|---|
-| 0. C, Objective-C y 117 MB con 900.000 llamadas ([`lote1-g5.txt`](resultados/lote1-g5.txt)) | — | Bien |
 | 1. C++20: excepciones, hilos, variables por hilo, atómicos de 64 bits | Bien | Bien |
 | 2. Ventana Cocoa con el entorno Objective-C antiguo, mezclada con C++20 | Bien | Bien |
 | 3. 117 MB con saltos y excepciones de punta a punta | Bien | Bien |
+| 4. Direcciones con `-mcpu=970` | Bien | — |
+| `bool` de 1 byte: estructuras, punteros, métodos virtuales, `iostream`, CoreGraphics y dyld, entre los dos compiladores | Bien | Bien |
+| ARC: 25 casos, variables ocultas, bloques, `__weak` con muchos hilos ([detalle](pruebas/arc/README.md)) | — | Bien |
+| R1: Rust unido a C++, con el `cxx` sin parche ([detalle](../rust/README.md)) | 100 de 100 | 100 de 100 |
 
-Los programas ejecutados en el G5 son los que produce el guion definitivo.
-Salida completa de las pruebas 1 a 3: [`lote6-g5.txt`](resultados/lote6-g5.txt), sin quejas de `malloc`. Como control, la prueba 1 con la
-biblioteca sin arreglar falla ([`control-g5.txt`](resultados/control-g5.txt)). La ventana la comprueba el propio programa (visible y con sus
-colores en su sitio); no hay captura.
+La ventana la comprueba el propio programa (visible y con sus colores en su sitio); no hay captura. Las pruebas de la cadena anterior siguen en
+`resultados/`: [`lote1`](resultados/lote1-g5.txt) (C y Objective-C), [`lote6`](resultados/lote6-g5.txt), [`lote8`](resultados/lote8-g5.txt) y
+[`control`](resultados/control-g5.txt) (la prueba 1 con la biblioteca sin arreglar, que falla).
 
 | Pieza | Origen y versión | Licencia | Estado en la 7,1 |
 |---|---|---|---|
 | Enlazador, ensamblador, `ar`, `lipo`, `otool` | `iains/darwin-xtools` 0.7.0r1 (`7e5dec82`): ld64-236.3 y cctools-855 | APSL 2.0 y otras; solo herramienta | Compila; ppc y ppc64 |
-| clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) + 3 nuestros (`parches/`) | Apache 2.0 con excepción | Compila, 12 min; solo ppc |
-| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila, con tres retoques (`parches/gcc-retoques.py`); ppc y ppc64 (ppc64 sin probar en el G5) |
-| SDK 10.5 | Xcode 3.1.4 del G5, lo copia codeG5. **Nunca al repositorio** | Apple | Copiado, 11.976 entradas; se apartan sus dos enlaces absolutos |
+| clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) + 4 nuestros (`parches/`) | Apache 2.0 con excepción | Compila, 12 min; solo ppc |
+| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila, con cuatro retoques (`parches/gcc-retoques.py`); ppc y ppc64 (ppc64 sin probar en el G5) |
+| SDK 10.5 | Xcode 3.1.4 del G5, lo copia codeG5. **Nunca al repositorio** | Apple | Copiado, 11.976 entradas; se apartan sus dos enlaces absolutos y se retocan 12 cabeceras (abajo) |
 | GMP 6.2.1, MPFR 4.1.0, MPC 1.2.1 | gcc.gnu.org, con el sha512 de `contrib/prerequisites.sha512` | LGPL 3 (GMP también GPL 2); solo para compilar GCC | Compiladas dentro de GCC |
 
 La rama que GitHub muestra por defecto en darwin-xtools (2.2.4) no es la buena: la 0.7.0r1, de julio de 2026, es la que cubre 10.5–10.8.
 
 ## Uso
-- `./montar.sh` lo hace todo en `$G5` (por defecto `~/proyectos/softmac/temp/g5-cadena`); `./montar.sh xtools llvm` repite pasos sueltos.
+- `./montar.sh` lo hace todo en `$G5` (por defecto `~/proyectos/softmac/temp/g5-cadena-definitiva`); `./montar.sh xtools llvm` repite pasos sueltos.
   Las descargas van con versión y suma fijas. El SDK hay que dejarlo antes en `$G5/sdk/MacOSX10.5.sdk`.
-- Desde cero, con 24 procesos y `nice 19`: 31 min (clang 12, GCC con sus bibliotecas 17). Descargas, 0,4 GB; todo, 9,7 GB; lo instalado, 0,7 GB.
+- Desde cero, con 24 procesos y `nice 19`: 32 min (clang 12, GCC con sus bibliotecas 17). Descargas, 0,4 GB; todo, 9,7 GB; lo instalado, 0,7 GB.
 - `ppc-clang` y `ppc-clang++` compilan (`-c`). Para enlazar, siempre el `g++` de la cadena, aunque el código sea de clang:
 
 ```
@@ -40,7 +43,9 @@ powerpc-apple-darwin9-g++ -mmacosx-version-min=10.5 -o a a.o -nodefaultrpaths -s
 powerpc-apple-darwin9-strip -S a
 ```
 
-- `pruebas/compilar.sh carpeta` deja las pruebas y el guion que las ejecuta en el G5.
+- `pruebas/lote-definitiva.sh carpeta` compila todas las pruebas (también las de ARC y Rust), las comprueba en la 7,1 y deja el lote del G5 con
+  sus sumas. `pruebas/compilar.sh`, `pruebas/bool/compilar.sh` y `pruebas/arc/compila.sh` hacen cada parte.
+- `ppc-clang` y nuestro GCC ya ponen lo del `bool`: **no hace falta ninguna opción**.
 
 **Cómo enlazar C++.** CoreFoundation carga en 10.5 la `libstdc++` vieja de Apple, y dyld mezclaría sus símbolos con los de GCC 15. Por eso
 los programas llevan `libstdc++` y `libgcc` dentro y solo exportan `main`. `libatomic` hay que darla por su ruta (`libatomic.a`): con
@@ -100,17 +105,43 @@ contrasta con el `.s`):
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - Las herramientas de PowerPC no pueden ir en el PATH sin prefijo: tapan `ar` y `ranlib` del Mac y rompen GCC.
 
+## El `bool` de 1 byte
+En el PowerPC de 32 bits de Apple el `bool` de C++ ocupa 4 bytes; en las demás máquinas de Chromium y en Rust, 1. **Nuestros dos compiladores lo hacen
+de 1 byte de fábrica**, y `libstdc++` va compilada así. `-mno-one-byte-bool` devuelve el de 4, en los dos.
+
+- **No se pueden mezclar sin enterarse.** Un objeto con el `bool` de 4 pide un símbolo que nadie define, y el enlace falla con
+  `___MEZCLA_bool_de_4_bytes_con_bool_de_1_byte`. Probado con piezas de GCC y de clang, sueltas, dentro de una biblioteca y juntadas con `ld -r`
+  (para esto último se cambia nuestro enlazador). Los de 1 byte llevan la marca `l_flyweb_bool_1`, que se ve con `nm -a`.
+- **Lo que la marca no ve:** objetos hechos con otra cadena (la nuestra anterior, por ejemplo) y ensamblador. Todo hay que compilarlo con esta.
+- **El sistema sigue usando 4 bytes.** Por valor no importa, viaja en un registro. En memoria solo hay que tocar unas cabeceras, y lo hace
+  `parches/sdk-bool.py` en nuestra copia del SDK: en 8 de ellas esos campos pasan a ser `int`. De las 8, FlyWeb 116 usa una, `mach-o/dyld_images.h`
+  (Crashpad y las medidas de memoria). Fuera se quedan `curses.h`, `menu.h` y cuatro del núcleo; de estas, FlyWeb solo usa
+  `IOEthernetController.h`, y solo por sus constantes.
+
 ## Objective-C con ARC
-Compila y corre en el G5 con dos opciones y una biblioteca pequeña. Lo que clang no admite son las variables declaradas fuera de
-`@interface`. Detalle y propuesta en [`pruebas/arc/`](pruebas/arc/README.md).
+Funciona con ficheros escritos como los de Chromium, con variables y propiedades fuera de `@interface`. Opciones, biblioteca y límites, en
+[`pruebas/arc/`](pruebas/arc/README.md).
 
 ## G4, G5 y 64 bits
-- GCC y clang marcan los binarios como `ppc7400`, así que en principio sirven en G4 y G5. No se ha probado en un G4.
+- **La cadena vale para los dos.** GCC y clang marcan los binarios como `ppc7400`, y `pruebas/mira-g4.sh` ha desensamblado las bibliotecas y todos
+  los programas de prueba: ninguna instrucción de 64 bits, del 970 ni raíz cuadrada, que son las que un G4 no tiene. **No se ha ejecutado en un G4.**
+- Para el G4 falta: probarlo en uno; compilar V8 sin `V8_PPC_970`; y no usar en FlyWeb ninguna opción de la línea siguiente.
 - Atan el resultado al G5: `G5_CPU=ppc970` en los envoltorios, `-mcpu=970` y `-mcpu=G5` en GCC, y cualquier ensamblador con
-  instrucciones del 970 o de 64 bits.
+  instrucciones del 970 o de 64 bits. `mira-g4.sh programa` lo dice.
 - ppc64: enlazador, ensamblador y GCC (multilib) lo admiten. El clang de cmstuberg lo rechaza a propósito y `dsymutil` no lo lee.
 
+## Huella de lo compilado
+SHA-256 de los objetos de cada biblioteca, sacados con `ar x` y puestos en fila por orden de nombre (`cat $(ls | sort)`). Coinciden en las dos construcciones:
+
+| Biblioteca | SHA-256 |
+|---|---|
+| `libstdc++.a` (ppc, 191 objetos) | `b6770588d81657ffc5272286b9f5085b6a58da3328adb4de62d6ae208b1a7792` |
+| `libarc.a` | `7124d15002568079cb1a9393be50213be89637b519363e5c6cec2eb6632440bf` |
+
+El fichero `.a` y los compiladores sí cambian de una vez a otra (fechas y rutas). Lote ejecutado en el G5: MD5 `76cc338d515ef6b30d2a6eb99231decd`.
+
 ## Para el bloque 2 (V8)
+- Esta cadena: `G5=~/proyectos/softmac/temp/g5-cadena-definitiva`. El `bool` ya es de 1 byte sin pedirlo. `V8_PPC_970`, solo para el G5.
 - Descargados y comprobados, sin usar: `powerpc-ports` (`ff1d2c3b`) y Node 24.22.3.
 - Un fichero que incluye toda la biblioteca estándar (`-std=c++20 -O2`): GCC 8,1 s y 467 MB; clang 7,5 s y 275 MB.
 - Enlazar 245 MB (133 de código y 2,9 millones de puentes) lleva unos 15-23 s; con la separación de origen, 1,6 GB de memoria.

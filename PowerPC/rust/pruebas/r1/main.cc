@@ -22,6 +22,9 @@ std::unique_ptr<Saco> saco() { return std::make_unique<Saco>(); }
 rust::String falla(bool si) { if (si) throw std::runtime_error("fallo de C++"); return "vale"; }
 Banderas banderas_cpp(const Banderas &x, bool v) { Banderas y = x; if (v) { y.a = !x.a; y.b = !x.b; y.c = !x.c; } y.n = x.n * 2; y.m = x.m + 5; return y; }
 bool es_par_cpp(int32_t n) { if (n < 0) throw std::runtime_error("negativo en C++"); return n % 2 == 0; }
+bool gira_cpp(bool &x) { x = !x; return x; }
+uint32_t bits_cpp(const rust::Vec<bool> &v, rust::Slice<const bool> t) { uint32_t n = 1; for (bool b : v) n = n * 2 + b; for (bool b : t) n = n * 3 + b; return n; }
+void llena_cpp(rust::Vec<bool> &v, uint32_t n) { for (int i = 0; i < 12; i++) v.push_back(n >> i & 1); }
 static std::atomic<int> vivos{0};
 struct Propia { std::vector<uint32_t> v; Propia() { vivos++; } ~Propia() { v.clear(); vivos--; } };
 static thread_local Propia propia;
@@ -54,6 +57,11 @@ extern "C" double c_muchos(double a, L1 b, uint8_t c, F1 d, N1 e, E f, F2 g, K h
   double v[] = {a, b.a[0], (double)c, d.a[0], e.x.a[0], (double)f.a, g.a[0], g.a[1], h.a, i.a, (double)j, k.a[0], (double)l}, s = 0; for (double x : v) s = s * 5 + x;
   return s + r_muchos(a, b, c, d, e, f, g, h, i, j, k, l); }
 
+struct Mano { bool a; uint16_t n; bool b, c; uint32_t d; bool e; };
+extern "C" Mano r_mano(Mano *, Mano, bool *, bool);
+extern "C" uint32_t t_mano() { return sizeof(Mano) * 100 + alignof(Mano); }
+extern "C" Mano c_mano(Mano *p, Mano v, bool *q, bool s) { v.c = !v.c; Mano r = r_mano(p, v, q, s); p->b = *q; *q = r.a != s; r.d += p->a; return r; }
+
 static std::string pasada(uint32_t vueltas) {
   std::string s;
   auto pon = [&](const char *t, const std::string &v) { s += t; s += ": "; s += v; s += "\n"; };
@@ -73,7 +81,10 @@ static std::string pasada(uint32_t vueltas) {
     r1::Banderas x; x.a = i & 1; x.n = 0x01020304u * i; x.b = i & 2; x.c = i & 4; x.m = 0xabc; x = r1::banderas(x, i & 8); bool q = r1::cambia(x);
     snprintf(b, sizeof b, "%d%d%d%d,%x,%x ", x.a ? 1 : 0, x.b ? 1 : 0, x.c ? 1 : 0, q ? 1 : 0, (unsigned)x.n, x.m); t1 += b; }
   for (int n : {4, 5, -6}) try { t1 += r1::es_par(n) ? "par " : "impar "; } catch (const rust::Error &e) { t1 += e.what(); }
-  pon("bool", t1);
+  for (int i = 0; i < 2; i++) { bool x = i; bool y = r1::gira(x); t1 += x ? "si" : "no"; t1 += y ? "/si " : "/no "; }
+  rust::Vec<bool> lb; bool tb[] = {true, false, false, true, true}; for (int i = 0; i < 9; i++) lb.push_back(i % 4 == 1);
+  lb = r1::listas(std::move(lb), rust::Slice<const bool>(tb, 5)); r1::niega(rust::Slice<bool>(tb, 5)); for (bool x : lb) t1 += x ? '1' : '0'; t1 += ' '; for (bool x : tb) t1 += x ? '1' : '0';
+  pon("bool", t1); pon("bool a mano", std::string(r1::a_mano()));
   pon("hilos de Rust", std::string(r1::hilos(vueltas)));
   uint32_t t = 0;
   for (uint32_t v = 0; v < vueltas; v++) { std::thread h[8]; uint32_t r[8]; for (int i = 0; i < 8; i++) h[i] = std::thread([&r, i, v] { r[i] = r1::trabajo_en_hilo_de_cpp(v + i) ^ r1::hilo_cpp(v + i); }); for (int i = 0; i < 8; i++) { h[i].join(); t = t * 33 + r[i]; } }

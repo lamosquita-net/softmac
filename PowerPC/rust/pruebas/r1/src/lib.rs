@@ -7,12 +7,16 @@ use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 mod ffi {
     #[derive(Clone)]
     struct Ficha { nombre: String, edad: u16, saldo: i64, peso: f64, notas: Vec<u32> }
-    /// `bool` en memoria: en C++ para el G5 ocupa 4 bytes y en Rust 1 (parches/cxx-0001-bool-de-4-bytes.patch).
+    /// `bool` en memoria: 1 byte en los dos idiomas, también en el G5 (cadena con «bool» de 1 byte).
     struct Banderas { a: bool, n: u32, b: bool, c: bool, m: u16 }
     extern "Rust" {
         fn banderas(x: Banderas, da_vuelta: bool) -> Banderas;
         fn es_par(n: i32) -> Result<bool>;
         fn cambia(f: &mut Banderas) -> bool;
+        fn gira(x: &mut bool) -> bool;
+        fn listas(v: Vec<bool>, t: &[bool]) -> Vec<bool>;
+        fn niega(t: &mut [bool]);
+        fn a_mano() -> String;
         type Contador;
         fn contador(desde: u64) -> Box<Contador>;
         fn suma(self: &mut Contador, n: u32) -> u64;
@@ -38,6 +42,9 @@ mod ffi {
         fn falla(si: bool) -> Result<String>;
         fn banderas_cpp(x: &Banderas, da_vuelta: bool) -> Banderas;
         fn es_par_cpp(n: i32) -> Result<bool>;
+        fn gira_cpp(x: &mut bool) -> bool;
+        fn bits_cpp(v: &Vec<bool>, t: &[bool]) -> u32;
+        fn llena_cpp(v: &mut Vec<bool>, n: u32);
         fn hilo_cpp(n: u32) -> u32;
         fn vivos_cpp() -> i32;
         fn doble_ficha(f: &Ficha) -> Ficha;
@@ -85,6 +92,19 @@ fn banderas(x: ffi::Banderas, v: bool) -> ffi::Banderas {
     ffi::Banderas { a: y.a ^ v, n: y.n + r.join(",").bytes().map(u32::from).sum::<u32>(), b: y.b, c: !y.c, m: y.m + 1 }
 }
 fn es_par(n: i32) -> Result<bool, String> { if n < 0 { Err(format!("{n} es negativo")) } else { Ok(n % 2 == 0) } }
+// Lo que con «bool» de 4 bytes no podía existir: referencias, listas y trozos.
+fn gira(x: &mut bool) -> bool { let a = *x; let b = ffi::gira_cpp(x); *x = !*x; a & b }
+fn listas(mut v: Vec<bool>, t: &[bool]) -> Vec<bool> { let n = ffi::bits_cpp(&v, t); v.extend_from_slice(t); ffi::llena_cpp(&mut v, n); v.push(n % 2 == 1); v }
+fn niega(t: &mut [bool]) { for b in t { *b = !*b } }
+// Y a mano, sin cxx ni nadie que avise: una estructura con «bool» por puntero y por valor, y un «bool *».
+#[repr(C)] #[derive(Clone, Copy, Debug)] pub struct Mano { a: bool, n: u16, b: bool, c: bool, d: u32, e: bool }
+unsafe extern "C" { fn c_mano(p: *mut Mano, v: Mano, q: *mut bool, s: bool) -> Mano; fn t_mano() -> u32; }
+#[unsafe(no_mangle)] pub extern "C" fn r_mano(p: &mut Mano, v: Mano, q: &mut bool, s: bool) -> Mano { p.a = !v.a; p.e = *q; *q = !s; Mano { b: !v.b, c: v.e, n: v.n + 1, ..v } }
+fn a_mano() -> String {
+    let mut s = format!("{} ", unsafe { t_mano() } as usize == size_of::<Mano>() * 100 + align_of::<Mano>());
+    for i in 0..8u32 { let v = Mano { a: i & 1 != 0, n: 7, b: i & 2 != 0, c: i & 4 != 0, d: i << 20, e: i & 1 == 0 }; let mut p = v; let mut q = i & 2 == 0; let r = unsafe { c_mano(&mut p, v, &mut q, i & 4 == 0) }; s += &format!("{p:?}{r:?}{q};"); }
+    s.replace("true", "1").replace("false", "0").replace("Mano", "")
+}
 fn cambia(f: &mut ffi::Banderas) -> bool { f.b = !f.b; f.n ^= 0xffff; f.a && f.b }
 
 // Hilos con variables propias, en los dos idiomas y con destructor.

@@ -1,0 +1,276 @@
+Cadena definitiva en el G5, 31-12-2026. Lote 76cc338d515ef6b30d2a6eb99231decd. Dos cierres a propósito: pisa-revisado y r1 «panico» (dos veces).
+
+Thu Dec 31 12:46:46 CET 2026
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+Darwin Power-Mac-G5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+== bool-gcc
+salida=0
+RESULTADO: BIEN
+== bool-clang
+salida=0
+RESULTADO: BIEN
+== arc-O0
+salida=0
+revisa-clases: 4 clases nuestras, bien
+dato: objetos sin liberar tras 20 @throw: 20
+RESULTADO: BIEN
+== oculta-O0
+salida=0
+revisa-clases: 4 clases nuestras, bien
+RESULTADO: BIEN
+== arc-O2
+salida=0
+revisa-clases: 4 clases nuestras, bien
+dato: objetos sin liberar tras 20 @throw: 20
+RESULTADO: BIEN
+== oculta-O2
+salida=0
+revisa-clases: 4 clases nuestras, bien
+RESULTADO: BIEN
+== hilos-O0
+salida=0
+dato: 6229200 creados, 1791560 lecturas con objeto, 440 con nil
+dato: 5344850 creados, 2213917 lecturas con objeto, 8483 con nil
+RESULTADO: BIEN
+== hilos-O2
+salida=0
+dato: 16741600 creados, 8166624 lecturas con objeto, 85826 con nil
+dato: 16511750 creados, 6953119 lecturas con objeto, 17881 con nil
+RESULTADO: BIEN
+== pisa-sin-revisar
+salida=1
+la madre lee 99 (debe 7)
+== pisa-revisado
+todo.sh: line 5:  2815 Abort trap              "$@" > "$V/$n.txt" 2>&1
+salida=134
+revisa-clases: Hija (empieza en 8, ocupa 12) pisa a Madre (ocupa 12)
+== base
+== 1-cpp20-clang
+RESULTADO 1-cpp20: BIEN (0 fallos)
+salida=0
+== 1-cpp20-gcc
+RESULTADO 1-cpp20: BIEN (0 fallos)
+salida=0
+== 2-cocoa-clang.app/Contents/MacOS/2-cocoa
+RESULTADO 2-cocoa: BIEN (0 fallos)
+salida=0
+== 2-cocoa-gcc.app/Contents/MacOS/2-cocoa
+RESULTADO 2-cocoa: BIEN (0 fallos)
+salida=0
+== 3-grande-clang
+RESULTADO 3-grande: BIEN (0 fallos)
+salida=0
+== 3-grande-gcc
+RESULTADO 3-grande: BIEN (0 fallos)
+salida=0
+== 4-direcciones-gcc
+RESULTADO: BIEN
+salida=0
+quejas de malloc: 0
+== r1
+Thu Dec 31 12:55:15 CET 2026
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+== r1-gcc
+d29025755db00472e6d4c412ae39eb67
+vueltas iguales a Intel: 100 de 100
+quejas de malloc: 0
+dato: 4574 señales, 5339 vueltas de AltiVec
+r1/lote.sh: line 4:  3072 Abort trap              "./$p" panico > "$p.panico" 2>&1
+error a proposito: salida=134 (debe 134)
+0
+antes
+
+index out of bounds: the len is 3 but the index is 7
+== r1-clang
+93666040ee063df9b738749bc636654f
+vueltas iguales a Intel: 100 de 100
+quejas de malloc: 0
+dato: 4293 señales, 4829 vueltas de AltiVec
+r1/lote.sh: line 4:  3283 Abort trap              "./$p" panico > "$p.panico" 2>&1
+error a proposito: salida=134 (debe 134)
+0
+antes
+
+index out of bounds: the len is 3 but the index is 7
+quejas de malloc en todo: 0
+Thu Dec 31 13:02:31 CET 2026
+
+######## bool-gcc
+BIEN  sizeof(bool): 1 (debe 1)
+BIEN  medidas: 13 (debe 13)
+BIEN    GCC y clang: 1 (debe 1)
+BIEN    GCC y clang: 28 (debe 28)
+BIEN    GCC y clang: 16 (debe 16)
+BIEN    GCC y clang: 24 (debe 24)
+BIEN    GCC y clang: 20 (debe 20)
+BIEN    GCC y clang: 8 (debe 8)
+BIEN    GCC y clang: 2 (debe 2)
+BIEN    GCC y clang: 76 (debe 76)
+BIEN    GCC y clang: 2 (debe 2)
+BIEN    GCC y clang: 8 (debe 8)
+BIEN    GCC y clang: 3 (debe 3)
+BIEN    GCC y clang: 1 (debe 1)
+BIEN    GCC y clang: 4 (debe 4)
+BIEN  de_gcc -> de_clang: 1 (debe 1)
+BIEN    por valor: 3 (debe 3)
+BIEN    por valor, falsos: 0 (debe 0)
+BIEN    biblioteca: 1 (debe 1)
+BIEN    virtual: 6 (debe 6)
+BIEN    punteros: 5 (debe 5)
+BIEN    varargs: 21 (debe 21)
+BIEN  de_clang -> de_gcc: 1 (debe 1)
+BIEN    por valor: 3 (debe 3)
+BIEN    por valor, falsos: 0 (debe 0)
+BIEN    biblioteca: 1 (debe 1)
+BIEN    virtual: 6 (debe 6)
+BIEN    punteros: 5 (debe 5)
+BIEN    varargs: 21 (debe 21)
+BIEN  de_gcc -> de_gcc: 1 (debe 1)
+BIEN    por valor: 3 (debe 3)
+BIEN    por valor, falsos: 0 (debe 0)
+BIEN    biblioteca: 1 (debe 1)
+BIEN    virtual: 6 (debe 6)
+BIEN    punteros: 5 (debe 5)
+BIEN    varargs: 21 (debe 21)
+BIEN  de_clang -> de_clang: 1 (debe 1)
+BIEN    por valor: 3 (debe 3)
+BIEN    por valor, falsos: 0 (debe 0)
+BIEN    biblioteca: 1 (debe 1)
+BIEN    virtual: 6 (debe 6)
+BIEN    punteros: 5 (debe 5)
+BIEN    varargs: 21 (debe 21)
+BIEN  iostream escribe: 1 (debe 1)
+BIEN  iostream lee: 1 (debe 1)
+BIEN  CFBooleanGetValue: 2 (debe 2)
+BIEN  sizeof(dyld_all_image_infos): 20 (debe 20)
+BIEN  sizeof(CGEventTapInformation): 44 (debe 44)
+BIEN  CoreGraphics devuelve bool: 3 (debe 3)
+BIEN    y falso: 0 (debe 0)
+BIEN  CoreGraphics recibe bool: 2 (debe 2)
+RESULTADO: BIEN
+salida=0
+
+######## bool-clang
+BIEN  sizeof(bool): 1 (debe 1)
+BIEN  medidas: 13 (debe 13)
+BIEN    GCC y clang: 1 (debe 1)
+BIEN    GCC y clang: 28 (debe 28)
+BIEN    GCC y clang: 16 (debe 16)
+BIEN    GCC y clang: 24 (debe 24)
+BIEN    GCC y clang: 20 (debe 20)
+BIEN    GCC y clang: 8 (debe 8)
+BIEN    GCC y clang: 2 (debe 2)
+BIEN    GCC y clang: 76 (debe 76)
+BIEN    GCC y clang: 2 (debe 2)
+BIEN    GCC y clang: 8 (debe 8)
+BIEN    GCC y clang: 3 (debe 3)
+BIEN    GCC y clang: 1 (debe 1)
+BIEN    GCC y clang: 4 (debe 4)
+BIEN  de_gcc -> de_clang: 1 (debe 1)
+BIEN    por valor: 3 (debe 3)
+BIEN    por valor, falsos: 0 (debe 0)
+BIEN    biblioteca: 1 (debe 1)
+BIEN    virtual: 6 (debe 6)
+BIEN    punteros: 5 (debe 5)
+BIEN    varargs: 21 (debe 21)
+BIEN  de_clang -> de_gcc: 1 (debe 1)
+BIEN    por valor: 3 (debe 3)
+BIEN    por valor, falsos: 0 (debe 0)
+BIEN    biblioteca: 1 (debe 1)
+BIEN    virtual: 6 (debe 6)
+BIEN    punteros: 5 (debe 5)
+BIEN    varargs: 21 (debe 21)
+BIEN  de_gcc -> de_gcc: 1 (debe 1)
+BIEN    por valor: 3 (debe 3)
+BIEN    por valor, falsos: 0 (debe 0)
+BIEN    biblioteca: 1 (debe 1)
+BIEN    virtual: 6 (debe 6)
+BIEN    punteros: 5 (debe 5)
+BIEN    varargs: 21 (debe 21)
+BIEN  de_clang -> de_clang: 1 (debe 1)
+BIEN    por valor: 3 (debe 3)
+BIEN    por valor, falsos: 0 (debe 0)
+BIEN    biblioteca: 1 (debe 1)
+BIEN    virtual: 6 (debe 6)
+BIEN    punteros: 5 (debe 5)
+BIEN    varargs: 21 (debe 21)
+BIEN  iostream escribe: 1 (debe 1)
+BIEN  iostream lee: 1 (debe 1)
+BIEN  CFBooleanGetValue: 2 (debe 2)
+BIEN  sizeof(dyld_all_image_infos): 20 (debe 20)
+BIEN  sizeof(CGEventTapInformation): 44 (debe 44)
+BIEN  CoreGraphics devuelve bool: 3 (debe 3)
+BIEN    y falso: 0 (debe 0)
+BIEN  CoreGraphics recibe bool: 2 (debe 2)
+RESULTADO: BIEN
+salida=0
+
+######## arc-O2
+revisa-clases: 4 clases nuestras, bien
+BIEN  valores: 78 (debe 78)
+BIEN  locales liberados: 0 (debe 0)
+BIEN  dentro de la caja: 54 (debe 54)
+BIEN  al cambiar: 53 (debe 53)
+BIEN  ivars liberadas (.cxx_destruct): 0 (debe 0)
+BIEN  debil viva: 9 (debe 9)
+BIEN  debil a nil: 1 (debe 1)
+BIEN  structs de C++: 1 (debe 1)
+BIEN  structs liberados: 0 (debe 0)
+BIEN  @try: 2020 (debe 2020)
+dato: objetos sin liberar tras 20 @throw: 20
+BIEN  try de C++: 2040 (debe 2040)
+BIEN  liberados tras throw de C++: 0 (debe 0)
+BIEN  puentes con CF: 123456 (debe 123456)
+BIEN  200.000 vueltas: 0 (debe 0)
+RESULTADO: BIEN
+salida=0
+
+######## oculta-O2
+revisa-clases: 4 clases nuestras, bien
+BIEN  variables ocultas: 335 (debe 335)
+BIEN  sin solapes: 0 (debe 0)
+BIEN  declaradas, vistas antes: 43 (debe 43)
+BIEN  a medias: 100 (debe 100)
+BIEN  hija y propiedad weak: 1051 (debe 1051)
+BIEN  la madre sigue igual: 335 (debe 335)
+BIEN  vivos: 8 (debe 8)
+BIEN  liberadas (.cxx_destruct): 0 (debe 0)
+BIEN  bloque con __block: 1113 (debe 1113)
+BIEN  bloques en un NSArray: 100 (debe 100)
+BIEN  los bloques retienen: 6 (debe 6)
+BIEN  un bloque es un NSObject: 1 (debe 1)
+BIEN  en std::function: 7 (debe 7)
+BIEN  weak dentro de un bloque: 9 (debe 9)
+BIEN  bloques liberados: 0 (debe 0)
+BIEN  diccionario: 9 (debe 9)
+BIEN  sin clave: 1 (debe 1)
+BIEN  lista: 1 (debe 1)
+BIEN  literales anidados: 2 (debe 2)
+RESULTADO: BIEN
+salida=0
+
+######## hilos-O2
+== objetos nuestros
+BIEN  objetos muertos leidos: 0 (debe 0)
+BIEN  sin liberar: 0 (debe 0)
+BIEN  debiles sin poner a nil: 0 (debe 0)
+dato: 16741600 creados, 8166624 lecturas con objeto, 85826 con nil
+== objetos de CoreFoundation
+BIEN  objetos muertos leidos: 0 (debe 0)
+BIEN  sin liberar: 0 (debe 0)
+BIEN  debiles sin poner a nil: 0 (debe 0)
+dato: 16511750 creados, 6953119 lecturas con objeto, 17881 con nil
+RESULTADO: BIEN
+salida=0
+
+######## pisa-sin-revisar
+la madre lee 99 (debe 7)
+salida=1
+
+######## pisa-revisado
+revisa-clases: Hija (empieza en 8, ocupa 12) pisa a Madre (ocupa 12)
+salida=134

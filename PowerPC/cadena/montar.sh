@@ -4,7 +4,7 @@
 # Variables: G5 (carpeta de trabajo), G5_ARCH (ppc; ppc64 queda preparado donde no cuesta), JOBS (24 como máximo).
 set -euo pipefail
 AQUI=$(cd "$(dirname "$0")" && pwd)
-G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena}
+G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}
 G5_ARCH=${G5_ARCH:-ppc}
 JOBS=${JOBS:-24}
 CADENA=$G5/cadena; SDK=$G5/sdk/MacOSX10.5.sdk
@@ -59,6 +59,10 @@ paso_xtools() { # ld64, as, ar, lipo, otool… para ppc y ppc64
   # («bl PPC branch out of range»). Cada 24 MB caben 1 millón de puentes por grupo. Solo cambia PowerPC (primera aparición).
   local bi=$G5/fuentes/darwin-xtools-7e5dec82/ld64/src/ld/passes/branch_island.cpp
   perl -0pi -e 's/(maxDistanceBetweenIslands\(const.*?)30\*1024\*1024/${1}24*1024*1024/s unless /24\*1024\*1024/' "$bi"
+  # La marca de «bool» de 4 bytes (__DATA,__fw_bool) no se descarta nunca: «ld -r» le quita el atributo no_dead_strip.
+  local rf=$G5/fuentes/darwin-xtools-7e5dec82/ld64/src/ld/parsers/macho_relocatable_file.cpp
+  perl -pi -e 's/\(this->_machOSection->flags\(\) & S_ATTR_NO_DEAD_STRIP\)/((this->_machOSection->flags() & S_ATTR_NO_DEAD_STRIP) || strncmp(this->_machOSection->sectname(), "__fw_bool", 16) == 0)/ unless /__fw_bool/' "$rf"
+  grep -q __fw_bool "$rf" || { echo "no entra el cambio de ld para la marca de bool"; return 1; }
   $LENTO cmake -G Ninja -S "$G5/fuentes/darwin-xtools-7e5dec82" -B "$G5/obra/xtools" \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$CADENA/xtools" \
     -DCMAKE_CXX_FLAGS="-std=gnu++98 -U__STRICT_ANSI__" -DXTOOLS_HOST_IS_64B=YES -DPACKAGE_VERSION=flyweb-g5
@@ -82,6 +86,8 @@ paso_sdk() { # codeG5 deja el tar del SDK en $G5/sdk; aquí solo se abre. No sal
   for e in Library/Frameworks usr/local/lib; do
     if [ -L "$SDK/$e" ]; then mv "$SDK/$e" "$SDK/$e.enlace-apartado"; mkdir "$SDK/$e"; fi
   done
+  python3 -I "$AQUI/parches/sdk-bool.py" "$SDK"   # las cabeceras con «bool» en memoria, con 4 bytes
+  python3 -I "$AQUI/parches/sdk-parametros.py" "$SDK"   # NSArray<…>, NSDictionary<…>, NSSet<…>, solo para clang
 }
 abre_sdk() {
   local t; t=$(ls "$G5"/sdk/*10.5*.tar* 2>/dev/null | head -1)
@@ -126,6 +132,17 @@ paso_gcc() { # C, C++, Objective-C y Objective-C++; ppc por defecto y ppc64 como
   $LENTO make install
 }
 
-if [ $# -eq 0 ]; then set -- bajar abrir xtools sdk llvm alias prerrequisitos gcc; fi
+paso_arc() { # biblioteca de ARC y de bloques para Leopard (libarc.a), la comprobación de arranque y la cabecera de los literales
+  local d=$CADENA/flyweb o=$G5/obra/arc b=$G5/fuentes/llvm-$LLVM/compiler-rt/lib/BlocksRuntime k=$AQUI/ppc-clang f; mkdir -p "$d" "$o"
+  export G5; local OP=(-O2 -Wall -ffile-prefix-map="$G5"=. -ffile-prefix-map="$AQUI"=cadena)
+  : > "$o/config.h"
+  for f in runtime data; do "$k" "${OP[@]}" -w -I"$o" -DHAVE_AVAILABILITY_MACROS_H -DHAVE_TARGET_CONDITIONALS_H -DHAVE_LIBKERN_OSATOMIC_H \
+    -DHAVE_OSATOMIC_COMPARE_AND_SWAP_INT -DHAVE_OSATOMIC_COMPARE_AND_SWAP_LONG -c "$b/$f.c" -o "$o/bloques-$f.o"; done
+  "$k" "${OP[@]}" -c "$AQUI/arc/arc.m" -o "$o/arc.o"; "$k" "${OP[@]}" -c "$AQUI/arc/revisa-clases.c" -o "$d/revisa-clases.o"
+  rm -f "$d/libarc.a"; "$CADENA/bin/powerpc-apple-darwin9-ar" rc "$d/libarc.a" "$o"/{arc,bloques-runtime,bloques-data}.o; "$CADENA/bin/powerpc-apple-darwin9-ranlib" "$d/libarc.a"
+  cp "$AQUI/arc/leopard-objc.h" "$AQUI/arc/revisa-clases.py" "$b/Block.h" "$d/"
+}
+
+if [ $# -eq 0 ]; then set -- bajar abrir xtools sdk llvm alias prerrequisitos gcc arc; fi
 for paso; do echo "== $paso $(date '+%H:%M:%S')"; set +e; ( set -e; "paso_$paso" ); r=$?; set -e  # con «||» bash ignoraría set -e dentro del paso
   [ $r = 0 ] || { echo "FALLA el paso $paso"; exit 1; }; done
