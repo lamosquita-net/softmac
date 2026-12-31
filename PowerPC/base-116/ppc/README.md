@@ -47,8 +47,18 @@ Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/`
 |---|---|---|---|
 | Capa de Leopard (`prueba`) | 11 bloques de 11, 41 pasadas | 0 | |
 | C++ junto al del sistema (`prueba-cxx`) | Sí (`g5b3f-1`) | 0 | |
-| BoringSSL (`crypto` y `ssl`) | | | Todo. `g5b3c-2` se cayó al arrancar (enlace) y `g5b3f-2`, antes de la primera prueba (faltaba un método de `NSBundle`). Corregido; por repetir en `g5b3g-2`. Con el método añadido por fuera, `ASN1Test`, `Ed25519Test` y `DigestTest` dieron 49 de 49 |
+| BoringSSL `ssl` (`g5b3f-2`, con un método de `NSBundle` añadido por fuera) | 339 de 339 | 0 | |
+| BoringSSL `crypto` (igual) | 1.312 de 1.316 | 4: uno real y tres de las pruebas, abajo. Corregidos; por repetir en `g5b3h-2` | 36 solo de Intel |
 | `base_unittests`, `mojo_unittests`, `net_unittests` | | | Todo |
+
+**Los cuatro fallos de `crypto`:**
+
+- `CBSTest.ASN1Int64`: **real.** `CBS_get_asn1_int64` leía los enteros al revés, y `CBB_add_asn1_int64` escribía mal los negativos (esto no llegó a verse en la prueba).
+  Fuera de BoringSSL, en red solo lo usa la firma ciega de QUIC, y con un número positivo, que no pasaba por ahí.
+- `SipHash.Basic` y `SipHash.Vectors`: la función está bien. La prueba copiaba la clave a dos números con `memcpy`. Corregida la prueba.
+- `CompilerTest.IntegerRepresentation`: exige little-endian. En big-endian comprueba ahora el orden contrario.
+
+Después se repasó por texto el resto de `crypto` y `ssl` (`memcpy`, punteros convertidos y uniones): no apareció ninguno más.
 
 ## Pruebas que se saltan a propósito
 
@@ -57,6 +67,7 @@ No cuentan como aprobadas ni como fallos. La lista es la de nuestros cambios; la
 | Prueba | Por qué |
 |---|---|
 | `mojo_unittests`: `pickle_unittest.cc` y `struct_traits_unittest.cc`, variante de Blink | Arrastran Skia, WebRTC y `media/`. Vuelven con el bloque 5 |
+| `crypto`: las 36 de ensamblador de Intel (`ABI` en el nombre) | Comparadas por nombre con Intel; ese ensamblador no existe aquí |
 | `base`: `ThermalStateObserverMac`, las 2 | Leopard no avisa del calor |
 | `base`: `AllocatorInterceptionTest.ShimNewMallocZones` | Aquí no se interviene `malloc` |
 | `base`: `FlatMap.IncompleteType` | El `vector` de libstdc++ pide ahí el tipo completo |
@@ -75,7 +86,7 @@ Compilado el 31-12-2026 en una salida aparte del árbol con los parches (`out/In
 
 ## Orden de los bytes
 
-- **BoringSSL** solo admite oficialmente little-endian. Diez ficheros cambiados: **`boringssl_crypto_tests` tiene que pasar entero en el G5 antes de abrir una página segura.**
+- **BoringSSL** solo admite oficialmente little-endian. Doce ficheros de código y dos de pruebas cambiados: **`boringssl_crypto_tests` tiene que pasar entero en el G5 antes de abrir una página segura.**
 - **Perfetto** trae una guarda contra big-endian que no salta: le faltan unos paréntesis y la condición sale siempre falsa. Compilaba en silencio y escribía mal los números.
 - **QUIC** llama «orden del equipo» a little-endian. Ahora la conversión es explícita.
 - **Lista de certificados revocados:** leía dos longitudes tal cual.
