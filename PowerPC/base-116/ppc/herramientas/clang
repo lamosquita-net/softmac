@@ -63,7 +63,7 @@ else:
     prog = os.path.join(ENVOLTORIOS, "ppc-clang++" if cxx else "ppc-clang")
     m = ["-isystem", LEOPARD + "/include", "-isystem", COMPAT, "-isystem", FLYWEB, "-iframework", MARCOS + "ApplicationServices.framework/Frameworks",
          "-iframework", MARCOS + "CoreServices.framework/Frameworks",
-         "-DFLYWEB_LEOPARD", "-D_DARWIN_USE_64_BIT_INODE=1", "-D__STDC_LIMIT_MACROS", "-D__STDC_CONSTANT_MACROS", "-D__STDC_FORMAT_MACROS"]
+         "-DFLYWEB_LEOPARD", "-D_GLIBCXX_ASSERTIONS", "-D_DARWIN_USE_64_BIT_INODE=1", "-D__STDC_LIMIT_MACROS", "-D__STDC_CONSTANT_MACROS", "-D__STDC_FORMAT_MACROS"]
     fuente = next((x for x in a if x.endswith((".c", ".cc", ".cpp", ".cxx", ".m", ".mm"))), "")
     if fuente: m += ["-fblocks", "-include", LEOPARD + "/previo.h"]
     if cxx: m += ["-faligned-allocation", "-Wno-missing-template-arg-list-after-template-kw"]

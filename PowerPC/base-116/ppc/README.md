@@ -32,7 +32,8 @@ Los parches de orden de bytes y unos pocos de `base/` (errores que clang 23 sí 
 - **Descriptores entre procesos (`fileport`, `fileport.c`):** Mojo manda ficheros abiertos dentro de mensajes de Mach, y eso es de 10.6. Aquí un hilo del proceso que envía
   guarda el descriptor y lo entrega por un socket Unix cuando se lo piden. **Diferencia: si quien envía termina antes de que se lo pidan, el descriptor se pierde.** Probado
   en la 7,1 (Intel, con los comprobadores de memoria y de hilos), dentro de un proceso y entre padre e hijo. **En el G5 falló la primera vez** (31-12-2026): la prueba cambiaba
-  el puerto de arranque y `confstr`, en 10.5, lo necesita para dar la carpeta temporal. Corregida la prueba, sin repetir aún allí. En `base`, `mojo`, `net`, `ipc`, `content`, Crashpad y
+  el puerto de arranque y `confstr`, en 10.5, lo necesita para dar la carpeta temporal. Corregida la prueba; después
+  falló su recuento de puertos, también de la prueba. `prueba` va ahora en siete bloques independientes. En `base`, `mojo`, `net`, `ipc`, `content`, Crashpad y
   `brave` nadie cambia ese puerto.
 - **Se queda sin función, porque 10.5 no la tiene:** aviso de calor, perfilador por muestreo, guardas de descriptores UDP y exclusión de copias de seguridad por atributo.
 
@@ -67,8 +68,8 @@ La primera pasada de `content_shell` se parará ahí hasta que codeG5 lo ejecute
 
 - **`build_config.h` tomaba el G5 por PowerPC de 64 bits**, porque su rama de ppc64 acepta también `__PPC__`. Habría compilado con tamaños equivocados. Ahora la de 32 va delante.
 - **clang 23 se cae con `-O2`** en `str_format/float_conversion.cc` y `quic_framer.cc` («Invalid global physical register»). Es un fallo de la pasada
-  `PPCReduceCRLogicals`, localizado por G5-CADENA. El envoltorio la desactiva en todo lo que compila clang (`-mllvm -ppc-reduce-cr-logicals=false`). Los binarios
-  del 31-12-2026 son anteriores a ese cambio: llevan esos dos ficheros con `-O1` y la pasada activa en el resto.
+  `PPCReduceCRLogicals`, localizado por G5-CADENA. El envoltorio la desactiva en todo lo que compila clang (`-mllvm -ppc-reduce-cr-logicals=false`). G5-CADENA no descarta
+  que alguna vez dé código malo sin avisar: lo compilado antes (`out/G5`, lotes `g5b3-*` y `g5b3b-*`) no sirve para dar nada por bueno. Lo bueno es `out/G5b`.
 - **`torque` corre en la 7,1 en 64 bits.** Sin `-m32` escribe la disposición de memoria de una V8 de 64 bits, sin avisar. GN solo lo ponía para la prueba propia de V8.
 - **`/usr/bin/python3` mete el SDK de Xcode en el entorno**, y GCC lo usa. El envoltorio limpia esas variables.
 
@@ -89,8 +90,10 @@ Valen para las pruebas del bloque 3. **Hay que decidirlas antes de abrir webs de
 |---|---|---|
 | PartitionAlloc como `malloc` (`use_partition_alloc_as_malloc`, `use_allocator_shim`) | Separa la memoria y dificulta aprovechar un fallo | Sin estudiar para 32 bits y Leopard |
 | BackupRefPtr (`enable_backup_ref_ptr_support`) | Protege los punteros `raw_ptr` a memoria ya liberada | Depende de lo anterior |
-| Límites comprobados en la biblioteca de C++ (`_LIBCPP_ENABLE_ASSERTIONS`) | Para el programa si se sale de un `vector` | `-D_GLIBCXX_ASSERTIONS`: probado con un `vector` de juguete en los dos compiladores. Obliga a compilar todo de nuevo |
 | `_FORTIFY_SOURCE=2` | Comprueba tamaños en `memcpy`, `strcpy`… | GN la quita en `ppc`. Falta ver si las cabeceras de 10.5 la admiten |
+
+**Límites de `vector` comprobados: sí los lleva lo que compila clang**, con `-D_GLIBCXX_ASSERTIONS` (en Intel, `_LIBCPP_ENABLE_ASSERTIONS`). V8 va con GCC y no los lleva:
+falta decidirlo y medir lo que cuesta.
 
 **`-ftrivial-auto-var-init` en V8 no es una diferencia:** `v8/gni/v8.gni` la quita en toda compilación que no sea de depuración, también en Intel. `base` sí la lleva en los dos.
 El envoltorio ya no la descarta: si algún día llega, GCC 15.3 la admite.

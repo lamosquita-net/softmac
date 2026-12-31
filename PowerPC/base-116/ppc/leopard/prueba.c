@@ -1,13 +1,16 @@
-// Prueba de la capa: kevent64, puertos y dispatch. Termina con 0 y «bien» si todo va.
+// Prueba de la capa. Cada bloque va en un proceso aparte, con un minuto de plazo: si uno falla, los demás siguen.
+// Termina con 0 y «TODO bien» si todo va. «prueba <bloque>» ejecuta uno solo.
 #include <dispatch/dispatch.h>
 #include <mach/mach.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/event.h>
 #include <sys/time.h>
 #include <sys/wait.h>
+#include <spawn.h>
 #include <unistd.h>
 #define SI(x) do { if (!(x)) { printf("MAL linea %d: %s\n", __LINE__, #x); fflush(stdout); exit(1); } } while (0)
 
@@ -15,7 +18,7 @@ static mach_port_t puerto(void) {
   mach_port_options_t o;
   mach_port_t n;
   memset(&o, 0, sizeof o);
-  o.flags = MPO_INSERT_SEND_RIGHT;
+  o.flags = MPO_INSERT_SEND_RIGHT | MPO_QLIMIT;
   o.mpl.mpl_qlimit = 1;
   SI(!mach_port_construct(mach_task_self(), &o, 0, &n));
   return n;
@@ -52,7 +55,7 @@ static mach_msg_type_number_t nombres(void) {
   return n;
 }
 // Un descriptor pasa a este mismo proceso y a un hijo; al soltar el puerto no queda nada abierto.
-static void descriptores(void) {
+static void vuelta(int cuenta) {
   int t[2], v, estado; char c = 0; mach_port_t p;
   // En 10.5 confstr pregunta por el puerto de arranque, que aquí se cambia. Pedida antes, la carpeta queda guardada y
   // el hijo la hereda.
@@ -78,17 +81,21 @@ static void descriptores(void) {
   for (int i = 0; i < 50; i++) SI(read(t[0], &c, 1) == 1 && c == 'b');
   close(t[1]); SI(!mach_port_deallocate(mach_task_self(), p));
   SI(read(t[0], &c, 1) == 0);  // Fin de fichero: la copia del hilo se ha cerrado.
-  close(t[0]); usleep(100000); SI(nombres() < antes);
-  puts("bien descriptores");
+  close(t[0]); usleep(100000); if (cuenta) SI(nombres() < antes);
+}
+static void descriptores(void) {
+  vuelta(0);  // La primera crea puertos que se quedan, como el de respuesta del hilo que atiende
+  vuelta(1);
 }
 
-int main(void) {
-  descriptores();
+static void puertos(void) {
   // Un puerto con hueco para un mensaje: segundo envío, se descarta
-  mach_port_t p = puerto(), q = puerto();
+  mach_port_t p = puerto();
   SI(!mira(p)); manda(p); manda(p); SI(mira(p)); SI(mira(p)); SI(saca(p)); SI(!saca(p)); SI(!mira(p));
-  printf("puertos: bien\n");
+}
 
+static void eventos(void) {
+  mach_port_t p = puerto(), q = puerto();
   // kevent64: puerto que no se vacía, puerto que sí, tubo y reloj
   int k = kqueue(), t[2];
   struct kevent64_s e[4], o[4];
@@ -123,10 +130,12 @@ int main(void) {
   SI(kevent64(k, 0, 0, o, 4, 0, 0) == 1 && o[0].filter == EVFILT_TIMER);
   gettimeofday(&b, 0);
   long us = (b.tv_sec - a.tv_sec) * 1000000 + (b.tv_usec - a.tv_usec);
-  printf("kevent64: bien (reloj de 50 ms: %ld us)\n", us);
+  printf("reloj de 50 ms: %ld us\n", us);
   SI(us >= 45000 && us < 500000);
   flyweb_kevent64_forget(k); close(k);
+}
 
+static void colas(void) {
   // Colas en orden, síncronas, y soltarlas con trabajo pendiente
   for (int v = 0; v < 200; v++) {
     __block int n = 0, orden = 1;
@@ -141,8 +150,10 @@ int main(void) {
     SI(dispatch_semaphore_wait(s, dispatch_time(DISPATCH_TIME_NOW, 1000000)));
     dispatch_release(s);
   }
-  printf("colas: bien\n");
+}
 
+static void fuentes_puerto(void) {
+  mach_port_t p = puerto();
   // Fuente de puerto: avisa, cancela y no vuelve a llamar después de cancelada
   for (int v = 0; v < 200; v++) {
     __block int veces = 0, cancelada = 0, tarde = 0;
@@ -161,8 +172,9 @@ int main(void) {
     saca(p);
     dispatch_release(c); dispatch_release(s); dispatch_release(fin);
   }
-  printf("fuentes de puerto: bien\n");
+}
 
+static void fuentes_proceso(void) {
   // Fin de un proceso, vivo y ya terminado
   for (int v = 0; v < 2; v++) {
     pid_t h = fork();
@@ -175,9 +187,31 @@ int main(void) {
     SI(!dispatch_semaphore_wait(s, dispatch_time(DISPATCH_TIME_NOW, 5000000000ll)));
     dispatch_release(f); waitpid(h, 0, 0);
   }
-  printf("fuentes de proceso: bien\n");
+}
+
+static void hilos(void) {
   char nombre[8]; uint64_t id = 0;
   pthread_setname_np("x"); pthread_getname_np(pthread_self(), nombre, 8); SI(!pthread_threadid_np(0, &id) && id);
-  printf("TODO bien\n");
-  return 0;
+}
+
+extern char **environ;
+int main(int n, char **v) {
+  static const struct { const char *nombre; void (*f)(void); } b[] = {{"puertos", puertos}, {"kevent64", eventos}, {"colas", colas},
+    {"fuentes_puerto", fuentes_puerto}, {"fuentes_proceso", fuentes_proceso}, {"hilos", hilos}, {"descriptores", descriptores}};
+  int mal = 0, visto = 0;
+  for (unsigned i = 0; i < sizeof b / sizeof *b; i++) {
+    if (n > 1) {
+      if (!strcmp(v[1], b[i].nombre)) { visto = 1; alarm(60); b[i].f(); }
+      continue;
+    }
+    char *a[] = {v[0], (char *)b[i].nombre, 0}; pid_t h; int e = -1;
+    if (!posix_spawn(&h, v[0], 0, 0, a, environ)) waitpid(h, &e, 0);
+    if (e) mal++;
+    if (e && e != -1 && WIFSIGNALED(e)) printf("%s: MAL, señal %d%s\n", b[i].nombre, WTERMSIG(e), WTERMSIG(e) == SIGALRM ? " (un minuto sin acabar)" : "");
+    else printf("%s: %s\n", b[i].nombre, e ? "MAL" : "bien");
+    fflush(stdout);
+  }
+  if (n > 1) return !visto;
+  printf(mal ? "%d bloques MAL\n" : "TODO bien\n", mal);
+  return !!mal;
 }
