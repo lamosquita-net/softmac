@@ -3,7 +3,7 @@
 # Se llama ppc-clang o ppc-clang++. CPU: G5_CPU=ppc7400 (por defecto, sirve en G4 y G5) o ppc970 (ata el binario al G5).
 # Biblioteca de C++: estática y sin exportar símbolos, para no chocar con la libstdc++ de Apple que carga CoreFoundation.
 A=$(cd "$(dirname "$(readlink "$0" || echo "$0")")" && pwd)
-G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena}; C=$G5/cadena; SDK=$G5/sdk/MacOSX10.5.sdk; T=powerpc-apple-darwin9
+G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}; C=$G5/cadena; SDK=$G5/sdk/MacOSX10.5.sdk; T=powerpc-apple-darwin9
 V=$("$C/bin/$T-gcc" -dumpversion); L=$C/lib/gcc/$T/$V; I=$C/$T/include/c++/$V
 # Leopard de 32 bits solo tiene el entorno Objective-C antiguo; este clang usaría el moderno si no se le dice.
 b=(-arch "${G5_CPU:-ppc7400}" -mmacosx-version-min=10.5 -isysroot "$SDK" -fobjc-runtime=macosx-fragile-10.5)

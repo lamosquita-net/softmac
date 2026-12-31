@@ -74,3 +74,21 @@ cambia("gcc/gcse.cc","const_calls_too",[(
 
 	      if (! RTL_CONST_OR_PURE_CALL_P (insn)
 """,1)])
+
+# 4. «bool» de 1 byte en 32 bits, como en las demás máquinas de Chromium; -mno-one-byte-bool devuelve el de 4 bytes de Leopard.
+#    Cada objeto lleva su marca: uno de 4 bytes pide un símbolo que nadie define y el enlace falla. Clang hace lo mismo.
+cambia("gcc/config/darwin.opt","Init(1)\nSet sizeof(bool)",[
+("Target RejectNegative Var(darwin_one_byte_bool)\nSet sizeof(bool)","Target Var(darwin_one_byte_bool) Init(1)\nSet sizeof(bool)",1)])
+cambia("gcc/config/rs6000/rs6000.cc","l_flyweb_bool_1",[(
+'  fprintf (asm_out_file, "\\t.machine %s\\n", mapping[i].name);\n}\n\n#endif /* TARGET_MACHO */',
+'''  fprintf (asm_out_file, "\\t.machine %s\\n", mapping[i].name);
+
+  if (!TARGET_64BIT)
+    fputs (darwin_one_byte_bool
+	   ? "\\t.set l_flyweb_bool_1, 1\\n"
+	   : "\\t.section __DATA,__fw_bool,regular,no_dead_strip\\n"
+	     "\\t.long ___MEZCLA_bool_de_4_bytes_con_bool_de_1_byte\\n\\t.text\\n",
+	   asm_out_file);
+}
+
+#endif /* TARGET_MACHO */''',1)])

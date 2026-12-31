@@ -2,25 +2,17 @@
 # Compila R1 en la 7,1: para el G5 (con el C++ de GCC y con el de clang) y para Intel, de referencia. Deja el lote del G5 en $1.
 set -euo pipefail
 P=$(cd "$(dirname "$0")" && pwd); S=${1:?carpeta de salida}; T=$HOME/proyectos/softmac/temp
-export G5=${G5:-$T/g5-cadena-desde-cero-3}; R=${G5RUST:-$T/g5-rust}; J=${JOBS:-8}; W=$R/obra/r1; mkdir -p "$S" "$W" "$R/herramientas"
+export G5=${G5:-$T/g5-cadena-definitiva}; R=${G5RUST:-$T/g5-rust}; J=${JOBS:-8}; W=$R/obra/r1-bool1; mkdir -p "$S" "$W" "$R/herramientas"
 C=$G5/cadena; TT=powerpc-apple-darwin9; CAD=$P/../../../cadena
 export CARGO_HOME=$R/cargo RUSTC=$R/obra/rust/x86_64-apple-darwin/stage1/bin/rustc PATH=$R/obra/rust/x86_64-apple-darwin/stage0/bin:$PATH
 RUTAS="--remap-path-prefix=$R=. --remap-path-prefix=$W=r1 --remap-path-prefix=$HOME=."     # ni una ruta de esta máquina en los programas
-# cxx y su generador, con el parche de bool. Se bajan con sus sumas de crates.io (Cargo.lock y --locked) y se parchean en una copia.
-X=$R/fuentes/cxx-1.0.202
-if [ ! -d "$X" ]; then
-  mkdir -p "$X.x/cxxbridge-cmd"; cargo fetch --locked --manifest-path "$P/Cargo.toml"
-  cp -R "$(ls -d "$CARGO_HOME"/registry/src/*/cxx-1.0.202)" "$X.x/cxx"
-  curl -fsSL https://static.crates.io/crates/cxxbridge-cmd/cxxbridge-cmd-1.0.202.crate -o "$R/descargas/cxxbridge-cmd-1.0.202.crate"
-  echo "07bae89236c811fd4d08ed3441759ac4ac98d752cbfd3de341315ba16ad20ec3  $R/descargas/cxxbridge-cmd-1.0.202.crate" | shasum -a 256 -c -
-  tar -xzf "$R/descargas/cxxbridge-cmd-1.0.202.crate" --strip-components 1 -C "$X.x/cxxbridge-cmd"
-  ( cd "$X.x"; GIT_CEILING_DIRECTORIES=$R/fuentes git apply --whitespace=nowarn "$P/../../parches/cxx-0001-bool-de-4-bytes.patch" ); mv "$X.x" "$X"
-  RUSTC=$R/obra/rust/x86_64-apple-darwin/stage0/bin/rustc cargo install --path "$X/cxxbridge-cmd" --locked --force --root "$R/herramientas" -j "$J"
-fi
-B=$R/herramientas/bin/cxxbridge; mkdir -p "$W/gen"
+# cxx y su generador, los de crates.io sin tocar: con «bool» de 1 byte en C++ no hace falta parches/cxx-0001 (sigue ahí por si se vuelve a 4).
+H=$R/herramientas/sin-parche
+[ -x "$H/bin/cxxbridge" ] || RUSTC=$R/obra/rust/x86_64-apple-darwin/stage0/bin/rustc cargo install cxxbridge-cmd --version =1.0.202 --locked --root "$H" -j "$J"
+B=$H/bin/cxxbridge; mkdir -p "$W/gen"
 "$B" "$P/src/lib.rs" --header -o "$W/gen/lib.rs.h"; "$B" "$P/src/lib.rs" -o "$W/gen/lib.rs.cc"; "$B" --header -o "$W/gen/cxx.h"
-# El proyecto se compila en una copia, con el cxx parcheado en vez del de crates.io.
-cp -R "$P"/{Cargo.toml,Cargo.lock,src} "$W/"; printf '\n[patch.crates-io]\ncxx = { path = "%s" }\n' "$X/cxx" >> "$W/Cargo.toml"; cd "$W"
+# El proyecto se compila en una copia.
+cp -R "$P"/{Cargo.toml,Cargo.lock,src} "$W/"; cd "$W"
 cp "$P"/{main.cc,puente.h} "$W/"
 echo "== intel"
 CARGO_TARGET_DIR=$W/intel RUSTFLAGS="$RUTAS" cargo build --release --target x86_64-apple-darwin -j "$J"

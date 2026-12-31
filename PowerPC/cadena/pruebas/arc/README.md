@@ -1,49 +1,66 @@
 # Objective-C con ARC en Leopard de 32 bits (31-12-2026)
 
-Pregunta de [`g5-plan.md`](../../../../FlyWeb/docs/g5-plan.md) §6.4: ¿lo compila nuestro clang 23 para 10.5?
+ARC funciona en el G5 con nuestro clang 23 para 10.5, también con variables y propiedades fuera de `@interface`, como las escribe Chromium.
+`compila.sh carpeta` compila los 25 casos de siempre y dos más, comprueba que 6 usos peligrosos se rechazan y deja los programas para el G5.
 
-**Respuesta: a secas, no; pero lo que falta es poco y no es ARC.** Clang ya sabe generar ARC para el entorno antiguo. Saltándose dos
-comprobaciones, un programa con ARC pasa sus 14 comprobaciones en el G5, con `-O0` y con `-O2`
-([`arc-g5.txt`](../../resultados/arc-g5.txt)). El obstáculo de verdad son las variables y propiedades declaradas fuera de `@interface`.
+**En el G5** ([`definitiva-g5.txt`](../../resultados/definitiva-g5.txt)), con `-O0` y con `-O2`, sin quejas de `malloc`:
 
-`compila.sh carpeta` repite todo (con `G5` apuntando a la cadena) y deja el lote para el G5.
-
-## Dónde para
-
-| Qué | Quién lo rechaza | Qué haría falta |
+| Programa | Qué prueba | Resultado |
 |---|---|---|
-| `-fobjc-arc` para 10.5 | `Darwin::CheckObjCARC` (pide 10.6) y `ObjCRuntime::allowsARC` (el entorno antiguo, 10.7) | Cambiar esas dos condiciones y `hasNativeWeak`. Hoy se salta con `-Xclang -fobjc-runtime=macosx-fragile-10.7 -Xclang -fobjc-arc` |
-| Funciones de ARC | No están en Leopard (`objc_retain`, `objc_storeStrong`, `objc_initWeak`…) | Una biblioteca pequeña. `sondeo.mm` es la mínima para esta prueba, **no la definitiva** |
-| **Variables en `@implementation` o en una extensión; `@synthesize` sin variable declarada** | `SemaDeclObjC.cpp` y `SemaObjCProperty.cpp` | Lo más serio: cambio en clang, abajo |
-| `@property` automática | **No da error, solo un aviso, y falla al ejecutarse** | Lo mismo, y `-Werror=objc-property-implementation` siempre |
-| `NSArray<NSString*>` | El SDK 10.5 no declara esas clases con parámetros | Cabeceras retocadas por un guion, o que clang ignore los parámetros. Sin probar |
-| `@YES`, `@[]`, `a[0]` | El `YES` del SDK y los métodos de subíndice | Resuelto para compilar con `cabecera.h` y `-fobjc-subscripting-legacy-runtime`. Los métodos hay que escribirlos |
-| Bloques (`^{ }`) | Compilan; falta `_NSConcreteStackBlock` y compañía | La biblioteca de bloques de compiler-rt. Sin probar |
+| `arc` | Lo básico de ARC, excepciones | Bien |
+| `oculta` | Variables escondidas y sin solapes, con una hija detrás; bloques; literales y subíndices | Bien |
+| `hilos` | Unos hilos sueltan objetos mientras otros los leen por una `__weak`, con objetos propios y de CoreFoundation | Con `-O2`, 33 millones de objetos y 15 millones de lecturas: ninguna a un objeto muerto, ninguno sin liberar |
+| `pisa-sin-revisar` | El peligro de verdad: una hija que no ve la variable de su madre | La madre lee 99 donde guardó 7 |
+| `pisa-revisado` | El mismo, con la comprobación de arranque | Se cierra antes de `main` y dice qué clase es |
 
-Compilan 20 de los 25 casos de `compila.sh`.
+## Cómo se usa
+`montar.sh` deja en `cadena/flyweb` lo necesario. Con `ppc-clang` y `ppc-clang++`:
+
+```
+-fobjc-exceptions -fobjc-arc -fobjc-fragile-hidden-ivars -fobjc-ignore-class-type-args -fblocks
+-Werror=objc-property-implementation -include cadena/flyweb/leopard-objc.h
+```
+
+Al enlazar: `cadena/flyweb/libarc.a -framework Foundation -lobjc`. Después, siempre: `python3 cadena/flyweb/revisa-clases.py programa framework...`
+
+| Pieza | Qué hace |
+|---|---|
+| `-fobjc-arc` | clang ya la admite para 10.5 en PowerPC, sin rodeos |
+| `-fobjc-fragile-hidden-ivars` | Variables en `@implementation` o en una extensión y propiedades automáticas. Las coloca detrás de las declaradas. Apagada de fábrica |
+| `-fobjc-ignore-class-type-args` | `NSHashTable<NSString*>` y otras clases que el SDK 10.5 declara sin parámetros. Apagada de fábrica |
+| `parches/sdk-parametros.py` | `NSArray`, `NSDictionary`, `NSSet` y `NSEnumerator` sí los llevan en nuestra copia del SDK: `lista[0].propiedad` compila |
+| `leopard-objc.h` | `@YES`, `lista[0]`, `diccionario[clave]` |
+| [`arc.m`](../../arc/arc.m) → `libarc.a` | Las funciones de ARC, las referencias `__weak` y los bloques. 215 líneas, más la biblioteca de bloques de compiler-rt |
+| [`revisa-clases.py`](../../arc/revisa-clases.py) | Al enlazar: falla si una clase hija pisa las variables de su madre |
+| [`revisa-clases.c`](../../arc/revisa-clases.c) → `.o` | Lo mismo al arrancar, para las versiones de laboratorio: ve también las madres del sistema. Con `FLYWEB_REVISA_CLASES=1` dice cuántas ha mirado |
 
 ## Las variables fuera de `@interface`
+En el entorno antiguo cada clase lleva fijo el sitio de sus variables, contando las de su madre. Si la madre esconde alguna, una hija compilada en
+otro fichero no la ve y **las dos escriben en la misma memoria**. Hay tres defensas:
 
-En el entorno antiguo, cada clase fija el sitio de sus variables al compilar, contando las de su madre. Si la madre esconde alguna, una hija
-compilada en otro fichero no la ve y **las dos escriben en la misma memoria**. Por eso clang lo prohíbe.
+1. En el mismo fichero, clang da error si la hija ya se había usado («after its subclass … has been used»).
+2. Entre ficheros, `revisa-clases.py` para la compilación.
+3. Al arrancar, `revisa-clases.o` cierra el programa antes de `main`.
 
-Recuento aproximado, con un guion que lee el texto, en `base content ui gpu media net skia sandbox services components printing device mojo`
-(sin pruebas, iOS ni `third_party`; **no incluye `chrome/` ni `brave/`**):
+**Queda por hacer en Chromium:** en las clases que tienen hijas, pasar las variables a `@interface` con un parche. Recuento aproximado en
+`base content ui gpu media net skia sandbox services components printing device mojo` (sin pruebas, iOS, `third_party`, `chrome/` ni `brave/`):
 
-| Base | Clases afectadas | Ficheros `.mm` | De ellas, con clases hijas |
-|---|---|---|---|
-| 116 | 56 de 115 | 45 de 92 | 5 |
-| 156 | 84 de 141 | 69 de 116 | 6 |
+| Base | Clases con variables escondidas | De ellas, con clases hijas |
+|---|---|---|
+| 116 | 56 de 115 | 5 |
+| 156 | 84 de 141 | 6 |
 
-**Propuesta (sin hacer).** Que clang las admita, colocándolas detrás de las declaradas: sin hijas no hay peligro. En las 5 o 6 clases con hijas, pasar
-las variables a `@interface` con un parche. Y una comprobación al arrancar que recorra las clases y pare si una hija empieza antes de donde acaba su
-madre: así un descuido en la base siguiente se ve al momento y no como memoria dañada.
+## Las referencias `__weak`
+Lo delicado: un hilo suelta la última referencia mientras otro lee la débil. La biblioteca cambia `-[NSObject release]` para que, cuando la cuenta
+llega a cero, la vuelva a mirar con la tabla cerrada. Los objetos de CoreFoundation se cuentan aparte y se vigilan en su función `finalize`.
+Está explicado al principio de `arc.m`.
+
+No admiten `__weak`, y el programa se cierra con un mensaje: los bloques y los objetos que no descienden de `NSObject` (`NSProxy`).
+Sin proteger entre hilos: una clase que lleve su propia cuenta de referencias sin llamar a `[super release]`.
 
 ## Lo que hay que saber aunque funcione
-
-- **Un `@throw` de Objective-C no libera los objetos de las funciones que atraviesa**: 20 lanzados, 20 sin liberar (en Intel, 0). El entorno antiguo
-  salta con `setjmp`; por lo mismo, no cabe esperar que se ejecuten los destructores de C++. Un `throw` de C++ sí libera.
+- **Un `@throw` de Objective-C no libera los objetos de las funciones que atraviesa**, ni llama a los destructores de C++. Un `throw` de C++ sí libera.
+  FlyWeb tiene que capturarlo en la frontera con Cocoa.
 - **Lo que devuelve una función vive hasta que se vacía la «autorelease pool»**; los sistemas modernos se lo ahorran. Más memoria en bucles largos.
-- Las referencias `__weak` de `sondeo.mm` funcionan en un hilo y con objetos propios. Las definitivas tienen que aguantar varios hilos y objetos de
-  CoreFoundation: es la parte delicada de la biblioteca.
-- Sin probar: GCC (no tiene ARC), bloques, Cocoa con ventanas, varios hilos.
+- GCC no tiene ARC: estos ficheros van siempre con clang.
+- Sin probar: objetos asociados (`objc_setAssociatedObject` no está en 10.5 y no lo hemos escrito), Cocoa con ventanas **y** ARC a la vez, y un G4.

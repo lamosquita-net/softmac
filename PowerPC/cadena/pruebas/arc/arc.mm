@@ -1,4 +1,4 @@
-// ARC con el entorno Objective-C antiguo de 32 bits. Se compila con ARC; la biblioteca que falta en 10.5 es sondeo.mm.
+// ARC con el entorno Objective-C antiguo de 32 bits. Se compila con ARC; la biblioteca que falta en 10.5 es ../../arc/arc.m.
 #import <Foundation/Foundation.h>
 #include <cstdio>
 #include <stdexcept>

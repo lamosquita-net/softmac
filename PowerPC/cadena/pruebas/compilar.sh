@@ -4,7 +4,7 @@
 # Apple que carga CoreFoundation.
 set -euo pipefail
 P=$(cd "$(dirname "$0")" && pwd); S=${1:?carpeta de salida}
-G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena}; C=$G5/cadena; T=powerpc-apple-darwin9; O=$G5/obra/pruebas; J=${JOBS:-8}
+G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}; C=$G5/cadena; T=powerpc-apple-darwin9; O=$G5/obra/pruebas; J=${JOBS:-8}
 mkdir -p "$S" "$O/grande"; export PATH="$C/bin:$PATH" MACOSX_DEPLOYMENT_TARGET=10.5
 printf '_main\n' > "$O/exporta.txt"
 SOLO=(-nodefaultrpaths -static-libstdc++ -static-libgcc "-Wl,-exported_symbols_list,$O/exporta.txt")
