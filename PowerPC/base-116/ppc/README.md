@@ -66,7 +66,9 @@ La primera pasada de `content_shell` se parará ahí hasta que codeG5 lo ejecute
 ## Trampas ya evitadas
 
 - **`build_config.h` tomaba el G5 por PowerPC de 64 bits**, porque su rama de ppc64 acepta también `__PPC__`. Habría compilado con tamaños equivocados. Ahora la de 32 va delante.
-- **clang 23 se cae con `-O2`** en `str_format/float_conversion.cc` y `quic_framer.cc` («Invalid global physical register»). Esos dos van con `-O1`.
+- **clang 23 se cae con `-O2`** en `str_format/float_conversion.cc` y `quic_framer.cc` («Invalid global physical register»). Es un fallo de la pasada
+  `PPCReduceCRLogicals`, localizado por G5-CADENA. El envoltorio la desactiva en todo lo que compila clang (`-mllvm -ppc-reduce-cr-logicals=false`). Los binarios
+  del 31-12-2026 son anteriores a ese cambio: llevan esos dos ficheros con `-O1` y la pasada activa en el resto.
 - **`torque` corre en la 7,1 en 64 bits.** Sin `-m32` escribe la disposición de memoria de una V8 de 64 bits, sin avisar. GN solo lo ponía para la prueba propia de V8.
 - **`/usr/bin/python3` mete el SDK de Xcode en el entorno**, y GCC lo usa. El envoltorio limpia esas variables.
 

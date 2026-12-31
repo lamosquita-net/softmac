@@ -70,8 +70,8 @@ else:
     if fuente.endswith((".m", ".mm")):
         m += ["-fobjc-exceptions", "-fobjc-fragile-hidden-ivars", "-fobjc-ignore-class-type-args", "-Werror=objc-property-implementation",
               "-include", FLYWEB + "/leopard-objc.h", "-include", LEOPARD + "/previo-objc.h"]
-    if fuente.endswith(("str_format/float_conversion.cc", "quic/core/quic_framer.cc")):   # clang 23 se cae con -O2 («Invalid global physical register»)
-        a = [{"-O2": "-O1", "-O3": "-O1"}.get(x, x) for x in a]
+    # clang 23 se cae con -O2 («Invalid global physical register»): fallo de la pasada PPCReduceCRLogicals, localizado por G5-CADENA.
+    if fuente and "-c" in a: m += ["-mllvm", "-ppc-reduce-cr-logicals=false"]
     a = [prog] + m + a
 if not compila:
     salida = a[a.index("-o") + 1] if "-o" in a else "a.out"
