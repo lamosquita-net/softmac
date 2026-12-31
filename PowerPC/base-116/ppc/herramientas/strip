@@ -1,0 +1,3 @@
+#!/bin/bash
+# Un solo guion con cinco nombres: las herramientas de la cadena sin su prefijo, que es como las pide GN.
+exec "${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}/cadena/bin/powerpc-apple-darwin9-$(basename "$0")" "$@"
