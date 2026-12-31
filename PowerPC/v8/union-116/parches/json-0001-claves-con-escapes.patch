@@ -1,0 +1,41 @@
+Ámbito: todas las arquitecturas. Corrige las claves con escapes, igual que V8 oficial.
+
+El atajo de JSON.parse para claves ya vistas compara el texto tal como viene escrito, y
+en una clave con escapes ese texto no es la clave. GetKeyChars devuelve ahora un vector
+vacío para ellas, y TryFastTransitionToPropertyKey se salta el atajo.
+Prueba: PowerPC/v8/union-116/pruebas/json-claves.js
+Líneas tomadas de node/deps/v8/src/json/json-parser.{h,cc} (Node 24.22.3, licencia BSD de V8).
+
+diff --git a/v8/src/json/json-parser.cc b/v8/src/json/json-parser.cc
+--- a/v8/src/json/json-parser.cc
++++ b/v8/src/json/json-parser.cc
+@@ -1004,7 +1004,12 @@
+                   descriptor_index)),
+           isolate_);
+       target_map = expected_final_map_;
+-    } else {
++    } else if (key_chars.data() != nullptr) {
++      // The byte-compare transition fast path is only valid when `key_chars`
++      // faithfully represent the decoded key. Callers that cannot provide valid
++      // chars (the JSON parser passes an empty vector for escaped keys, whose raw
++      // source bytes differ from the decoded key) fall through to the
++      // decode-then-FindTransitionToField path below.
+       TransitionsAccessor transitions(isolate_, *map_);
+       auto expected_transition = transitions.ExpectedTransition(key_chars);
+       if (!expected_transition.first.is_null()) {
+diff --git a/v8/src/json/json-parser.h b/v8/src/json/json-parser.h
+--- a/v8/src/json/json-parser.h
++++ b/v8/src/json/json-parser.h
+@@ -304,6 +304,12 @@
+   JsonString ScanJsonPropertyKey(JsonContinuation* cont);
+   base::uc32 ScanUnicodeCharacter();
+   base::Vector<const Char> GetKeyChars(JsonString key) {
++    // For escaped keys the source range starting at `key.start()` holds the raw
++    // (undecoded) characters while `key.length()` is the decoded length, so the
++    // bytes here do not represent the actual decoded key. Return an empty
++    // vector to signal that the byte-compare transition fast path must be
++    // skipped (see JSDataObjectBuilder::TryFastTransitionToPropertyKey).
++    if (key.has_escape()) return base::Vector<const Char>();
+     return base::Vector<const Char>(chars_ + key.start(), key.length());
+   }
+   Handle<String> MakeString(const JsonString& string,

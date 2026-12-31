@@ -47,7 +47,7 @@ for p in "$PORT"/0*.patch; do
   esac
 done; fase "Port de PowerPC"
 for p in "$PPC"/v8/parches/*.patch; do pon . 1 "$p"; done; fase "Nuestros de PowerPC"
-for p in "$AQUI"/parches/ppc-*.patch; do pon . 1 "$p"; done; fase "Retoques de la unión"
+for p in "$AQUI"/parches/{json,ppc}-*.patch; do pon . 1 "$p"; done; fase "Retoques de la unión"
 
 suma() { (cd "$S" && find "$@" -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1); }
 echo "resultado: v8 $(suma v8) abseil $(suma third_party/abseil-cpp)" | tee -a "$REG"
