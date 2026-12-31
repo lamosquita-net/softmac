@@ -1,0 +1,50 @@
+#!/usr/bin/python3 -I
+"""Compilador que ve GN cuando target_cpu = "ppc". Se llama clang o clang++ (enlace).
+
+- Con -DFLYWEB_PPC_GCC (lo pone V8) compila con el GCC de la cadena; lo demás, con ppc-clang.
+- Sin -c, -S ni -E enlaza, siempre con el g++ de la cadena.
+Quita lo que cada uno no entiende. G5 es la carpeta de la cadena; CADENA_PPC, la de ppc-clang.
+"""
+import os, sys
+
+G5 = os.environ.get("G5") or os.path.expanduser("~/proyectos/softmac/temp/g5-cadena-definitiva")
+BIN = G5 + "/cadena/bin/powerpc-apple-darwin9-"
+AQUI = os.path.dirname(os.path.realpath(__file__))
+ENVOLTORIOS = os.environ.get("CADENA_PPC") or os.path.join(AQUI, "../../../cadena")
+COMPAT = os.path.join(AQUI, "../../../v8/guiones/compat")
+# /usr/bin/python3 es un puente de Xcode que mete su SDK en el entorno, y GCC le hace caso.
+for v in ("SDKROOT", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "MACOSX_DEPLOYMENT_TARGET"): os.environ.pop(v, None)
+cxx = os.path.basename(sys.argv[0]).endswith("++")
+args = sys.argv[1:]
+
+CON_VALOR = {"-Xclang", "-mllvm", "-arch", "-isysroot", "-target", "-B"}   # se quitan con su valor
+def limpia(args, quita, con_valor=CON_VALOR):
+    r, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a in con_valor: i += 2; continue
+        if not a.startswith(quita): r.append(a)
+        i += 1
+    return r
+
+compila = any(a in ("-c", "-S", "-E", "-fsyntax-only") for a in args)
+if not compila:
+    a = limpia(args, ("-mmacos-version-min", "-mmacosx-version-min", "-fuse-ld", "-Wl,-no_", "-Wl,-dead_strip_dylibs",
+                      "-Wl,-fatal_warnings", "-nostdlib++", "--unwindlib", "-Wl,-mllvm", "-no-canonical-prefixes"))
+    prog = BIN + "g++"
+    a = [prog, "-mmacosx-version-min=10.5", "-nodefaultrpaths", "-static-libstdc++", "-static-libgcc"] + a
+elif "-DFLYWEB_PPC_GCC" in args:
+    # Los avisos de clang no existen en GCC, y los errores de V8 los decide -fpermissive, como en PowerPC/v8/guiones/g5-gcc.cmake.
+    a = limpia(args, ("-W", "-mmacos-version-min", "-mmacosx-version-min", "-fcolor-diagnostics", "-fcrash-diagnostics", "-ffile-compilation-dir",
+                      "-fcomplete-member-pointers", "-fno-global-isel", "-fmerge-all-constants", "-gsimple", "-gno-", "-ftrivial-auto-var-init",
+                      "-fansi-escape-codes", "-fno-aligned-new", "-fno-sized-deallocation", "-fexperimental"))
+    a = [{"-O3": "-O2", "-std=c++20": "-std=gnu++20"}.get(x, x) for x in a]   # como el d8 probado
+    prog = BIN + ("g++" if cxx else "gcc")
+    a = [prog, "-mmacosx-version-min=10.5", "-ffp-contract=off", "-fno-strict-aliasing", "-I" + COMPAT, "-w"] + \
+        (["-fpermissive", "-D_GLIBCXX_USE_C99_MATH=1"] if cxx else []) + a
+else:
+    a = limpia(args, ("-mmacos-version-min", "-mmacosx-version-min"), {"-arch", "-isysroot", "-target"})
+    prog = os.path.join(ENVOLTORIOS, "ppc-clang++" if cxx else "ppc-clang")
+    a = [prog] + a
+if os.environ.get("FLYWEB_PPC_VER"): print(" ".join(a), file=sys.stderr)
+os.execv(prog, a)
