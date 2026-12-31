@@ -2,8 +2,10 @@
 
 **Aprobado por Titín el 30-12-2026**, con una segunda fase en 64 bits (§6.1). Lo decidido, en §9.
 
-**Objetivo, corregido por Titín el 31-12-2026: que las páginas modernas se pinten bien en el G5, empezando por las suyas.** Aurora y PowerFox son
-referencias; su velocidad no es la meta. Cómo se comprueba, en §6.3.
+**Objetivo, fijado por Titín el 31-12-2026: poder trabajar desde el G5 con las webs modernas, con la última FlyWeb.** Claude y Gmail son obligatorias,
+junto a las suyas. La 1.15.2 es solo el primer escalón: se sube de versión hasta la 3.x (§6.4). No hace falta ir a la par de Intel, pero sí llegar a
+una versión lo bastante moderna para que no falle nada. Que se pinten bien se comprueba en §6.3; que Claude y Gmail se puedan usar, en §6.5.
+Aurora y PowerFox son referencias; su velocidad no es la meta.
 
 Encargo de Titín: llevar FlyWeb al G5 con Leopard, por bloques y con un equipo. La decisión está tomada; aquí va el cómo.
 Sustituye la conclusión de [`g5-viabilidad.md`](g5-viabilidad.md) (20-10), que descartaba portar un motor. La máquina está
@@ -14,8 +16,8 @@ marca es propuesta. [M] = medido por codeG5 en el G5 el 30-12-2026 (§4.1).
 
 ## 1. Resumen
 
-1. **Se parte de nuestro FlyWeb 1.15.2**: base Chromium 116 con el motor web al nivel de Chrome 131. Es más moderno que
-   Aurora (117) y su base no obliga a usar Rust.
+1. **Se parte de nuestro FlyWeb 1.15.2 y se llega a la 3.x**, pasando por la 2.5.0 (§6.4). La 1.15.2 tiene base Chromium 116 y el motor web al
+   nivel de Chrome 131: más moderna que Aurora (117), y su base no obliga a usar Rust. **Con ella se aprende a traducir; no es el final.**
 2. **Fase 1 en 32 bits (`ppc`); fase 2 en 64 (`ppc64`)**, después del bloque 5. Empezar por 32 cambia lo que decía la nota de arranque. El motivo: ya existe un V8
    moderno con JIT para Darwin PowerPC, público, con licencia BSD y probado en un G5 según su autor, y es de 32 bits. También
    son de 32 bits el LLVM y el Rust modernos para Leopard.
@@ -23,7 +25,8 @@ marca es propuesta. [M] = medido por codeG5 en el G5 el 30-12-2026 (§4.1).
 4. **Para empezar bastan dos agentes:** codeG5, que ya existe, y uno nuevo para la cadena de compilación.
 5. **Lo medido el 30-12 no obliga a cambiar el orden.** El JIT es posible en 32 bits, y Aurora demuestra que un Chromium moderno anda en
    esta máquina. Añade un trabajo que no estaba en el plan: el orden de bytes (§4.1).
-6. **No hay fecha.** No tenemos ninguna medida nuestra de un porte así. La primera estimación honrada saldrá al cerrar el
+6. **Rust es obligatorio para pasar del primer escalón.** Conviene empezar ya con una prueba pequeña: dice pronto si la escalera se puede subir (§6.4).
+7. **No hay fecha.** No tenemos ninguna medida nuestra de un porte así. La primera estimación honrada saldrá al cerrar el
    bloque 2.
 
 **Decisiones de Titín:** §9.
@@ -32,9 +35,10 @@ marca es propuesta. [M] = medido por codeG5 en el G5 el 30-12-2026 (§4.1).
 
 | Opción | A favor | En contra | Veredicto |
 |---|---|---|---|
-| **FlyWeb 1.15.2** (`nube/motor-131-anchor-f16`: base 116.0.5845.188, Blink de nivel 131, V8 13.1.201.22) | Nuestro; nivel web 131; arreglos de seguridad hasta el 21-10-2026; Rust apagado en Mac | Su V8 no trae PowerPC de 32 bits | **Partida, con la V8 13.6** en lugar de la 13.1 (§6.0) |
+| **FlyWeb 1.15.2** (`nube/motor-131-anchor-f16`: base 116.0.5845.188, Blink de nivel 131, V8 13.1.201.22) | Nuestro; nivel web 131; arreglos de seguridad hasta el 21-10-2026; Rust apagado en Mac | Su V8 no trae PowerPC de 32 bits | **Primer escalón, con la V8 13.6** en lugar de la 13.1 (§6.0) |
 | FlyWeb 1.13 (nivel 129, V8 12.9) | Su V8 aún trae `ppc` de 32 bits de origen | Dos niveles web menos | **Reserva**, si la V8 13.6 no entra bajo nuestro Blink |
-| FlyWeb 3.x (base 156) | Nuestro motor vigente | Rust obligatorio desde la 121 y un sistema mucho más moderno que el 10.5 | No |
+| **FlyWeb 2.5.0** (`local/250-arreglos`: base 128, nivel 136, V8 13.6.233.10) | La misma serie de V8 que ya corre en el G5 | Rust obligatorio | **Segundo escalón** (§6.4) |
+| **FlyWeb 3.x** (base 156, V8 15.6) | Nuestro motor vigente, el que recibe la seguridad y el que Claude y Gmail esperan | Mucho Rust, V8 nueva, y un sistema mucho más moderno que el 10.5: es trabajo, con su bloque y su orden | **Meta** (§6.4) |
 | Chromium 117 limpio, como Aurora | Existe un caso que dice funcionar | Sin su código no ahorra nada, y es más viejo que lo nuestro | No |
 | WebKit de runlevel5 (`ppc64-be`) | JIT y WebAssembly big-endian, activo en octubre | Es WebKitGTK para Linux de 64 bits: falta toda la parte de Mac. No sería FlyWeb | Consulta |
 | Firefox de runlevel5 | JIT para el 970 y dibujo big-endian | Linux de 64 bits; Gecko moderno exige mucho Rust | Consulta, sobre todo AltiVec y colores |
@@ -44,7 +48,8 @@ marca es propuesta. [M] = medido por codeG5 en el G5 el 30-12-2026 (§4.1).
   la 121, según el anuncio a los empaquetadores (leído solo como resultado de búsqueda).
 - brave-core 1.57.64 usa una cadena propia (`third_party/rust-toolchain`) [V]. **No he encontrado qué versión exacta de Rust
   lleva.** Queda para el bloque R.
-- De sus componentes en Rust, FlyWeb necesita el bloqueador (`adblock` 0.7). Los de Wallet, Rewards, News, P3A y VPN no entran.
+- **Ya no es motivo para descartar una base**: es el bloque R, y sin él no se pasa del primer escalón (§6.4).
+- De sus componentes en Rust, la 1.15.2 necesita el bloqueador (`adblock` 0.7). Los de Wallet, Rewards, News, P3A y VPN no entran.
 
 **Los parches de electron-ppc64** son solo para Linux little-endian y POWER8 [V]. No resuelven el orden de bytes, y el 970 no
 tiene VSX. Sirven como lista de los ficheros que hay que tocar: crashpad, libvpx, libaom, FFmpeg, BoringSSL y WebRTC.
@@ -194,17 +199,19 @@ bits tampoco pasa de 4 GB.
 | **2. V8** | La 13.6 pública, para probar la cadena (**hecho**), y sobre ella lo que falta (§6.0) | 1 | `d8` supera en el G5 `mjsunit` y las pruebas de WebAssembly, con lista cerrada de fallos admitidos. Con JIT es claramente más rápida que sin él. Los *typed arrays* salen en little-endian | **Decide el proyecto.** Si la 13.6 falla con los dos compiladores, o el JIT no es fiable, se para y se cuenta |
 | **3. Base y red** | `base/`, PartitionAlloc, Mojo, BoringSSL, ICU, `net/` en 10.5 | 1 | `base_unittests` con lista de fallos conocida y una página bajada por HTTPS con TLS 1.3 | Mojo no funciona entre dos procesos en 10.5: se replantea con uno solo |
 | **4. Dibujo** | Skia por software, a trozos, y la composición con OpenGL 2.0, sola o con ANGLE | 1 | La prueba de dibujo de §6.3, igual que la referencia de la 7,1 dentro de la tolerancia, con los colores bien. Medida a pantalla completa, 2560×1440 | OpenGL no va: se sigue por software. Si ni así se desplaza con soltura, se cuenta |
-| **5. Blink** | `content_shell` 1.15.2, un proceso y luego varios | 2, 3 y 4 | **Las webs modernas se ven y funcionan como en FlyWeb 1.15.2 en Intel**, comparando capturas (§6.3). Primero las de Titín; después, webs modernas que Aurora o PowerFox pinten mal | No se pintan bien y no hay arreglo a la vista, o va tan lento que no se puede usar. Si lo que falla es el espacio por proceso (unos 3,2 GB), se adelanta la fase 2 |
-| **R. Bloqueador** | `adblock` 0.7 con el Rust de 32 bits; reserva, Rust → WebAssembly → C (`w2c2`) | 1 | Mismas decisiones que en la 7,1 sobre la misma lista de URL | No bloquea: el bloque 5 no lo necesita |
-| **6. FlyWeb** | Interfaz, brave-core, vídeo y sonido, actualizaciones | 5 y R | FlyWeb arranca, navega con bloqueador y reproduce vídeo a 360p | Según lo medido |
+| **5. Blink** | `content_shell` 1.15.2, un proceso y luego varios | 2, 3 y 4 | **Las webs modernas se ven y funcionan como en FlyWeb 1.15.2 en Intel**, comparando capturas (§6.3). Primero las de Titín; después, webs modernas que Aurora o PowerFox pinten mal. **Claude y Gmail se prueban y se apunta lo que falle** (§6.5): aquí no cierran el bloque; en la 3.x, sí | No se pintan bien y no hay arreglo a la vista, o va tan lento que no se puede usar. Si lo que falla es el espacio por proceso (unos 3,2 GB), se adelanta la fase 2 |
+| **R. Rust** | Cuatro pasos (§6.4): «hola» unido a C++, el bloqueador, y las piezas de las bases 128 y 156 | 1 | R1 y R2 para el bloque 6; R3 para la 2.5.0; R4 para la 3.x | **Obligatorio.** No frena el bloque 5. Si R1 no sale, se avisa enseguida: sin Rust no se pasa de la base 120 |
+| **6. FlyWeb** | Interfaz, brave-core, vídeo y sonido, actualizaciones | 5 y R2 | FlyWeb 1.15.2 arranca, navega con bloqueador y reproduce vídeo a 360p | Según lo medido |
+| **7. Escalón 2.5.0** | Base 128 con la misma V8 | 5 y R3 | §6.4 | Se salta si se cumple lo que dice §6.4 |
+| **8. Escalón 3.x** | Base 156 con V8 15.6: la meta | 7 y R4 | **Claude y Gmail se pueden usar para trabajar** (§6.5), además de lo de §6.3 | Lo decide Titín con lo medido delante |
 
 **Cambios respecto a la nota:** el bloque 1 exige enlazar algo grande, porque es donde puede romperse todo; el 2 empieza por un
-port ajeno sin tocar, para no confundir fallos de la cadena con fallos nuestros; el bloqueador sale del bloque 6 porque puede
-adelantarse.
+port ajeno sin tocar, para no confundir fallos de la cadena con fallos nuestros; Rust sale del bloque 6 porque puede
+adelantarse y porque lo necesitan los escalones siguientes.
 
 **En paralelo:** el 0 con el 1. Cerrado el 1, pueden avanzar a la vez 2, 3, 4 y R. Hay dos cuellos de botella:
 una compilación a la vez en la 7,1, compartida con LOCAL, y una sesión SSH a la vez en el G5. Por eso recomiendo abrir primero solo
-el 2, que es el que decide, y no gastar en 3, 4 y R hasta que `d8` corra con JIT.
+el 2, que es el que decide, y no gastar en 3, 4 y R hasta que `d8` corra con JIT. **Eso ya se cumple: R1 puede empezar** (§6.4).
 
 ### 6.0. Bloque 2: qué se ha cumplido y con qué V8 se sigue (30-12-2026)
 
@@ -264,7 +271,7 @@ pequeña en C, que sirve también para la lectura de `Float64` invertido, porque
 
 ### 6.1. Fase 2: 64 bits
 
-Va **después del bloque 5**, cuando haya algo que funcione con qué comparar. El objetivo que pone Titín es ganar rendimiento y memoria.
+Va **después del bloque 5**, sobre el primer escalón (cómo encaja con los demás, en §6.4), cuando haya algo que funcione con qué comparar. El objetivo que pone Titín es ganar rendimiento y memoria.
 
 **Qué falta**
 
@@ -390,6 +397,113 @@ resuelve antes, en el cálculo de estilos. La prueba, en C++ sobre Skia, con la 
 **«Tan lento que no se puede usar»** no se fija con una nota. Se apuntan, en las webs de Titín, el tiempo hasta poder leer, si el desplazamiento sigue a la rueda y lo que tarda en
 responder un clic o una tecla. Con eso delante, decide Titín.
 
+### 6.4. Escalera de versiones (31-12-2026)
+
+Decisión de Titín: con el primer escalón se aprende a traducir, y con eso se traducen los siguientes hasta la última FlyWeb. Es lo que ya hicimos en Mojave, donde
+también se dijo que la 116 era el techo y hoy corre la base 156.
+
+| | **1. FlyWeb 1.15.2** | **2. FlyWeb 2.5.0** | **3. FlyWeb 3.x** |
+|---|---|---|---|
+| Base / nivel web / V8 | 116 / 131 / 13.6 (en vez de la 13.1) | 128 / 136 / 13.6 | 156 / 156 o más / 15.6 |
+| **Qué cambia** | Todo es nuevo: sistema, bytes, 32 bits, dibujo | La base y Rust. **La V8, no** | La V8, y Rust en piezas centrales |
+| Sistema mínimo que pide Chromium [V] | 10.13 | 10.15; el nuestro ya baja a 10.14 | 13; el nuestro ya baja a 10.14 |
+| Rust [V] | Apagado en Mac, salvo el bloqueador | Encendido. Fuentes (Fontations, en Skia) y códigos QR; la lectura de JSON y otras piezas llevan interruptor propio | 323 paquetes de terceros. También XML en Blink, fuentes, imágenes, direcciones web, permisos de procesos y ANGLE |
+| **Qué se reaprovecha** | Los parches públicos de V8 y lo aprendido en los bloques 1 y 2 | V8 y su JIT, dibujo, bytes, capa de 10.5, pruebas | Lo mismo, menos la V8, más Rust ya montado |
+| **Qué hay que traducir** | Bloques 3 a 6 | Lo que `base/`, Mojo, red y Blink movieron de la 116 a la 128, y el Rust de esa base | La V8 15.6 y mucho más Rust; de Metal, volver a dibujar por software |
+| **Cómo se comprueba** | §6.3; Claude y Gmail, apuntando fallos | Lo mismo contra la 2.5.0 de Intel, `motor-117` a `136`, y Claude y Gmail otra vez | Lo mismo contra la 3.x de Intel; **Claude y Gmail, obligatorias** (§6.5) |
+
+La distancia hasta el 10.5 apenas crece entre escalones: en los tres se parte de una FlyWeb que ya corre en 10.13 o 10.14. Lo que crece es Rust y la V8 [I].
+
+**Por qué parar en la 2.5.0.** Es la última con la V8 13.6 que ya funciona en el G5. Así cada escalón añade una dificultad grande: en el segundo, Rust; en el
+tercero, la V8. Si algo se rompe, se sabe dónde mirar. **Propongo no acabarla como producto:** `content_shell`, sus pruebas y una sesión de Claude y Gmail. Nada de
+interfaz pulida ni publicación.
+
+**Cuándo saltársela.** Si al cerrar el primer escalón ya se cumplen dos cosas: las piezas de Rust de la 156 enlazan y corren en el G5 (R4), y la V8 15.6 pasa sus
+pruebas allí como `d8`. Entonces la 2.5.0 solo añade trabajo y se va directo a la 156. Se decide en ese momento, no ahora.
+
+**La V8 del tercer escalón se adelanta sin navegador.**
+- `powerpc-ports` tiene la **14.6** para `ppc` de 32 bits, con 72 parches. No hay ninguna 15.x: la 14.6 sirve de puente, solo como `d8`.
+- Según su autor, 43 de los 60 parches de la 13.6 entraron en la 14.6 sin tocarlos [V: su `Portfile`]. Es la mejor pista que tenemos de lo que cuesta subir.
+- La 14.6 ya da por hecho un POWER9, y el autor repuso lo antiguo. La 15.6 solo se compila de origen para `ppc64`, aunque conserva la carpeta `ppc` [V]: habrá que
+  mantener nosotros los 32 bits.
+- Nuestro parche de *typed arrays* hay que llevarlo también. Desde la 14.0, `Temporal` está en Rust; se puede apagar, y entonces una web que lo use fallaría.
+
+**Bloque R: cuándo.** R1, **ya**: es pequeño, no espera a nadie y decide si hay escalera.
+
+| Paso | Qué | Cuándo |
+|---|---|---|
+| **R1** | Un «hola» en Rust unido a C++ en los dos sentidos (`cxx`), enlazado en la 7,1 y corriendo en el G5 | Ya: la cadena está hecha |
+| **R2** | El bloqueador `adblock` 0.7, con las mismas decisiones que en la 7,1 sobre la misma lista de direcciones | Durante los bloques 3 y 4, en los huecos de compilación |
+| **R3** | Las piezas de la base 128, cada una con su prueba en el G5 | Antes de cerrar el bloque 5 |
+| **R4** | Las de la base 156. Primero, contar cuáles de las 323 entran de verdad en FlyWeb | Durante el escalón 2 |
+
+- **A favor:** `rust-darwin-ppc` (MIT o Apache) trae Rust 1.94 y 1.100 para 10.5, probado en un G5 según su autor. Le falta un enlazador en el Mac moderno, y nosotros lo tenemos.
+- **En contra** [V: su documentación]: muchos paquetes piden retoques, los atómicos llegan solo a 32 bits y no hay variables por hilo.
+- **Sin saber:** si las bases 128 y 156 compilan con esas versiones de Rust. Cada Chromium usa la suya, con funciones aún no estables.
+- **La reserva** (Rust → WebAssembly → C) vale para el bloqueador, no para cientos de paquetes unidos a C++ [I].
+
+**Lo que se hace desde el primer escalón para que valga en los tres**
+
+| Punto | Por qué | Qué se hace |
+|---|---|---|
+| **Objective-C con ARC** (memoria automática) | En la 116 lo piden 210 de los 351 ficheros `.mm` mirados; en la 128 y la 156 es lo normal en todos [V]. Creo que clang no lo admite con el entorno antiguo de 32 bits [I] | **Prueba pequeña de G5-CADENA, pronto.** Si no va, se enseña a clang y se escribe la pequeña biblioteca que falta. No se convierten ficheros a mano: habría que repetirlo en cada base |
+| **Biblioteca de C++** | Chromium avisa en la 156 de que dejará de admitir una que no sea la suya [V] | Probar en el bloque 3 a compilar la suya, libc++, para 10.5. Si va, se queda; si no, libstdc++ |
+| **Compilador** | La 156 usa C++23 [V] y extensiones de clang | Blink, con clang siempre que se pueda. GCC, solo donde clang falle, y apuntado |
+| **Dibujo por software** | Sigue existiendo en la 156 [V: `software_renderer.cc`]; el OpenGL de Skia puede pedir más que el 2.0 [I] | El diseño del bloque 4, sin depender de Skia sobre OpenGL |
+| **Lo que falta en 10.5** | Hilos en vez de `libdispatch`, CoreText, reloj, Mojo | Una capa aparte con las funciones que faltan, no cambios repartidos por Chromium |
+
+**Parches separados por tema y listos para portar:** sistema 10.5, Objective-C, PowerPC y 970, 32 bits, orden de bytes, dibujo, compilador y Rust.
+- Un cambio, un tema, un motivo escrito y una prueba. Si un fichero toca dos temas, dos parches.
+- Los interruptores dicen qué función falta, no «G5». Así sirven también para 64 bits y para el G4.
+- Al cerrar cada escalón se cuenta cuántos entraron en la base siguiente sin tocarlos. Es la medida de cuánto cuesta el próximo.
+
+**Seguridad, otra razón para subir:** solo la 3.x recibe hoy nuestros arreglos. Los dos primeros escalones nacen atrasados (§8).
+
+**Y los 64 bits.** El paso 1 de la fase 2 (`d8`) sigue tras el bloque 5. El navegador de 64 bits se complica desde la base 128: **no hemos encontrado Rust para Darwin `ppc64`**,
+y el LLVM de Darwin que usamos rechaza esa arquitectura. Habría que añadirla a los dos. Es trabajo, no un imposible, pero hay que saberlo pronto: si Claude no cabe en
+32 bits, será la única salida completa.
+
+### 6.5. Claude y Gmail
+
+**Criterio de la versión final (3.x).** Titín inicia sesión en claude.ai y en Gmail desde el G5 y las usa: leer, escribir, enviar, adjuntar un fichero, y una conversación
+larga en Claude. **Que se vean no basta: si no se pueden usar por memoria o lentitud, no está hecho.** La sesión la inicia siempre Titín; ningún agente toca sus cuentas.
+En la 1.15.2 y la 2.5.0 se hace la misma prueba y se apunta lo que falle. `content_shell` puede no servir para entrar ni para adjuntar [I]; en ese caso se prueba con el navegador del bloque 6.
+
+**Qué sabemos de la 1.15.2 en Intel**
+
+| Versión | Claude | Gmail | Fuente |
+|---|---|---|---|
+| 1.14.1 (nivel 130) | Titín, en la 6,1: sesión y conversación bien, con un artefacto que funciona | Titín: con sesión, bien | `TAREAS-archivo.md`, 16-10 |
+| 1.15.1 (nivel 131) | Titín, en la 6,1: conversación, bien | Titín: funciona bien | `TAREAS-archivo.md`, 20-10; `TAREAS-filas.md`, 20-10 |
+| **1.15.2** | **Solo consta que carga la página de entrada**, en prueba automática. La entrega dice «sin probar» de la conversación con cuenta | **No consta nada** | `TAREAS-filas.md`, FM.28, 21-10 |
+
+- **Supuesto:** que la 1.15.2 va igual que la 1.15.1. Es lo probable, porque comparten base, nivel y V8.
+- **No consta en ninguna de las tres:** enviar, adjuntar ni medir la memoria de una conversación larga.
+- **Son pruebas de octubre.** Las webs han cambiado desde entonces, y la 1.15.2 sigue declarando Chrome 131. Google dice que Gmail va mejor con la última versión de cada navegador
+  y la anterior ([ayuda](https://support.google.com/mail/answer/6557)). Ya nos pasó: con un Chromium que declaraba 127, Gmail salía sin estilos y con aviso de navegador antiguo.
+
+**Prueba previa en Intel: barata, y conviene hacerla cuanto antes.** Con la 1.15.2 publicada, en la 6,1, con un perfil temporal. LOCAL la prepara y mide; Titín entra y usa las webs.
+Al repositorio van solo «bien», «mal» y cifras: ni cuenta, ni correos, ni capturas.
+1. **Tal cual:** entrar en las dos, leer, escribir, enviar un correo a uno mismo, adjuntar un fichero en cada una, abrir una conversación larga de Claude y seguirla. Se apunta la memoria de cada proceso
+   al empezar, al final y tras una hora abiertas.
+2. **Como en 32 bits:** lo mismo con `--js-flags="--max-old-space-size=1024 --no-enable-sse4-1"`. La primera opción deja la memoria de JavaScript en 1 GB, el tope de V8 en 32 bits; la segunda
+   quita el SIMD de WebAssembly [V: V8 13.6]. Falta comprobar que la Release las acepta.
+3. **La misma lista con la 3.x**, como control. Lo que falle en la 1.15.2 y no en la 3.x es la razón concreta para subir.
+
+No imita la velocidad del G5 ni sus 3,2 GB por proceso, pero dice cuánto necesitan y si dependen del SIMD.
+
+**Riesgos en 32 bits**
+
+| Riesgo | Qué puede pasar | Salida | En 64 bits |
+|---|---|---|---|
+| **3,2 GB por proceso** [M] y **1 GB de memoria de JavaScript** [V: tope de V8 en 32 bits] | Una conversación muy larga o una bandeja abierta todo el día agotan la pestaña y se cierra. No sabemos cuánto gastan: lo dice la prueba | Una web por proceso; soltar pestañas ocultas; probar a subir ese tope hasta donde deje el espacio seguido (1098 MB con Cocoa y OpenGL, 2300 con el programa vacío) | **Se resuelve el espacio**, a cambio de más memoria por pestaña: el G5 tiene 14 GB para todo |
+| **WebAssembly sin SIMD** | Un módulo con SIMD no se carga. Si la web no trae otro, esa función falla. No sabemos si estas dos lo piden | Si la prueba dice que hace falta, escribirlo: AltiVec cubre parte y el resto se hace por piezas [I]. Es un trabajo grande del JIT | **No lo arregla solo**: el de V8 para `ppc64` pide un procesador muy posterior. Hay que escribirlo igual, y casi todo valdría para los dos |
+| ***Service workers*** | Gmail usa uno [V: `compatibilidad.md`]. Necesitan Mojo, varios procesos y disco. Si fallan, Gmail puede no abrir a la segunda o quedarse con una versión vieja [I] | Prueba propia en el bloque 5, antes que Gmail: instalar, responder sin red, actualizarse y sobrevivir a un reinicio | Igual |
+| **Llaves de acceso (*passkeys*)** | Leopard no tiene llavero de llaves ni Touch ID. Con el móvil hace falta Bluetooth de bajo consumo, que el G5 no tendría [I] | Entrar con contraseña y código, o con una llave USB, cuyo acceso en 10.5 hay que portar. Si la cuenta solo admite llave de acceso, Titín añade antes otro método | Igual |
+| **Google rechaza el navegador** | «Este navegador o aplicación puede no ser seguro». También afecta a Claude si se entra con Google. Google solo documenta [el JavaScript apagado](https://support.google.com/accounts/answer/7675428); en nuestras pruebas, el navegador automatizado recibió un captcha | Entrar a mano, sin control remoto; que la versión declarada, sus cabeceras y la conexión segura sean **idénticas** a las de la misma FlyWeb en Intel, comprobado antes de probar la cuenta. Claude permite entrar por correo, sin Google [I] | Igual. **Lo que más ayuda es subir de escalón** |
+| **Versión declarada vieja** | Avisos, o Gmail sin estilos. Le pasó a Titín con versiones antiguas | Subir de escalón. No declarar una versión que el motor no cumple | Igual |
+| **Lentitud** | Son webs con muchísimo código, y sin compilador intermedio casi todo corre en el intérprete | El compilador intermedio Maglev para `ppc`, que `powerpc-ports` trae sin probar en una máquina real. Se decide con la primera medida | No está claro que gane (§6.1) |
+
 ## 7. Equipo
 
 | Agente | Bloque | Modelo y esfuerzo | Empieza |
@@ -399,8 +513,9 @@ responder un clic o una tecla. Con eso delante, decide Titín.
 | **G5-V8** | 2 | Opus, alto: un fallo del JIT es difícil de ver y caro de encontrar | Al cerrar el 1 |
 | **G5-BASE** | La medición de §6.0 en Intel, y después el 3 | Opus, medio | Ya |
 | **G5-DIBUJO** | 4 | Opus, medio | Pasado el `d8` de comprobación (§6.0) |
-| **G5-RUST** | R | Sonnet, medio: tarea acotada, con prueba clara | Cuando haya hueco de compilación |
-| **G5-BLINK** | 5 y 6 | Opus, alto | Cerrados 2, 3 y 4 |
+| **G5-RUST** | R | R1 y R2, Sonnet, medio: tareas acotadas, con prueba clara. R3 y R4, Opus, medio: une Rust con C++ en piezas centrales | **R1, ya**; el resto, según §6.4 |
+| **G5-BLINK** | 5 y 6, y después 7 y 8 | Opus, alto | Cerrados 2, 3 y 4 |
+| **Escalones 2 y 3** | 7 y 8 (§6.4) | Los mismos agentes, cada uno con su tema. G5-V8 adelanta la 14.6 y la 15.6 como `d8` | Lo de V8, cuando cierre el bloque 2 |
 | **Fase 2** | 64 bits (§6.1) | G5-V8 y G5-CADENA hacen el paso 1; el resto se decide con sus números | Cerrado el 5 |
 | **ARQUITECTURA** | Revisa al cerrar cada bloque y decide seguir o parar | A demanda | — |
 
@@ -428,6 +543,9 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
 | El código de 2023 no compila con clang 23 | Bloques 2 y 3 | Probar clang 22 o parchear |
 | La GeForce 6600 LE va justa a 2560×1440 [M] | Bloque 4 | Subir solo lo que cambia (§4.1) o ventana menor. Otra gráfica, solo si Titín quiere |
 | Una web se rompe por el orden de bytes | Bloques 2 y 5 | Pruebas propias desde el bloque 2 (§4.1) |
+| Rust no enlaza, o las bases piden otra versión | R1 y R3 | Arreglar `rust-darwin-ppc`, que es libre, o hacer nuestra versión del compilador |
+| Claude o Gmail no caben o no dejan entrar | La prueba en Intel (§6.5) y el bloque 5 | Tabla de §6.5 |
+| Mantener dos bases a la vez se come el tiempo | Bloque 7 | La 2.5.0 no se acaba como producto; o se salta (§6.4) |
 | Un proyecto ajeno desaparece | — | Guardar copia de los parches con su licencia y versión exacta |
 | Es lento aunque pinte bien | Bloques 4 y 5 | Se para solo si no se puede usar, y eso lo juzga Titín con sus webs delante (§6.3) |
 
@@ -440,8 +558,10 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
   encuentra un sistema abierto.
 - **Lo que sí ayuda:** red con BoringSSL propio y certificados al día, en lugar de los de Leopard; bloqueador activo; varios procesos;
   y un interruptor de «sin JIT» por sitio.
-- **Propuesta:** tratarlo como versión de laboratorio. Nada de bancos, correo principal ni contraseñas importantes, y el aviso
-  escrito en la propia aplicación. No se publica sin una decisión expresa de Titín.
+- **Propuesta:** tratar los dos primeros escalones como versiones de laboratorio. Nada de bancos, correo principal ni contraseñas importantes, y el
+  aviso escrito en la propia aplicación. No se publica sin una decisión expresa de Titín.
+- **Esto choca con trabajar en Gmail y Claude con las cuentas de siempre, y hay que decirlo.** Propongo probar los dos primeros escalones con una cuenta aparte, y
+  dejar las de verdad para la 3.x, la única que recibe hoy nuestros arreglos. Aun así, Leopard sigue sin protección por debajo. Lo decide Titín.
 
 **Licencias** (se comprueban otra vez fichero a fichero al copiar):
 
@@ -456,7 +576,7 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
 | WebKit | LGPL y BSD mezcladas | Solo consulta, salvo ficheros BSD |
 | Aurora | Desconocida | **Nada** |
 
-## 9. Decisiones de Titín (30-12-2026)
+## 9. Decisiones de Titín (desde el 30-12-2026)
 
 | | Punto | Decisión |
 |---|---|---|
@@ -466,15 +586,21 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
 | 4 | Ejecutar Aurora en el G5 | **Sí, solo para medir.** Hecho el 30-12 por codeG5, con perfil nuevo, sin contraseñas y sin permisos de administrador |
 | 5 | Escribir a los autores (§4) | **Pendiente.** Recomiendo que sí |
 
+| 6 | Meta (31-12-2026) | **Trabajar desde el G5 con las webs modernas.** Claude y Gmail, obligatorias, junto a las suyas |
+| 7 | Hasta dónde (31-12-2026) | **Hasta la última FlyWeb**, por escalones; la 1.15.2 es el primero. No hace falta ir a la par |
+| 8 | Con qué cuentas se prueban los dos primeros escalones (§8) | **Pendiente.** Recomiendo una cuenta aparte |
+
 Sobre el punto 4: no pidió la contraseña de administrador. Sigue siendo un binario sin código de un desconocido: no es para uso diario.
 
 ## 10. Lo que no sé todavía
 
+- Si Claude y Gmail van hoy en la 1.15.2, cuánta memoria gastan y si piden WebAssembly con SIMD (§6.5).
+- Si el Rust de `rust-darwin-ppc` compila lo que piden las bases 128 y 156 (§6.4).
+- Si clang admite ARC con el entorno antiguo de Objective-C, y si la libc++ de Chromium funciona en 10.5 (§6.4).
+- Cuánto cuesta llevar los parches de V8 de 32 bits de la 14.6 a la 15.6: nadie lo ha hecho, que sepamos.
 - Qué webs modernas pinta mal Aurora: en la batería, ninguna de las 18 que abrió. Hay que buscarlas (§6.3).
 - Si la copia de lamosquita.net con la que se ha hecho §6.3 (3-10-2026, solo la portada) sigue siendo la publicada.
 - Cuánto cuesta en velocidad invertir los bytes en los *typed arrays*. Se mide en el bloque 2.
 - Si Blink en 32 bits reserva algún trozo grande de direcciones por su cuenta.
 - Si los parches ajenos funcionan en **Sorbet** 10.5.9. Sus autores hablan de 10.5.8 y 10.6.
-- Si clang compila Objective-C para el entorno antiguo de 32 bits.
-- Cuánto cuesta poner la V8 13.6 bajo nuestro Blink sobre la base 116 (§6.0).
 - Si Mojo y el aislamiento de procesos funcionan en 10.5.
