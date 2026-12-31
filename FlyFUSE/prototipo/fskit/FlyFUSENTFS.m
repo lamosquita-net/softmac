@@ -64,7 +64,7 @@ static void sal(pthread_rwlock_t **p){ if(*p) pthread_rwlock_unlock(*p); }
 - (void)olvida:(uint64_t)ino { FlyItem *i=_tabla[@(ino)]; i.muerto=YES; [_tabla removeObjectForKey:@(ino)]; }
 - (FSItemAttributes *)atributos:(uint64_t)ino padre:(uint64_t)padre item:(FlyItem *)i error:(int *)err {
 	fv_attr a; if((*err=fv_getattr(_v,ino,&a))) return nil; FSItemAttributes *r=[FSItemAttributes new];
-	BOOL l=a.tipo==S_IFLNK; r.type=a.dir?FSItemTypeDirectory:l?FSItemTypeSymlink:FSItemTypeFile; r.mode=a.dir?(S_IFDIR|0755):l?(S_IFLNK|0755):a.motor==2?(S_IFREG|0444):(S_IFREG|0644);   /* comprimidos y cifrados: que se vea ANTES de escribir que no se puede */
+	BOOL l=a.tipo==S_IFLNK; r.type=a.dir?FSItemTypeDirectory:l?FSItemTypeSymlink:FSItemTypeFile; r.mode=a.dir?(S_IFDIR|0777):l?(S_IFLNK|0777):a.motor==2?(S_IFREG|0444):(S_IFREG|0666);   /* de todos los usuarios, como FAT y exFAT; comprimidos y cifrados: que se vea ANTES de escribir que no se puede */
 	 r.linkCount=i.pend?0:a.nlink; r.uid=getuid(); r.gid=getgid(); r.flags=0;
 	r.size=a.size; r.allocSize=a.alloc; r.fileID=aFS(ino); r.parentID=ino==FV_ROOT?FSItemIDParentOfRoot:aFS(padre);
 	r.modifyTime=a.mtime; r.changeTime=a.ctime; r.accessTime=a.atime; r.birthTime=a.btime;

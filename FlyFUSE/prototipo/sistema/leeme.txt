@@ -9,11 +9,14 @@ INSTALAR
 2. Abre FlyFUSE-1.0.pkg y elige los formatos que quieras.
 3. Los formatos quedan desactivados. Actívalos en Preferencias (o Ajustes) del
    Sistema > FlyFUSE.
-4. En macOS 15.4 o posterior, activa también los módulos «FlyFUSE NTFS» y
+4. Opcional, en macOS 15.4 o posterior: activa los módulos «FlyFUSE NTFS» y
    «FlyFUSE ext» en Ajustes del Sistema > General > Ítems de inicio y
-   extensiones > Extensiones del sistema de archivos. Sin ese paso los discos
-   también se abren, pero por el mismo camino que en los sistemas anteriores.
+   extensiones > Extensiones del sistema de archivos. Va por usuario; sin
+   activarlos, los discos también se abren y se escriben.
 5. Vuelve a conectar el disco.
+
+Los ajustes y los discos abiertos valen para todos los usuarios del Mac: lo que
+conecta uno lo pueden leer, cambiar y borrar los demás.
 
 Si «NTFS (FlyFUSE)» no sale en la Utilidad de Discos, reinicia el Mac.
 
@@ -22,7 +25,8 @@ macOS 10.14 (Mojave) o posterior, con procesador Intel o de Apple. Probado en
 Mojave y en macOS 15 con Intel. En procesadores de Apple (M1 y posteriores) y
 en los sistemas intermedios debería funcionar, pero todavía no lo hemos probado.
 También están sin probar la versión final de ext con los módulos de macOS 15.4 o
-posterior, el desinstalador completo y la instalación de la 1.0 sobre una anterior.
+posterior, el desinstalador completo, la instalación de la 1.0 sobre una anterior
+y el uso con dos cuentas reales (solo simulado).
 
 ANTES DE USARLO
 Ten siempre copia de lo que haya en los discos y expúlsalos antes de quitarlos.

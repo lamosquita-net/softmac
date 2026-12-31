@@ -16,7 +16,7 @@ static NSTextField *texto(NSString *s, CGFloat t, BOOL gris){ NSTextField *l=[NS
 - (NSButton *)casilla:(NSString *)t clave:(NSString *)k { NSButton *b=[NSButton checkboxWithTitle:t target:self action:@selector(toca:)]; b.identifier=k; _b[k]=b; return b; }
 - (NSView *)loadMainView {
 	_b=[NSMutableDictionary new]; _e=[NSMutableDictionary new]; NSMutableArray *v=[NSMutableArray array];
-	[v addObject:texto(@"Discos que abre FlyFUSE",15,NO)]; [v addObject:texto(@"El cambio vale para el próximo disco que conectes. Los que ya están abiertos siguen como están.",12,YES)];
+	[v addObject:texto(@"Discos que abre FlyFUSE",15,NO)]; [v addObject:texto(@"Vale para todos los usuarios de este Mac y para el próximo disco que conectes. Los que ya están abiertos siguen como están.",12,YES)];
 	for(NSArray *f in @[@[@"ntfs",@"NTFS (Windows)",@"Desactivado: macOS lo abre solo para leer."],@[@"ext",@"ext2, ext3 y ext4 (Linux)",@"Desactivado: lo abre otro programa, si lo hay."]]){
 		NSButton *a=[self casilla:f[1] clave:[f[0] stringByAppendingString:@" activo"]], *w=[self casilla:@"Permitir escribir" clave:[f[0] stringByAppendingString:@" escritura"]]; a.font=[NSFont boldSystemFontOfSize:13]; NSTextField *e=texto(f[2],11,YES); _e[f[0]]=e;
 		NSStackView *d=[NSStackView stackViewWithViews:@[w,e]]; d.orientation=NSUserInterfaceLayoutOrientationVertical; d.alignment=NSLayoutAttributeLeading; d.spacing=4; d.edgeInsets=NSEdgeInsetsMake(0,20,8,0); [v addObject:a]; [v addObject:d]; }
@@ -31,8 +31,8 @@ static NSTextField *texto(NSString *s, CGFloat t, BOOL gris){ NSTextField *l=[NS
 	for(NSString *f in @[@"ntfs",@"ext"]){ BOOL a=_b[[f stringByAppendingString:@" activo"]].state; _b[[f stringByAppendingString:@" escritura"]].enabled=ok&&a; if(a) _e[f].stringValue=_b[[f stringByAppendingString:@" escritura"]].state?@"FlyFUSE lo abre para leer y escribir.":@"FlyFUSE lo abre solo para leer."; else _e[f].stringValue=[f isEqual:@"ntfs"]?@"Desactivado: macOS lo abre solo para leer.":@"Desactivado: lo abre otro programa, si lo hay."; }
 	_aviso.stringValue=ok?@"":@"Solo un administrador de este Mac puede cambiar estos ajustes."; if(ok) [self extensiones]; }
 /* Desde macOS 15.4 cada formato es además una extensión, que solo la persona puede activar en Ajustes. macOS no deja saber desde aquí si ya
- * lo está (FSClient solo enseña las de Apple a los demás programas): se recuerda siempre. */
-- (void)extensiones { if(@available(macOS 15.4,*)){ BOOL a=_b[@"ntfs activo"].state||_b[@"ext activo"].state; _abrir.hidden=!a; _aviso.stringValue=a?@"La primera vez hay que activar también FlyFUSE en Ajustes → General → Ítems de inicio y extensiones → Extensiones del sistema de archivos. Si ya lo hiciste, no hace falta nada más.":@""; } }
+ * lo está (FSClient solo enseña las de Apple a los demás programas): se recuerda siempre. Se activa por usuario; a quien no lo haga se le abre por NFS. */
+- (void)extensiones { if(@available(macOS 15.4,*)){ BOOL a=_b[@"ntfs activo"].state||_b[@"ext activo"].state; _abrir.hidden=!a; _aviso.stringValue=a?@"Opcional: cada usuario puede activar los módulos de FlyFUSE en Ajustes → General → Ítems de inicio y extensiones → Extensiones del sistema de archivos. Sin activarlos, los discos también se abren y se escriben.":@""; } }
 - (void)abre:(id)s { [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.LoginItems-Settings.extension"]]; }
 - (void)toca:(NSButton *)b { if(![self pon:b.identifier si:b.state]) NSBeep(); [self pinta]; }
 @end

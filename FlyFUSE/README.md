@@ -16,7 +16,7 @@ la Utilidad de Discos. Sin macFUSE y sin extensiones del núcleo.
 | De 10.15 a 14, y 26 | Intel | Debería funcionar. **Sin probar** |
 | Cualquiera | Apple (M1 y posteriores) | Compilado. Debería funcionar. **Sin probar** |
 
-**También sin probar:** la versión final de ext con los módulos de macOS 15.4 o posterior, el desinstalador completo y la instalación de la 1.0 sobre una versión anterior.
+**También sin probar:** la versión final de ext con los módulos de macOS 15.4 o posterior, el desinstalador completo, la instalación de la 1.0 sobre una versión anterior y el uso con dos cuentas reales (solo simulado).
 
 Si algo falla, cuéntalo en [Issues](https://github.com/lamosquita-net/softmac/issues).
 
@@ -25,9 +25,11 @@ Si algo falla, cuéntalo en [Issues](https://github.com/lamosquita-net/softmac/i
 1. Expulsa los discos que tengas abiertos con una versión anterior y cierra la Utilidad de Discos.
 2. Abre `FlyFUSE-1.0.pkg` y elige los formatos.
 3. Actívalos en Preferencias (o Ajustes) del Sistema → FlyFUSE. Al instalar quedan desactivados.
-4. En macOS 15.4 o posterior, activa también «FlyFUSE NTFS» y «FlyFUSE ext» en Ajustes del Sistema → General → Ítems de inicio y
-   extensiones → Extensiones del sistema de archivos.
+4. Opcional, en macOS 15.4 o posterior: activa «FlyFUSE NTFS» y «FlyFUSE ext» en Ajustes del Sistema → General → Ítems de inicio y
+   extensiones → Extensiones del sistema de archivos. Va por usuario; sin activarlos, los discos también se abren y se escriben.
 5. Conecta el disco.
+
+Los ajustes y los discos abiertos valen para todos los usuarios del Mac: lo que conecta uno lo pueden leer, cambiar y borrar los demás.
 
 Si los formatos no salen en la Utilidad de Discos, reinicia. Si usas otro programa para el mismo formato, deja activado solo uno.
 
