@@ -10,6 +10,7 @@ ARC funciona en el G5 con nuestro clang 23 para 10.5, también con variables y p
 | `arc` | Lo básico de ARC, excepciones | Bien |
 | `oculta` | Variables escondidas y sin solapes, con una hija detrás; bloques; literales y subíndices | Bien |
 | `hilos` | Unos hilos sueltan objetos mientras otros los leen por una `__weak`, con objetos propios y de CoreFoundation | Con `-O2`, 33 millones de objetos y 15 millones de lecturas: ninguna a un objeto muerto, ninguno sin liberar |
+| `carrera` | El orden exacto en que un objeto podía destruirse con otro hilo usándolo, forzado 20 veces | Bien, 20 de 20; con la biblioteca de antes, destruidos los 20 ([`segunda-tanda-g5.txt`](../../resultados/segunda-tanda-g5.txt)) |
 | `pisa-sin-revisar` | El peligro de verdad: una hija que no ve la variable de su madre | La madre lee 99 donde guardó 7 |
 | `pisa-revisado` | El mismo, con la comprobación de arranque | Se cierra antes de `main` y dice qué clase es |
 
@@ -30,7 +31,7 @@ Al enlazar: `cadena/flyweb/libarc.a -framework Foundation -lobjc`. Después, sie
 | `-fobjc-ignore-class-type-args` | `NSHashTable<NSString*>` y otras clases que el SDK 10.5 declara sin parámetros. Apagada de fábrica |
 | `parches/sdk-parametros.py` | `NSArray`, `NSDictionary`, `NSSet` y `NSEnumerator` sí los llevan en nuestra copia del SDK: `lista[0].propiedad` compila |
 | `leopard-objc.h` | `@YES`, `lista[0]`, `diccionario[clave]` |
-| [`arc.m`](../../arc/arc.m) → `libarc.a` | Las funciones de ARC, las referencias `__weak` y los bloques. 215 líneas, más la biblioteca de bloques de compiler-rt |
+| [`arc.m`](../../arc/arc.m) → `libarc.a` | Las funciones de ARC, las referencias `__weak` y los bloques. 218 líneas, más la biblioteca de bloques de compiler-rt |
 | [`revisa-clases.py`](../../arc/revisa-clases.py) | Al enlazar: falla si una clase hija pisa las variables de su madre |
 | [`revisa-clases.c`](../../arc/revisa-clases.c) → `.o` | Lo mismo al arrancar, para las versiones de laboratorio: ve también las madres del sistema. Con `FLYWEB_REVISA_CLASES=1` dice cuántas ha mirado |
 
@@ -52,7 +53,7 @@ otro fichero no la ve y **las dos escriben en la misma memoria**. Hay tres defen
 
 ## Las referencias `__weak`
 Lo delicado: un hilo suelta la última referencia mientras otro lee la débil. La biblioteca cambia `-[NSObject release]` para que, cuando la cuenta
-llega a cero, la vuelva a mirar con la tabla cerrada. Los objetos de CoreFoundation se cuentan aparte y se vigilan en su función `finalize`.
+llega a cero, la vuelva a mirar con la tabla cerrada, tenga o no débiles en ese momento. Los objetos de CoreFoundation se cuentan aparte y se vigilan en su función `finalize`.
 Está explicado al principio de `arc.m`.
 
 No admiten `__weak`, y el programa se cierra con un mensaje: los bloques y los objetos que no descienden de `NSObject` (`NSProxy`).
