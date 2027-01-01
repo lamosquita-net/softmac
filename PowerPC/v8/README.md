@@ -183,6 +183,8 @@ WebAssembly se bajan de `storage.googleapis.com/v8-wasm-spec-tests/` con el nomb
 - `pruebas/pruebas-32bits-ppc.patch`: lo de **32 bits**. Dice al corredor de V8 que `ppc` es de 32 bits, para que salte las pruebas que piden más de 2 GB.
 - `parches/z-velocidad-0001-conversiones.patch`: conversiones más rápidas (ver «Rapidez»). Las instrucciones del 970 van detrás de `V8_PPC_970`,
   apagada: se encienden con `V8_EXTRA=-DV8_PPC_970=ON v8.sh`.
+- `parches/z-velocidad-0002-970-hueco-alineado.patch`: con `V8_PPC_970`, quita los 37-40 ns que costaba escribir un float en una de cada ocho posiciones de
+  la pila ([`union-116/README.md`](union-116/README.md), «El hueco alineado»). Entra en la V8 de Node, pero solo se ha compilado y probado con la de FlyWeb.
 - El clon de los gemelos pierde un `static_assert` sobre el tamaño del puntero, que no se cumple en una máquina de 64 bits.
 
 ## Lo que tiene que saber el navegador

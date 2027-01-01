@@ -1,0 +1,150 @@
+V8_PPC_970: el hueco de 8 bytes de la pila por el que pasan los valores entre los registros enteros y los de coma flotante, alineado a 8.
+La pila del JIT solo está alineada a 4. En una posición de cada ocho, el hueco cruza una frontera de 32 bytes y la ida y vuelta tarda el triple.
+Sin V8_PPC_970 (G4) el código generado no cambia.
+
+diff --git a/v8/src/codegen/ppc/assembler-ppc.cc b/v8/src/codegen/ppc/assembler-ppc.cc
+--- a/v8/src/codegen/ppc/assembler-ppc.cc
++++ b/v8/src/codegen/ppc/assembler-ppc.cc
+@@ -1036,15 +1036,20 @@
+ #ifdef V8_PPC_970
+ void Assembler::StoreWordAsInt64(Register src, const MemOperand& dst,
+                                  Register scratch, bool src_is_unsigned) {
+-  int offset = dst.offset();
+   DCHECK(dst.ra_ != r0);
+-  CHECK(!(offset & 3) && is_int16(offset));
+   if (src_is_unsigned) {
+     md_form(EXT5 | RLDICL, scratch, src, 0, 32, LeaveRC);  // clrldi
+   } else {
+     // extsw() is a nop on 32-bit.
+     emit(EXT2 | EXTSW | src.code() * B21 | scratch.code() * B16);
+   }
++  if (dst.rb().is_valid()) {
++    emit(EXT2 | STDX | scratch.code() * B21 | dst.ra().code() * B16 |
++         dst.rb().code() * B11);
++    return;
++  }
++  int offset = dst.offset();
++  CHECK(!(offset & 3) && is_int16(offset));
+   emit(STD | scratch.code() * B21 | dst.ra().code() * B16 |
+        (kImm16Mask & offset));
+ }
+diff --git a/v8/src/codegen/ppc/macro-assembler-ppc.cc b/v8/src/codegen/ppc/macro-assembler-ppc.cc
+--- a/v8/src/codegen/ppc/macro-assembler-ppc.cc
++++ b/v8/src/codegen/ppc/macro-assembler-ppc.cc
+@@ -1353,18 +1353,31 @@
+ }
+ 
+ #if !V8_TARGET_ARCH_PPC64
++#ifdef V8_PPC_970
++// sp is only 4-byte aligned here. On the 970 a doubleword that crosses a
++// 32-byte boundary is not forwarded from its store to a load of it, and the
++// round trip takes three times as long. So the slot is aligned to 8 bytes
++// within an area of 16, at sp + (sp & 4). The offset goes in an index register:
++// computing the address itself makes a chain of two-cycle operations.
++constexpr int kAlignedSlotArea = 2 * kDoubleSize;
++#endif
++
+ void MacroAssembler::ConvertIntToDoubleNoFPU64(Register src,
+                                                DoubleRegister dst,
+                                                bool src_is_unsigned) {
+   Register scratch = r0;
+-  subi(sp, sp, Operand(2 * kDoubleSize));
+ #ifdef V8_PPC_970
+-  StoreWordAsInt64(src, MemOperand(sp, 0), scratch, src_is_unsigned);
++  // Extends src in place: nothing in 32-bit mode sees the upper half.
++  DCHECK(src != scratch);
++  rlwinm(scratch, sp, 0, 29, 29);
++  subi(sp, sp, Operand(kAlignedSlotArea));
++  StoreWordAsInt64(src, MemOperand(sp, scratch), src, src_is_unsigned);
+   SeparateStoreAndLoad();
+-  lfd(dst, MemOperand(sp, 0));
+-  addi(sp, sp, Operand(2 * kDoubleSize));
++  lfdx(dst, MemOperand(sp, scratch));
++  addi(sp, sp, Operand(kAlignedSlotArea));
+   fcfid(dst, dst);
+ #else
++  subi(sp, sp, Operand(2 * kDoubleSize));
+   // fcfid belongs to the optional 64-bit FPU, absent on G3/G4.  Use the
+   // classic exponent-bias trick instead: build the raw double
+   // 2^52 + value' as integer words on the stack, load it, and subtract
+@@ -2541,12 +2554,7 @@
+ #ifdef V8_PPC_970
+   // The low word is already the value modulo 2^32 up to 2^63.
+   fctidz(double_scratch, double_input);
+-  subi(sp, sp, Operand(kDoubleSize));
+-  stfd(double_scratch, MemOperand(sp));
+-  SeparateStoreAndLoad();
+-  lwz(r0, MemOperand(sp, Register::kExponentOffset));
+-  lwz(result, MemOperand(sp, Register::kMantissaOffset));
+-  addi(sp, sp, Operand(kDoubleSize));
++  MovDoubleToInt64(r0, result, double_scratch);
+   xoris(r0, r0, Operand(0x8000));
+ #else
+   ConvertDoubleToInt32(double_input, result, double_scratch);
+@@ -3350,6 +3358,18 @@
+                                       Register src) {
+ #if V8_TARGET_ARCH_PPC64
+   mtfprd(dst, src);
++#elif defined(V8_PPC_970)
++  // Clobbers r0.
++  DCHECK(src_hi != r0 && src != r0);
++  static_assert(Register::kMantissaOffset == 4);
++  rlwinm(r0, sp, 0, 29, 29);
++  subi(sp, sp, Operand(kAlignedSlotArea - Register::kMantissaOffset));
++  stwx(src, MemOperand(sp, r0));
++  subi(sp, sp, Operand(Register::kMantissaOffset));
++  stwx(src_hi, MemOperand(sp, r0));
++  SeparateStoreAndLoad();
++  lfdx(dst, MemOperand(sp, r0));
++  addi(sp, sp, Operand(kAlignedSlotArea));
+ #else
+   subi(sp, sp, Operand(kDoubleSize));
+   stw(src_hi, MemOperand(sp, Register::kExponentOffset));
+@@ -3406,6 +3426,15 @@
+ void MacroAssembler::MovDoubleLowToInt(Register dst, DoubleRegister src) {
+ #if V8_TARGET_ARCH_PPC64
+   mffprwz(dst, src);
++#elif defined(V8_PPC_970)
++  DCHECK(dst != r0);
++  rlwinm(dst, sp, 0, 29, 29);
++  subi(sp, sp, Operand(kAlignedSlotArea));
++  stfdx(src, MemOperand(sp, dst));
++  addi(dst, dst, Operand(Register::kMantissaOffset));
++  SeparateStoreAndLoad();
++  lwzx(dst, MemOperand(sp, dst));
++  addi(sp, sp, Operand(kAlignedSlotArea));
+ #else
+   subi(sp, sp, Operand(kDoubleSize));
+   stfd(src, MemOperand(sp));
+@@ -3419,6 +3448,14 @@
+ #if V8_TARGET_ARCH_PPC64
+   mffprd(dst, src);
+   srdi(dst, dst, Operand(32));
++#elif defined(V8_PPC_970)
++  rlwinm(dst, sp, 0, 29, 29);
++  subi(sp, sp, Operand(kAlignedSlotArea));
++  stfdx(src, MemOperand(sp, dst));
++  static_assert(Register::kExponentOffset == 0);
++  SeparateStoreAndLoad();
++  lwzx(dst, MemOperand(sp, dst));
++  addi(sp, sp, Operand(kAlignedSlotArea));
+ #else
+   subi(sp, sp, Operand(kDoubleSize));
+   stfd(src, MemOperand(sp));
+@@ -3435,6 +3472,16 @@
+     Register dst, DoubleRegister src) {
+ #if V8_TARGET_ARCH_PPC64
+   mffprd(dst, src);
++#elif defined(V8_PPC_970)
++  DCHECK(dst != r0 && dst != dst_hi);
++  rlwinm(dst, sp, 0, 29, 29);
++  subi(sp, sp, Operand(kAlignedSlotArea));
++  stfdx(src, MemOperand(sp, dst));
++  SeparateStoreAndLoad();
++  lwzx(dst_hi, MemOperand(sp, dst));
++  addi(dst, dst, Operand(Register::kMantissaOffset));
++  lwzx(dst, MemOperand(sp, dst));
++  addi(sp, sp, Operand(kAlignedSlotArea));
+ #else
+   subi(sp, sp, Operand(kDoubleSize));
+   stfd(src, MemOperand(sp));
