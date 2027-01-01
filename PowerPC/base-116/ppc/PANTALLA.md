@@ -64,6 +64,9 @@ Código que leía números tal cual de memoria. Todo esto compila, pero **hay qu
 Objetivos: `flyweb_safe_browsing_unittests`, `ui_base_unittests`, `gfx_unittests`, `skia_unittests`, `media_unittests`, `blink_platform_unittests` y `blink_common_unittests`. Se empaquetan con `lote.sh`.
 El código de la 116 no trae los ficheros de prueba de `media` ni de `web_tests`; `DATOS=` los toma de otro Chromium (aquí, de la 156), y alguna diferencia puede venir de ahí.
 
+**Safe Browsing en el G5 (`g5b5-6b`, 1-1-2027): 170 de 185.** Pasan las 17 de `V4RiceTest`, que descomprimen la lista. Las otras 15 no llegaron a probar nada: el programa, que es nuestro, no arrancaba Mojo.
+Corregido en el lote `g5b5-8-safe`, **que falta pasar en el G5**. Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada prueba en su proceso, para que una caída no se lleve a las demás.
+
 Fuera de la compilación en PowerPC, cada una con su `sources -=`: las de VideoToolbox, CoreVideo y AudioToolbox, y las de menús (piden 10.6 a 10.12); `cdm_paths` (no hay CDM para PowerPC); y seis de Blink que no compilan con este
 árbol: letras (`font_test`, `shape_result_bloberizer_test`), medidas (`length_test`), WebGL (dos) y `bridge_ice_controller_test`. **Lo que prueban esas no está comprobado.**
 

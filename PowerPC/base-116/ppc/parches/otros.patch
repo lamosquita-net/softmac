@@ -849,7 +849,7 @@
 +  deps = [
 +    ":unit_tests_shared",
 +    ":unit_tests_local_db",
-+    "//base/test:run_all_unittests",
++    "//mojo/core/test:run_all_unittests",  # It starts Mojo.
    ]
  }
 --- a/components/safe_browsing/core/browser/db/v4_rice.cc
