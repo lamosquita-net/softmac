@@ -1,0 +1,63 @@
+# Rust sin cr2, cr3 ni cr4 en el G5 (01-01-2027)
+
+antes-rust es el control, hecho con el Rust anterior: tiene que fallar.
+
+Fri Jan  1 11:40:01 CET 2027
+Darwin Power-Mac-G5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+== rust
+637bdd2d74964172b50819c43a66531f rust
+-- cr2 pasa a valer 8
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A destructores
+BIEN   A ordenar
+BIEN   A BTreeMap
+BIEN   A escribir con formato
+-- cr2 pasa a valer 4
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A destructores
+BIEN   A ordenar
+BIEN   A BTreeMap
+BIEN   A escribir con formato
+-- cr2 pasa a valer 2
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A destructores
+BIEN   A ordenar
+BIEN   A BTreeMap
+BIEN   A escribir con formato
+BIEN   el vigilante ve un cr2 cambiado
+BIEN   B ordenar
+BIEN   B BTreeMap
+BIEN   B escribir con formato
+BIEN   B números
+BIEN   B ensamblador que pisa los tres
+RESULTADO: BIEN (0 fallos)
+salida=0
+== antes-rust
+b74145b22f157317108587c5f62dae5e antes-rust
+-- cr2 pasa a valer 8
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A destructores
+
+thread '<unnamed>' (267) panicked at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/sort/shared/smallsort.rs:854:5:
+user-provided comparison function does not correctly implement a total order
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+lote/todo.sh: line 3: 60144 Abort trap              ./$p
+salida=134
+
+# El control en el primer lote del mismo día, con la prueba casi igual: aquí se ve también el fallo sin aborto
+== antes-rust
+5371fcbebe4496cd04b14f724775604c antes-rust
+-- cr2 pasa a valer 8
+FALLO  A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A destructores
+
+thread '<unnamed>' (267) panicked at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/slice/sort/shared/smallsort.rs:854:5:
+user-provided comparison function does not correctly implement a total order
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+lote/todo.sh: line 3: 55907 Abort trap              ./$p
+salida=134

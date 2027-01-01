@@ -49,6 +49,10 @@ cr2-cr4 y el del acarreo, cuyo fallo también estaba en la versión 22. Al acaba
 
 - `pruebas/cr/compilar.sh` hace el lote del G5: cambia cr2 por debajo, como APE, y mira que Rust devuelva intactos los tres. Con
   `ANTES=carpeta de un Rust sin los parches` añade el control, que tiene que fallar.
+- En el G5 pasa, y el control se rompe ordenando una lista ([`cr-rust-g5.txt`](resultados/cr-rust-g5.txt)). R1 entera también pasa: 100 de 100 con GCC y con clang.
+- Las 19 bibliotecas con código no los usan; antes, 13 sí. El código crece un 0,6 % (355.322 instrucciones → 357.488). En un programa quedan solo las cuatro
+  funciones de `libgcc_eh`, que no usan cr2.
+- Recompilar LLVM y Rust: 15 minutos con 24 hilos y unos 3,6 GB nuevos.
 - Lo compilado con el Rust anterior hay que volver a compilarlo para enlazarlo en FlyWeb.
 - **Para la base 156 (R4): pasar Rust al LLVM 23 de clang**, y mantener uno solo. Rust 1.100.1 trae de origen el 23.1.5. Cambia todo el generador de código, así
   que hay que repetir R1.
