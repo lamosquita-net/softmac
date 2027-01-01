@@ -212,6 +212,38 @@
  
    EXPECT_EQ(ip_address, ip_address.Normalized());
    EXPECT_EQ(ip_address, ip_address.DualStacked());
+--- a/net/third_party/quiche/src/quiche/quic/core/quic_connection.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/quic_connection.cc
+@@ -48,6 +48,7 @@
+ #include "quiche/quic/platform/api/quic_socket_address.h"
+ #include "quiche/common/platform/api/quiche_flag_utils.h"
+ #include "quiche/common/platform/api/quiche_testvalue.h"
++#include "quiche/common/quiche_endian.h"
+ #include "quiche/common/quiche_text_utils.h"
+ 
+ namespace quic {
+@@ -5372,16 +5373,19 @@
+     return false;
+   }
+ 
++  // Tags are little-endian on the wire.
++  const QuicTag chlo = quiche::QuicheEndian::HostToLittle(kCHLO);
++  const QuicTag rej = quiche::QuicheEndian::HostToLittle(kREJ);
+   if (perspective_ == Perspective::IS_SERVER &&
+       frame.data_length >= sizeof(kCHLO) &&
+-      strncmp(frame.data_buffer, reinterpret_cast<const char*>(&kCHLO),
++      strncmp(frame.data_buffer, reinterpret_cast<const char*>(&chlo),
+               sizeof(kCHLO)) == 0) {
+     return true;
+   }
+ 
+   if (perspective_ == Perspective::IS_CLIENT &&
+       frame.data_length >= sizeof(kREJ) &&
+-      strncmp(frame.data_buffer, reinterpret_cast<const char*>(&kREJ),
++      strncmp(frame.data_buffer, reinterpret_cast<const char*>(&rej),
+               sizeof(kREJ)) == 0) {
+     return true;
+   }
 --- a/net/third_party/quiche/src/quiche/quic/core/quic_data_writer.cc
 +++ b/net/third_party/quiche/src/quiche/quic/core/quic_data_writer.cc
 @@ -63,6 +63,8 @@
@@ -243,6 +275,26 @@
      }
      QuicDataReader reader(reinterpret_cast<char*>(&encoded_ufloat), 2,
                            GetParam().endianness);
+@@ -219,6 +223,8 @@
+     uint16_t read_number = i;
+     if (GetParam().endianness == quiche::NETWORK_BYTE_ORDER) {
+       read_number = quiche::QuicheEndian::HostToNet16(read_number);
++    } else {
++      read_number = quiche::QuicheEndian::HostToLittle(read_number);
+     }
+     QuicDataReader reader(reinterpret_cast<char*>(&read_number), 2,
+                           GetParam().endianness);
+@@ -251,6 +257,10 @@
+       encoded1 = quiche::QuicheEndian::NetToHost16(encoded1);
+       encoded2 = quiche::QuicheEndian::NetToHost16(encoded2);
+       encoded3 = quiche::QuicheEndian::NetToHost16(encoded3);
++    } else {
++      encoded1 = quiche::QuicheEndian::HostToLittle(encoded1);
++      encoded2 = quiche::QuicheEndian::HostToLittle(encoded2);
++      encoded3 = quiche::QuicheEndian::HostToLittle(encoded3);
+     }
+     EXPECT_EQ(i - 1, encoded1);
+     // Check roundtrip.
 --- a/net/third_party/quiche/src/quiche/quic/core/quic_framer.cc
 +++ b/net/third_party/quiche/src/quiche/quic/core/quic_framer.cc
 @@ -5272,7 +5272,7 @@
@@ -619,6 +671,18 @@
      }
    }
  
+--- a/net/third_party/quiche/src/quiche/quic/core/crypto/crypto_server_test.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/crypto/crypto_server_test.cc
+@@ -331,7 +331,8 @@
+   }
+ 
+   std::string XlctHexString() {
+-    uint64_t xlct = crypto_test_utils::LeafCertHashForTesting();
++    uint64_t xlct = quiche::QuicheEndian::HostToLittle(
++        crypto_test_utils::LeafCertHashForTesting());
+     return "#" + absl::BytesToHexString(absl::string_view(
+                      reinterpret_cast<char*>(&xlct), sizeof(xlct)));
+   }
 --- a/net/third_party/quiche/src/quiche/quic/core/crypto/quic_crypto_server_config.cc
 +++ b/net/third_party/quiche/src/quiche/quic/core/crypto/quic_crypto_server_config.cc
 @@ -51,6 +51,7 @@

@@ -12,7 +12,7 @@ funcionen: lo que ha pasado en el G5 está en «Resultados en el G5». `content_
 | `leopard/` | Lo que a Leopard le falta: cabeceras, `libleopard.a` y sus dos pruebas (`pruebas.sh`). Al cambiar la capa, `reenlaza.sh`: ninja no se entera |
 | `args.gn` y `gn.sh <src> <out>` | Construyen la capa de Leopard y preparan la carpeta de salida |
 | `compilar.sh <src> <out> <registro> <objetivos>` | Compila con `nice 19` y `-j 24`. No arranca si hay otra compilación o menos de 300 GiB libres; para si baja de ahí o si la salida pasa de 40 GB |
-| `lote.sh` | Empaqueta una prueba con sus datos y un `todo.sh` para el G5. La parte en trozos: si se corta, sigue por el que falte |
+| `lote.sh` y `net-fecha.sh` | Empaqueta una prueba con sus datos y un `todo.sh` para el G5; `net-fecha.sh` prepara la de red para correr con otra fecha. La parte en trozos: si se corta, sigue por el que falte |
 | `herramientas/` | Lo que GN ve como `clang`, `strip`, `otool`…: V8 y los enlaces van a GCC; el resto, a `ppc-clang` |
 | `comprobar-intel.sh` | Genera Intel con y sin estos cambios y compara |
 
@@ -49,9 +49,9 @@ Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/`
 | C++ junto al del sistema (`prueba-cxx`) | Sí (`g5b3f-1`) | 0 | |
 | BoringSSL `ssl` (`g5b3h-2`) | 339 de 339 | 0 | |
 | BoringSSL `crypto` (`g5b3h-2`) | 1.316 de 1.316 | 0. En la primera vuelta, 4, abajo | 36 solo de Intel |
-| `base_unittests` (`g5b3j-3`, tercera vuelta) | El resto | 7, una que agota el plazo y ninguna caída. En la primera, 62 y 75 | 8, detrás de la que agota el plazo |
-| `mojo_unittests` (`g5b3j-4`, segunda vuelta) | El resto de 1.321 | 2, y 2 caídas. En la primera, 135 caídas. Abajo; corregido, por repetir | 1, detrás de una caída |
-| `net_unittests` (`g5b3j-5`, primera vuelta que arranca) | El resto. Los contadores de los 20 trozos suman 26.524 | 382, más 40 caídas y 5 que agotan el plazo. Abajo; lo corregido, por repetir | 196 |
+| `base_unittests` (`g5b3k-3`, cuarta vuelta) | El resto | 5, asumidos, y ninguna caída. En la primera, 62 y 75 | 0 |
+| `mojo_unittests` (`g5b3k-4`, tercera vuelta) | 1.321 de 1.321 | 0. En la primera, 135 caídas | 0 |
+| `net_unittests` (`g5b3k-5`) | El resto de 26.523 | 285, todos con causa: 217 salen igual en Intel, 67 son del G5 y 1 pide `vpython3`. Abajo | 180, en el mismo proceso que otra que se cayó. Por repetir sueltas |
 
 **Los cuatro fallos de `crypto`:**
 
@@ -71,7 +71,7 @@ Después se repasó por texto el resto de `crypto` y `ssl` (`memcpy`, punteros c
 | `MachPortRendezvousServer`, `FieldTrialList` | 10.5 solo deja recoger los nombres de arranque que declaró `launchd` | `servers/bootstrap.h` registra los demás; vale también para Mojo y Crashpad |
 | `ThreadTest.StartWithOptions_StackSize` | Sin un *pool*, Foundation escribe un aviso por objeto y desborda la pila mínima | *Pool* al preparar el hilo |
 | `Pickle`, `TraceEventArgument`, `TraceArguments` | Un `bool` escrito como entero, o un puntero escrito como número de 64 bits, se leía por el extremo equivocado | `pickle.cc`, `trace_arguments.h` |
-| `Base64`, `Base64Url` | La tabla de big-endian existía, pero nadie la elegía. En la segunda vuelta seguía mal: en big-endian los tres bytes buenos de la palabra son el 1, el 2 y el 3 | `modp_b64_data.h` y `modp_b64.cc`. Por repetir |
+| `Base64`, `Base64Url` | La tabla de big-endian existía, pero nadie la elegía. En la segunda vuelta seguía mal: en big-endian los tres bytes buenos de la palabra son el 1, el 2 y el 3 | `modp_b64_data.h` y `modp_b64.cc`. Pasa |
 | `SysStrings`, `RTLTest`: **todo el texto entre Chromium y Cocoa** | Pedía UTF-16 y UTF-32 en little-endian | `sys_string_conversions_mac.mm` |
 | `ValuesUtil.UnguessableToken` | Escribía el orden del procesador | `values_util.cc` |
 | `LogOnShutdown*`, `Logging`: VLOG siempre encendido | Nuestro `os/log.h` metía `syslog.h`, cuyo `LOG_INFO` vale 6 y no 0 | `os/log.h` ya no lo incluye |
@@ -79,27 +79,27 @@ Después se repasó por texto el resto de `crypto` y `ssl` (`memcpy`, punteros c
 | `CallWithEHFrame` | Las excepciones de Objective-C de 32 bits no usan marcos | Se recogen y se termina, como en Intel |
 | `EnterpriseUtilMac` | 10.5 no tiene perfiles de gestión | Responde que no hay |
 | `ScopedSendingEvent`, `IsOSEllipsis`, `SharedMemoryMapping`, `DoubleToString`, `BucketRanges` | La prueba suponía otra versión del sistema o little-endian | Corregida la prueba |
-| `BackupUtil` | En 10.5, `CSBackupSetItemExcluded` da -54 a un usuario normal, en cualquier carpeta | `backup_util.mm` escribe el atributo, que `CSBackupIsItemExcluded` sí reconoce. Por repetir |
+| `BackupUtil` | En 10.5, `CSBackupSetItemExcluded` da -54 a un usuario normal, en cualquier carpeta | `backup_util.mm` escribe el atributo, que `CSBackupIsItemExcluded` sí reconoce. Pasa |
 | `SetProcessBackgrounded` | Los lotes corren con `nice`, y el núcleo no cambia el papel de un proceso rebajado. Sin `nice` pasa | No es un fallo |
 
 **Mojo.** Un PowerPC de 32 bits no tiene atómicos de 64, y el cerrojo que los imita no vale entre dos procesos. Solo dos datos de ipcz en memoria compartida los usaban
-(los generadores de identificadores y el nombre del nodo): ahora van con atómicos de 32 bits, que también valen en un G4. Por repetir en el G5. **En los bloques 4 y 5 hay que buscar
+(los generadores de identificadores y el nombre del nodo): ahora van con atómicos de 32 bits, que también valen en un G4. Pasa en el G5. **En los bloques 4 y 5 hay que buscar
 otros en la memoria que comparte la GPU.**
 
 Fallos que se quedan, por no tener 10.5 el dato o ser de la compilación: `UnixDomainSocket.RecvPid*` (no da el proceso del otro extremo),
 `GetSystemMemoryInfo` (no cuenta la memoria respaldada por fichero), `StackContainer.CustomAllocator` (libstdc++ sin excepciones no encoge vectores),
 `MacTerminateOnHeapCorruption` (Chromium no la admite en 32 bits; ver «Protecciones que faltan»).
 `ImmediateCrash.ExpectedOpcodeSequence` fallaba porque el compilador fundía las paradas en una, y el informe de un fallo señalaba otra línea: ahora `immediate_crash.h` usa `trap` en
-ensamblador. Visto en el código generado; por repetir en el G5. Para `shrink_to_fit` se ha pedido el arreglo a la cadena.
+ensamblador. Pasa en el G5. Para `shrink_to_fit` se ha pedido el arreglo a la cadena.
 
 **Tercera vuelta (cadena sin `cr2`–`cr4`): pasan las 17 de hilos UI**, y también Base64, `ImmediateCrash`, `StackContainer` y `BackupUtil`. Cinco fallos son los que se quedan. Nuevos:
-- `BuildTime.DateLooksValid`: pide las 5:00 UTC y la fecha nueva ponía las 0:00. Corregido en `fecha.py`, por repetir.
+- `BuildTime.DateLooksValid`: pide las 5:00 UTC y la fecha nueva ponía las 0:00. Corregido en `fecha.py`, y pasa.
 - `All/MessagePumpTest.TimerSlackWithLongDelays/1`: se quedó parada 180 s. Suelta pasa 20 de 20, y las tres juntas 5 de 5. En la pasada iba con `nice 19` y detrás de otras pruebas. **Era el reloj**, abajo.
 - `TaskEnvironmentTest.AdvanceClockSchedulesRipeDelayedTasks`: carrera de la propia prueba, que mira el resultado mientras otro hilo ya puede haberlo cambiado. Suelta pasa 20 de 20.
 
 Las 8 que no corrieron pasan sueltas. Las dos de ventanas (`g5b3j-6`) pasan: el evento vacío tras `stopModalWithCode:` funciona.
 
-**Mojo, segunda vuelta:**
+**Mojo, segunda vuelta** (en la tercera, `g5b3k-4`, pasa entero):
 - **`SendWithMultiplePipes`, fallo real:** una invitación numera sus canales con 64 bits y Mojo leía los 4 primeros bytes, que en big-endian son siempre 0. Todos los canales acababan en el
   mismo, y `content` usa tres por cada proceso hijo: sin esto, el navegador no arranca. Corregido en `ipcz_driver/invitation.cc`.
 - `OptionsValidationTest.InvalidDeath`: la prueba escribe por un puntero mal alineado y clang 23 deduce de ahí que está bien alineado, así que quita la comprobación. Es de la prueba, no del código.
@@ -109,30 +109,47 @@ Las 8 que no corrieron pasan sueltas. Las dos de ventanas (`g5b3j-6`) pasan: el 
 El reloj de Mach del G5 se convierte con 1.000.000.000 / 33.330.748, y `MachTimeToMicroseconds` multiplicaba el resto antes de dividir: pasa de 64 bits. Explica la parada de
 `TimerSlackWithLongDelays` y cuatro de los cinco plazos agotados de red. La fórmula nueva divide antes; con 300.000 valores al azar por cada base (G5, M1 e Intel) da el resultado exacto.
 Lleva prueba (`TimeMacTest.MachTimeToMicrosecondsG5Timebase`). El mismo cálculo estaba en PartitionAlloc, WebRTC, Crashpad y `power_metrics`, y Perfetto redondeaba 30,0024 a 30: corregidos.
-Por repetir en el G5. **Hasta entonces, cualquier plazo agotado de las tablas de arriba es dudoso.**
+**Probado en el G5 (`g5b3k-3`): pasa la prueba nueva y pasan las tres de `TimerSlackWithLongDelays`.**
 
-**Red, primera vuelta.** Reales, corregidos y por repetir:
+**Red.** En la primera vuelta hubo 382 fallos, 40 caídas y 5 plazos agotados. Estos eran errores del código en big-endian:
 
-| Fallo | Causa | Arreglo |
+| Fallo | Causa | Arreglo | En el G5 |
+|---|---|---|---|
+| Nombres de servidor con `%XX` | El carácter se escribía en el byte alto de un entero, y el nombre se daba por malo. **Afectaba a cualquier dirección así** | `url_canon_host.cc` | Pasa |
+| Caché de disco (`Failing CreateMapBlock`) | El mapa de bloques se marca por palabras de 32 bits y se borraba por bytes | `block_files.cc` | Pasa |
+| Nombres de fichero de la caché simple | La clave salía con los bytes al revés. Funcionaba, pero con otros nombres | `simple_util.cc` | Pasa |
+| QUIC: etiquetas de cuatro letras, también en los parámetros de la versión 1 | Se escribían y leían al revés | `quiche_data_writer.cc`, `quiche_data_reader.cc`, `quic_tag.cc` | Pasa |
+| QUIC Q046 y Q050: acuses con huecos | Se escribía el primer byte de un `size_t`, que aquí es 0 | `quic_framer.cc` | Pasa |
+| QUIC: saludo recibido fuera de su canal (8 pruebas; lo encontró codeG5) | Al arreglar las etiquetas quedó atrás una comparación. Solo cambiaba el código de error al cerrar | `quic_connection.cc` | Por repetir |
+
+`URLConversionTest` fallaba por el enlazador de la cadena, que fundía las cadenas `@"…"` no ASCII de un mismo fichero. Lo arregló G5-CADENA (PR 1457), y pasa.
+
+**Cómo se separa lo del G5 de lo demás.** Las mismas pruebas, con los mismos parches, se pasaron en Intel una a una. Después se repitieron en los dos equipos con la fecha del 20-9-2023
+(`herramientas/fecha-falsa.c` y `net-fecha.sh`) y sin la partición de red de Brave. No queda ningún fallo del G5 que no esté en una de estas dos tablas.
+
+**1. Fallan igual en Intel: 217.** No son del PowerPC.
+
+| Cuántos | Causa | Cómo se sabe |
 |---|---|---|
-| Nombres de servidor con `%XX` (`VerifyHostname`, `RegistryControlledDomainTest`, `GetPushPromiseUrl`) | El carácter se escribía en el byte alto de un entero, y el nombre se daba por malo. **Afecta a cualquier dirección así** | `url_canon_host.cc` |
-| Caché de disco (`Failing CreateMapBlock`) | El mapa de bloques se marca por palabras de 32 bits y se borraba por bytes: la caché se estropeaba al borrar | `block_files.cc` |
-| Nombres de fichero de la caché simple | La clave salía con los bytes al revés. Funcionaba, pero con otros nombres | `simple_util.cc` |
-| QUIC: etiquetas de cuatro letras, también en los parámetros de la versión 1 | Se escribían y leían al revés | `quiche_data_writer.cc`, `quiche_data_reader.cc`, `quic_tag.cc` |
-| QUIC Q046 y Q050: acuses con huecos | Se escribía el primer byte de un `size_t`, que aquí es 0 | `quic_framer.cc` |
-| `QuicheEndian`, `UFloat16`, `QuicheIpAddress`, `CertCompressor.Cached`, `SimpleRandomStability`, `BitmapTest.Map`, `AllocationMap` | La prueba suponía little-endian | Corregida la prueba |
-| `URLConversionTest` | **El enlazador de la cadena** funde en una todas las cadenas `@"…"` no ASCII de un mismo fichero | Pedido a G5-CADENA. Hace falta antes de `content_shell` |
+| 85 | Certificados de prueba caducados el 2-10-2024 | Con la fecha de 2023 pasan |
+| 39 | Brave trae activada la partición de red por sitio y conserva los espacios en las URL `data:` | Sin esas opciones pasan |
+| 46 | **Claves fijadas y HSTS.** Brave cambia la lista de claves de Google por la suya, solo con sus dominios, y guarda HSTS por sitio. Las pruebas esperan lo de Chromium | Leído en `brave/chromium_src/net`. No es la antigüedad: fallan también con la fecha de 2023 |
+| 18 | HTTP/2: FlyWeb no envía el ajuste 3 (`MAX_CONCURRENT_STREAMS`), como el Chrome que declara. En la salida faltan justo esos 6 bytes | Parche `net-http-http_network_session.cc` |
+| 14 | Cookies: Brave las limita a 6 meses y no admite las particionadas | `brave/chromium_src/net/cookies` y `features.cc` |
+| 12 | `WebSocketEndToEndTest`: no hay `vpython3` | Salida de la prueba |
+| 2 | `ProxyServerTest`: cambio de Brave | Parche de `proxy_server` |
+| 1 | `EnableKyber`: FlyWeb usa MLKEM, como Chrome 131 | `features.cc` |
 
-Los demás grupos no parecen del G5. El motivo sale de leer el código y los registros; el lote con `FECHA` y las opciones de abajo lo tiene que confirmar:
+**2. Propios del G5: 67.** Estos mismos pasan en Intel.
 
-| Grupo | Motivo |
-|---|---|
-| Páginas seguras del servidor de pruebas, `CertVerifyProcInternalTest`, `ReportingUploaderTest`, `HTTPSRequestTest` | El certificado de prueba caducó el 2-10-2024 |
-| Claves fijadas (`TransportSecurityState*`, `PKP*`) | La lista es del 11-9-2023 y Chromium deja de usarla a las 10 semanas. **No depende del procesador** |
-| `NetworkAnonymizationKey` y `NetworkIsolationKey` desactivadas, `SetQuicServerInfo` | Brave las trae activadas |
-| Cookies que duran más de 180 días, `ProxyServerTest` | Cambios de Brave |
-| HTTP/2 sin el ajuste 3, `EnableKyber`, `DataURLTest.Parse` | Cambios de FlyWeb (niveles 130 y 131) |
-| `SSLPlatformKeyMacTest` con curvas elípticas, `CertSupportsClientAuth` | Sin comprobar. Lo probable es que 10.5 no admita esas claves |
+| Cuántos | Causa | Estado |
+|---|---|---|
+| 35 | `DiskCacheBackendTest`: abren una caché guardada en little-endian (`Invalid file magic`). FlyWeb crea las suyas | Se quedan. Una caché copiada de un Intel no se abre: se descarta |
+| 21 | `CryptoServerTest` (20) y `RoundTripUFloat16`: la prueba escribía números en el orden de la máquina. El código está bien | Corregida la prueba. Por repetir |
+| 8 | QUIC, la comparación de la tabla de arriba | Corregido. Por repetir |
+| 3 | `SSLPlatformKeyMacTest` con ECDSA: la Security de 10.5 no importa esas claves (la de RSA pasa) | Se quedan. Un certificado de cliente con curva elíptica guardado en el llavero no servirá |
+
+Aparte, `PythonUtils.Python3RunTime` agota el plazo porque pide `vpython3`; en Intel no se ha contado.
 
 ## Pruebas que se saltan a propósito
 
@@ -145,8 +162,8 @@ No cuentan como aprobadas ni como fallos. La lista es la de nuestros cambios; la
 | `base`: `ThermalStateObserverMac`, las 2 | Leopard no avisa del calor |
 | `base`: `AllocatorInterceptionTest.ShimNewMallocZones` | Aquí no se interviene `malloc` |
 | `base`: `FlatMap.IncompleteType` | El `vector` de libstdc++ pide ahí el tipo completo |
-| `net`: `WebSocketEndToEndTest` (12) y `PythonUtils.Python3RunTime` | Piden `vpython3`, que no va al G5. Hoy salen como fallos |
-| `net`: las de `DiskCacheBackendTest` que abren una caché guardada (`Invalid file magic`) | La caché de prueba es little-endian. FlyWeb crea las suyas. Hoy salen como fallos |
+| `net`: `WebSocketEndToEndTest` (12) y `PythonUtils.Python3RunTime` | Piden `vpython3`, que no va al G5. Salen como fallos |
+| `net`: 35 de `DiskCacheBackendTest` | Abren una caché guardada en little-endian. Salen como fallos |
 | `base`: dos de `MessagePumpMacTest`, con ventana | No se saltan: van aparte, en el lote 6 |
 
 ## Intel con los parches
@@ -158,7 +175,8 @@ Compilado el 31-12-2026 en una salida aparte del árbol con los parches (`out/In
   da la vuelta siempre, pero sustituye a `HostToNet32`, que en Intel hace justo eso. Perfetto y QUIC están leídos, no probados con sus propias pruebas.
 - **Sin condición, también llegan a Intel:** `expected.h` (comparaciones ambiguas), `id_map.h` y `quic_interval_deque.h` (nombres mal escritos en código que no se usaba),
   el contador de `trust_store_mac.cc` (ahora `std::atomic`), `task_power_info` puesto a cero, el valor `kPowerPC` y cabeceras que faltaban. Ninguno busca cambiar lo que hace.
-- **Sin compilar en Intel:** los de `net/`, `url/`, QUIC, Mojo, WebRTC, Crashpad, `power_metrics` y `chrome/`, porque BoringSSL no los arrastra. Los del reloj de `base` y Perfetto sí compilan.
+- **Mojo, red, `url/`, QUIC, WebRTC, Crashpad, `power_metrics` y el reloj (1-1-2027, `out/IntelRed`, 20.697 pasos, sin errores).** Mojo pasa entero (1.342). De `base`, las 572 de tiempo, Pickle, Base64 y texto.
+  De las 11.920 de QUIC, caché y nombres, solo fallan las de la tabla 1. De `chrome/` solo está sin compilar `version_ui.cc`.
 
 ## Orden de los bytes
 
@@ -219,7 +237,8 @@ Application Enhancer (APE, de Unsanity) es una utilidad de Leopard que mete mód
   deja de aplicar sin aviso las listas de HSTS y de claves fijadas que lleva dentro (`TransportSecurityState::IsBuildTimely`). `gn.sh` pone ahora la de hoy con `herramientas/fecha.py`.
   Como caduca a las diez semanas, hay que volver a pasar `gn.sh` antes de cada versión.
 - **Un diálogo modal parado desde un temporizador o una tarea no se cerraba** hasta que llegaba otro evento (codeG5, con gdb en `ScopedPumpMessagesAttemptWithModalDialog`, también sin el efecto de APE).
-  La capa manda un evento vacío después de `stopModalWithCode:`, para las pruebas y para FlyWeb. Sin probar todavía.
+  La capa manda un evento vacío después de `stopModalWithCode:`, para las pruebas y para FlyWeb. Pasa en el G5 (`g5b3j-6`).
+- **`FILTRO` y `OPCIONES` de `lote.sh` van sin comillas dentro:** `todo.sh` las tomaría tal cual y no correría ninguna prueba.
 
 ## Ganchos de Brave y arreglos por procesador
 

@@ -2,7 +2,7 @@
 # Prepara una prueba para el G5: el ejecutable, los ficheros que GN dice que lee y un todo.sh.
 # Uso: lote.sh <src> <out> <carpeta de lotes> <nombre> <//objetivo:prueba>...     «leopard» es la prueba de la capa.
 # TROZOS=n parte cada prueba en n; FILTRO=… va a --gtest_filter; LISTA=fichero, a --test-launcher-filter-file; OPCIONES=…, tal cual.
-# FECHA=segundos desde 1970: las pruebas creen que es ese día (herramientas/fecha-falsa.c).
+# FECHA=segundos desde 1970: las pruebas creen que es ese día (herramientas/fecha-falsa.c). EJECUTABLE=fichero cambia el de la prueba (net-fecha.sh).
 # En el G5: bash todo.sh   No borra nada y todo queda en la carpeta del lote, en salida/.
 set -eu
 AQUI=$(cd "$(dirname "$0")" && pwd); G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}
@@ -18,10 +18,12 @@ for t in "$@"; do
   p=${t##*:}; PRUEBAS="$PRUEBAS $p"
   gn desc . "$t" runtime_deps | grep -vE '\.py$|/testing/|/build/util/|\.vpython|^bin/' | while read -r f; do copia "$f"; done
 done
+[ -z "${EJECUTABLE:-}" ] || { [ $# = 1 ]; cp "$EJECUTABLE" "$D/src/out/$O/$p"; }
 [ -z "${LISTA:-}" ] || cp "$LISTA" "$D/lista.txt"
 if [ -n "${FECHA:-}" ]; then
   "$G5/cadena/bin/powerpc-apple-darwin9-gcc" -O2 -dynamiclib -isysroot "$G5/sdk/MacOSX10.5.sdk" -mmacosx-version-min=10.5 \
     -install_name fecha-falsa.dylib "$AQUI/herramientas/fecha-falsa.c" -o "$D/fecha-falsa.dylib"
+  "$AQUI/herramientas/strip" -S "$D/fecha-falsa.dylib"
 fi
 cat > "$D/todo.sh" <<T
 #!/bin/bash
