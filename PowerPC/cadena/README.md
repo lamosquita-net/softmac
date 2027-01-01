@@ -109,6 +109,11 @@ contrasta con el `.s`):
   no se puede descartar. Con un clang sin el arreglo: `-mllvm -ppc-reduce-cr-logicals=false`. `montar.sh` lo comprueba al acabar clang
   (`pruebas/acarreo/mira-llc.sh`), y `pruebas/acarreo/compilar.sh` hace el lote que compara en el G5 las dos soluciones.
   En el G5, 600 funciones con el arreglo, con la opción y con `-O0`: las mismas cuentas que en Intel ([`acarreo-g5.txt`](resultados/acarreo-g5.txt)).
+- **ld confundía las cadenas `@"…"` y `CFSTR` con acentos**: de cada fichero compilado con clang quedaba solo la primera, y el programa leía esa en
+  lugar de las demás. Lo encontró G5-BASE. clang junta los textos UTF-16 de un fichero en un solo símbolo (`_MergedGlobals`), y ld comparaba el principio del
+  símbolo sin sumar dónde empieza cada texto. `parches/ld64-retoques.py`. Basta con volver a enlazar; no cambia ninguna opción. Lo vigila
+  `pruebas/acentos/compilar.sh`. En el G5 pasa, y con el ld de antes salen mal 14 de 19 ([`acentos-g5.txt`](resultados/acentos-g5.txt)).
+- **GCC no sirve para `CFSTR` con acentos**: los guarda como si fueran ASCII y solo avisa («non-ASCII character in CFString literal»). Con clang.
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - **Sin excepciones, `shrink_to_fit()` de `vector`, `deque` y `string` no devolvía memoria** (`-fno-exceptions`, como Chromium). Lo encontró G5-BASE.
   `gcc-retoques.py`; lo vigila `pruebas/5-encoger.cc`.
@@ -162,13 +167,14 @@ Funciona con ficheros escritos como los de Chromium, con variables y propiedades
 
 ## Huella de lo instalado en la 7,1
 Desde el 01-01-2027: sin cr2-cr4, con el arreglo del acarreo y con `shrink_to_fit`. Pasó en el G5: `resultados/cr-g5.txt`. Lo anterior está al lado, en
-`cadena/antes-cr2` y `cadena/llvm-antes-cr2` (y el clang de antes del acarreo, en `cadena/llvm-antes-acarreo`).
+`cadena/antes-cr2` y `cadena/llvm-antes-cr2` (y el clang de antes del acarreo, en `cadena/llvm-antes-acarreo`). `ld` se cambió después, el mismo día, por las cadenas con acentos; el anterior, en `cadena/ld-antes-acentos`.
 
 | Fichero | SHA-256 del instalado | SHA-256 del anterior |
 |---|---|---|
 | `clang-23` | `f6826cf79dea8ab2a6bfe2d52e99b49ccca88066a02740e59fd5026ce025757d` | `705e11da94516316a2824e6dd4b7ccc0fc7dbe44f457cfc1447c00e4ba4af314` |
 | `llc` | `93b91e5b16066c36285b9ad5bc5798e7c8599314ad0330b2296044ed02b58b14` | `37b8da08f0ba7ed3be1b7f9d510b59d3dfb9897c8ca439bc06e3e144f91e615e` |
 | `cc1plus` | `12914efa7f4f0c6302f00d67fc48bfc67c80eb02954d9e96d12702e7b56ecbd3` | `5a4fc889b0a110db7e71db6146d835855302a7b70bbe1d0fb7abecc7819c9d14` |
+| `ld` | `75b921765e68a7c77484169175baa0bd446aada84487c930ac8271d04e57ad06` | `9a8e04b1cb612d2d7fb9117127a4056636e16be2e2159d8beae4e8ce648d1029` |
 | `libstdc++.a` | `d730c7534f964df6d18b8f96aabe7704895943c167bd3c00799a0bc2866ba61d` | |
 | `libatomic.a` | `7d4f914f9a1a4253cda17007a145aecb919769cd93a3a0e42b5c907d4776f9d2` | |
 | `libarc.a` | `7dfb1b38804bba6522b419f389cc99196d102ebb2d30b06b852aa0967809c194` | |

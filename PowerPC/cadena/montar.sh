@@ -63,6 +63,7 @@ paso_xtools() { # ld64, as, ar, lipo, otool… para ppc y ppc64
   local rf=$G5/fuentes/darwin-xtools-7e5dec82/ld64/src/ld/parsers/macho_relocatable_file.cpp
   perl -pi -e 's/\(this->_machOSection->flags\(\) & S_ATTR_NO_DEAD_STRIP\)/((this->_machOSection->flags() & S_ATTR_NO_DEAD_STRIP) || strncmp(this->_machOSection->sectname(), "__fw_bool", 16) == 0)/ unless /__fw_bool/' "$rf"
   grep -q __fw_bool "$rf" || { echo "no entra el cambio de ld para la marca de bool"; return 1; }
+  python3 -I "$AQUI/parches/ld64-retoques.py" "$G5/fuentes/darwin-xtools-7e5dec82"   # cadenas @"…" con acentos
   $LENTO cmake -G Ninja -S "$G5/fuentes/darwin-xtools-7e5dec82" -B "$G5/obra/xtools" \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$CADENA/xtools" \
     -DCMAKE_CXX_FLAGS="-std=gnu++98 -U__STRICT_ANSI__" -DXTOOLS_HOST_IS_64B=YES -DPACKAGE_VERSION=flyweb-g5
