@@ -1,5 +1,11 @@
 // Números complejos. Nuestro clang los pasa y los devuelve en f1, f2…; el sistema y libgcc (GCC), en r3…r6. Sin esto, `std::abs` de un
 // complejo lee basura sin avisar. Este fichero va con clang, y quien llama es siempre código de clang. Sobra cuando clang siga la norma de Darwin.
+//
+// __muldc3 y __divdc3 son versiones modificadas de compiler-rt/lib/builtins/muldc3.c y divdc3.c, del proyecto LLVM, leídas en la 23.1.8:
+// reescritas en menos líneas, con los mismos pasos, y devueltas con __builtin_complex. Lo demás del fichero es nuestro.
+//   Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+//   See https://llvm.org/LICENSE.txt for license information.
+//   SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include <math.h>
 #define CX static inline __attribute__((always_inline))
 CX double _Complex cx(double a, double b) { return __builtin_complex(a, b); }
@@ -18,7 +24,7 @@ double _Complex csqrt(double _Complex z) {
   return a >= 0 ? cx(k * t, copysign(k * u, b)) : cx(k * u, copysign(k * t, b));
 }
 float _Complex csqrtf(float _Complex z) { double _Complex r = csqrt(cx(__real__ z, __imag__ z)); return __builtin_complex((float)__real__ r, (float)__imag__ r); }
-// Anexo G de C99, como en compiler-rt. Los cuatro argumentos sueltos no cambian; solo la vuelta.
+// Anexo G de C99. De compiler-rt, modificadas (arriba). Los cuatro argumentos sueltos no cambian; solo la vuelta.
 double _Complex __muldc3(double a, double b, double c, double d) {
   double ac = a * c, bd = b * d, ad = a * d, bc = b * c, x = ac - bd, y = ad + bc; int otra = 0;
   if (!isnan(x) || !isnan(y)) return cx(x, y);

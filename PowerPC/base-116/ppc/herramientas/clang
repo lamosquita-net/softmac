@@ -63,7 +63,12 @@ if not compila:
         ["leopard/leopard-objc.o", "leopard/libleopard.a", FLYWEB + "/libarc.a", glob.glob(G5 + "/cadena/powerpc-apple-darwin9/lib/libatomic.a")[0],
          "-framework", "Foundation", "-framework", "CoreServices", "-lobjc"]
     # appkit.o trae categorías de AppKit: en un programa sin él, no enlazaría.
-    if {"AppKit", "Cocoa"} & set(r): a.insert(a.index("leopard/leopard-objc.o"), "leopard/appkit.o"); a += ["-framework", "Carbon"]
+    # Las clases de la capa y las tablas de ARC tienen que estar una sola vez por proceso: las llevan el marco y los programas de pruebas, no el
+    # lanzador ni las bibliotecas que se cargan con ellos. Ver «Una sola copia de ARC» en el README.
+    nombre = os.path.basename(r[r.index("-o") + 1]) if "-o" in r else ""
+    if nombre.startswith("Content Shell") and not nombre.endswith("Framework") or {"-shared", "-dynamiclib", "-bundle"} & set(r) and not nombre.endswith("Framework"):
+        a = [x for x in a if x not in ("leopard/leopard-objc.o", "-ObjC", "-Wl,-ObjC")]   # -ObjC trae de las .a todo lo que lleve clases
+    elif {"AppKit", "Cocoa"} & set(r): a.insert(a.index("leopard/leopard-objc.o"), "leopard/appkit.o"); a += ["-framework", "Carbon"]
 elif "-DFLYWEB_PPC_GCC" in args:
     # Los avisos de clang no existen en GCC, y los errores de V8 los decide -fpermissive, como en PowerPC/v8/guiones/g5-gcc.cmake.
     a = limpia(args, ("-W", "-mmacos-version-min", "-mmacosx-version-min", "-fcolor-diagnostics", "-fcrash-diagnostics", "-ffile-compilation-dir",

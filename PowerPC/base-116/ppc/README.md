@@ -1,7 +1,8 @@
-# FlyWeb 1.15.2 para PowerPC: base, Mojo y red (bloque 3)
+# FlyWeb 1.15.2 para PowerPC: base, Mojo, red y `content_shell` (bloques 3 a 5)
 
 **`base_unittests`, `mojo_unittests`, `net_unittests` y las dos pruebas de BoringSSL compilan y enlazan para PowerPC de 32 bits y Leopard (31-12-2026).** Que enlacen no dice que
-funcionen: lo que ha pasado en el G5 está en «Resultados en el G5». `content_shell` (bloque 5) está compilado y enlazado, pero aún no se ha abierto en el G5: [PANTALLA.md](PANTALLA.md).
+funcionen: lo que ha pasado en el G5 está en «Resultados en el G5». `content_shell` (bloque 5) **abre páginas locales en el G5 desde el 1-1-2027**, sin red, sin aceleración y sin zona
+protegida: «`content_shell` en el G5», abajo, y [PANTALLA.md](PANTALLA.md).
 
 ## Qué hay
 
@@ -151,6 +152,47 @@ Otras 29 de QUIC ya pasan (`g5b3l-11`, 5.314 de 5.314): 8 por la comparación de
 orden de la máquina. Las 180 que no corrieron en `g5b3k-5`, por ir en el mismo proceso que otra que se cayó, están contadas aquí (`g5b3l-12`, cada una en su proceso).
 
 Aparte, `PythonUtils.Python3RunTime` agota el plazo porque pide `vpython3`; en Intel no se ha contado.
+
+## `content_shell` en el G5
+
+Cinco lotes el 1-1-2027, pasados por codeG5 con `pruebas-shell/todo.sh`. Dos páginas locales: `basica.html` (21 comprobaciones) y `extensa.html` (40). Siempre con `--no-sandbox --disable-gpu`
+y sin resolver nombres.
+
+| Lote | `basica` | `extensa` | Qué falló | Causa | Arreglo | Cómo quedó |
+|---|---|---|---|---|---|---|
+| `g5b5-1` | No abre | Aún no existía | Se cierra al arrancar | En 10.5, `redComponent` lanza una excepción si el color no es RGB calibrado o de dispositivo | `getComponents:`, en `appkit.m` | Abre desde el lote 2 |
+| `g5b5-2` | 20 de 21 | Aún no existía | IndexedDB | `crc32c` creía estar en little-endian y LevelDB daba por dañado lo que acababa de escribir | El orden de bytes, en la compilación; también en `snappy`, `flac` y `libsrtp` | Pasa desde el lote 3 |
+| `g5b5-3` | 21 de 21 | Se cae; antes, 10 bien y 6 mal | La caída | Nueve clases de Cocoa escribían encima de las variables de su madre, y Skia leía un puntero sin iniciar al cargar una letra web | Las variables, en la cabecera; el puntero, iniciado | Sin caídas desde el lote 4 |
+| | | | Cuatro de sonido: tonos falsos y `NaN` | Blink leía los `Float32Array` como números del procesador | `typed_array_byte_order.h` | Pasan desde el lote 4 |
+| | | | Vídeo VP9 y AV1 | No es un fallo: FlyWeb los esconde a las webs | La prueba los enciende | Pasan desde el lote 4 |
+| `g5b5-4` | 21 de 21 | 37 de 40 | El análisis de sonido | Nuestro clang pasa los números complejos en otros registros que el sistema | `leopard/complejos.c` | Pasa en el lote 5 |
+| | | | La letra web | CoreText de 10.5 da rota una letra que solo está en memoria | Cargarla por ATS, en `coretext.c` | Pasa en el lote 5 |
+| | | | El paso `clases`: dos marcos de ventana | `NSThemeFrame` y `NSNextStepFrame` miden más de lo que declara Chromium | Relleno | 95 clases bien en el lote 5 |
+| | | | «Página: tamaños, avisos y eventos» | La prueba miraba un elemento antes de ponerlo en la página | Corregida la prueba; en Chrome, 0 mal | Sigue fallando en el lote 5, que lleva la prueba vieja |
+| `g5b5-5` | 21 de 21 | 39 de 40 | Solo la anterior | | | **Falta repetirla en el G5** |
+
+**Lo que pasa en el lote 5:**
+- `basica`: JavaScript, números, *typed arrays*, canvas, PNG, JPEG, GIF, BMP, SVG y WebP, texto, *workers*, WebAssembly, SHA-256, IndexedDB y animación (38,2 por segundo).
+- `extensa`: guardar y volver a leer tras recargar; PNG de 16 bits, WebP y AVIF; vídeo VP8, VP9, AV1 y H.264 de 64×64; sonido WAV, FLAC, Opus y AAC; audio web; letra web; filtros y transformaciones de CSS;
+  canvas en un *worker*; compresión, idiomas, criptografía, XML y XSLT.
+
+**Lo que no dicen estas pruebas:** nada sobre webs de fuera, red, zona protegida ni aceleración. Tampoco sobre la velocidad con vídeo de tamaño normal: los de prueba son diminutos.
+
+`crc32c_tests` pasa (16) y `leveldb_unittests` también (221 de 221). En el lote 2, `basica` en un solo proceso dio el mismo fallo de IndexedDB. Sin JIT dio además el de WebAssembly, que no existe en ese modo;
+ninguna de las dos variantes se ha repetido.
+
+## Una sola copia de ARC por proceso
+
+La capa (`leopard-objc.o` y `libarc.a`) se enlazaba en todas las imágenes, así que un mismo proceso llevaba varias copias de sus clases (`FlyWebBloque`, `FlyWebAvisado` y `NSUUID`) **y de las tablas de referencias débiles**.
+
+- **Qué hace 10.5:** con dos clases del mismo nombre se queda con la última que carga (`really_connect_class`, en objc4-371), y lo avisa por consola. En los lotes 4 y 5 el aviso sale en todos los procesos: estaban en el marco
+  y en `libtest_trace_processor.dylib`, y ganaba la del marco. Es la que toca, pero **solo por el orden de carga**.
+- **No es inofensivo** (leído en el código, no visto fallar). `FlyWebBloque` compara con las tablas de su propia imagen: si gana la de otra, los bloques del marco no se sueltan nunca. Además, cada copia cambia
+  `-[NSObject release]` por la suya: si una biblioteca se carga después, las débiles del marco pierden la protección entre hilos. Con aceleración pasaría, porque ANGLE se carga más tarde.
+- **Cómo queda:** la llevan solo el marco y los programas de pruebas. El envoltorio (`herramientas/clang`) no la mete en el lanzador, los auxiliares ni las bibliotecas, y les quita `-ObjC`, que la traía igualmente.
+  `lote.sh` no empaqueta si hay más de una, y `todo.sh` da por malo cualquier aviso de clase repetida. **Compilado en el lote `g5b5-7`; falta pasarlo en el G5.**
+- **Excepción:** los dos complementos de prueba de PPAPI, que llevan `base` dentro. Nadie los carga y FlyWeb no los lleva.
+- **En el bloque 6**, mirar lo mismo en FlyWeb entera: cualquier biblioteca nueva que use ARC de verdad no puede traer su copia.
 
 ## Pruebas que se saltan a propósito
 

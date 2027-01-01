@@ -1,6 +1,6 @@
 # FlyWeb 1.15.2 para PowerPC: dibujo, sonido y ventanas (bloques 4 y 5)
 
-**Estado (1-1-2027): esto compila y enlaza, pero del navegador nada se ha ejecutado en el G5.** `content_shell` está compilado y enlazado con la V8 `66ce2053…` y la instantánea que `mksnapshot` generó en el G5 (22,8 s). Falta abrirlo allí: lo hace `pruebas-shell/todo.sh` con `basica.html`, una página local que da 21 de 21 en Chrome. Lo de la base y la red está en [README.md](README.md).
+**Estado (1-1-2027): `content_shell` abre páginas locales en el G5 sin caídas.** Lleva la V8 `66ce2053…` y la instantánea que `mksnapshot` generó en el G5 (22,8 s). Los resultados de cada lote, la base y la red están en [README.md](README.md).
 
 `content_shell` solo abrirá páginas locales hasta que se decida la tabla «Protecciones que faltan» del README y llegue el repaso de SEGURIDAD-PORTES.
 
@@ -54,7 +54,7 @@ Código que leía números tal cual de memoria. Todo esto compila, pero **hay qu
 | `media`: MP4, WebP, WAV, FFmpeg | Tamaños y muestras al revés | `media_unittests` |
 | Blink: WebGL, `serialized_script_value` y decodificadores | Los *typed arrays* van en little-endian en el G5 | Las de Blink |
 | **Mojo en JavaScript**, páginas internas | Los booleanos que van como campos de un bit salían cambiados de sitio: en C++ de PowerPC el primero ocupa el bit alto. Las listas de booleanos no cambian | Las de `mojo/public/js`, con un mensaje de varios booleanos |
-| **Audio web y matrices de Blink** | Blink trata la memoria de los `Float32Array` y `Float64Array` como números del procesador: tonos falsos y `NaN`. Ahora pasa por `typed_array_byte_order.h` | `extensa.html` |
+| **Audio web y matrices de Blink** | Blink trata la memoria de los `Float32Array` y `Float64Array` como números del procesador: tonos falsos y `NaN`. Ahora pasa por `typed_array_byte_order.h` | `extensa.html`: pasa en el G5 |
 | IOSurface entre procesos | Es nuestro | Prueba propia: dos procesos, un dibujo |
 
 `hyphenator_aosp.cc` no entra en la compilación de Mac. 10.5 tampoco parte palabras: `hyphens: auto` no hace nada.
