@@ -28,6 +28,70 @@ de FlyWeb y para portar cualquier otro programa. Al día el **1-1-2027**. La pro
 7. **Prueba con Application Enhancer puesto.** Hay usuarios que lo llevan.
 8. **Pasa las mismas pruebas en Intel.** De los 273 fallos de red de FlyWeb, 227 salían igual allí.
 
+## ¿Por dónde se porta: X11/GTK o Cocoa?
+
+**Nada de esta sección lo hemos probado nosotros:** sale de fuentes públicas, miradas el 1-1-2027. Lo que se razona sin fuente va como «deducido».
+
+Muchos programas de Linux llegaron así al Mac: [GIMP 2.4 para Leopard en PowerPC](https://sourceforge.net/projects/gimpapp-ppc/) usaba X11, y hubo paquetes de
+[GIMP 2.6 para Leopard y PowerPC](https://sourceforge.net/p/gimponosx/news). X11 dibuja las ventanas y el programa no toca AppKit, la parte cerrada de Apple.
+
+| Si el programa… | Vía | Por qué |
+|---|---|---|
+| Ya es de Linux, con GTK, Qt o X11 | **X11** | Su código de ventanas sirve casi como está |
+| No tiene ventanas | Ninguna de las dos | Basta la parte de Unix; las tablas de compilador, bytes y ficheros |
+| Es de Mac y moderno | **Cocoa** | Con X11 habría que rehacer las ventanas enteras |
+| Es nuevo y sencillo | **Cocoa** | Como nuestras utilidades: poco que escribir y se ve como del Mac |
+| Vive de los menús, los atajos, las letras o el Finder | **Cocoa**, aunque sea después | Es donde X11 se queda corto |
+
+**El camino por pasos:**
+
+1. **Compilar sin ventanas** y pasar sus pruebas: salen los fallos de compilador y de bytes, que no dependen de la vía.
+2. **Ventanas con X11**, sin tocar la interfaz. Ya se puede usar.
+3. **Meterlo en una `.app`** con icono y que arranque X11 solo.
+4. **Cara de Mac**, si compensa: GTK tiene otra salida, *quartz*, sin X11, y [gtk-mac-integration](https://gitlab.gnome.org/GNOME/gtk-mac-integration) pone los menús arriba y el Dock. Ahí vuelve AppKit, con sus
+   problemas. **En 10.5 y PowerPC, sin probar:** hoy solo anuncia Intel y ARM, y [gtk-osx](https://gitlab.gnome.org/GNOME/gtk-osx) ya no cuida los sistemas viejos. Si no, se escribe la interfaz en Cocoa.
+
+### Qué cuesta X11
+
+| Qué | Qué pasa |
+|---|---|
+| Menús | Van dentro de la ventana, no en la barra del Mac (deducido: la barra es de X11.app) |
+| Teclado | Los atajos son los de Linux, con Ctrl. X11 puede quedarse con los de Cmd; se cambia con [`enable_key_equivalents`](https://leancrew.com/all-this/man/man1/Xquartz.html) |
+| Letras | Las dibujan FreeType y Xft, no el Mac: se ven distintas (deducido) |
+| Copiar y pegar | X11 tiene dos portapapeles y los sincroniza con el del Mac si [`sync_pasteboard`](https://leancrew.com/all-this/man/man1/Xquartz.html) está puesto. Pensado para texto; lo demás y arrastrar desde el Finder, sin probar |
+| Rendimiento | Un proceso más en medio. **Sin medir** en un G5 |
+| Instalación | El usuario depende de qué X11 tenga (abajo) |
+
+### Qué problemas de esta guía siguen y cuáles no
+
+Deducido de la causa de cada punto.
+
+| | Puntos |
+|---|---|
+| **Siguen igual** | Compilador y enlace (C1 a C5 y C9 a C18; C2 también, si carga marcos de Apple), señales (R2), reloj, atómicos y orden de las escrituras (H4 a H7), memoria, ficheros, red y todo lo de big-endian |
+| **Solo si los usa** | `kevent64`, puertos de Mach y `dispatch` (H1 a H3). Un programa de Linux suele traer un bucle con `poll` o `select` |
+| **Se evitan** | Objective-C (C6 a C8, O1 a O6), su *pool* (H8), diálogos (H9), ventanas de AppKit (V1 a V4), letras de CoreText (V6 y V7) y textos de Cocoa (V8) |
+| **Application Enhancer (R1)** | Entra al registrarse en el sistema de ventanas del Mac. Un programa solo de X11 no lo hace; X11.app, sí. Con la salida *quartz* vuelve. **Sin probar:** la cadena ya protege, no quites esas opciones |
+
+### Qué X11 hay y qué GTK compila en 10.5 con PowerPC
+
+- **El de Apple** viene con Leopard, en `/usr/X11`. En su SDK están `libX11`, Xft 2.1.2, FreeType 2.3, fontconfig y OpenGL, para `ppc` y `ppc64`; **no trae GTK ni cairo**. La versión exacta del servidor no la hemos confirmado.
+- **[XQuartz 2.6.3](https://www.xquartz.org/releases/XQuartz-2.6.3.html)** (20-7-2011) es la última con paquete para Leopard, y pide 10.5.8. Un usuario [cuenta que le va en un PowerPC con 10.5.8](https://github.com/macos-powerpc/powerpc-ports/issues/119), con `xterm` y `glxinfo`.
+- **Mezclar da problemas:** el X11 de Apple [no va con los programas de MacPorts](https://github.com/macos-powerpc/powerpc-ports/issues/94), según quien mantiene esa colección. Elige uno y quédate en él.
+
+| Versión | ¿Compila en PowerPC y 10.5? | Fuente |
+|---|---|---|
+| GTK 2.24.33 con X11 | **Sí**, instalada en 10.5 (`darwin 9`, `ppc`) el 4-1-2025 | [MacPorts, aviso 66470](https://trac.macports.org/ticket/66470) |
+| GTK 3.24.51 con X11 | **Sí**, en un G4 con 10.5.8. El editor Bluefish se cerraba con el X11 de Apple y arranca con el servidor de MacPorts, `xorg-server-legacy` | [powerpc-ports, aviso 94](https://github.com/macos-powerpc/powerpc-ports/issues/94) |
+| GTK 4 | **Sin confirmar.** Hay un paquete 4.24.1 con arreglos para la GeForce 6600 y 10.5.8; no consta en él una prueba completa | [powerpc-ports, `gtk4`](https://github.com/macos-powerpc/powerpc-ports/blob/HEAD/gnome/gtk4/Portfile) |
+| GTK con salida *quartz* | **Sin probar** en PowerPC: no consta. En MacPorts, la de GTK 4 se niega por debajo de 10.11 | [MacPorts, `gtk4`](https://github.com/macports/macports-ports/blob/master/gnome/gtk4/Portfile) |
+| GIMP 2.10.38 | **Sin confirmar.** MacPorts lleva arreglos para sistemas anteriores a 10.6 y para `ppc` | [MacPorts, `gimp2`](https://github.com/macports/macports-ports/blob/master/graphics/gimp2/Portfile) |
+
+`powerpc-ports` avisa de que [10.5 ya no es su objetivo](https://github.com/macos-powerpc/powerpc-ports), aunque debería seguir funcionando. Antes de copiar un arreglo de estas colecciones, mira su licencia.
+
+**Por qué FlyWeb no va por ahí:** su base es la versión de Mac de Chromium, ya unida a los puertos de Mach, el llavero y Cocoa; con X11 habría que portar a Leopard la versión de Linux y el usuario perdería menús, atajos y letras del Mac.
+Lo que más ha costado, los compiladores y el orden de los bytes, habría costado igual.
+
 ## Compilador y enlace
 
 | N.º | Síntoma y causa | Solución | Prueba y dónde se vio | Parte | Estado | Alcance |
@@ -200,7 +264,7 @@ Lo peligroso es lo que **compila y no avisa**.
 
 ## Dudas abiertas
 
-- El README de la 1464 dice que `content_shell` no se ha abierto en el G5. El relevo de G5-BASE, posterior, dice que sí, con cinco lotes. Aquí se sigue el relevo; **los resultados de esos lotes no están en el repositorio**.
+- **Pendiente de subir:** `content_shell` ya ha abierto en el G5 (1-1-2027, lote 2), y en el lote 5 la página básica da 0 fallos y la extensa 1, atribuido a la prueba. El README de la 1464 aún dice que no se ha abierto; lo corrige G5-BASE.
 - La clase `FlyWebBloque` está repetida entre el programa y las bibliotecas que enlazan la capa. Por mirar.
 - Sin resultado el 1-1-2027: el lote 6b de pruebas de unidades (Safe Browsing, Skia, `media`) y el 79 de V8 (`atomics64-stress`).
 - «Objetos y texto» es un 15 % más lento en la V8 nueva, y JSON va peor con JIT que sin optimizar. Sin explicar.
