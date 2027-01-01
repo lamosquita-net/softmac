@@ -138,8 +138,7 @@ codeG5 y G5-BASE: un «if» con la condición guardada en cr2 salía torcido des
   línea, y eso se los rompía a quien llamaba; lo corrige `gcc-retoques.py`. No sirven con un GCC sin ese retoque.
 - **`libstdc++`, `libatomic` y `libarc`** van hechas así. `libgcc` y `libgcc_eh`, no: son las que guardan y devuelven los registros de otros al
   saltar una excepción. Quedan con esos registros cuatro funciones de `libgcc_eh` y `__powitf2` de `libgcc`.
-- **Pendiente, antes de la FlyWeb completa: Rust.** `rustc` lleva su propio LLVM y sigue usándolos (81 funciones en la prueba R1).
-
+- **Rust**, igual: su LLVM lleva los mismos parches ([`PowerPC/rust`](../rust/README.md)).
 - **Lo compilado con la cadena anterior sigue usándolos** (el `d8` de G5-V8, por ejemplo). En un programa sin ventanas no estorba, pero esos objetos no
   se pueden enlazar tal cual en FlyWeb: hay que volver a compilarlos.
 
