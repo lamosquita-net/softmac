@@ -1,0 +1,70 @@
+--- a/url/url_canon_host.cc
++++ b/url/url_canon_host.cc
+@@ -136,8 +136,10 @@
+     if (source == '%') {
+       // Unescape first, if possible.
+       // Source will be used only if decode operation was successful.
+-      if (!DecodeEscaped(host, &i, host_len,
+-                         reinterpret_cast<unsigned char*>(&source))) {
++      // Not through a pointer to |source|: on a big-endian CPU that is its
++      // highest byte, and no host with %XX would be valid.
++      unsigned char unescaped;
++      if (!DecodeEscaped(host, &i, host_len, &unescaped)) {
+         // Invalid escaped character. There is nothing that can make this
+         // host valid. We append an escaped percent so the URL looks reasonable
+         // and mark as failed.
+@@ -145,6 +147,7 @@
+         success = false;
+         continue;
+       }
++      source = unescaped;
+     }
+ 
+     if (source < 0x80) {
+--- a/components/power_metrics/mach_time_mac.mm
++++ b/components/power_metrics/mach_time_mac.mm
+@@ -18,8 +18,12 @@
+   if (mach_timebase.numer == mach_timebase.denom)
+     return mach_time;
+ 
+-  CHECK(!__builtin_umulll_overflow(mach_time, mach_timebase.numer, &mach_time));
+-  return mach_time / mach_timebase.denom;
++  // Divide first: with a big numer (1000000000 on the Power Mac G5) the whole
++  // product does not fit in 64 bits after a few minutes.
++  const uint64_t remainder = mach_time % mach_timebase.denom;
++  uint64_t ns = mach_time / mach_timebase.denom;
++  CHECK(!__builtin_umulll_overflow(ns, mach_timebase.numer, &ns));
++  return ns + remainder * mach_timebase.numer / mach_timebase.denom;
+ }
+ 
+ mach_timebase_info_data_t GetSystemMachTimeBase() {
+--- a/third_party/webrtc/rtc_base/system_time.cc
++++ b/third_party/webrtc/rtc_base/system_time.cc
+@@ -58,7 +58,11 @@
+         << "The multiplication " << a << " * " << b << " overflows";
+     return rtc::dchecked_cast<int64_t>(a * b);
+   };
+-  ticks = mul(mach_absolute_time(), timebase.numer) / timebase.denom;
++  // Divide first: with a big numer (1000000000 on the Power Mac G5) the whole
++  // product does not fit in 64 bits after a few minutes.
++  const uint64_t absolute_time = mach_absolute_time();
++  ticks = mul(absolute_time / timebase.denom, timebase.numer) +
++          mul(absolute_time % timebase.denom, timebase.numer) / timebase.denom;
+ #elif defined(WEBRTC_POSIX)
+   struct timespec ts;
+   // TODO(deadbeef): Do we need to handle the case when CLOCK_MONOTONIC is not
+--- a/third_party/crashpad/crashpad/util/misc/clock_mac.cc
++++ b/third_party/crashpad/crashpad/util/misc/clock_mac.cc
+@@ -39,7 +39,11 @@
+ uint64_t ClockMonotonicNanoseconds() {
+   uint64_t absolute_time = mach_absolute_time();
+   mach_timebase_info_data_t* timebase_info = Timebase();
+-  return absolute_time * timebase_info->numer / timebase_info->denom;
++  // Divide first: with a big numer (1000000000 on the Power Mac G5) the whole
++  // product does not fit in 64 bits after a few minutes.
++  return absolute_time / timebase_info->denom * timebase_info->numer +
++         absolute_time % timebase_info->denom * timebase_info->numer /
++             timebase_info->denom;
+ }
+ 
+ }  // namespace crashpad

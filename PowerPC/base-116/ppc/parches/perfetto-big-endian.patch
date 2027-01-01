@@ -10,6 +10,30 @@
  #else
  // Assume all MSVC targets are little endian.
  #define PERFETTO_IS_LITTLE_ENDIAN() 1
+--- a/third_party/perfetto/include/perfetto/base/time.h
++++ b/third_party/perfetto/include/perfetto/base/time.h
+@@ -65,14 +65,17 @@
+ #elif PERFETTO_BUILDFLAG(PERFETTO_OS_APPLE)
+ 
+ inline TimeNanos GetWallTimeNs() {
+-  auto init_time_factor = []() -> uint64_t {
++  auto init_timebase = []() {
+     mach_timebase_info_data_t timebase_info;
+     mach_timebase_info(&timebase_info);
+-    return timebase_info.numer / timebase_info.denom;
++    return timebase_info;
+   };
+ 
+-  static uint64_t monotonic_timebase_factor = init_time_factor();
+-  return TimeNanos(mach_absolute_time() * monotonic_timebase_factor);
++  // numer / denom is not always a whole number (30.0024 on the Power Mac G5).
++  static const mach_timebase_info_data_t timebase = init_timebase();
++  const uint64_t ticks = mach_absolute_time();
++  return TimeNanos(ticks / timebase.denom * timebase.numer +
++                   ticks % timebase.denom * timebase.numer / timebase.denom);
+ }
+ 
+ inline TimeNanos GetWallTimeRawNs() {
 --- a/third_party/perfetto/include/perfetto/ext/base/endian.h
 +++ b/third_party/perfetto/include/perfetto/ext/base/endian.h
 @@ -23,15 +23,21 @@

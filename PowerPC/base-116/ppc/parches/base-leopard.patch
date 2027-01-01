@@ -176,6 +176,26 @@
  
    // Transform() works the same in both directions, so can be used for
    // encoding and decoding.
+--- a/base/allocator/partition_allocator/partition_alloc_base/time/time_mac.mm
++++ b/base/allocator/partition_allocator/partition_alloc_base/time/time_mac.mm
+@@ -74,8 +74,16 @@
+ 
+   // By dividing first we lose precision. Regain it by adding back the
+   // microseconds from the remainder, with an eye out for overflow.
++  // The remainder can be as large as denom * 1000 - 1, so multiplying it by
++  // numer does not fit in 64 bits when both are big (1000000000 / 33330748 on
++  // the Power Mac G5: it wrapped 553 s into every 1000 s, and the clock went
++  // back). Divide by denom first and keep what is left.
++  const uint64_t remainder_nanoseconds =
++      (mach_time_remainder / timebase_info->denom) * timebase_info->numer +
++      (mach_time_remainder % timebase_info->denom) * timebase_info->numer /
++          timebase_info->denom;
+   uint64_t least_significant_microseconds =
+-      (mach_time_remainder * timebase_info->numer) / divisor;
++      remainder_nanoseconds / Time::kNanosecondsPerMicrosecond;
+   PA_CHECK(!__builtin_uaddll_overflow(
+       microseconds, least_significant_microseconds, &microseconds));
+ 
 --- a/base/allocator/partition_allocator/shim/allocator_interception_mac_unittest.mm
 +++ b/base/allocator/partition_allocator/shim/allocator_interception_mac_unittest.mm
 @@ -49,7 +49,7 @@
@@ -1418,6 +1438,67 @@
  // TODO(b/167763382) Find an alternate solution for Chromecast devices, since
  // adding the icui18n dep significantly increases the binary size.
  #if !BUILDFLAG(IS_CASTOS) && !BUILDFLAG(IS_CAST_ANDROID)
+--- a/base/time/time_mac.mm
++++ b/base/time/time_mac.mm
+@@ -77,8 +77,16 @@
+ 
+   // By dividing first we lose precision. Regain it by adding back the
+   // microseconds from the remainder, with an eye out for overflow.
++  // The remainder can be as large as denom * 1000 - 1, so multiplying it by
++  // numer does not fit in 64 bits when both are big (1000000000 / 33330748 on
++  // the Power Mac G5: it wrapped 553 s into every 1000 s, and the clock went
++  // back). Divide by denom first and keep what is left.
++  const uint64_t remainder_nanoseconds =
++      (mach_time_remainder / timebase_info->denom) * timebase_info->numer +
++      (mach_time_remainder % timebase_info->denom) * timebase_info->numer /
++          timebase_info->denom;
+   uint64_t least_significant_microseconds =
+-      (mach_time_remainder * timebase_info->numer) / divisor;
++      remainder_nanoseconds / base::Time::kNanosecondsPerMicrosecond;
+   CHECK(!__builtin_uaddll_overflow(microseconds, least_significant_microseconds,
+                                    &microseconds));
+ 
+--- a/base/time/time_mac_unittest.mm
++++ b/base/time/time_mac_unittest.mm
+@@ -36,6 +36,9 @@
+ // A sample (not definitive) timebase for M1.
+ mach_timebase_info_data_t kM1Timebase = {125, 3};
+ 
++// The timebase of a Power Mac G5: both members are big.
++mach_timebase_info_data_t kG5Timebase = {1000000000, 33330748};
++
+ }  // namespace
+ 
+ namespace base {
+@@ -92,6 +95,28 @@
+   EXPECT_EQ(Nanoseconds(kExpectedResult), result);
+ }
+ 
++// The clock must not go back when the product of the remainder and numer goes
++// past 64 bits (553.4 s after each multiple of 1000 s with this timebase).
++TEST(TimeMacTest, MachTimeToMicrosecondsG5Timebase) {
++  ScopedTimebase timebase(kG5Timebase);
++
++  const uint64_t kTicksPerSecond = kG5Timebase.denom;
++  for (uint64_t seconds : {1, 552, 553, 554, 555, 999, 1000, 1001, 1552, 1553,
++                           1554, 2000, 86400, 31536000}) {
++    EXPECT_EQ(Seconds(seconds),
++              TimeDelta::FromMachTime(seconds * kTicksPerSecond));
++  }
++
++  TimeDelta previous = TimeDelta::FromMachTime(0);
++  for (uint64_t ticks = kTicksPerSecond / 10; ticks < 2100 * kTicksPerSecond;
++       ticks += kTicksPerSecond / 10) {
++    const TimeDelta now = TimeDelta::FromMachTime(ticks);
++    ASSERT_GT(now, previous) << ticks;
++    ASSERT_LT(now - previous, Milliseconds(101)) << ticks;
++    previous = now;
++  }
++}
++
+ // Tests MachTimeToMicroseconds when
+ // mach_timebase_info_data_t.numer and mach_timebase_info_data_t.denom
+ // are equal.
 --- a/base/trace_event/trace_arguments.cc
 +++ b/base/trace_event/trace_arguments.cc
 @@ -241,7 +241,7 @@

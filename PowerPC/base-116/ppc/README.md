@@ -51,7 +51,7 @@ Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/`
 | BoringSSL `crypto` (`g5b3h-2`) | 1.316 de 1.316 | 0. En la primera vuelta, 4, abajo | 36 solo de Intel |
 | `base_unittests` (`g5b3j-3`, tercera vuelta) | El resto | 7, una que agota el plazo y ninguna caída. En la primera, 62 y 75 | 8, detrás de la que agota el plazo |
 | `mojo_unittests` (`g5b3j-4`, segunda vuelta) | El resto de 1.321 | 2, y 2 caídas. En la primera, 135 caídas. Abajo; corregido, por repetir | 1, detrás de una caída |
-| `net_unittests` (`g5b3i-5`) | | No arranca: la compilación llevaba fecha de 2023 | Todo |
+| `net_unittests` (`g5b3j-5`, primera vuelta que arranca) | El resto. Los contadores de los 20 trozos suman 26.524 | 382, más 40 caídas y 5 que agotan el plazo. Abajo; lo corregido, por repetir | 196 |
 
 **Los cuatro fallos de `crypto`:**
 
@@ -94,7 +94,7 @@ ensamblador. Visto en el código generado; por repetir en el G5. Para `shrink_to
 
 **Tercera vuelta (cadena sin `cr2`–`cr4`): pasan las 17 de hilos UI**, y también Base64, `ImmediateCrash`, `StackContainer` y `BackupUtil`. Cinco fallos son los que se quedan. Nuevos:
 - `BuildTime.DateLooksValid`: pide las 5:00 UTC y la fecha nueva ponía las 0:00. Corregido en `fecha.py`, por repetir.
-- `All/MessagePumpTest.TimerSlackWithLongDelays/1`: se quedó parada 180 s. Suelta pasa 20 de 20, y las tres juntas 5 de 5. En la pasada iba con `nice 19` y detrás de otras pruebas. **Sin localizar.**
+- `All/MessagePumpTest.TimerSlackWithLongDelays/1`: se quedó parada 180 s. Suelta pasa 20 de 20, y las tres juntas 5 de 5. En la pasada iba con `nice 19` y detrás de otras pruebas. **Era el reloj**, abajo.
 - `TaskEnvironmentTest.AdvanceClockSchedulesRipeDelayedTasks`: carrera de la propia prueba, que mira el resultado mientras otro hilo ya puede haberlo cambiado. Suelta pasa 20 de 20.
 
 Las 8 que no corrieron pasan sueltas. Las dos de ventanas (`g5b3j-6`) pasan: el evento vacío tras `stopModalWithCode:` funciona.
@@ -104,6 +104,35 @@ Las 8 que no corrieron pasan sueltas. Las dos de ventanas (`g5b3j-6`) pasan: el 
   mismo, y `content` usa tres por cada proceso hijo: sin esto, el navegador no arranca. Corregido en `ipcz_driver/invitation.cc`.
 - `OptionsValidationTest.InvalidDeath`: la prueba escribe por un puntero mal alineado y clang 23 deduce de ahí que está bien alineado, así que quita la comprobación. Es de la prueba, no del código.
 - `ValidationTest.InputParser`: la prueba exigía little-endian sin necesitarlo.
+
+**El reloj (lo encontró codeG5).** `base::TimeTicks` retrocedía 553 s una vez cada 1.000 s de equipo encendido, y un temporizador puesto justo antes podía esperar hasta 447 s.
+El reloj de Mach del G5 se convierte con 1.000.000.000 / 33.330.748, y `MachTimeToMicroseconds` multiplicaba el resto antes de dividir: pasa de 64 bits. Explica la parada de
+`TimerSlackWithLongDelays` y cuatro de los cinco plazos agotados de red. La fórmula nueva divide antes; con 300.000 valores al azar por cada base (G5, M1 e Intel) da el resultado exacto.
+Lleva prueba (`TimeMacTest.MachTimeToMicrosecondsG5Timebase`). El mismo cálculo estaba en PartitionAlloc, WebRTC, Crashpad y `power_metrics`, y Perfetto redondeaba 30,0024 a 30: corregidos.
+Por repetir en el G5. **Hasta entonces, cualquier plazo agotado de las tablas de arriba es dudoso.**
+
+**Red, primera vuelta.** Reales, corregidos y por repetir:
+
+| Fallo | Causa | Arreglo |
+|---|---|---|
+| Nombres de servidor con `%XX` (`VerifyHostname`, `RegistryControlledDomainTest`, `GetPushPromiseUrl`) | El carácter se escribía en el byte alto de un entero, y el nombre se daba por malo. **Afecta a cualquier dirección así** | `url_canon_host.cc` |
+| Caché de disco (`Failing CreateMapBlock`) | El mapa de bloques se marca por palabras de 32 bits y se borraba por bytes: la caché se estropeaba al borrar | `block_files.cc` |
+| Nombres de fichero de la caché simple | La clave salía con los bytes al revés. Funcionaba, pero con otros nombres | `simple_util.cc` |
+| QUIC: etiquetas de cuatro letras, también en los parámetros de la versión 1 | Se escribían y leían al revés | `quiche_data_writer.cc`, `quiche_data_reader.cc`, `quic_tag.cc` |
+| QUIC Q046 y Q050: acuses con huecos | Se escribía el primer byte de un `size_t`, que aquí es 0 | `quic_framer.cc` |
+| `QuicheEndian`, `UFloat16`, `QuicheIpAddress`, `CertCompressor.Cached`, `SimpleRandomStability`, `BitmapTest.Map`, `AllocationMap` | La prueba suponía little-endian | Corregida la prueba |
+| `URLConversionTest` | **El enlazador de la cadena** funde en una todas las cadenas `@"…"` no ASCII de un mismo fichero | Pedido a G5-CADENA. Hace falta antes de `content_shell` |
+
+Los demás grupos no parecen del G5. El motivo sale de leer el código y los registros; el lote con `FECHA` y las opciones de abajo lo tiene que confirmar:
+
+| Grupo | Motivo |
+|---|---|
+| Páginas seguras del servidor de pruebas, `CertVerifyProcInternalTest`, `ReportingUploaderTest`, `HTTPSRequestTest` | El certificado de prueba caducó el 2-10-2024 |
+| Claves fijadas (`TransportSecurityState*`, `PKP*`) | La lista es del 11-9-2023 y Chromium deja de usarla a las 10 semanas. **No depende del procesador** |
+| `NetworkAnonymizationKey` y `NetworkIsolationKey` desactivadas, `SetQuicServerInfo` | Brave las trae activadas |
+| Cookies que duran más de 180 días, `ProxyServerTest` | Cambios de Brave |
+| HTTP/2 sin el ajuste 3, `EnableKyber`, `DataURLTest.Parse` | Cambios de FlyWeb (niveles 130 y 131) |
+| `SSLPlatformKeyMacTest` con curvas elípticas, `CertSupportsClientAuth` | Sin comprobar. Lo probable es que 10.5 no admita esas claves |
 
 ## Pruebas que se saltan a propósito
 
@@ -116,6 +145,8 @@ No cuentan como aprobadas ni como fallos. La lista es la de nuestros cambios; la
 | `base`: `ThermalStateObserverMac`, las 2 | Leopard no avisa del calor |
 | `base`: `AllocatorInterceptionTest.ShimNewMallocZones` | Aquí no se interviene `malloc` |
 | `base`: `FlatMap.IncompleteType` | El `vector` de libstdc++ pide ahí el tipo completo |
+| `net`: `WebSocketEndToEndTest` (12) y `PythonUtils.Python3RunTime` | Piden `vpython3`, que no va al G5. Hoy salen como fallos |
+| `net`: las de `DiskCacheBackendTest` que abren una caché guardada (`Invalid file magic`) | La caché de prueba es little-endian. FlyWeb crea las suyas. Hoy salen como fallos |
 | `base`: dos de `MessagePumpMacTest`, con ventana | No se saltan: van aparte, en el lote 6 |
 
 ## Intel con los parches
@@ -127,7 +158,7 @@ Compilado el 31-12-2026 en una salida aparte del árbol con los parches (`out/In
   da la vuelta siempre, pero sustituye a `HostToNet32`, que en Intel hace justo eso. Perfetto y QUIC están leídos, no probados con sus propias pruebas.
 - **Sin condición, también llegan a Intel:** `expected.h` (comparaciones ambiguas), `id_map.h` y `quic_interval_deque.h` (nombres mal escritos en código que no se usaba),
   el contador de `trust_store_mac.cc` (ahora `std::atomic`), `task_power_info` puesto a cero, el valor `kPowerPC` y cabeceras que faltaban. Ninguno busca cambiar lo que hace.
-- **Sin compilar en Intel:** los de `net/`, QUIC, Mojo y `chrome/`, porque BoringSSL no los arrastra.
+- **Sin compilar en Intel:** los de `net/`, `url/`, QUIC, Mojo, WebRTC, Crashpad, `power_metrics` y `chrome/`, porque BoringSSL no los arrastra. Los del reloj de `base` y Perfetto sí compilan.
 
 ## Orden de los bytes
 

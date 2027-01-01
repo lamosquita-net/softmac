@@ -172,6 +172,107 @@
  };
  
  using KeychainTrustObserver =
+--- a/net/disk_cache/blockfile/bitmap_unittest.cc
++++ b/net/disk_cache/blockfile/bitmap_unittest.cc
+@@ -96,7 +96,12 @@
+   disk_cache::Bitmap bitmap(kMapSize * 8, false);
+   bitmap.SetMap(reinterpret_cast<uint32_t*>(local_map), kMapSize / 4);
+   for (int i = 0; i < kMapSize; i++) {
+-    if (i % 2)
++#if defined(ARCH_CPU_BIG_ENDIAN)
++    const int byte_index = i ^ 3;
++#else
++    const int byte_index = i;
++#endif
++    if (byte_index % 2)
+       EXPECT_TRUE(bitmap.Get(i * 8));
+     else
+       EXPECT_FALSE(bitmap.Get(i * 8));
+--- a/net/disk_cache/blockfile/block_files.cc
++++ b/net/disk_cache/blockfile/block_files.cc
+@@ -17,6 +17,7 @@
+ #include "base/time/time.h"
+ #include "net/disk_cache/blockfile/file_lock.h"
+ #include "net/disk_cache/blockfile/stress_support.h"
++#include "build/build_config.h"
+ #include "net/disk_cache/cache_util.h"
+ #include "third_party/abseil-cpp/absl/types/optional.h"
+ 
+@@ -37,6 +38,16 @@
+   return s_types[value];
+ }
+ 
++// Returns the position in memory of the byte of the allocation map that holds
++// the bits of block |index|. The map is made of 32-bit words.
++inline int GetMapByteIndex(int index) {
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  return (index / 8) ^ 3;
++#else
++  return index / 8;
++#endif
++}
++
+ }  // namespace
+ 
+ namespace disk_cache {
+@@ -117,7 +128,7 @@
+     NOTREACHED();
+     return;
+   }
+-  int byte_index = index / 8;
++  int byte_index = GetMapByteIndex(index);
+   uint8_t* byte_map = reinterpret_cast<uint8_t*>(header_->allocation_map);
+   uint8_t map_block = byte_map[byte_index];
+ 
+@@ -153,7 +164,7 @@
+   if (size < 0 || size > kMaxNumBlocks)
+     return false;
+ 
+-  int byte_index = index / 8;
++  int byte_index = GetMapByteIndex(index);
+   uint8_t* byte_map = reinterpret_cast<uint8_t*>(header_->allocation_map);
+ 
+   STRESS_DCHECK((((1 << size) - 1) << (index % 8)) < 0x100);
+--- a/net/disk_cache/blockfile/block_files_unittest.cc
++++ b/net/disk_cache/blockfile/block_files_unittest.cc
+@@ -324,7 +324,11 @@
+   uint8_t* buffer = reinterpret_cast<uint8_t*>(&header->allocation_map);
+   for (int i =0; i < 29; i++) {
+     SCOPED_TRACE(i);
++#if defined(ARCH_CPU_BIG_ENDIAN)
++    EXPECT_EQ(0xff, buffer[i ^ 3]);
++#else
+     EXPECT_EQ(0xff, buffer[i]);
++#endif
+   }
+ 
+   for (int i = 0; i < kSize; i++) {
+--- a/net/disk_cache/simple/simple_util.cc
++++ b/net/disk_cache/simple/simple_util.cc
+@@ -13,8 +13,10 @@
+ #include "base/numerics/safe_conversions.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/stringprintf.h"
++#include "base/sys_byteorder.h"
+ #include "base/threading/thread_restrictions.h"
+ #include "base/time/time.h"
++#include "build/build_config.h"
+ #include "net/disk_cache/simple/simple_entry_format.h"
+ #include "third_party/zlib/zlib.h"
+ 
+@@ -55,7 +57,12 @@
+   } u;
+   base::SHA1HashBytes(reinterpret_cast<const unsigned char*>(key.data()),
+                       key.size(), u.sha_hash);
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  // The same name of file whatever the CPU.
++  return base::ByteSwap(u.key_hash);
++#else
+   return u.key_hash;
++#endif
+ }
+ 
+ std::string GetFilenameFromEntryFileKeyAndFileIndex(
 --- a/net/http/http_auth_gssapi_posix.cc
 +++ b/net/http/http_auth_gssapi_posix.cc
 @@ -369,7 +369,11 @@

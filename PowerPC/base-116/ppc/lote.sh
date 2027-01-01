@@ -1,7 +1,8 @@
 #!/bin/bash
 # Prepara una prueba para el G5: el ejecutable, los ficheros que GN dice que lee y un todo.sh.
 # Uso: lote.sh <src> <out> <carpeta de lotes> <nombre> <//objetivo:prueba>...     «leopard» es la prueba de la capa.
-# TROZOS=n parte cada prueba en n; FILTRO=… va a --gtest_filter.
+# TROZOS=n parte cada prueba en n; FILTRO=… va a --gtest_filter; LISTA=fichero, a --test-launcher-filter-file; OPCIONES=…, tal cual.
+# FECHA=segundos desde 1970: las pruebas creen que es ese día (herramientas/fecha-falsa.c).
 # En el G5: bash todo.sh   No borra nada y todo queda en la carpeta del lote, en salida/.
 set -eu
 AQUI=$(cd "$(dirname "$0")" && pwd); G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}
@@ -17,13 +18,19 @@ for t in "$@"; do
   p=${t##*:}; PRUEBAS="$PRUEBAS $p"
   gn desc . "$t" runtime_deps | grep -vE '\.py$|/testing/|/build/util/|\.vpython|^bin/' | while read -r f; do copia "$f"; done
 done
+[ -z "${LISTA:-}" ] || cp "$LISTA" "$D/lista.txt"
+if [ -n "${FECHA:-}" ]; then
+  "$G5/cadena/bin/powerpc-apple-darwin9-gcc" -O2 -dynamiclib -isysroot "$G5/sdk/MacOSX10.5.sdk" -mmacosx-version-min=10.5 \
+    -install_name fecha-falsa.dylib "$AQUI/herramientas/fecha-falsa.c" -o "$D/fecha-falsa.dylib"
+fi
 cat > "$D/todo.sh" <<T
 #!/bin/bash
 # Se puede cortar (TERM o Control-C) y volver a lanzar: los trozos terminados no se repiten.
 cd "\$(dirname "\$0")" || exit 1
-A=\$PWD/salida; cd src/out/$O || exit 1
+RAIZ=\$PWD; A=\$RAIZ/salida; cd src/out/$O || exit 1
 corta() { trap - TERM INT HUP; [ -n "\$H" ] && { kill "\$H"; wait "\$H"; } 2>/dev/null; echo "cortado: \$(date)" >> "\$A/resumen.txt"; exit 130; }
 H=; trap corta TERM INT HUP
+FALSA="${FECHA:+DYLD_INSERT_LIBRARIES=\$RAIZ/fecha-falsa.dylib FECHA_FALSA=$FECHA}"
 di() { echo "\$*" | tee -a "\$A/resumen.txt"; }
 sw_vers > "\$A/equipo.txt"; sysctl -n hw.model hw.ncpu hw.memsize >> "\$A/equipo.txt"
 for p in $PRUEBAS; do
@@ -31,10 +38,10 @@ for p in $PRUEBAS; do
   for ((i = 0; i < T; i++)); do
     r="\$A/\$n-\$i"; [ -e "\$r.fin" ] && continue
     # En serie y sin límite corto: el G5 es más lento que los equipos para los que se midieron los plazos.
-    m="--test-launcher-total-shards=\$T --test-launcher-shard-index=\$i --test-launcher-jobs=1 --test-launcher-timeout=180000 --ui-test-action-timeout=60000 --ui-test-action-max-timeout=120000 --test-launcher-retry-limit=0 --test-launcher-bot-mode ${FILTRO:+--gtest_filter=$FILTRO}"
+    m="--test-launcher-total-shards=\$T --test-launcher-shard-index=\$i --test-launcher-jobs=1 --test-launcher-timeout=180000 --ui-test-action-timeout=60000 --ui-test-action-max-timeout=120000 --test-launcher-retry-limit=0 --test-launcher-bot-mode ${FILTRO:+--gtest_filter=$FILTRO} ${LISTA:+--test-launcher-filter-file=../../../lista.txt} ${OPCIONES:-}"
     case \$n in prueba*) m=;; esac
     di "== \$n, trozo \$((i + 1)) de \$T: \$(date)"
-    ./\$p \$m > "\$r.txt" 2>&1 & H=\$!
+    env \$FALSA ./\$p \$m > "\$r.txt" 2>&1 & H=\$!
     wait \$H; e=\$?; H=
     echo \$e > "\$r.fin"; di "== \$n, trozo \$((i + 1)) de \$T: estado \$e, \$(date)"
     tar czf "\$A/../resultados.tgz" -C "\$A/.." salida

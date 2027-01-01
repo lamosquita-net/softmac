@@ -8,7 +8,8 @@ AQUI = os.path.dirname(os.path.abspath(__file__)); DONDE = os.path.join(AQUI, "p
 TEMAS = [("boringssl-big-endian", ["third_party/boringssl/src"]), ("perfetto-big-endian", ["third_party/perfetto"]),
          ("quic-big-endian", ["net/third_party/quiche"]), ("net-leopard", ["net", "brave/net"]),
          ("mojo-leopard", ["mojo", "ipc", "crypto", "third_party/ipcz"]), ("base-leopard", ["base", "chrome/browser/ui/webui/version"]),
-         ("otros", ["third_party/googletest", "third_party/protobuf", "third_party/zlib", "third_party/libevent", "url", "testing", "services", "components"])]
+         ("otros", ["third_party/googletest", "third_party/protobuf", "third_party/zlib", "third_party/libevent", "url", "testing", "services", "components",
+          "third_party/webrtc/rtc_base", "third_party/crashpad/crashpad/util"])]
 def lee(p): return open(p, "rb").read()
 def patch(src, f, *mas): return subprocess.run(["patch", "-p1", "-s", "-f", "-d", src, "-i", f, *mas], capture_output=True, text=True)
 def pon(src):
