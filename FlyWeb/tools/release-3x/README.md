@@ -13,6 +13,11 @@ Un solo guion para Mac y Linux: `flyweb-release.sh <manifiesto> <paso>`. Lee el 
 | `entregar` | Solo Mac: copia la .app y los dSYM a entregas; no publica |
 | `todo` | Los cinco primeros, en orden, parando al primer fallo |
 
+**Fecha de compilación.** Chromium deja de usar la lista HSTS de fábrica 70 días después de `LASTCHANGE.committime`, que
+es la fecha del commit de Chromium. Si tiene más de 7 días, `gn` y `compilar` ponen la de hoy
+(`FlyWeb/scripts/fecha-compilacion.py`, el mismo que usa `build.sh`); `revisar` enseña la que ha quedado dentro y para si
+tiene más de 30 días. `softmac=` tiene que ser un checkout que ya lleve ese fichero.
+
 `BAJA=1` compila con prioridad baja (`trabajos_baja`). Las claves del manifiesto están descritas en la cabecera del guion.
 
 ## Ejemplos
