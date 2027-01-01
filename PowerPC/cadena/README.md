@@ -25,7 +25,7 @@ La ventana la comprueba el propio programa (visible y con sus colores en su siti
 |---|---|---|---|
 | Enlazador, ensamblador, `ar`, `lipo`, `otool` | `iains/darwin-xtools` 0.7.0r1 (`7e5dec82`): ld64-236.3 y cctools-855 | APSL 2.0 y otras; solo herramienta | Compila; ppc y ppc64 |
 | clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) + 6 nuestros (`parches/`) | Apache 2.0 con excepción | Compila, 12 min; solo ppc |
-| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila, con seis retoques (`parches/gcc-retoques.py`); ppc y ppc64 (ppc64 sin probar en el G5) |
+| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila, con ocho retoques (`parches/gcc-retoques.py`); ppc y ppc64 (ppc64 sin probar en el G5) |
 | SDK 10.5 | Xcode 3.1.4 del G5, lo copia codeG5. **Nunca al repositorio** | Apple | Copiado, 11.976 entradas; se apartan sus dos enlaces absolutos y se retocan 12 cabeceras (abajo) |
 | GMP 6.2.1, MPFR 4.1.0, MPC 1.2.1 | gcc.gnu.org, con el sha512 de `contrib/prerequisites.sha512` | LGPL 3 (GMP también GPL 2); solo para compilar GCC | Compiladas dentro de GCC |
 
@@ -182,39 +182,35 @@ Funciona con ficheros escritos como los de Chromium, con variables y propiedades
 - ppc64: enlazador, ensamblador y GCC (multilib) lo admiten. El clang de cmstuberg lo rechaza a propósito y `dsymutil` no lo lee.
 
 ## Huella de lo instalado en la 7,1
-Desde el 01-01-2027: sin cr2-cr4, con el arreglo del acarreo y con `shrink_to_fit`. Pasó en el G5: `resultados/cr-g5.txt`. Lo anterior está al lado, en
-`cadena/antes-cr2` y `cadena/llvm-antes-cr2` (y el clang de antes del acarreo, en `cadena/llvm-antes-acarreo`). `ld` se cambió después, el mismo día, por las cadenas con acentos; el anterior, en `cadena/ld-antes-acentos`.
+Desde el 01-01-2027: sin cr2-cr4, con el arreglo del acarreo, `shrink_to_fit`, los acentos en `ld`, los números complejos, `long double`, el orden de `unique_ptr`,
+`list` y `function` y la carrera de las `__weak`. Pasó en el G5: `resultados/cr-g5.txt` y `resultados/segunda-tanda-g5.txt`. Los siete ficheros del último cambio, los
+primeros de la tabla, están como eran antes en `apartados-antes-pr1469-20270101`, al lado de `cadena`; los más viejos, en `cadena/antes-cr2` y `cadena/*-antes-*`.
+Con la cadena ya instalada se repitieron todas las pruebas de la 7,1: sus 35 programas son idénticos a los que pasaron en el G5, salvo el identificador de cada enlace.
 
 | Fichero | SHA-256 del instalado | SHA-256 del anterior |
 |---|---|---|
-| `clang-23` | `f6826cf79dea8ab2a6bfe2d52e99b49ccca88066a02740e59fd5026ce025757d` | `705e11da94516316a2824e6dd4b7ccc0fc7dbe44f457cfc1447c00e4ba4af314` |
-| `llc` | `93b91e5b16066c36285b9ad5bc5798e7c8599314ad0330b2296044ed02b58b14` | `37b8da08f0ba7ed3be1b7f9d510b59d3dfb9897c8ca439bc06e3e144f91e615e` |
+| `llvm/bin/clang-23` | `6779983991a63b9db6a81aaabe1da49fc06f53d84a18cbad0cb57ce78ea9adc9` | `f6826cf79dea8ab2a6bfe2d52e99b49ccca88066a02740e59fd5026ce025757d` |
+| `llvm/bin/llc` | `01f6eac717e17879fd76106cda1b04bff9ed4b4c59995bede23647b4326cc379` | `93b91e5b16066c36285b9ad5bc5798e7c8599314ad0330b2296044ed02b58b14` |
+| `flyweb/libarc.a` | `a3404114116ab0a98412b23afd36eca4c5d98467977c3edc56bde1c4d900a60d` | `7dfb1b38804bba6522b419f389cc99196d102ebb2d30b06b852aa0967809c194` |
+| `bits/unique_ptr.h` | `e4f0bde94f0398528d4812d93c0fdf2975c9bb705e15242e858d21972c9e1c7e` | `6eeb6a748b2fcb5049f4a735b7a65feeee6940606dec60c37b5fea4e77fc9a86` |
+| `bits/list.tcc` | `dba8b549cac2a5c25e66bc3f6a9e383f92d3b73f5c847075691ddb348e52db84` | `e817ffb62e374099b4bc5b8b96c07c3eb1b13857c825a82c4706c0192de0e9bd` |
+| `bits/stl_list.h` | `15c9eaf833965bbf6007904563b94bc1d5e3f451f2a14357421dcacf99a630d2` | `411a1f943d9709d253d1478bf46998e008fcd31d2c22520c3036fc66214b66c6` |
+| `bits/std_function.h` | `4d89ba800aa405ccfa23cebe9b28b26d46cd792a527c101fadc34bec1cc1bb04` | `fd80de316ac3193ffc06ecf1d20cbf2749fdd5e9cee2d3b760c08e726586b215` |
 | `cc1plus` | `12914efa7f4f0c6302f00d67fc48bfc67c80eb02954d9e96d12702e7b56ecbd3` | `5a4fc889b0a110db7e71db6146d835855302a7b70bbe1d0fb7abecc7819c9d14` |
 | `ld` | `75b921765e68a7c77484169175baa0bd446aada84487c930ac8271d04e57ad06` | `9a8e04b1cb612d2d7fb9117127a4056636e16be2e2159d8beae4e8ce648d1029` |
 | `libstdc++.a` | `d730c7534f964df6d18b8f96aabe7704895943c167bd3c00799a0bc2866ba61d` | |
 | `libatomic.a` | `7d4f914f9a1a4253cda17007a145aecb919769cd93a3a0e42b5c907d4776f9d2` | |
-| `libarc.a` | `7dfb1b38804bba6522b419f389cc99196d102ebb2d30b06b852aa0967809c194` | |
 
-Los ficheros cambian de una construcción a otra (fechas y rutas). Para comparar bibliotecas, SHA-256 de sus objetos, sacados con `ar x` y puestos en fila
-por orden de nombre (`cat $(ls | sort)`):
+`bits` es `powerpc-apple-darwin9/include/c++/15.3.0/bits`. Los ficheros cambian de una construcción a otra (fechas y rutas). Para comparar bibliotecas, SHA-256 de
+sus objetos, sacados con `ar x` y puestos en fila por orden de nombre (`cat $(ls | sort)`):
 
 | Biblioteca | Instalada | Anterior |
 |---|---|---|
 | `libstdc++.a` (ppc) | `879296e4e5db01720b9557f924577b5caeffd57ee6253ceb73e61dba070f0545` | `b6770588d81657ffc5272286b9f5085b6a58da3328adb4de62d6ae208b1a7792` |
-| `libarc.a` | `e1e72c101b03b5091abaa16c270f144560e6d048d5f22b75faabd0596aabd229` | `7124d15002568079cb1a9393be50213be89637b519363e5c6cec2eb6632440bf` |
+| `libarc.a` | `662b64827b49b524fa8fc7263a3a5db78cbd6029df4d65350ad5e98446956624` | `e1e72c101b03b5091abaa16c270f144560e6d048d5f22b75faabd0596aabd229` |
 
-**Por instalar** (números complejos, `long double`, el orden de `unique_ptr`, `list` y `function`, y la carrera de las `__weak`): compilado aparte, sin tocar la cadena
-en uso. Cambian estos siete ficheros; GCC, `ld` y las demás bibliotecas, no. Las cabeceras están en `powerpc-apple-darwin9/include/c++/15.3.0/bits`.
-
-| Fichero | SHA-256 nuevo |
-|---|---|
-| `llvm/bin/clang-23` | `6779983991a63b9db6a81aaabe1da49fc06f53d84a18cbad0cb57ce78ea9adc9` |
-| `llvm/bin/llc` | `01f6eac717e17879fd76106cda1b04bff9ed4b4c59995bede23647b4326cc379` |
-| `unique_ptr.h` | `e4f0bde94f0398528d4812d93c0fdf2975c9bb705e15242e858d21972c9e1c7e` |
-| `list.tcc` | `dba8b549cac2a5c25e66bc3f6a9e383f92d3b73f5c847075691ddb348e52db84` |
-| `stl_list.h` | `15c9eaf833965bbf6007904563b94bc1d5e3f451f2a14357421dcacf99a630d2` |
-| `std_function.h` | `4d89ba800aa405ccfa23cebe9b28b26d46cd792a527c101fadc34bec1cc1bb04` |
-| `flyweb/libarc.a` | `a3404114116ab0a98412b23afd36eca4c5d98467977c3edc56bde1c4d900a60d` |
+**Falta: `montar.sh` entero desde cero.** Con estos cambios se han comprobado los parches sobre fuentes limpias, no la construcción completa. Se repetirá cuando acabe la
+recompilación completa de FlyWeb (una sola compilación grande a la vez), y siempre antes de publicar. La última vez llevó 32 minutos.
 
 ## Para el bloque 2 (V8)
 - Esta cadena: `G5=~/proyectos/softmac/temp/g5-cadena-definitiva`. El `bool` ya es de 1 byte sin pedirlo. `V8_PPC_970`, solo para el G5.
