@@ -2,13 +2,16 @@
 // como_ape y llama_vigilada están en PowerPC/cadena/pruebas/cr/vigila.s.
 use std::collections::BTreeMap;
 use std::fmt::Write;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 unsafe extern "C" {
     fn como_ape();
     fn llama_vigilada(f: extern "C" fn(i32) -> i32, dato: i32, valores: u32, vuelta: *mut i32) -> i32;
     static mut valor_ape: u32;
 }
-fn ape() { unsafe { como_ape() } }
+// En los casos B se apaga: si no, lo que cambia cr2 es la propia imitación.
+static CON_APE: AtomicBool = AtomicBool::new(true);
+fn ape() { if CON_APE.load(Relaxed) { unsafe { como_ape() } } }
 
 #[inline(never)]
 fn condiciones(a: i32, b: i32, c: i32, n: i32) -> i32 {
@@ -63,6 +66,7 @@ extern "C" fn pisa(n: i32) -> i32 {
     unsafe { std::arch::asm!("crnor 8,8,8", "crset 13", "crnor 19,19,19", out("cr2") _, out("cr3") _, out("cr4") _) }
     n + 1
 }
+extern "C" fn sin_avisar(n: i32) -> i32 { unsafe { como_ape() } n }
 fn mira(que: &str, bien: bool, f: &mut i32) { println!("{}  {que}", if bien { "BIEN " } else { "FALLO" }); if !bien { *f += 1 } }
 
 #[unsafe(no_mangle)]
@@ -79,6 +83,9 @@ pub extern "C" fn prueba() -> i32 {
         mira("A BTreeMap", arbol(700) == 700, &mut f);
         mira("A escribir con formato", texto(42) == 40, &mut f);
     }
+    let mut r = 0;   // valor_ape vale 0x00200000: entra con cr2 a 0 y tiene que verse el cambio
+    mira("el vigilante ve un cr2 cambiado", unsafe { llama_vigilada(sin_avisar, 3, 0, &mut r) } == 0x0020_0000 && r == 3, &mut f);
+    CON_APE.store(false, Relaxed);
     let casos: [(&str, extern "C" fn(i32) -> i32, i32, i32); 5] =
         [("B ordenar", ordena, 500, 500), ("B BTreeMap", arbol, 500, 500), ("B escribir con formato", texto, 7, 40), ("B números", numeros, 31, 343), ("B ensamblador que pisa los tres", pisa, 4, 5)];
     for (que, g, dato, debe) in casos {
