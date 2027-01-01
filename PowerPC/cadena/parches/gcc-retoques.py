@@ -135,3 +135,10 @@ cambia("libstdc++-v3/include/bits/basic_string.tcc","no try needed",[(
 	}
 #endif
 """,1)])
+
+# 7. ~unique_ptr borraba el objeto y después ponía el puntero a cero; libc++, la única con la que se prueba Chromium, al revés. Si el
+#    objeto, al destruirse, mira a quien lo guarda, veía un objeto a medio destruir en vez de un cero. Lo encontró G5-BASE.
+#    El std::move hace falta: hay borradores cuyo «pointer» solo se puede mover. Prueba: pruebas/unique_ptr.
+def orden(arg): return ("\tauto& __ptr = _M_t._M_ptr();\n\tif (__ptr != nullptr)\n\t  get_deleter()(%s);\n\t__ptr = pointer();\n" % arg,
+    "\tpointer __ptr = std::move(_M_t._M_ptr());\n\t_M_t._M_ptr() = pointer();\n\tif (__ptr != nullptr)\n\t  get_deleter()(%s);\n" % arg, 1)
+cambia("libstdc++-v3/include/bits/unique_ptr.h","pointer __ptr = std::move(_M_t._M_ptr());",[orden("std::move(__ptr)"),orden("__ptr")])

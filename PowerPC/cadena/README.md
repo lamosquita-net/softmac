@@ -115,6 +115,16 @@ contrasta con el `.s`):
   `pruebas/acentos/compilar.sh`. En el G5 pasa, y con el ld de antes salen mal 14 de 19 ([`acentos-g5.txt`](resultados/acentos-g5.txt)).
   Con él pasa también en el G5 `URLConversionTest`, la prueba de Chromium donde se vio (lote `g5b3k-5-net` de G5-BASE).
 - **GCC no sirve para `CFSTR` con acentos**: los guarda como si fueran ASCII y solo avisa («non-ASCII character in CFString literal»). Con clang.
+- **clang pasaba los números complejos en otros registros que GCC y el sistema**: toda llamada entre los dos (`cabs`, `cexp`, `std::abs`, `__muldc3`…) leía
+  basura sin avisar. Lo encontró G5-BASE. GCC los lleva en r3-r10, palabra a palabra como están en memoria, y lo que no cabe, en la pila; clang usaba
+  f1-f4. `parches/llvm-23-zz-numeros-complejos.patch`. `pruebas/complejos/sitios.py` sigue cada byte en el ensamblador de los dos, en 896 funciones (siete
+  tipos, sueltos y dentro de una estructura, con hasta 14 argumentos delante, paso por pila y argumentos variables): antes, 254 distintas; ahora, ninguna.
+  `std::complex` por valor ya iba bien. `pruebas/complejos/compilar.sh` hace el lote del G5, que cruza los dos compiladores y llama al sistema.
+- **`~unique_ptr` borraba el objeto antes de poner el puntero a cero**; libc++, la única biblioteca con la que se prueba Chromium, lo hace al revés. Si el objeto,
+  al destruirse, mira a quien lo guarda, se veía a sí mismo a medio destruir. Lo encontró G5-BASE. `gcc-retoques.py`; lo vigila
+  `pruebas/unique_ptr/compilar.sh`. Las demás diferencias de orden con libc++, sin tocar, en [`pruebas/unique_ptr/`](pruebas/unique_ptr/README.md).
+- **Sin arreglar: clang y `long double` en `<cmath>`.** `std::log`, `std::pow` y otras piden la variante de 64 bits del sistema, sin el sufijo `$LDBL128`. Punto C21 de
+  la [guía](../docs/leopard-guia.md). Lo vio codeG5.
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - **Sin excepciones, `shrink_to_fit()` de `vector`, `deque` y `string` no devolvía memoria** (`-fno-exceptions`, como Chromium). Lo encontró G5-BASE.
   `gcc-retoques.py`; lo vigila `pruebas/5-encoger.cc`.
@@ -186,6 +196,13 @@ por orden de nombre (`cat $(ls | sort)`):
 |---|---|---|
 | `libstdc++.a` (ppc) | `879296e4e5db01720b9557f924577b5caeffd57ee6253ceb73e61dba070f0545` | `b6770588d81657ffc5272286b9f5085b6a58da3328adb4de62d6ae208b1a7792` |
 | `libarc.a` | `e1e72c101b03b5091abaa16c270f144560e6d048d5f22b75faabd0596aabd229` | `7124d15002568079cb1a9393be50213be89637b519363e5c6cec2eb6632440bf` |
+
+**Por instalar** (números complejos y `~unique_ptr`): compilado aparte, sin tocar la cadena en uso. Solo cambian dos ficheros; `llc`, GCC y las bibliotecas, no.
+
+| Fichero | SHA-256 |
+|---|---|
+| `llvm/bin/clang-23` | `ee1bcdf34ab009737b43a2e6f4e371380112377bd7549fb508df262f97cef8ed` |
+| `powerpc-apple-darwin9/include/c++/15.3.0/bits/unique_ptr.h` | `e4f0bde94f0398528d4812d93c0fdf2975c9bb705e15242e858d21972c9e1c7e` |
 
 ## Para el bloque 2 (V8)
 - Esta cadena: `G5=~/proyectos/softmac/temp/g5-cadena-definitiva`. El `bool` ya es de 1 byte sin pedirlo. `V8_PPC_970`, solo para el G5.
