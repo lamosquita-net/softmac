@@ -28,11 +28,12 @@ _llama_vigilada:
 	mtlr r0
 	mtcrf 0x38,r12
 	blr
-; void como_ape(void): deja cr2 del revés sin guardarlo, como hace el código que mete Application Enhancer.
+; void como_ape(void): pone en cr2 lo que diga valor_ape, sin guardarlo, como hace el código que mete Application Enhancer.
+; Es un valor fijo: si lo pusiera del revés, dos llamadas seguidas se anularían y la prueba no vería nada.
 	.align 2
 	.globl _como_ape
 _como_ape:
-	mfcr r12
-	xoris r12,r12,0xf0
+	lis r12,ha16(_valor_ape)
+	lwz r12,lo16(_valor_ape)(r12)
 	mtcrf 0x20,r12
 	blr

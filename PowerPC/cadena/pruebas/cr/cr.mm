@@ -19,6 +19,7 @@
 
 extern "C" int llama_vigilada(int (*f)(int), int dato, unsigned valores, int *vuelta);
 extern "C" void como_ape(void);
+extern "C" { unsigned valor_ape = 0x00400000; }  // cr2: «mayor»
 #define APARTE __attribute__((noinline))
 
 static int fallos, casos;
@@ -117,16 +118,10 @@ APARTE static int nsexception(NSArray *a) {
   return visto + antes;
 }
 
-int main(int argc, char **argv) {
-  NSAutoreleasePool *pool = [NSAutoreleasePool new];
-  if (argc > 1) {  // Excepción de C++ que atraviesa Foundation. Aparte: depende de que Leopard traiga datos para ello.
-    bool a = argc == 2, b = argv[1][0] == 'c'; int r = 0;
-    try { [[NSArray arrayWithObject:[[Lanza new] autorelease]] makeObjectsPerformSelector:@selector(cruza)]; } catch (int e) { r = e; }
-    printf("CRUZA Foundation: %s\n", r == 42 && a && b ? "BIEN" : "FALLO"); return r != 42;
-  }
+static void casos_a() {
   mira("A condiciones en un bucle", condiciones(1, 2, 3, 9) == 9 * 101 && condiciones(3, 2, 2, 9) == 9 * 10000 && condiciones(5, 9, 5, 4) == 4 * 1000001);
   mira("A condiciones de 64 bits", condiciones64(1, 1ull << 33, 6) == 18 && condiciones64(1ull << 40, 1, 6) == 72);
-  { Salida s; std::ostream o(&s); o << std::left << std::setw(12) << "abc" << '|' << std::right << std::setw(8) << 42 << '|' << std::hex << std::showbase << 255 << '|' << 1.5 << '|' << true << std::endl;
+  { Salida s; std::ostream o(&s); o << std::left << std::setw(12) << "abc" << '|' << std::right << std::setw(8) << 42 << '|' << std::hex << std::showbase << 255 << std::dec << '|' << 1.5 << '|' << true << std::endl;
     mira("A libstdc++ escribiendo", s.todo == "abc         |      42|0xff|1.5|1\n"); if (s.todo != "abc         |      42|0xff|1.5|1\n") printf("       «%s»\n", s.todo.c_str()); }
   { Entrada e("  12 palabra 7.25 xxxxZ9\nlinea entera\n"); std::istream i(&e); int n = 0; std::string p, l; double d = 0; char c = 0; i >> n >> p >> d; i.ignore(50, 'Z'); i >> c; i.ignore(9, '\n'); std::getline(i, l);
     mira("A libstdc++ leyendo", n == 12 && p == "palabra" && d == 7.25 && c == '9' && l == "linea entera"); }
@@ -137,6 +132,17 @@ int main(int argc, char **argv) {
     int n = 0; Copia c(&n); __block int k = 1; int (^b)(int) = Block_copy(^(int x) { como_ape(); k += x; return k + (c.n ? 0 : 99); }); int r = b(4); int (^b2)(int) = Block_copy(b); r += b2(5); Block_release(b2); Block_release(b);
     mira("A bloques", r == 15 && k == 10 && n >= 1); }
 #endif
+}
+
+int main(int argc, char **argv) {
+  NSAutoreleasePool *pool = [NSAutoreleasePool new];
+  if (argc > 1) {  // Excepción de C++ que atraviesa Foundation. Aparte: depende de que Leopard traiga datos para ello.
+    bool a = argc == 2, b = argv[1][0] == 'c'; int r = 0;
+    try { [[NSArray arrayWithObject:[[Lanza new] autorelease]] makeObjectsPerformSelector:@selector(cruza)]; } catch (int e) { r = e; }
+    printf("CRUZA Foundation: %s\n", r == 42 && a && b ? "BIEN" : "FALLO"); return r != 42;
+  }
+  // Con «menor», «mayor» e «igual», toda condición guardada en cr2 sale mal al menos en una pasada.
+  for (unsigned v : {0x00800000u, 0x00400000u, 0x00200000u}) { valor_ape = v; printf("-- cr2 pasa a valer %x\n", v >> 20); casos_a(); }
   vigila("B excepción recogida", excepcion, 6, 711);
   vigila("B excepción relanzada", relanza, 4, 1007);
   vigila("B ensamblador que pisa los tres", pisa_cr, 4, 5);

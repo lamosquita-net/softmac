@@ -2,6 +2,7 @@
 # cr2, cr3 y cr4: deja en $1 el lote del G5. En el G5: bash todo.sh
 # Programas: cr-gcc y cr-clang (las bibliotecas de la cadena y nada nuestro en esos registros; tienen que dar BIEN) y usa-gcc y usa-clang (lo
 # mismo dejando a los compiladores usarlos; tienen que FALLAR en los casos A, o la prueba no dice nada).
+# Si en la carpeta hay antes-* o fija-* (los mismos con otra cadena, puestos a mano), todo.sh los pasa también, para comparar.
 set -uo pipefail
 P=$(cd "$(dirname "$0")" && pwd); S=${1:?carpeta del lote}; export G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}
 C=$G5/cadena; T=$C/bin/powerpc-apple-darwin9; O=$G5/obra/pruebas/cr; mkdir -p "$S/lote" "$O"; mal=0
@@ -26,8 +27,8 @@ cat > "$S/lote/todo.sh" <<'L'
 # G5-CADENA, cr2-cr4. Necesita la sesión gráfica: abre una ventana fuera de la pantalla, sin ponerse delante. Escribe salida.txt aquí.
 # Esperado: cr-* BIEN; usa-* MAL en casos A (o un cierre: son los de control); «cruza» puede fallar o cerrarse, y se compara entre ellos.
 cd "$(dirname "$0")"; export NSQuitAlwaysKeepsWindows=NO
-{ date; uname -a; md5 -r cr-* usa-* antes-* 2>/dev/null
-  for p in cr-* usa-* antes-*; do [ -x "$p" ] || continue; echo "== $p"; "./$p"; echo "salida=$?"; done
+{ date; uname -a; md5 -r cr-* usa-* antes-* fija-* 2>/dev/null
+  for p in cr-* usa-* antes-* fija-*; do [ -x "$p" ] || continue; echo "== $p"; "./$p"; echo "salida=$?"; done
   for p in cr-* antes-*; do [ -x "$p" ] || continue; echo "== $p cruza"; "./$p" cruza; echo "salida=$?"; done; date; } 2>&1 | tee salida.txt
 L
 if LC_ALL=C grep -a -r -l "$HOME" "$S/lote"; then echo "FALLO: rutas de esta máquina"; mal=1; fi
