@@ -9,7 +9,7 @@ Pasos 1 y 3 de `FlyWeb/docs/g5-plan.md` §6.8. **El `d8` con esta V8 y la [caden
 |---|---|---|
 | FlyWeb (`patches/v8` de brave-core, rama `local/g5-base-136-v8`) | 258 | 0 |
 | Port de PowerPC (powerpc-ports `ff1d2c3b`) | 62 | 1, en abseil |
-| Nuestros de PowerPC (`PowerPC/v8/parches`) | 6 | 0 |
+| Nuestros de PowerPC (`PowerPC/v8/parches`) | 7 | 0 |
 | Retoques de la unión (`parches/{json,ppc,seguridad}-*`) | 6 | nuevos |
 
 ## Repetirlo
@@ -23,9 +23,9 @@ si un parche no entra o si no toca nada. En `registro.txt` quedan los desplazami
 
 | | SHA-256 |
 |---|---|
-| `v8` | `d7d310728c85167d5cdd4984e55d10dd74b6870028b19b358faaf58088b989a2` |
+| `v8` | `66ce20535745ebc4e6bd3d9f761326174b690185493abcf31ce0546c6a76375a` |
 | `third_party/abseil-cpp` | `f3c2a10f589274309c78f4a99c91d1900fea1037140b062c42b4856359a7040b` |
-| `v8` con `D8=1` | `49752d2cd078e2dcdec32a8a27576d6cd38ef8c30d9f3aa489e9d3b2a3a3615d` |
+| `v8` con `D8=1` | `820327dab7944bf17d3d8d7456804d0bf16a6c6212e69c6ae49f7b50dd27a00e` |
 
 La rama de brave-core no está subida: G5-BASE la guarda en un *bundle* (`PowerPC/base-116/README.md`, «Repetirlo»). Esos 258 parches ya llevan dentro
 los de `base-116/parches/v8-union-136.patch`; no hay que aplicarlo aparte.
@@ -149,11 +149,33 @@ Application Enhancer pisa cr2 en los programas con ventanas. **Los resultados en
 hasta tres veces más lento. **No es la cadena:** depende de dónde caiga la pila, y al `d8` de antes le pasa lo mismo
 ([`resultados/posicion.txt`](resultados/posicion.txt)).
 
-- Con `V8_PPC_970`, escribir un `Float32Array` o un `Float64Array` cuesta unos 13 ns por elemento en siete de cada ocho posiciones de la pila, y de 37 a 40
-  en la otra. Dónde caiga el código no influye.
-- Causa probable, **sin comprobar**: `ConvertIntToDoubleNoFPU64` pasa el entero por un hueco de 8 bytes en una pila alineada solo a 4. Una posición de
-  cada ocho cruza una frontera de 32 bytes.
-- **Sin arreglar.** Habría que alinear ese hueco a 8. En la variante para G4 esa posición es la más rápida (22 ns frente a 28): ahí, medir antes.
+- Escribir un `Float32Array` o un `Float64Array` costaba unos 13 ns por elemento en siete de cada ocho posiciones de la pila, y de 37 a 40 en la otra.
+  Dónde caiga el código no influye. **Arreglado:** sección siguiente.
+
+## El hueco alineado
+
+`z-velocidad-0002-970-hueco-alineado.patch`. El 970 no tiene instrucciones para pasar un valor entre los registros enteros y los de coma flotante: V8 lo
+escribe en un hueco de 8 bytes de la pila y lo vuelve a leer. La pila del JIT solo está alineada a 4, y en una posición de cada ocho el hueco cruzaba una
+frontera de 32 bytes. El parche lo alinea a 8. **Eso era la causa: ya no queda ninguna posición lenta**
+([`resultados/hueco-posicion.txt`](resultados/hueco-posicion.txt)).
+
+| Escribir un elemento, ns | Sin alinear: 7 posiciones / la otra | Alineado, las ocho |
+|---|---|---|
+| `Float32Array` | 13 / 37 | 13 |
+| `Float64Array` | 13 / 40 | 13 |
+
+- **El desplazamiento va en un registro índice.** La primera versión calculaba la dirección alineada, y escribir un `double` costaba 16 ns en todas las posiciones.
+- **Tiene un coste pequeño donde antes no había cruce** ([`resultados/hueco-tiempos.txt`](resultados/hueco-tiempos.txt), tres pasadas): entero a `double`, de
+  6,6 a 7,4 ns; `DataView` `getFloat64` en big-endian, de 13 a 15; leer un `Float64Array`, de 13 a 13,7; matrices de `double`, de 70 a 74 ms.
+  También suben entre un 3 y un 4 % «solo double» y «clases y Map»; sin explicar.
+- Mejora `double` a entero cuando no cabe en 32 bits: de unos 200 a 167 ms.
+- **Solo con `V8_PPC_970`.** En la variante para G4 esa posición es la más rápida (22 ns frente a 28), así que no se toca. Los dos ficheros que cambian dan
+  ahí el mismo objeto, byte a byte.
+- Sin alinear: las constantes `double` (`LoadDoubleLiteral`), `InsertDoubleLow`, `InsertDoubleHigh` y `MovIntToDouble`. No se ha medido si les pasa lo mismo.
+
+**Pruebas en el G5** ([`resultados/hueco-pruebas.txt`](resultados/hueco-pruebas.txt)), con el `d8` del 970 y con el que vigila cr2-cr4: `mjsunit` 6.989 bien de
+7.285 y WebAssembly oficial 259 de 345, **igual prueba a prueba que antes del cambio**. `conversiones-exactas` y `typed-arrays-le`, todas bien en los cuatro
+modos. `VigilaCR` no saltó, y su control sí. Sin repetir: `test262`, memoria, `largo` y `d8-comp`. Con FlyWeb no se ha probado.
 
 ## Para el G4
 
