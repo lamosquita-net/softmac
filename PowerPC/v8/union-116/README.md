@@ -142,7 +142,7 @@ Application Enhancer pisa cr2 en los programas con ventanas. **Los resultados en
 - La única que cambia es `atomics64-stress` en el 970, que es inestable: esta vez pasó.
 - **`d8-smoke --jitless` da 93 de 98, y ya daba eso antes.** Sin JIT no existe WebAssembly, y las cinco que lo usan fallan con `WebAssembly is not defined`:
   `wasm-i32`, `wasm-i64-pairs`, `wasm-i64-memory`, `wasm-simd-reject` y `wasm-memory64`.
-- Sin repetir: `test262`, memoria, `largo` y `d8-comp`.
+- `test262`, memoria, `largo` y `d8-comp` se repitieron después, ya con el hueco alineado: sección siguiente.
 - Enlazado con el `ld` anterior al arreglo de los acentos. No afecta: `d8` no lleva cadenas CFSTR.
 
 **Rapidez** ([`resultados/cr-tiempos.txt`](resultados/cr-tiempos.txt), frente al `d8-970` de la primera compilación): igual, menos al escribir floats, que salió
@@ -175,7 +175,17 @@ frontera de 32 bytes. El parche lo alinea a 8. **Eso era la causa: ya no queda n
 
 **Pruebas en el G5** ([`resultados/hueco-pruebas.txt`](resultados/hueco-pruebas.txt)), con el `d8` del 970 y con el que vigila cr2-cr4: `mjsunit` 6.989 bien de
 7.285 y WebAssembly oficial 259 de 345, **igual prueba a prueba que antes del cambio**. `conversiones-exactas` y `typed-arrays-le`, todas bien en los cuatro
-modos. `VigilaCR` no saltó, y su control sí. Sin repetir: `test262`, memoria, `largo` y `d8-comp`. Con FlyWeb no se ha probado.
+modos. `VigilaCR` no saltó, y su control sí. Con FlyWeb no se ha probado.
+
+**El resto, repetido después** ([`resultados/cierre-pruebas.txt`](resultados/cierre-pruebas.txt)) y comparado prueba a prueba con la primera compilación:
+
+- **`d8-comp`**, que lleva las comprobaciones de registros añadidas con el parche: no salta ninguna. En `mjsunit` solo cambia `atomics64-stress`.
+- **`test262`**: 92.225 bien de 94.913, las mismas. **Memoria**: 0 objetos mal de 150 millones, sin crecer. **`largo`**: bien.
+- **`atomics64-stress` agotó los 600 s en `d8-comp`, y no es un bloqueo.** Los hilos acaban siempre (92 pasadas). Lo que tarda es la búsqueda final de la
+  prueba, que llega hasta 10 millones de pasos: de 40 a 48 s con el `d8` normal y de 562 a 655 con `d8-comp`. Entonces se da por buena sin haber
+  comprobado nada, así que **un «bien» suyo no demuestra mucho**.
+- **Sus fallos vienen de mezclar tamaños**, como estaba escrito pero sin demostrar. Con 40 semillas (`pruebas/atomics64-tamanos.sh`, solo en el 970): 23
+  fallos con todo mezclado, ninguno con solo 64 bits y ninguno con solo 8, 16 y 32. En esas dos quedaron sin decidir 1 y 4 pasadas.
 
 ## Para el G4
 

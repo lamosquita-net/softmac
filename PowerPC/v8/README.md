@@ -204,6 +204,7 @@ WebAssembly se bajan de `storage.googleapis.com/v8-wasm-spec-tests/` con el nomb
   darles la vuelta.
 - **Los atómicos de 64 bits usan un cerrojo** (`libatomic`): el G5 en 32 bits no tiene otra forma sin instrucciones del 970. Entre ellos son atómicos;
   mezclar a la vez accesos de 64 bits y de otro tamaño sobre los mismos datos **no lo es**: `atomics64-stress` falla la mitad de las veces.
+  Sin mezclar tamaños no ha fallado ninguna ([prueba](union-116/README.md#el-hueco-alineado)).
 - JSPI tiene que seguir apagado.
 
 ## Siguiente
