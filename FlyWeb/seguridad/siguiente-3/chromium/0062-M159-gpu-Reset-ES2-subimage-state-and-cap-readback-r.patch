@@ -1,0 +1,983 @@
+From e3f5a93c561c680a611a4b83b7f3fe7d3f37db14 Mon Sep 17 00:00:00 2001
+From: Jonathan Ross <jonross@chromium.org>
+Date: Tue, 1 Dec 2026 06:42:54 -0800
+Subject: [PATCH] [M159] gpu: Reset ES2 subimage state and cap readback
+ row_bytes
+
+Original change's description:
+> gpu: Reset ES2 subimage state and cap readback row_bytes
+>
+> The passthrough GLES2 decoder requests GL_NV_pack_subimage and
+> GL_EXT_unpack_subimage on all contexts including WebGL1 (ES 2.0), but
+> previously gated pixel-store resets on is_es3. Track both extensions in
+> FeatureInfo::FeatureFlags (leaving GL_NV_pack_subimage unexposed to
+> clients) and reset GL_PACK_{ROW_LENGTH,SKIP_PIXELS,SKIP_ROWS} and
+> GL_UNPACK_{ROW_LENGTH,SKIP_PIXELS,SKIP_ROWS} on client-memory and
+> staging-PBO reads/uploads whenever is_es3 or the corresponding feature
+> flag is enabled.
+>
+> Additionally, reject row_bytes >= 0x10000000 in
+> ReadbackARGBImagePixelsINTERNAL (both RasterDecoderImpl and
+> GLES2DecoderPassthroughImpl) and CopySharedImageHelper::ReadPixels,
+> check SkImageInfo::ByteSizeOverflowed() in both decoders, and normalize
+> single-row strides in CopySharedImageHelper::ReadPixels and
+> ReadPixelsYUV so large client-memory pitches cannot reach GLES drivers
+> or overflow signed strides.
+>
+> Bug: b:577377329, b:574209703
+> Change-Id: Ic8f6eb85c2a5e63b6df0b4f6afb5e26ac39bd264
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8840306
+> Reviewed-by: Zhenyao Mo <zmo@chromium.org>
+> Commit-Queue: Jonathan Ross <jonross@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1754562}
+
+(cherry picked from commit 1f77410d47f4a7ac8a4019d1bf432107522f18dd)
+
+[FlyWeb 156] Adapted to 156: the 156 has no CopySharedImageHelper::
+ReadPixelsYUV; its YUV readback still lives in RasterDecoderImpl::
+DoReadbackYUVImagePixelsINTERNAL, so the single-row stride
+normalization goes there. The 156 has no
+ForceReinitializeFeatureInfoForTesting(), so it is declared next to
+SetForceShaderNameHashingForTest(). The new tests in
+raster_decoder_unittest.cc are left out: they rely on test fixtures
+(CountingProduceSkiaTestImageBacking, the Ganesh-GL mock readback
+harness) that the 156 does not have. The passthrough decoder tests
+cover the same checks.
+
+Bug: 590699171,b:577377329,b:574209703
+Change-Id: Ic8f6eb85c2a5e63b6df0b4f6afb5e26ac39bd264
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8874685
+Reviewed-by: Zhenyao Mo <zmo@chromium.org>
+Commit-Queue: Jonathan Ross <jonross@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8154@{#2376}
+Cr-Branched-From: 5abc82b75a12aba2070f008c93349d463e81dc10-refs/heads/main@{#1739869}
+---
+ .../service/copy_shared_image_helper.cc       |  20 +-
+ .../service/copy_shared_image_helper.h        |   2 +
+ gpu/command_buffer/service/feature_info.cc    |   4 +
+ gpu/command_buffer/service/feature_info.h     |   2 +
+ .../service/feature_info_unittest.cc          |  17 +
+ .../service/gles2_cmd_decoder_passthrough.cc  |   9 +
+ .../service/gles2_cmd_decoder_passthrough.h   |   1 +
+ .../gles2_cmd_decoder_passthrough_doers.cc    |  67 ++-
+ ...coder_passthrough_unittest_framebuffers.cc | 454 ++++++++++++++++++
+ ...d_decoder_passthrough_unittest_textures.cc |  62 +++
+ gpu/command_buffer/service/raster_decoder.cc  |  28 +-
+ 11 files changed, 644 insertions(+), 22 deletions(-)
+
+diff --git a/gpu/command_buffer/service/copy_shared_image_helper.cc b/gpu/command_buffer/service/copy_shared_image_helper.cc
+index 0321637181..60e6c56fea 100644
+--- a/gpu/command_buffer/service/copy_shared_image_helper.cc
++++ b/gpu/command_buffer/service/copy_shared_image_helper.cc
+@@ -698,6 +698,11 @@ base::expected<void, GLError> CopySharedImageHelper::ReadPixels(
+     SkImageInfo dst_info,
+     void* pixel_address,
+     std::unique_ptr<SkiaImageRepresentation> source_shared_image) {
++  if (row_bytes >= kMaxReadbackRowBytes) {
++    return base::unexpected(
++        GLError(GL_INVALID_VALUE, "ReadPixels", "row_bytes is too large"));
++  }
++
+   std::vector<GrBackendSemaphore> begin_semaphores;
+   std::vector<GrBackendSemaphore> end_semaphores;
+   std::unique_ptr<SkiaImageRepresentation::ScopedReadAccess>
+@@ -750,10 +755,17 @@ base::expected<void, GLError> CopySharedImageHelper::ReadPixels(
+                                     "Trying to read outside source image."));
+   }
+ 
++  // For a single-row readback, inter-row pitch is unused; normalize to tight
++  // row bytes so large `row_bytes` values cannot overflow 32-bit signed stride
++  // parameters in downstream conversion or copy helpers.
++  const size_t effective_row_bytes = dst_info.height() <= 1
++                                         ? dst_info.minRowBytes()
++                                         : static_cast<size_t>(row_bytes);
++
+   bool success = false;
+   if (gr_context) {
+     success = sk_image->readPixels(gr_context, dst_info, pixel_address,
+-                                   row_bytes, src_x, src_y);
++                                   effective_row_bytes, src_x, src_y);
+     source_scoped_access->ApplyBackendSurfaceEndState();
+     shared_context_state_->SubmitIfNecessary(
+         std::move(end_semaphores),
+@@ -761,9 +773,9 @@ base::expected<void, GLError> CopySharedImageHelper::ReadPixels(
+   } else {
+     auto* graphite_shared_context =
+         shared_context_state_->graphite_shared_context();
+-    success = GraphiteImageReadPixels(graphite_shared_context,
+-                                      std::move(sk_image), src_x, src_y,
+-                                      dst_info, pixel_address, row_bytes);
++    success = GraphiteImageReadPixels(
++        graphite_shared_context, std::move(sk_image), src_x, src_y, dst_info,
++        pixel_address, effective_row_bytes);
+   }
+   if (!success) {
+     return base::unexpected(GLError(GL_INVALID_OPERATION, "ReadPixels",
+diff --git a/gpu/command_buffer/service/copy_shared_image_helper.h b/gpu/command_buffer/service/copy_shared_image_helper.h
+index bcba60d970..b1dc1b6ca0 100644
+--- a/gpu/command_buffer/service/copy_shared_image_helper.h
++++ b/gpu/command_buffer/service/copy_shared_image_helper.h
+@@ -35,6 +35,8 @@ class GPU_GLES2_EXPORT CopySharedImageHelper {
+     std::string msg = "";
+   };
+ 
++  static constexpr GLuint kMaxReadbackRowBytes = 0x10000000u;
++
+   CopySharedImageHelper(
+       SharedImageRepresentationFactory* representation_factory,
+       SharedContextState* shared_context_state);
+diff --git a/gpu/command_buffer/service/feature_info.cc b/gpu/command_buffer/service/feature_info.cc
+index 8ee399f3d2..19b2427af9 100644
+--- a/gpu/command_buffer/service/feature_info.cc
++++ b/gpu/command_buffer/service/feature_info.cc
+@@ -1529,6 +1529,10 @@ void FeatureInfo::InitializeFeatures(uint32_t complete_fbo_for_workarounds) {
+       gfx::HasExtension(extensions, "GL_ANGLE_request_extension");
+   feature_flags_.ext_pixel_buffer_object =
+       gfx::HasExtension(extensions, "GL_NV_pixel_buffer_object");
++  feature_flags_.nv_pack_subimage =
++      gfx::HasExtension(extensions, "GL_NV_pack_subimage");
++  feature_flags_.ext_unpack_subimage =
++      gfx::HasExtension(extensions, "GL_EXT_unpack_subimage");
+ 
+   if (gfx::HasExtension(extensions, "GL_EXT_debug_marker")) {
+     feature_flags_.ext_debug_marker = true;
+diff --git a/gpu/command_buffer/service/feature_info.h b/gpu/command_buffer/service/feature_info.h
+index 01e3b43a98..abff5336e9 100644
+--- a/gpu/command_buffer/service/feature_info.h
++++ b/gpu/command_buffer/service/feature_info.h
+@@ -97,6 +97,8 @@ class GPU_GLES2_EXPORT FeatureInfo : public base::RefCounted<FeatureInfo> {
+     bool angle_request_extension = false;
+     bool ext_debug_marker = false;
+     bool ext_pixel_buffer_object = false;
++    bool nv_pack_subimage = false;
++    bool ext_unpack_subimage = false;
+     bool ext_window_rectangles = false;
+     bool chromium_gpu_fence = false;
+     bool separate_stencil_ref_mask_writemask = false;
+diff --git a/gpu/command_buffer/service/feature_info_unittest.cc b/gpu/command_buffer/service/feature_info_unittest.cc
+index df03cbf201..f3403975d8 100644
+--- a/gpu/command_buffer/service/feature_info_unittest.cc
++++ b/gpu/command_buffer/service/feature_info_unittest.cc
+@@ -164,6 +164,8 @@ TEST_P(FeatureInfoTest, Basic) {
+   EXPECT_FALSE(info_->feature_flags().nv_draw_buffers);
+   EXPECT_FALSE(info_->feature_flags().ext_discard_framebuffer);
+   EXPECT_FALSE(info_->feature_flags().angle_depth_texture);
++  EXPECT_FALSE(info_->feature_flags().nv_pack_subimage);
++  EXPECT_FALSE(info_->feature_flags().ext_unpack_subimage);
+ 
+ #define GPU_OP(type, name) EXPECT_FALSE(info_->workarounds().name);
+   GPU_DRIVER_BUG_WORKAROUNDS(GPU_OP)
+@@ -293,6 +295,8 @@ TEST_P(FeatureInfoTest, InitializeNoExtensions) {
+   EXPECT_FALSE(info_->validators()->equation.IsValid(GL_MIN_EXT));
+   EXPECT_FALSE(info_->validators()->equation.IsValid(GL_MAX_EXT));
+   EXPECT_FALSE(info_->feature_flags().chromium_sync_query);
++  EXPECT_FALSE(info_->feature_flags().nv_pack_subimage);
++  EXPECT_FALSE(info_->feature_flags().ext_unpack_subimage);
+ }
+ 
+ TEST_P(FeatureInfoTest, InitializeWithANGLE) {
+@@ -1385,6 +1389,19 @@ TEST_P(FeatureInfoTest, InitializeMESAFramebufferFlipYExtensionTrue) {
+   EXPECT_TRUE(info_->feature_flags().mesa_framebuffer_flip_y);
+ }
+ 
++TEST_P(FeatureInfoTest, InitializeNVPackSubimage) {
++  SetupInitExpectationsWithGLVersion("GL_NV_pack_subimage", "",
++                                     "OpenGL ES 2.0");
++  EXPECT_TRUE(info_->feature_flags().nv_pack_subimage);
++  EXPECT_FALSE(gfx::HasExtension(info_->extensions(), "GL_NV_pack_subimage"));
++}
++
++TEST_P(FeatureInfoTest, InitializeEXTUnpackSubimage) {
++  SetupInitExpectationsWithGLVersion("GL_EXT_unpack_subimage", "",
++                                     "OpenGL ES 2.0");
++  EXPECT_TRUE(info_->feature_flags().ext_unpack_subimage);
++}
++
+ class WebGLDrawBuffersTest : public GpuServiceTest {
+  public:
+   WebGLDrawBuffersTest() = default;
+diff --git a/gpu/command_buffer/service/gles2_cmd_decoder_passthrough.cc b/gpu/command_buffer/service/gles2_cmd_decoder_passthrough.cc
+index 84e56201b1..32c0ade7f9 100644
+--- a/gpu/command_buffer/service/gles2_cmd_decoder_passthrough.cc
++++ b/gpu/command_buffer/service/gles2_cmd_decoder_passthrough.cc
+@@ -1641,6 +1641,15 @@ void GLES2DecoderPassthroughImpl::SetIgnoreCachedStateForTest(bool ignore) {}
+ void GLES2DecoderPassthroughImpl::SetForceShaderNameHashingForTest(bool force) {
+ }
+ 
++void GLES2DecoderPassthroughImpl::ForceReinitializeFeatureInfoForTesting() {
++  feature_info_->ForceReinitialize();
++  if (feature_info_->gl_version_info().IsAtLeastGLES(3, 0) ||
++      feature_info_->feature_flags().ext_pixel_buffer_object) {
++    bound_buffers_.try_emplace(GL_PIXEL_PACK_BUFFER, 0);
++    bound_buffers_.try_emplace(GL_PIXEL_UNPACK_BUFFER, 0);
++  }
++}
++
+ gpu::QueryManager* GLES2DecoderPassthroughImpl::GetQueryManager() {
+   return nullptr;
+ }
+diff --git a/gpu/command_buffer/service/gles2_cmd_decoder_passthrough.h b/gpu/command_buffer/service/gles2_cmd_decoder_passthrough.h
+index e66e1d99ac..2c62ab1736 100644
+--- a/gpu/command_buffer/service/gles2_cmd_decoder_passthrough.h
++++ b/gpu/command_buffer/service/gles2_cmd_decoder_passthrough.h
+@@ -220,6 +220,7 @@ class GPU_GLES2_EXPORT GLES2DecoderPassthroughImpl : public GLES2Decoder {
+ 
+   void SetIgnoreCachedStateForTest(bool ignore) override;
+   void SetForceShaderNameHashingForTest(bool force) override;
++  void ForceReinitializeFeatureInfoForTesting();
+ 
+   // Gets the QueryManager for this context.
+   QueryManager* GetQueryManager() override;
+diff --git a/gpu/command_buffer/service/gles2_cmd_decoder_passthrough_doers.cc b/gpu/command_buffer/service/gles2_cmd_decoder_passthrough_doers.cc
+index 982aa58bd3..6d166c4743 100644
+--- a/gpu/command_buffer/service/gles2_cmd_decoder_passthrough_doers.cc
++++ b/gpu/command_buffer/service/gles2_cmd_decoder_passthrough_doers.cc
+@@ -269,18 +269,28 @@ class ScopedUnpackStateButAlignmentReset {
+   GLint image_height_ = 0;
+ };
+ 
+-class ScopedPackStateRowLengthReset {
++class ScopedPackStateButAlignmentReset {
+  public:
+-  ScopedPackStateRowLengthReset(gl::GLApi* api, bool enable) : api_(api) {
++  ScopedPackStateButAlignmentReset(gl::GLApi* api, bool enable) : api_(api) {
+     if (!enable) {
+       return;
+     }
+ 
++    api_->glGetIntegervFn(GL_PACK_SKIP_PIXELS, &skip_pixels_);
++    api_->glPixelStoreiFn(GL_PACK_SKIP_PIXELS, 0);
++    api_->glGetIntegervFn(GL_PACK_SKIP_ROWS, &skip_rows_);
++    api_->glPixelStoreiFn(GL_PACK_SKIP_ROWS, 0);
+     api_->glGetIntegervFn(GL_PACK_ROW_LENGTH, &row_length_);
+     api_->glPixelStoreiFn(GL_PACK_ROW_LENGTH, 0);
+   }
+ 
+-  ~ScopedPackStateRowLengthReset() {
++  ~ScopedPackStateButAlignmentReset() {
++    if (skip_pixels_ != 0) {
++      api_->glPixelStoreiFn(GL_PACK_SKIP_PIXELS, skip_pixels_);
++    }
++    if (skip_rows_ != 0) {
++      api_->glPixelStoreiFn(GL_PACK_SKIP_ROWS, skip_rows_);
++    }
+     if (row_length_ != 0) {
+       api_->glPixelStoreiFn(GL_PACK_ROW_LENGTH, row_length_);
+     }
+@@ -288,6 +298,8 @@ class ScopedPackStateRowLengthReset {
+ 
+  private:
+   raw_ptr<gl::GLApi> api_;
++  GLint skip_pixels_ = 0;
++  GLint skip_rows_ = 0;
+   GLint row_length_ = 0;
+ };
+ 
+@@ -2558,8 +2570,17 @@ error::Error GLES2DecoderPassthroughImpl::DoReadbackARGBImagePixelsINTERNAL(
+     return error::kNoError;
+   }
+ 
++  // See RasterDecoderImpl::DoReadbackARGBImagePixelsINTERNAL: a pitch of
++  // >= kMaxReadbackRowBytes is never sent by legitimate clients and triggers a
++  // signed 32-bit bit-stride overflow in GLES drivers when forwarded as
++  // GL_PACK_ROW_LENGTH.
++  if (row_bytes >= CopySharedImageHelper::kMaxReadbackRowBytes) {
++    InsertError(GL_INVALID_VALUE, "row_bytes is too large");
++    return error::kNoError;
++  }
++
+   size_t byte_size = dst_info.computeByteSize(row_bytes);
+-  if (byte_size > UINT32_MAX) {
++  if (SkImageInfo::ByteSizeOverflowed(byte_size) || byte_size > UINT32_MAX) {
+     InsertError(GL_INVALID_VALUE,
+                 "Cannot request a memory chunk larger than UINT32_MAX bytes");
+     return error::kNoError;
+@@ -2641,9 +2662,10 @@ error::Error GLES2DecoderPassthroughImpl::DoReadPixels(GLint x,
+                                                        void* pixels,
+                                                        int32_t* success) {
+   CheckErrorCallbackState();
+-  ScopedPackStateRowLengthReset reset_row_length(
++  ScopedPackStateButAlignmentReset reset_pack(
+       api(), bound_buffers_[GL_PIXEL_PACK_BUFFER] == 0 &&
+-                 feature_info_->gl_version_info().is_es3);
++                 (feature_info_->gl_version_info().is_es3 ||
++                  feature_info_->feature_flags().nv_pack_subimage));
+   api()->glReadPixelsRobustANGLEFn(x, y, width, height, format, type, bufsize,
+                                    length, columns, rows, pixels);
+   bool had_error = CheckErrorCallbackState();
+@@ -2694,8 +2716,10 @@ error::Error GLES2DecoderPassthroughImpl::DoReadPixelsAsync(
+          bound_buffers_[GL_PIXEL_PACK_BUFFER] == 0);
+ 
+   CheckErrorCallbackState();
+-  ScopedPackStateRowLengthReset reset_row_length(
+-      api(), bufsize != 0 && feature_info_->gl_version_info().is_es3);
++  ScopedPackStateButAlignmentReset reset_pack(
++      api(), bound_buffers_[GL_PIXEL_PACK_BUFFER] == 0 &&
++                 (feature_info_->gl_version_info().is_es3 ||
++                  feature_info_->feature_flags().nv_pack_subimage));
+ 
+   PendingReadPixels pending_read_pixels;
+   pending_read_pixels.pixels_shm_id = pixels_shm_id;
+@@ -2732,9 +2756,8 @@ error::Error GLES2DecoderPassthroughImpl::DoReadPixelsAsync(
+   api()->glBufferDataFn(GL_PIXEL_PACK_BUFFER, pending_read_pixels.pixels_size,
+                         nullptr, usage_hint);
+ 
+-  // No need to worry about ES3 pixel pack parameters, because no
+-  // PIXEL_PACK_BUFFER is bound, and all these settings haven't been
+-  // sent to GL.
++  // Subimage pack state is reset above by `ScopedPackStateButAlignmentReset`
++  // so the staging PBO receives packed rows without client subimage offsets.
+   api()->glReadPixelsFn(x, y, width, height, format, type, nullptr);
+ 
+   api()->glBindBufferFn(GL_PIXEL_PACK_BUFFER, 0);
+@@ -2911,7 +2934,11 @@ error::Error GLES2DecoderPassthroughImpl::DoTexImage2D(GLenum target,
+                                                        GLsizei image_size,
+                                                        const void* pixels) {
+   ScopedUnpackStateButAlignmentReset reset_unpack(
+-      api(), image_size != 0 && feature_info_->gl_version_info().is_es3, false);
++      api(),
++      bound_buffers_[GL_PIXEL_UNPACK_BUFFER] == 0 && pixels != nullptr &&
++          (feature_info_->gl_version_info().is_es3 ||
++           feature_info_->feature_flags().ext_unpack_subimage),
++      false);
+ 
+   CheckErrorCallbackState();
+   api()->glTexImage2DRobustANGLEFn(target, level, internalformat, width, height,
+@@ -2941,7 +2968,10 @@ error::Error GLES2DecoderPassthroughImpl::DoTexImage3D(GLenum target,
+                                                        GLsizei image_size,
+                                                        const void* pixels) {
+   ScopedUnpackStateButAlignmentReset reset_unpack(
+-      api(), image_size != 0 && feature_info_->gl_version_info().is_es3, true);
++      api(),
++      bound_buffers_[GL_PIXEL_UNPACK_BUFFER] == 0 && pixels != nullptr &&
++          feature_info_->gl_version_info().is_es3,
++      true);
+ 
+   CheckErrorCallbackState();
+   api()->glTexImage3DRobustANGLEFn(target, level, internalformat, width, height,
+@@ -3047,7 +3077,11 @@ error::Error GLES2DecoderPassthroughImpl::DoTexSubImage2D(GLenum target,
+                                                           GLsizei image_size,
+                                                           const void* pixels) {
+   ScopedUnpackStateButAlignmentReset reset_unpack(
+-      api(), image_size != 0 && feature_info_->gl_version_info().is_es3, false);
++      api(),
++      bound_buffers_[GL_PIXEL_UNPACK_BUFFER] == 0 && pixels != nullptr &&
++          (feature_info_->gl_version_info().is_es3 ||
++           feature_info_->feature_flags().ext_unpack_subimage),
++      false);
+   api()->glTexSubImage2DRobustANGLEFn(target, level, xoffset, yoffset, width,
+                                       height, format, type, image_size, pixels);
+ 
+@@ -3071,7 +3105,10 @@ error::Error GLES2DecoderPassthroughImpl::DoTexSubImage3D(GLenum target,
+                                                           GLsizei image_size,
+                                                           const void* pixels) {
+   ScopedUnpackStateButAlignmentReset reset_unpack(
+-      api(), image_size != 0 && feature_info_->gl_version_info().is_es3, true);
++      api(),
++      bound_buffers_[GL_PIXEL_UNPACK_BUFFER] == 0 && pixels != nullptr &&
++          feature_info_->gl_version_info().is_es3,
++      true);
+   api()->glTexSubImage3DRobustANGLEFn(target, level, xoffset, yoffset, zoffset,
+                                       width, height, depth, format, type,
+                                       image_size, pixels);
+diff --git a/gpu/command_buffer/service/gles2_cmd_decoder_passthrough_unittest_framebuffers.cc b/gpu/command_buffer/service/gles2_cmd_decoder_passthrough_unittest_framebuffers.cc
+index 785c351cf7..a9abdb6a3e 100644
+--- a/gpu/command_buffer/service/gles2_cmd_decoder_passthrough_unittest_framebuffers.cc
++++ b/gpu/command_buffer/service/gles2_cmd_decoder_passthrough_unittest_framebuffers.cc
+@@ -4,7 +4,10 @@
+ 
+ #include <stdint.h>
+ 
++#include <string>
++
+ #include "base/compiler_specific.h"
++#include "base/no_destructor.h"
+ #include "gpu/command_buffer/service/gles2_cmd_decoder.h"
+ #include "gpu/command_buffer/service/gles2_cmd_decoder_unittest.h"
+ 
+@@ -473,5 +476,456 @@ TEST_F(GLES2DecoderPassthroughTest,
+   EXPECT_EQ(kClientTextureId, static_cast<GLuint>(*result_value));
+ }
+ 
++class GLES2WebGLDecoderPassthroughSubimageTest
++    : public GLES2WebGLDecoderPassthroughTest {
++ public:
++  void SetUp() override {
++    GLES2WebGLDecoderPassthroughTest::SetUp();
++    pack_row_length_ = 0;
++    pack_skip_pixels_ = 0;
++    pack_skip_rows_ = 0;
++    read_pixels_observed_row_length_ = -1;
++    read_pixels_observed_skip_pixels_ = -1;
++    read_pixels_observed_skip_rows_ = -1;
++    read_pixels_called_ = false;
++    unpack_row_length_ = 0;
++    unpack_skip_pixels_ = 0;
++    unpack_skip_rows_ = 0;
++    tex_image_observed_row_length_ = -1;
++    tex_image_observed_skip_pixels_ = -1;
++    tex_image_observed_skip_rows_ = -1;
++    tex_image_called_ = false;
++
++    gl::g_current_gl_context->glRequestExtensionANGLEFn(
++        "GL_NV_pixel_buffer_object");
++    gl::g_current_gl_context->glRequestExtensionANGLEFn(
++        "GL_EXT_map_buffer_range");
++    gl::g_current_gl_context->glRequestExtensionANGLEFn("GL_OES_mapbuffer");
++    gl::GLContext::GetCurrent()->ReinitializeDynamicBindings();
++
++    prev_get_string_fn_ = gl::g_current_gl_driver->fn.glGetStringFn;
++    gl::g_current_gl_driver->fn.glGetStringFn =
++        &GLES2WebGLDecoderPassthroughSubimageTest::OnGetString;
++    prev_get_integerv_fn_ = gl::g_current_gl_driver->fn.glGetIntegervFn;
++    gl::g_current_gl_driver->fn.glGetIntegervFn =
++        &GLES2WebGLDecoderPassthroughSubimageTest::OnGetIntegerv;
++    prev_pixel_storei_fn_ = gl::g_current_gl_driver->fn.glPixelStoreiFn;
++    gl::g_current_gl_driver->fn.glPixelStoreiFn =
++        &GLES2WebGLDecoderPassthroughSubimageTest::OnPixelStorei;
++    prev_read_pixels_robust_angle_fn_ =
++        gl::g_current_gl_driver->fn.glReadPixelsRobustANGLEFn;
++    gl::g_current_gl_driver->fn.glReadPixelsRobustANGLEFn =
++        &GLES2WebGLDecoderPassthroughSubimageTest::OnReadPixelsRobustANGLE;
++    prev_read_pixels_fn_ = gl::g_current_gl_driver->fn.glReadPixelsFn;
++    gl::g_current_gl_driver->fn.glReadPixelsFn =
++        &GLES2WebGLDecoderPassthroughSubimageTest::OnReadPixels;
++    prev_tex_image_2d_robust_angle_fn_ =
++        gl::g_current_gl_driver->fn.glTexImage2DRobustANGLEFn;
++    gl::g_current_gl_driver->fn.glTexImage2DRobustANGLEFn =
++        &GLES2WebGLDecoderPassthroughSubimageTest::OnTexImage2DRobustANGLE;
++    prev_tex_sub_image_2d_robust_angle_fn_ =
++        gl::g_current_gl_driver->fn.glTexSubImage2DRobustANGLEFn;
++    gl::g_current_gl_driver->fn.glTexSubImage2DRobustANGLEFn =
++        &GLES2WebGLDecoderPassthroughSubimageTest::OnTexSubImage2DRobustANGLE;
++
++    GetDecoder()->ForceReinitializeFeatureInfoForTesting();
++    feature_info()->ForceReinitialize();
++  }
++
++  void TearDown() override {
++    gl::g_current_gl_driver->fn.glGetStringFn = prev_get_string_fn_;
++    gl::g_current_gl_driver->fn.glGetIntegervFn = prev_get_integerv_fn_;
++    gl::g_current_gl_driver->fn.glPixelStoreiFn = prev_pixel_storei_fn_;
++    gl::g_current_gl_driver->fn.glReadPixelsRobustANGLEFn =
++        prev_read_pixels_robust_angle_fn_;
++    gl::g_current_gl_driver->fn.glReadPixelsFn = prev_read_pixels_fn_;
++    gl::g_current_gl_driver->fn.glTexImage2DRobustANGLEFn =
++        prev_tex_image_2d_robust_angle_fn_;
++    gl::g_current_gl_driver->fn.glTexSubImage2DRobustANGLEFn =
++        prev_tex_sub_image_2d_robust_angle_fn_;
++    prev_get_string_fn_ = nullptr;
++    prev_get_integerv_fn_ = nullptr;
++    prev_pixel_storei_fn_ = nullptr;
++    prev_read_pixels_robust_angle_fn_ = nullptr;
++    prev_read_pixels_fn_ = nullptr;
++    prev_tex_image_2d_robust_angle_fn_ = nullptr;
++    prev_tex_sub_image_2d_robust_angle_fn_ = nullptr;
++    GLES2WebGLDecoderPassthroughTest::TearDown();
++  }
++
++ protected:
++  static const GLubyte* GL_BINDING_CALL OnGetString(GLenum name) {
++    const GLubyte* str = prev_get_string_fn_(name);
++    if (name == GL_EXTENSIONS) {
++      static base::NoDestructor<std::string> extensions;
++      *extensions = str ? reinterpret_cast<const char*>(str) : "";
++      *extensions += " GL_NV_pack_subimage GL_EXT_unpack_subimage";
++      return reinterpret_cast<const GLubyte*>(extensions->c_str());
++    }
++    return str;
++  }
++
++  static void GL_BINDING_CALL OnGetIntegerv(GLenum pname, GLint* params) {
++    switch (pname) {
++      case GL_PACK_ROW_LENGTH:
++        *params = pack_row_length_;
++        return;
++      case GL_PACK_SKIP_PIXELS:
++        *params = pack_skip_pixels_;
++        return;
++      case GL_PACK_SKIP_ROWS:
++        *params = pack_skip_rows_;
++        return;
++      case GL_UNPACK_ROW_LENGTH:
++        *params = unpack_row_length_;
++        return;
++      case GL_UNPACK_SKIP_PIXELS:
++        *params = unpack_skip_pixels_;
++        return;
++      case GL_UNPACK_SKIP_ROWS:
++        *params = unpack_skip_rows_;
++        return;
++      default:
++        prev_get_integerv_fn_(pname, params);
++        return;
++    }
++  }
++
++  static void GL_BINDING_CALL OnPixelStorei(GLenum pname, GLint param) {
++    switch (pname) {
++      case GL_PACK_ROW_LENGTH:
++        pack_row_length_ = param;
++        return;
++      case GL_PACK_SKIP_PIXELS:
++        pack_skip_pixels_ = param;
++        return;
++      case GL_PACK_SKIP_ROWS:
++        pack_skip_rows_ = param;
++        return;
++      case GL_UNPACK_ROW_LENGTH:
++        unpack_row_length_ = param;
++        return;
++      case GL_UNPACK_SKIP_PIXELS:
++        unpack_skip_pixels_ = param;
++        return;
++      case GL_UNPACK_SKIP_ROWS:
++        unpack_skip_rows_ = param;
++        return;
++      default:
++        prev_pixel_storei_fn_(pname, param);
++        return;
++    }
++  }
++
++  static void GL_BINDING_CALL OnReadPixelsRobustANGLE(GLint x,
++                                                      GLint y,
++                                                      GLsizei width,
++                                                      GLsizei height,
++                                                      GLenum format,
++                                                      GLenum type,
++                                                      GLsizei buf_size,
++                                                      GLsizei* length,
++                                                      GLsizei* columns,
++                                                      GLsizei* rows,
++                                                      void* pixels) {
++    read_pixels_called_ = true;
++    read_pixels_observed_row_length_ = pack_row_length_;
++    read_pixels_observed_skip_pixels_ = pack_skip_pixels_;
++    read_pixels_observed_skip_rows_ = pack_skip_rows_;
++    prev_read_pixels_robust_angle_fn_(x, y, width, height, format, type,
++                                      buf_size, length, columns, rows, pixels);
++  }
++
++  static void GL_BINDING_CALL OnReadPixels(GLint x,
++                                           GLint y,
++                                           GLsizei width,
++                                           GLsizei height,
++                                           GLenum format,
++                                           GLenum type,
++                                           void* pixels) {
++    read_pixels_called_ = true;
++    read_pixels_observed_row_length_ = pack_row_length_;
++    read_pixels_observed_skip_pixels_ = pack_skip_pixels_;
++    read_pixels_observed_skip_rows_ = pack_skip_rows_;
++    prev_read_pixels_fn_(x, y, width, height, format, type, pixels);
++  }
++
++  static void GL_BINDING_CALL OnTexImage2DRobustANGLE(GLenum target,
++                                                      GLint level,
++                                                      GLint internalformat,
++                                                      GLsizei width,
++                                                      GLsizei height,
++                                                      GLint border,
++                                                      GLenum format,
++                                                      GLenum type,
++                                                      GLsizei buf_size,
++                                                      const void* pixels) {
++    tex_image_called_ = true;
++    tex_image_observed_row_length_ = unpack_row_length_;
++    tex_image_observed_skip_pixels_ = unpack_skip_pixels_;
++    tex_image_observed_skip_rows_ = unpack_skip_rows_;
++    prev_tex_image_2d_robust_angle_fn_(target, level, internalformat, width,
++                                       height, border, format, type, buf_size,
++                                       pixels);
++  }
++
++  static void GL_BINDING_CALL OnTexSubImage2DRobustANGLE(GLenum target,
++                                                         GLint level,
++                                                         GLint xoffset,
++                                                         GLint yoffset,
++                                                         GLsizei width,
++                                                         GLsizei height,
++                                                         GLenum format,
++                                                         GLenum type,
++                                                         GLsizei buf_size,
++                                                         const void* pixels) {
++    tex_image_called_ = true;
++    tex_image_observed_row_length_ = unpack_row_length_;
++    tex_image_observed_skip_pixels_ = unpack_skip_pixels_;
++    tex_image_observed_skip_rows_ = unpack_skip_rows_;
++    prev_tex_sub_image_2d_robust_angle_fn_(target, level, xoffset, yoffset,
++                                           width, height, format, type,
++                                           buf_size, pixels);
++  }
++
++  inline static gl::glGetStringProc prev_get_string_fn_ = nullptr;
++  inline static gl::glGetIntegervProc prev_get_integerv_fn_ = nullptr;
++  inline static gl::glPixelStoreiProc prev_pixel_storei_fn_ = nullptr;
++  inline static gl::glReadPixelsRobustANGLEProc
++      prev_read_pixels_robust_angle_fn_ = nullptr;
++  inline static gl::glReadPixelsProc prev_read_pixels_fn_ = nullptr;
++  inline static gl::glTexImage2DRobustANGLEProc
++      prev_tex_image_2d_robust_angle_fn_ = nullptr;
++  inline static gl::glTexSubImage2DRobustANGLEProc
++      prev_tex_sub_image_2d_robust_angle_fn_ = nullptr;
++  inline static GLint pack_row_length_ = 0;
++  inline static GLint pack_skip_pixels_ = 0;
++  inline static GLint pack_skip_rows_ = 0;
++  inline static GLint read_pixels_observed_row_length_ = -1;
++  inline static GLint read_pixels_observed_skip_pixels_ = -1;
++  inline static GLint read_pixels_observed_skip_rows_ = -1;
++  inline static bool read_pixels_called_ = false;
++  inline static GLint unpack_row_length_ = 0;
++  inline static GLint unpack_skip_pixels_ = 0;
++  inline static GLint unpack_skip_rows_ = 0;
++  inline static GLint tex_image_observed_row_length_ = -1;
++  inline static GLint tex_image_observed_skip_pixels_ = -1;
++  inline static GLint tex_image_observed_skip_rows_ = -1;
++  inline static bool tex_image_called_ = false;
++};
++
++TEST_F(GLES2WebGLDecoderPassthroughSubimageTest,
++       ReadPixelsResetsPackSubimageState) {
++  ASSERT_FALSE(GetDecoder()->GetFeatureInfo()->gl_version_info().is_es3);
++  ASSERT_TRUE(GetDecoder()->GetFeatureInfo()->feature_flags().nv_pack_subimage);
++
++  constexpr GLsizei kWidth = 4;
++  constexpr GLsizei kHeight = 2;
++  constexpr GLint kLargeRowLength = 0x7FFFFFC;
++  constexpr GLint kSkipPixels = 4;
++  constexpr GLint kSkipRows = 2;
++  constexpr GLint kBytesPerPixel = 4;
++
++  cmds::PixelStorei pixel_store_cmd;
++  pixel_store_cmd.Init(GL_PACK_ROW_LENGTH, kLargeRowLength);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(pixel_store_cmd));
++  pixel_store_cmd.Init(GL_PACK_SKIP_PIXELS, kSkipPixels);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(pixel_store_cmd));
++  pixel_store_cmd.Init(GL_PACK_SKIP_ROWS, kSkipRows);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(pixel_store_cmd));
++  EXPECT_EQ(GL_NO_ERROR, GetGLError());
++  EXPECT_EQ(kLargeRowLength, pack_row_length_);
++  EXPECT_EQ(kSkipPixels, pack_skip_pixels_);
++  EXPECT_EQ(kSkipRows, pack_skip_rows_);
++
++  auto* result = GetSharedMemoryAs<cmds::ReadPixels::Result*>();
++  uint32_t result_shm_id = shared_memory_id_;
++  uint32_t result_shm_offset = kSharedMemoryOffset;
++  uint32_t pixels_shm_id = shared_memory_id_;
++  uint32_t pixels_shm_offset = kSharedMemoryOffset + sizeof(*result);
++
++  cmds::ReadPixels cmd;
++  cmd.Init(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels_shm_id,
++           pixels_shm_offset, result_shm_id, result_shm_offset, false);
++  result->success = 0;
++  EXPECT_EQ(error::kNoError, ExecuteCmd(cmd));
++  EXPECT_TRUE(result->success);
++  EXPECT_EQ(GL_NO_ERROR, GetGLError());
++  EXPECT_TRUE(read_pixels_called_);
++  EXPECT_EQ(0, read_pixels_observed_row_length_);
++  EXPECT_EQ(0, read_pixels_observed_skip_pixels_);
++  EXPECT_EQ(0, read_pixels_observed_skip_rows_);
++  EXPECT_EQ(kLargeRowLength, pack_row_length_);
++  EXPECT_EQ(kSkipPixels, pack_skip_pixels_);
++  EXPECT_EQ(kSkipRows, pack_skip_rows_);
++
++  // When a pixel pack buffer is bound, client pack subimage state must be
++  // preserved during ReadPixels rather than reset to 0.
++  constexpr GLint kPboRowLength = 16;
++  pixel_store_cmd.Init(GL_PACK_ROW_LENGTH, kPboRowLength);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(pixel_store_cmd));
++  EXPECT_EQ(GL_NO_ERROR, GetGLError());
++
++  read_pixels_called_ = false;
++  read_pixels_observed_row_length_ = -1;
++  read_pixels_observed_skip_pixels_ = -1;
++  read_pixels_observed_skip_rows_ = -1;
++  GenHelper<cmds::GenBuffersImmediate>(kClientBufferId);
++  DoBindBuffer(GL_PIXEL_PACK_BUFFER, kClientBufferId);
++  DoBufferData(GL_PIXEL_PACK_BUFFER,
++               kPboRowLength * (kHeight + kSkipRows) * kBytesPerPixel, nullptr,
++               GL_STATIC_DRAW);
++
++  cmds::ReadPixels pbo_cmd;
++  pbo_cmd.Init(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, 0, 0, 0, 0,
++               false);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(pbo_cmd));
++  EXPECT_EQ(GL_NO_ERROR, GetGLError());
++  EXPECT_TRUE(read_pixels_called_);
++  EXPECT_EQ(kPboRowLength, read_pixels_observed_row_length_);
++  EXPECT_EQ(kSkipPixels, read_pixels_observed_skip_pixels_);
++  EXPECT_EQ(kSkipRows, read_pixels_observed_skip_rows_);
++  EXPECT_EQ(kPboRowLength, pack_row_length_);
++  EXPECT_EQ(kSkipPixels, pack_skip_pixels_);
++  EXPECT_EQ(kSkipRows, pack_skip_rows_);
++}
++
++TEST_F(GLES2WebGLDecoderPassthroughSubimageTest,
++       ReadPixelsAsyncResetsPackSubimageState) {
++  ASSERT_FALSE(GetDecoder()->GetFeatureInfo()->gl_version_info().is_es3);
++  ASSERT_TRUE(GetDecoder()->GetFeatureInfo()->feature_flags().nv_pack_subimage);
++
++  constexpr GLint kLargeRowLength = 0x7FFFFFC;
++  constexpr GLint kSkipPixels = 4;
++  constexpr GLint kSkipRows = 2;
++
++  cmds::PixelStorei pixel_store_cmd;
++  pixel_store_cmd.Init(GL_PACK_ROW_LENGTH, kLargeRowLength);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(pixel_store_cmd));
++  pixel_store_cmd.Init(GL_PACK_SKIP_PIXELS, kSkipPixels);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(pixel_store_cmd));
++  pixel_store_cmd.Init(GL_PACK_SKIP_ROWS, kSkipRows);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(pixel_store_cmd));
++  EXPECT_EQ(GL_NO_ERROR, GetGLError());
++  EXPECT_EQ(kLargeRowLength, pack_row_length_);
++  EXPECT_EQ(kSkipPixels, pack_skip_pixels_);
++  EXPECT_EQ(kSkipRows, pack_skip_rows_);
++
++  auto* result = GetSharedMemoryAs<cmds::ReadPixels::Result*>();
++  uint32_t result_shm_id = shared_memory_id_;
++  uint32_t result_shm_offset = kSharedMemoryOffset;
++  uint32_t pixels_shm_id = shared_memory_id_;
++  uint32_t pixels_shm_offset = kSharedMemoryOffset + sizeof(*result);
++
++  cmds::ReadPixels read_pixels_cmd;
++  read_pixels_cmd.Init(0, 0, 4, 2, GL_RGBA, GL_UNSIGNED_BYTE, pixels_shm_id,
++                       pixels_shm_offset, result_shm_id, result_shm_offset,
++                       true);
++  result->success = 0;
++  EXPECT_EQ(error::kNoError, ExecuteCmd(read_pixels_cmd));
++  EXPECT_EQ(GL_NO_ERROR, GetGLError());
++  EXPECT_TRUE(GetDecoder()->HasMoreIdleWork());
++  EXPECT_TRUE(read_pixels_called_);
++  EXPECT_EQ(0, read_pixels_observed_row_length_);
++  EXPECT_EQ(0, read_pixels_observed_skip_pixels_);
++  EXPECT_EQ(0, read_pixels_observed_skip_rows_);
++  EXPECT_EQ(kLargeRowLength, pack_row_length_);
++  EXPECT_EQ(kSkipPixels, pack_skip_pixels_);
++  EXPECT_EQ(kSkipRows, pack_skip_rows_);
++
++  result->success = 0;
++  cmds::Finish finish_cmd;
++  finish_cmd.Init();
++  EXPECT_EQ(error::kNoError, ExecuteCmd(finish_cmd));
++  EXPECT_TRUE(result->success);
++  EXPECT_FALSE(GetDecoder()->HasMoreIdleWork());
++  EXPECT_TRUE(GetPendingReadPixels().empty());
++  EXPECT_EQ(GL_NO_ERROR, GetGLError());
++
++  // When pixels_shm_offset == kSharedBufferSize, GetSharedMemoryAndSizeAs
++  // returns a non-null end-of-buffer pointer with bufsize == 0. Async
++  // ReadPixels into the internal staging PBO must still reset pack subimage
++  // state to (0, 0, 0) and restore client state afterward.
++  read_pixels_called_ = false;
++  read_pixels_observed_row_length_ = -1;
++  read_pixels_observed_skip_pixels_ = -1;
++  read_pixels_observed_skip_rows_ = -1;
++  result->success = 0;
++  read_pixels_cmd.Init(0, 0, 4, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixels_shm_id,
++                       static_cast<uint32_t>(kSharedBufferSize), result_shm_id,
++                       result_shm_offset, true);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(read_pixels_cmd));
++  EXPECT_EQ(GL_NO_ERROR, GetGLError());
++  EXPECT_TRUE(GetDecoder()->HasMoreIdleWork());
++  EXPECT_TRUE(read_pixels_called_);
++  EXPECT_EQ(0, read_pixels_observed_row_length_);
++  EXPECT_EQ(0, read_pixels_observed_skip_pixels_);
++  EXPECT_EQ(0, read_pixels_observed_skip_rows_);
++  EXPECT_EQ(kLargeRowLength, pack_row_length_);
++  EXPECT_EQ(kSkipPixels, pack_skip_pixels_);
++  EXPECT_EQ(kSkipRows, pack_skip_rows_);
++
++  EXPECT_EQ(error::kNoError, ExecuteCmd(finish_cmd));
++  EXPECT_EQ(0u, result->success);
++  EXPECT_FALSE(GetDecoder()->HasMoreIdleWork());
++  EXPECT_TRUE(GetPendingReadPixels().empty());
++  EXPECT_EQ(GL_NO_ERROR, GetGLError());
++}
++
++TEST_F(GLES2WebGLDecoderPassthroughSubimageTest,
++       TexImage2DAndSubImage2DResetUnpackSubimage) {
++  ASSERT_FALSE(GetDecoder()->GetFeatureInfo()->gl_version_info().is_es3);
++  ASSERT_TRUE(
++      GetDecoder()->GetFeatureInfo()->feature_flags().ext_unpack_subimage);
++
++  constexpr GLsizei kWidth = 2;
++  constexpr GLsizei kHeight = 2;
++  constexpr GLint kUnpackRowLength = 8;
++  constexpr GLint kUnpackSkipPixels = 2;
++  constexpr GLint kUnpackSkipRows = 1;
++
++  GenHelper<cmds::GenTexturesImmediate>(kClientTextureId);
++  DoBindTexture(GL_TEXTURE_2D, kClientTextureId);
++
++  cmds::PixelStorei pixel_store_cmd;
++  pixel_store_cmd.Init(GL_UNPACK_ROW_LENGTH, kUnpackRowLength);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(pixel_store_cmd));
++  pixel_store_cmd.Init(GL_UNPACK_SKIP_PIXELS, kUnpackSkipPixels);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(pixel_store_cmd));
++  pixel_store_cmd.Init(GL_UNPACK_SKIP_ROWS, kUnpackSkipRows);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(pixel_store_cmd));
++  EXPECT_EQ(GL_NO_ERROR, GetGLError());
++
++  DoTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kWidth, kHeight, 0, GL_RGBA,
++               GL_UNSIGNED_BYTE, shared_memory_id_, kSharedMemoryOffset);
++  EXPECT_EQ(GL_NO_ERROR, GetGLError());
++  EXPECT_TRUE(tex_image_called_);
++  EXPECT_EQ(0, tex_image_observed_row_length_);
++  EXPECT_EQ(0, tex_image_observed_skip_pixels_);
++  EXPECT_EQ(0, tex_image_observed_skip_rows_);
++  EXPECT_EQ(kUnpackRowLength, unpack_row_length_);
++  EXPECT_EQ(kUnpackSkipPixels, unpack_skip_pixels_);
++  EXPECT_EQ(kUnpackSkipRows, unpack_skip_rows_);
++
++  tex_image_called_ = false;
++  tex_image_observed_row_length_ = -1;
++  tex_image_observed_skip_pixels_ = -1;
++  tex_image_observed_skip_rows_ = -1;
++
++  cmds::TexSubImage2D sub_image_cmd;
++  sub_image_cmd.Init(GL_TEXTURE_2D, 0, 0, 0, kWidth, kHeight, GL_RGBA,
++                     GL_UNSIGNED_BYTE, shared_memory_id_, kSharedMemoryOffset,
++                     GL_FALSE);
++  EXPECT_EQ(error::kNoError, ExecuteCmd(sub_image_cmd));
++  EXPECT_EQ(GL_NO_ERROR, GetGLError());
++  EXPECT_TRUE(tex_image_called_);
++  EXPECT_EQ(0, tex_image_observed_row_length_);
++  EXPECT_EQ(0, tex_image_observed_skip_pixels_);
++  EXPECT_EQ(0, tex_image_observed_skip_rows_);
++  EXPECT_EQ(kUnpackRowLength, unpack_row_length_);
++  EXPECT_EQ(kUnpackSkipPixels, unpack_skip_pixels_);
++  EXPECT_EQ(kUnpackSkipRows, unpack_skip_rows_);
++}
++
+ }  // namespace gles2
+ }  // namespace gpu
+diff --git a/gpu/command_buffer/service/gles2_cmd_decoder_passthrough_unittest_textures.cc b/gpu/command_buffer/service/gles2_cmd_decoder_passthrough_unittest_textures.cc
+index 0b18934f97..45cf86dc9f 100644
+--- a/gpu/command_buffer/service/gles2_cmd_decoder_passthrough_unittest_textures.cc
++++ b/gpu/command_buffer/service/gles2_cmd_decoder_passthrough_unittest_textures.cc
+@@ -628,6 +628,68 @@ TEST_F(GLES2DecoderPassthroughReadbackResetCheckTest,
+   shared_image.reset();
+ }
+ 
++TEST_F(GLES2DecoderPassthroughTest,
++       ReadbackARGBImagePixelsRejectsLargeRowBytesAndOverflow) {
++  MemoryTypeTracker memory_tracker(nullptr);
++  Mailbox mailbox = Mailbox::Generate();
++  auto backing = AllocateTextureAndCreateSharedImage(
++      mailbox, viz::SinglePlaneFormat::kRGBA_8888, gfx::Size(4, 17),
++      gfx::ColorSpace::CreateSRGB(), kTopLeft_GrSurfaceOrigin,
++      kPremul_SkAlphaType, SHARED_IMAGE_USAGE_GLES2_READ);
++  backing->SetCleared();
++  auto shared_image =
++      GetSharedImageManager()->Register(std::move(backing), &memory_tracker);
++
++  using Cmd = cmds::ReadbackARGBImagePixelsINTERNAL;
++  // Offset past kSharedMemoryOffset so GetGLError() does not overwrite *result.
++  constexpr uint32_t kReadbackOffsetFromShmBase = 16;
++  constexpr uint32_t kReadbackShmOffset =
++      kSharedMemoryOffset + kReadbackOffsetFromShmBase;
++  constexpr uint32_t kMailboxOffset = 16;
++  constexpr uint32_t kPixelsOffset = 48;
++  constexpr GLuint kDstWidth = 4;
++
++  // SAFETY: shared memory extends past kReadbackOffsetFromShmBase +
++  // kMailboxOffset by a full mailbox.
++  uint8_t* readback_shm = UNSAFE_BUFFERS(GetSharedMemoryAs<uint8_t*>() +
++                                         kReadbackOffsetFromShmBase);
++  auto* result = reinterpret_cast<Cmd::Result*>(readback_shm);
++  UNSAFE_BUFFERS(
++      base::span(readback_shm + kMailboxOffset, sizeof(mailbox.name)))
++      .copy_from(base::as_byte_span(mailbox.name));
++
++  struct Case {
++    GLuint dst_height;
++    GLuint row_bytes;
++  };
++  constexpr Case kCases[] = {
++      {.dst_height = 2, .row_bytes = 0x10000000u},
++      {.dst_height = 1, .row_bytes = 0x10000000u},
++      {.dst_height = 2, .row_bytes = 0x1FFFFFF0u},
++      // Sub-threshold row_bytes where SkImageInfo::computeByteSize overflows
++      // SK_MaxS32 / 32-bit size_t and returns SIZE_MAX.
++      {.dst_height = 10, .row_bytes = 0x0FFFFFFCu},
++      {.dst_height = 17, .row_bytes = 0x0FFFFFFCu},
++  };
++
++  for (const auto& test_case : kCases) {
++    *result = 0;
++    Cmd cmd;
++    cmd.Init(/*src_x=*/0, /*src_y=*/0, /*plane_index=*/0, kDstWidth,
++             test_case.dst_height, test_case.row_bytes, kRGBA_8888_SkColorType,
++             kPremul_SkAlphaType, shared_memory_id_, kReadbackShmOffset,
++             /*color_space_offset=*/kMailboxOffset, kPixelsOffset,
++             kMailboxOffset);
++
++    EXPECT_EQ(error::kNoError, ExecuteCmd(cmd));
++    EXPECT_EQ(0u, *result);
++    EXPECT_EQ(GL_INVALID_VALUE, GetGLError());
++    EXPECT_FALSE(GetDecoder()->WasContextLost());
++  }
++
++  shared_image.reset();
++}
++
+ namespace {
+ 
+ // A pbuffer surface whose OnMakeCurrent() can be made to fail, causing
+diff --git a/gpu/command_buffer/service/raster_decoder.cc b/gpu/command_buffer/service/raster_decoder.cc
+index e301637679..c1e2de7df2 100644
+--- a/gpu/command_buffer/service/raster_decoder.cc
++++ b/gpu/command_buffer/service/raster_decoder.cc
+@@ -2414,8 +2414,20 @@ void RasterDecoderImpl::DoReadbackARGBImagePixelsINTERNAL(
+     return;
+   }
+ 
++  // Legitimate clients (RasterImplementation) always send
++  // SkImageInfo::minRowBytes(). A pitch of >= kMaxReadbackRowBytes is forwarded
++  // by Skia Ganesh-GL as GL_PACK_ROW_LENGTH for a client-memory glReadPixels,
++  // causing known GLES drivers (ARM Mali, Imagination) to overflow signed
++  // 32-bit bit-stride math or crash. Reject it here so both ANGLE and
++  // non-ANGLE configurations are protected.
++  if (row_bytes >= CopySharedImageHelper::kMaxReadbackRowBytes) {
++    LOCAL_SET_GL_ERROR(GL_INVALID_VALUE, "glReadbackImagePixels",
++                       "row_bytes is too large");
++    return;
++  }
++
+   size_t byte_size = dst_info.computeByteSize(row_bytes);
+-  if (byte_size > UINT32_MAX) {
++  if (SkImageInfo::ByteSizeOverflowed(byte_size) || byte_size > UINT32_MAX) {
+     LOCAL_SET_GL_ERROR(
+         GL_INVALID_VALUE, "glReadbackImagePixels",
+         "Cannot request a memory chunk larger than UINT32_MAX bytes");
+@@ -2750,14 +2762,24 @@ void RasterDecoderImpl::DoReadbackYUVImagePixelsINTERNAL(
+     return;
+   }
+ 
++  // For a single-row plane readback, inter-row stride is unused; normalize to
++  // tight width so large strides cannot overflow signed stride parameters in
++  // downstream libyuv helpers.
++  const GLuint uv_width = (dst_width + 1) / 2;
++  const GLuint uv_height = (dst_height + 1) / 2;
++  const GLuint effective_y_stride = dst_height <= 1 ? dst_width : y_stride;
++  const GLuint effective_u_stride = uv_height <= 1 ? uv_width : u_stride;
++  const GLuint effective_v_stride = uv_height <= 1 ? uv_width : v_stride;
++
+   auto& async_result = yuv_result.async_result;
+   libyuv::I420Copy(static_cast<const uint8_t*>(async_result->data(0)),
+                    async_result->rowBytes(0),
+                    static_cast<const uint8_t*>(async_result->data(1)),
+                    async_result->rowBytes(1),
+                    static_cast<const uint8_t*>(async_result->data(2)),
+-                   async_result->rowBytes(2), y_out, y_stride, u_out, u_stride,
+-                   v_out, v_stride, dst_width, dst_height);
++                   async_result->rowBytes(2), y_out, effective_y_stride, u_out,
++                   effective_u_stride, v_out, effective_v_stride, dst_width,
++                   dst_height);
+ 
+   *result = 1;
+ }
+-- 
+2.43.0
+

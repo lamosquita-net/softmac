@@ -1,0 +1,135 @@
+From c1eef99fe55c2e51a69e6b560e31d362b3e545ed Mon Sep 17 00:00:00 2001
+From: Brandon Wylie <wylieb@google.com>
+Date: Tue, 1 Dec 2026 01:44:41 -0800
+Subject: [PATCH] [M156] [DomDistiller] Fail distillation on page handle URL
+ mismatch
+
+Original change's description:
+> [DomDistiller] Fail distillation on page handle URL mismatch
+>
+> When a caller passes an unowned SourcePageHandleWebContents whose
+> committed main-frame URL doesn't match the target URL (e.g. after a
+> renderer crash/discard), DistillPageImpl previously fell back to
+> creating a new background WebContents. Fail distillation immediately
+> instead, while keeping the CreateNewWebContents path for handle-less
+> requests.
+>
+> Bug: 574603822
+> Change-Id: I97be98299b5a56b2d59eb773d4fc198bff275706
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8695938
+> Reviewed-by: Evan Luo <evanluo@google.com>
+> Commit-Queue: Brandon Wylie <wylieb@google.com>
+> Cr-Commit-Position: refs/heads/main@{#1734205}
+
+(cherry picked from commit d82d4674082500268bc8899fb21254a5797ed982)
+
+Bug: 590699691,574603822
+Change-Id: I97be98299b5a56b2d59eb773d4fc198bff275706
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8881040
+Commit-Queue: Nohemi Fernandez <fernandex@google.com>
+Reviewed-by: Brandon Wylie <wylieb@google.com>
+Reviewed-by: Nohemi Fernandez <fernandex@google.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2506}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../browser/distiller_page_web_contents.cc    | 32 ++++++++++++-------
+ ...distiller_page_web_contents_browsertest.cc |  8 +++--
+ 2 files changed, 26 insertions(+), 14 deletions(-)
+
+diff --git a/components/dom_distiller/content/browser/distiller_page_web_contents.cc b/components/dom_distiller/content/browser/distiller_page_web_contents.cc
+index 25b4cee78e..b970628123 100644
+--- a/components/dom_distiller/content/browser/distiller_page_web_contents.cc
++++ b/components/dom_distiller/content/browser/distiller_page_web_contents.cc
+@@ -141,18 +141,28 @@ void DistillerPageWebContents::DistillPageImpl(const GURL& url,
+   state_ = LOADING_PAGE;
+   script_ = script;
+ 
+-  if (source_page_handle_ && source_page_handle_->web_contents() &&
+-      TargetRenderFrameHost().GetLastCommittedURL() == url) {
+-    if (TargetRenderFrameHost().IsDOMContentLoaded()) {
+-      // Main frame has already loaded for the current WebContents, so execute
+-      // JavaScript immediately.
+-      ExecuteJavaScript();
++  // Caller-supplied handles are unowned and must match `url` or fail
++  // immediately without spawning a hidden WebContents. Owned handles come from
++  // a prior `CreateNewWebContents` call when reusing a handle-less
++  // `DistillerPageWebContents` instance and fall through to create a new
++  // WebContents for the next URL.
++  if (source_page_handle_ && !source_page_handle_->owned()) {
++    if (source_page_handle_->web_contents() &&
++        TargetRenderFrameHost().GetLastCommittedURL() == url) {
++      if (TargetRenderFrameHost().IsDOMContentLoaded()) {
++        // Main frame has already loaded for the current WebContents, so execute
++        // JavaScript immediately.
++        ExecuteJavaScript();
++      } else {
++        // Main frame document has not loaded yet, so wait until it has before
++        // executing JavaScript. It will trigger after DOMContentLoaded is
++        // called for the main frame.
++        content::WebContentsObserver::Observe(
++            source_page_handle_->web_contents());
++      }
+     } else {
+-      // Main frame document has not loaded yet, so wait until it has before
+-      // executing JavaScript. It will trigger after DOMContentLoaded is
+-      // called for the main frame.
+-      content::WebContentsObserver::Observe(
+-          source_page_handle_->web_contents());
++      state_ = PAGELOAD_FAILED;
++      OnWebContentsDistillationDone(GURL(), base::TimeTicks(), base::Value());
+     }
+   } else {
+     CreateNewWebContents(url);
+diff --git a/components/dom_distiller/content/browser/distiller_page_web_contents_browsertest.cc b/components/dom_distiller/content/browser/distiller_page_web_contents_browsertest.cc
+index 0b481be14c..e5813888e5 100644
+--- a/components/dom_distiller/content/browser/distiller_page_web_contents_browsertest.cc
++++ b/components/dom_distiller/content/browser/distiller_page_web_contents_browsertest.cc
+@@ -147,7 +147,7 @@ class TestDistillerPageWebContents : public DistillerPageWebContents {
+         new_web_contents_created_(false) {}
+ 
+   void CreateNewWebContents(const GURL& url) override {
+-    ASSERT_EQ(true, expect_new_web_contents_);
++    EXPECT_TRUE(expect_new_web_contents_);
+     new_web_contents_created_ = true;
+     DistillerPageWebContents::CreateNewWebContents(url);
+     EXPECT_TRUE(GetUserDataForTesting());
+@@ -327,10 +327,11 @@ IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
+ IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
+                        MAYBE_UsingCurrentWebContentsWrongUrl) {
+   std::string url("/bogus");
+-  bool expect_new_web_contents = true;
++  bool expect_new_web_contents = false;
+   bool wait_for_document_loaded = true;
+   RunUseCurrentWebContentsTest(url, expect_new_web_contents,
+                                wait_for_document_loaded);
++  EXPECT_EQ("", distiller_result_->title());
+ }
+ 
+ #if BUILDFLAG(IS_WIN)
+@@ -347,6 +348,7 @@ IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
+   bool wait_for_document_loaded = false;
+   RunUseCurrentWebContentsTest(url, expect_new_web_contents,
+                                wait_for_document_loaded);
++  EXPECT_EQ("Test Page Title", distiller_result_->title());
+ }
+ 
+ #if BUILDFLAG(IS_WIN)
+@@ -363,6 +365,7 @@ IN_PROC_BROWSER_TEST_F(DistillerPageWebContentsTest,
+   bool wait_for_document_loaded = true;
+   RunUseCurrentWebContentsTest(url, expect_new_web_contents,
+                                wait_for_document_loaded);
++  EXPECT_EQ("Test Page Title", distiller_result_->title());
+ }
+ 
+ void DistillerPageWebContentsTest::RunUseCurrentWebContentsTest(
+@@ -394,7 +397,6 @@ void DistillerPageWebContentsTest::RunUseCurrentWebContentsTest(
+ 
+   // Sanity check of distillation process.
+   EXPECT_EQ(expect_new_web_contents, distiller_page.new_web_contents_created());
+-  EXPECT_EQ("Test Page Title", distiller_result_->title());
+ }
+ 
+ #if BUILDFLAG(IS_WIN)
+-- 
+2.43.0
+

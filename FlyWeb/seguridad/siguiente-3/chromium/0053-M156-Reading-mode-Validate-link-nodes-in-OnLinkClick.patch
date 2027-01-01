@@ -1,0 +1,807 @@
+From 57781aa8016eb678f14c7319b2ae1620fff2378a Mon Sep 17 00:00:00 2001
+From: Kristi Saney <kristislee@google.com>
+Date: Mon, 30 Nov 2026 13:51:57 -0800
+Subject: [PATCH] [M156] [Reading mode] Validate link nodes in
+ `OnLinkClicked()`
+
+Original change's description:
+> [Reading mode] Validate link nodes in `OnLinkClicked()`
+>
+> `ReadAnythingUntrustedPageHandler::OnLinkClicked()` previously
+> dispatched `kDoDefault` to any `AXNodeID` in an observed tree, allowing
+> a compromised Reading Mode renderer to click non-link elements such as
+> buttons or form controls with trusted user activation.
+>
+> Because `kReadAnythingAXMode` does not enable native accessibility
+> trees in the browser process, track allowed link `AXNodeID`s per tree
+> from updates forwarded through `AccessibilityEventReceived()` and
+> require both a link role and an HTTP(S) `kUrl` (excluding ARIA
+> `role="link"` elements and `javascript:` URLs).
+>
+> Fixed: 590109225
+> Change-Id: I6e1a875fc406475f37f5440193f584fe19c96d2c
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8861038
+> Reviewed-by: Evan Liu <evliu@google.com>
+> Reviewed-by: Eitan Goldberger <eitang@google.com>
+> Commit-Queue: Eitan Goldberger <eitang@google.com>
+> Auto-Submit: Kristi Saney <kristislee@google.com>
+> Cr-Commit-Position: refs/heads/main@{#1754134}
+
+(cherry picked from commit 8f2687028feefb79d78bd82f540543c2a9327128)
+
+Bug: 590699426,590109225
+Change-Id: I6e1a875fc406475f37f5440193f584fe19c96d2c
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8869539
+Reviewed-by: Eitan Goldberger <eitang@google.com>
+Reviewed-by: Evan Liu <evliu@google.com>
+Commit-Queue: Kristi Saney <kristislee@google.com>
+Reviewed-by: Kristi Saney <kristislee@google.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2494}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../read_anything_untrusted_page_handler.cc   |  51 ++
+ .../read_anything_untrusted_page_handler.h    |  21 +-
+ ...hing_untrusted_page_handler_browsertest.cc | 438 ++++++++++++++++--
+ .../metadata/accessibility/enums.xml          |   1 +
+ 4 files changed, 479 insertions(+), 32 deletions(-)
+
+diff --git a/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.cc b/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.cc
+index cce00984a6..8c2db6a154 100644
+--- a/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.cc
++++ b/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.cc
+@@ -11,6 +11,7 @@
+ 
+ #include "base/check.h"
+ #include "base/command_line.h"
++#include "base/containers/map_util.h"
+ #include "base/functional/bind.h"
+ #include "base/metrics/histogram_functions.h"
+ #include "base/values.h"
+@@ -74,7 +75,10 @@
+ #include "ui/accessibility/ax_action_data.h"
+ #include "ui/accessibility/ax_enums.mojom-shared.h"
+ #include "ui/accessibility/ax_mode.h"
++#include "ui/accessibility/ax_node.h"
+ #include "ui/accessibility/ax_node_id_forward.h"
++#include "ui/accessibility/ax_role_properties.h"
++#include "ui/accessibility/ax_tree.h"
+ #include "ui/accessibility/ax_tree_update.h"
+ #include "ui/gfx/geometry/size.h"
+ #include "url/gurl.h"
+@@ -340,6 +344,15 @@ bool IsWhatsNewEmbeddedContentFrame(content::RenderFrameHost* rfh,
+ #endif
+ }
+ 
++// Returns whether `node` is a link that Reading Mode may click. Requiring an
++// HTTP(S) URL excludes non-anchor ARIA links (e.g. <div role="link">) and
++// javascript: URLs, matching ReadAnythingAppController::GetUrl().
++bool IsClickableLinkNode(const ui::AXNode& node) {
++  return ui::IsLink(node.GetRole()) &&
++         GURL(node.GetStringAttribute(ax::mojom::StringAttribute::kUrl))
++             .SchemeIsHTTPOrHTTPS();
++}
++
+ }  // namespace
+ 
+ ReadAnythingWebContentsObserver::ReadAnythingWebContentsObserver(
+@@ -618,6 +631,7 @@ void ReadAnythingUntrustedPageHandler::AccessibilityEventReceived(
+     return;
+   }
+   forwarded_tree_ids_.insert(details.ax_tree_id);
++  UpdateObservedTree(details);
+   page_->AccessibilityEventReceived(details.ax_tree_id, details.updates,
+                                     details.events);
+ }
+@@ -630,6 +644,7 @@ void ReadAnythingUntrustedPageHandler::TreeRemoved(ui::AXTreeID ax_tree_id) {
+   // The registry reports removals for every tree in the browser; only tell the
+   // renderer about trees it was sent.
+   if (forwarded_tree_ids_.erase(ax_tree_id)) {
++    observed_trees_.erase(ax_tree_id);
+     page_->OnAXTreeDestroyed(ax_tree_id);
+   }
+ }
+@@ -956,6 +971,34 @@ bool ReadAnythingUntrustedPageHandler::AreActionsAllowedInTree(
+          rfh->GetLastCommittedURL().SchemeIsHTTPOrHTTPS();
+ }
+ 
++void ReadAnythingUntrustedPageHandler::UpdateObservedTree(
++    const ui::AXUpdatesAndEvents& details) {
++  std::unique_ptr<ui::AXTree>& tree = observed_trees_[details.ax_tree_id];
++  if (!tree) {
++    tree = std::make_unique<ui::AXTree>();
++  }
++  for (const ui::AXTreeUpdate& update : details.updates) {
++    if (!tree->Unserialize(update)) {
++      // Link clicks in this tree are rejected until it is sent again in full.
++      VLOG(1) << "Failed to apply accessibility update: " << tree->error();
++      observed_trees_.erase(details.ax_tree_id);
++      return;
++    }
++  }
++}
++
++bool ReadAnythingUntrustedPageHandler::IsAllowedLinkNode(
++    const ui::AXTreeID& tree_id,
++    ui::AXNodeID node_id) const {
++  const std::unique_ptr<ui::AXTree>* tree =
++      base::FindOrNull(observed_trees_, tree_id);
++  if (!tree) {
++    return false;
++  }
++  const ui::AXNode* node = (*tree)->GetFromId(node_id);
++  return node && IsClickableLinkNode(*node);
++}
++
+ void ReadAnythingUntrustedPageHandler::OnLineSpaceChange(
+     read_anything::mojom::LineSpacing line_spacing) {
+   profile_->GetPrefs()->SetInteger(prefs::kAccessibilityReadAnythingLineSpacing,
+@@ -1151,6 +1194,14 @@ void ReadAnythingUntrustedPageHandler::OnLinkClicked(
+     return;
+   }
+ 
++  if (!IsAllowedLinkNode(target_tree_id, target_node_id)) {
++    base::UmaHistogramEnumeration(
++        kRendererLinkRequestHistogram,
++        ReadAnythingRendererRequestResult::kDisallowedActionOnNode);
++    VLOG(1) << "Ignoring link click request on disallowed node";
++    return;
++  }
++
+   base::UmaHistogramEnumeration(kRendererLinkRequestHistogram,
+                                 ReadAnythingRendererRequestResult::kAllowed);
+ 
+diff --git a/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.h b/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.h
+index 9287297cb1..f7b1217abb 100644
+--- a/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.h
++++ b/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.h
+@@ -9,6 +9,7 @@
+ #include <optional>
+ #include <string>
+ 
++#include "base/containers/flat_map.h"
+ #include "base/containers/flat_set.h"
+ #include "base/functional/callback_helpers.h"
+ #include "base/memory/raw_ptr.h"
+@@ -34,6 +35,7 @@
+ #include "mojo/public/cpp/bindings/remote.h"
+ #include "ui/accessibility/ax_action_data.h"
+ #include "ui/accessibility/ax_action_handler_registry.h"
++#include "ui/accessibility/ax_tree.h"
+ #include "ui/accessibility/ax_updates_and_events.h"
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+@@ -94,7 +96,8 @@ enum class ReadAnythingRendererRequestResult {
+   kAllowed = 0,
+   kNotObservedTree = 1,
+   kDisallowedActionOnPageType = 2,
+-  kMaxValue = kDisallowedActionOnPageType,
++  kDisallowedActionOnNode = 3,
++  kMaxValue = kDisallowedActionOnNode,
+ };
+ 
+ // LINT.ThenChange(/tools/metrics/histograms/metadata/accessibility/enums.xml:ReadAnythingRendererRequestResult)
+@@ -300,6 +303,11 @@ class ReadAnythingUntrustedPageHandler :
+ 
+   void RecordListenToThisPagePlaybackMetricForTesting(bool successful_playback);
+ 
++  bool IsAllowedLinkNodeForTesting(const ui::AXTreeID& tree_id,
++                                   ui::AXNodeID node_id) const {
++    return IsAllowedLinkNode(tree_id, node_id);
++  }
++
+  protected:
+   void OnImageDataDownloaded(const ui::AXTreeID& target_tree_id,
+                              ui::AXNodeID,
+@@ -357,6 +365,12 @@ class ReadAnythingUntrustedPageHandler :
+   // if the page is HTTP/HTTPS or a PDF.
+   bool AreActionsAllowedInTree(const ui::AXTreeID& tree_id) const;
+ 
++  // Applies `details` to the copy of its tree in `observed_trees_`, so
++  // OnLinkClicked() only clicks nodes that are currently links.
++  void UpdateObservedTree(const ui::AXUpdatesAndEvents& details);
++  bool IsAllowedLinkNode(const ui::AXTreeID& tree_id,
++                         ui::AXNodeID node_id) const;
++
+   // ui::AXActionHandlerObserver:
+   void TreeRemoved(ui::AXTreeID ax_tree_id) override;
+ 
+@@ -519,6 +533,11 @@ class ReadAnythingUntrustedPageHandler :
+   // removals for every tree in the browser.
+   base::flat_set<ui::AXTreeID> forwarded_tree_ids_;
+ 
++  // Copies of forwarded accessibility trees, used to check that link clicks
++  // target a current link node. A tree is dropped when it is removed or an
++  // update fails to apply.
++  base::flat_map<ui::AXTreeID, std::unique_ptr<ui::AXTree>> observed_trees_;
++
+   // Subscription for tab discard events.
+   base::CallbackListSubscription tab_discard_subscription_;
+   base::CallbackListSubscription tab_detach_subscription_;
+diff --git a/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler_browsertest.cc b/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler_browsertest.cc
+index bfeb7a4267..12ed2a85a9 100644
+--- a/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler_browsertest.cc
++++ b/chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler_browsertest.cc
+@@ -3,17 +3,23 @@
+ // found in the LICENSE file.
+ #include "chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.h"
+ 
++#include <algorithm>
++#include <array>
+ #include <cstddef>
+ #include <memory>
+ #include <optional>
+ #include <string>
++#include <string_view>
+ #include <vector>
+ 
+ #include "base/base_paths.h"
+ #include "base/command_line.h"
++#include "base/containers/flat_map.h"
++#include "base/containers/span.h"
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
+ #include "base/functional/bind.h"
++#include "base/functional/function_ref.h"
+ #include "base/path_service.h"
+ #include "base/run_loop.h"
+ #include "base/strings/stringprintf.h"
+@@ -68,8 +74,11 @@
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "third_party/skia/include/core/SkBitmap.h"
+ #include "ui/accessibility/accessibility_features.h"
++#include "ui/accessibility/ax_enums.mojom-shared.h"
++#include "ui/accessibility/ax_node_data.h"
+ #include "ui/accessibility/ax_node_id_forward.h"
+ #include "ui/accessibility/ax_tree_id.h"
++#include "ui/accessibility/ax_tree_update.h"
+ #include "ui/accessibility/ax_updates_and_events.h"
+ #include "ui/base/clipboard/clipboard.h"
+ #include "ui/base/clipboard/clipboard_buffer.h"
+@@ -93,6 +102,17 @@ namespace {
+ 
+ using testing::_;
+ 
++constexpr std::string_view kLinkClickHistogram =
++    "Accessibility.ReadAnything.RendererRequestForLinkClick.Result";
++
++std::string GetHtmlId(const ui::AXNodeData& node) {
++  return node.GetStringAttribute(ax::mojom::StringAttribute::kHtmlId);
++}
++
++std::string GetLinkRoleKey(const ui::AXNodeData& node) {
++  return node.role == ax::mojom::Role::kLink ? "link" : "";
++}
++
+ class MockPage : public read_anything::mojom::UntrustedPage {
+  public:
+   MockPage() = default;
+@@ -479,6 +499,68 @@ class ReadAnythingUntrustedPageHandlerTest : public InProcessBrowserTest {
+     handler_->AccessibilityEventReceived(details);
+   }
+ 
++  void ClickLinkAndFlush(const ui::AXTreeID& tree_id, ui::AXNodeID node_id) {
++    handler_remote_->OnLinkClicked(tree_id, node_id);
++    handler_remote_.FlushForTesting();
++  }
++
++  bool IsAllowedLinkNode(const ui::AXTreeID& tree_id, ui::AXNodeID node_id) {
++    return handler_->IsAllowedLinkNodeForTesting(tree_id, node_id);
++  }
++
++  // Runs `trigger` and waits until `expected_tree_id` reports a node for every
++  // key in `keys`, where `get_key` returns a node's key. Resets the mock
++  // callback before returning so later events cannot access the local map.
++  base::flat_map<std::string, ui::AXNodeID> RunAndWaitForNodes(
++      base::FunctionRef<void()> trigger,
++      const ui::AXTreeID& expected_tree_id,
++      base::span<const std::string_view> keys,
++      base::FunctionRef<std::string(const ui::AXNodeData&)> get_key) {
++    base::flat_map<std::string, ui::AXNodeID> node_ids;
++    ON_CALL(page_, AccessibilityEventReceived)
++        .WillByDefault([&](const ui::AXTreeID& tree_id,
++                           const std::vector<ui::AXTreeUpdate>& updates,
++                           const std::vector<ui::AXEvent>&) {
++          if (tree_id != expected_tree_id) {
++            return;
++          }
++          for (const ui::AXTreeUpdate& update : updates) {
++            for (const ui::AXNodeData& node : update.nodes) {
++              std::string key = get_key(node);
++              if (std::ranges::contains(keys, key)) {
++                node_ids[std::move(key)] = node.id;
++              }
++            }
++          }
++        });
++    trigger();
++    EXPECT_TRUE(
++        base::test::RunUntil([&]() { return node_ids.size() == keys.size(); }));
++    ON_CALL(page_, AccessibilityEventReceived).WillByDefault(testing::Return());
++    return node_ids;
++  }
++
++  base::flat_map<std::string, ui::AXNodeID> SetUpHandlerAndWaitForNodesByHtmlId(
++      const ui::AXTreeID& expected_tree_id,
++      base::span<const std::string_view> html_ids) {
++    return RunAndWaitForNodes([this]() { SetUpHandler(); }, expected_tree_id,
++                              html_ids, &GetHtmlId);
++  }
++
++  void SetBodyHtml(const content::ToRenderFrameHost& target,
++                   const std::string& html) {
++    ASSERT_TRUE(content::ExecJs(
++        target, content::JsReplace("document.body.innerHTML = $1;", html),
++        content::EXECUTE_SCRIPT_NO_USER_GESTURE));
++  }
++
++  bool EvalBoolWithoutUserGesture(content::WebContents* contents,
++                                  std::string_view script) {
++    return content::EvalJs(contents, script,
++                           content::EXECUTE_SCRIPT_NO_USER_GESTURE)
++        .ExtractBool();
++  }
++
+   void OnImageDataDownloaded(const ui::AXTreeID& target_tree_id,
+                              ui::AXNodeID node_id,
+                              int id,
+@@ -527,6 +609,14 @@ class ReadAnythingUntrustedPageHandlerTest : public InProcessBrowserTest {
+     return pdf_extension_test_util::GetOnlyPdfExtensionHost(web_contents);
+   }
+ 
++  content::RenderFrameHost* LoadPdfAndGetContentFrame(const GURL& url) {
++    if (!LoadPdf(url)) {
++      return nullptr;
++    }
++    return pdf_extension_test_util::GetOnlyPdfPluginFrame(
++        browser()->tab_strip_model()->GetActiveWebContents());
++  }
++
+  protected:
+ #if BUILDFLAG(IS_CHROMEOS)
+   raw_ptr<MockChromeOsExtensionWrapper> extension_wrapper_ptr_ = nullptr;
+@@ -1423,29 +1513,22 @@ IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
+       "a.com", "/cross_site_iframe_factory.html?a(a)");
+   ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), url));
+ 
+-  SetUpHandler();
+-
+   content::WebContents* web_contents =
+       browser()->tab_strip_model()->GetActiveWebContents();
+   content::RenderFrameHost* main_frame = web_contents->GetPrimaryMainFrame();
+   content::RenderFrameHost* child_frame = content::ChildFrameAt(main_frame, 0);
+   ASSERT_TRUE(child_frame);
++  SetBodyHtml(child_frame, R"(<a id="link" href="#clicked">Link</a>)");
+ 
+-  // The observed tab also sends its own accessibility events while the test
+-  // runs; allow those so only the expectation below is checked.
+-  EXPECT_CALL(page_, AccessibilityEventReceived).Times(testing::AnyNumber());
+-  ui::AXUpdatesAndEvents child_details;
+-  child_details.ax_tree_id = child_frame->GetAXTreeID();
+-  EXPECT_CALL(page_, AccessibilityEventReceived(child_details.ax_tree_id, _, _))
+-      .Times(testing::AtLeast(1));
+-  AccessibilityEventReceived(child_details);
+-  page_.receiver_.FlushForTesting();
++  // The child frame's link node is forwarded and can be clicked.
++  const ui::AXTreeID child_tree_id = child_frame->GetAXTreeID();
++  constexpr std::array<std::string_view, 1> kHtmlIds = {"link"};
++  const base::flat_map<std::string, ui::AXNodeID> node_ids =
++      SetUpHandlerAndWaitForNodesByHtmlId(child_tree_id, kHtmlIds);
++  ASSERT_EQ(node_ids.size(), kHtmlIds.size());
+ 
+-  content::RenderFrameHost* rfh = web_contents_->GetPrimaryMainFrame();
+-  GrantUserActivation(rfh);
+-  handler_remote_->OnLinkClicked(child_frame->GetAXTreeID(),
+-                                 /*target_node_id=*/1);
+-  handler_remote_.FlushForTesting();
++  GrantUserActivation(web_contents_->GetPrimaryMainFrame());
++  ClickLinkAndFlush(child_tree_id, node_ids.at("link"));
+   histogram_tester.ExpectUniqueSample(
+       "Accessibility.ReadAnything.RendererRequestForLinkClick.Result",
+       ReadAnythingRendererRequestResult::kAllowed,
+@@ -3444,29 +3527,322 @@ IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
+   ASSERT_TRUE(embedded_test_server()->Start());
+   ASSERT_TRUE(ui_test_utils::NavigateToURL(
+       browser(), embedded_test_server()->GetURL("/simple.html")));
+-  SetUpHandler();
+-
+-  content::RenderFrameHost* rfh = web_contents_->GetPrimaryMainFrame();
+   content::RenderFrameHost* main_rfh =
+       browser()->GetActiveTabInterface()->GetContents()->GetPrimaryMainFrame();
+-  ui::AXTreeID tree_id = main_rfh->GetAXTreeID();
+-  ui::AXNodeID node_id = 1;
++  SetBodyHtml(main_rfh, R"(<a id="link" href="#clicked">Link</a>)");
++  const ui::AXTreeID tree_id = main_rfh->GetAXTreeID();
++  constexpr std::array<std::string_view, 1> kHtmlIds = {"link"};
++  const base::flat_map<std::string, ui::AXNodeID> node_ids =
++      SetUpHandlerAndWaitForNodesByHtmlId(tree_id, kHtmlIds);
++  ASSERT_EQ(node_ids.size(), kHtmlIds.size());
++  const ui::AXNodeID link_id = node_ids.at("link");
++
++  content::RenderFrameHost* rfh = web_contents_->GetPrimaryMainFrame();
+ 
+   // Initial state with no transient user activation
+   EXPECT_FALSE(rfh->HasTransientUserActivation());
+-  handler_remote_->OnLinkClicked(tree_id, node_id);
++  handler_remote_->OnLinkClicked(tree_id, link_id);
+   handler_remote_.FlushForTesting();
+   histogram_tester.ExpectTotalCount(histogram_name, 0);
+ 
+   // Grant User Activation via simulated mouse click.
+   GrantUserActivation(rfh);
+-  handler_remote_->OnLinkClicked(tree_id, node_id);
++  handler_remote_->OnLinkClicked(tree_id, link_id);
+   handler_remote_.FlushForTesting();
+   histogram_tester.ExpectUniqueSample(
+       histogram_name, ReadAnythingRendererRequestResult::kAllowed,
+       /*expected_bucket_count=*/1);
+ }
+ 
++IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
++                       OnLinkClicked_RejectsNonLinkNodes) {
++  base::HistogramTester histogram_tester;
++
++  ASSERT_TRUE(embedded_test_server()->Start());
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(
++      browser(), embedded_test_server()->GetURL("/simple.html")));
++
++  content::WebContents* main_contents =
++      browser()->GetActiveTabInterface()->GetContents();
++  ASSERT_TRUE(content::ExecJs(main_contents,
++                              R"(
++    document.body.innerHTML = `
++      <button id="danger" onclick="window.buttonClicked = true">Transfer</button>
++      <div id="aria-link" role="link" onclick="window.ariaLinkClicked = true">
++        Aria Link
++      </div>
++      <a id="js-link" href="javascript:window.jsLinkClicked = true">JS Link</a>
++      <a id="safe" href="#clicked" onclick="window.linkClicked = true">Safe</a>
++    `;
++  )",
++                              content::EXECUTE_SCRIPT_NO_USER_GESTURE));
++
++  const ui::AXTreeID main_tree_id =
++      main_contents->GetPrimaryMainFrame()->GetAXTreeID();
++  constexpr std::array<std::string_view, 4> kHtmlIds = {"danger", "aria-link",
++                                                        "js-link", "safe"};
++  const base::flat_map<std::string, ui::AXNodeID> node_ids =
++      SetUpHandlerAndWaitForNodesByHtmlId(main_tree_id, kHtmlIds);
++  ASSERT_EQ(node_ids.size(), kHtmlIds.size());
++
++  GrantUserActivation(web_contents_->GetPrimaryMainFrame());
++
++  // Buttons, non-anchor ARIA links, and javascript: links must be rejected
++  // without clicking or granting user activation to the observed page.
++  ClickLinkAndFlush(main_tree_id, node_ids.at("danger"));
++  ClickLinkAndFlush(main_tree_id, node_ids.at("aria-link"));
++  ClickLinkAndFlush(main_tree_id, node_ids.at("js-link"));
++
++  EXPECT_FALSE(
++      EvalBoolWithoutUserGesture(main_contents, "!!window.buttonClicked"));
++  EXPECT_FALSE(
++      EvalBoolWithoutUserGesture(main_contents, "!!window.ariaLinkClicked"));
++  EXPECT_FALSE(
++      EvalBoolWithoutUserGesture(main_contents, "!!window.jsLinkClicked"));
++  EXPECT_FALSE(EvalBoolWithoutUserGesture(main_contents,
++                                          "navigator.userActivation.isActive"));
++  histogram_tester.ExpectUniqueSample(
++      kLinkClickHistogram,
++      ReadAnythingRendererRequestResult::kDisallowedActionOnNode,
++      /*expected_bucket_count=*/3);
++
++  // A real HTTP(S) link is allowed and clicked.
++  ClickLinkAndFlush(main_tree_id, node_ids.at("safe"));
++  EXPECT_TRUE(base::test::RunUntil([&]() {
++    return EvalBoolWithoutUserGesture(main_contents, "!!window.linkClicked");
++  }));
++  histogram_tester.ExpectBucketCount(
++      kLinkClickHistogram, ReadAnythingRendererRequestResult::kAllowed, 1);
++}
++
++IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
++                       OnLinkClicked_RejectsLinkMutatedToNonLink) {
++  ASSERT_TRUE(embedded_test_server()->Start());
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(
++      browser(), embedded_test_server()->GetURL("/simple.html")));
++  content::WebContents* main_contents =
++      browser()->GetActiveTabInterface()->GetContents();
++  SetBodyHtml(main_contents, R"(
++      <a id="link" href="#link" onclick="window.clicked = true">Link</a>
++  )");
++
++  const ui::AXTreeID tree_id =
++      main_contents->GetPrimaryMainFrame()->GetAXTreeID();
++  constexpr std::array<std::string_view, 1> kHtmlIds = {"link"};
++  const base::flat_map<std::string, ui::AXNodeID> node_ids =
++      SetUpHandlerAndWaitForNodesByHtmlId(tree_id, kHtmlIds);
++  ASSERT_EQ(node_ids.size(), kHtmlIds.size());
++  const ui::AXNodeID link_id = node_ids.at("link");
++  EXPECT_TRUE(IsAllowedLinkNode(tree_id, link_id));
++
++  ASSERT_TRUE(content::ExecJs(
++      main_contents,
++      "document.getElementById('link').setAttribute('role', 'button');",
++      content::EXECUTE_SCRIPT_NO_USER_GESTURE));
++  ASSERT_TRUE(base::test::RunUntil(
++      [&]() { return !IsAllowedLinkNode(tree_id, link_id); }));
++
++  GrantUserActivation(web_contents_->GetPrimaryMainFrame());
++  base::HistogramTester histogram_tester;
++  ClickLinkAndFlush(tree_id, link_id);
++  histogram_tester.ExpectUniqueSample(
++      kLinkClickHistogram,
++      ReadAnythingRendererRequestResult::kDisallowedActionOnNode, 1);
++  EXPECT_FALSE(EvalBoolWithoutUserGesture(main_contents, "!!window.clicked"));
++}
++
++IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
++                       OnLinkClicked_RejectsRemovedOrHiddenLinks) {
++  ASSERT_TRUE(embedded_test_server()->Start());
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(
++      browser(), embedded_test_server()->GetURL("/simple.html")));
++  content::WebContents* main_contents =
++      browser()->GetActiveTabInterface()->GetContents();
++  SetBodyHtml(main_contents, R"(
++      <a id="removed" href="#removed" onclick="window.clicked = true">A</a>
++      <a id="aria-hidden" href="#hidden" onclick="window.clicked = true">B</a>
++      <a id="invisible" href="#invisible" onclick="window.clicked = true">C</a>
++      <div id="inert-container">
++        <a id="inert" href="#inert" onclick="window.clicked = true">D</a>
++      </div>
++      <a id="surviving" href="#surviving">E</a>
++  )");
++
++  const ui::AXTreeID tree_id =
++      main_contents->GetPrimaryMainFrame()->GetAXTreeID();
++  constexpr std::array<std::string_view, 5> kHtmlIds = {
++      "removed", "aria-hidden", "invisible", "inert", "surviving"};
++  const base::flat_map<std::string, ui::AXNodeID> node_ids =
++      SetUpHandlerAndWaitForNodesByHtmlId(tree_id, kHtmlIds);
++  ASSERT_EQ(node_ids.size(), kHtmlIds.size());
++  for (const auto& [html_id, node_id] : node_ids) {
++    EXPECT_TRUE(IsAllowedLinkNode(tree_id, node_id)) << html_id;
++  }
++
++  // These changes can drop a link from its parent's children without sending
++  // the link node again.
++  ASSERT_TRUE(content::ExecJs(main_contents, R"(
++      document.getElementById('removed').remove();
++      const hidden = document.getElementById('aria-hidden');
++      hidden.removeAttribute('href');
++      hidden.setAttribute('aria-hidden', 'true');
++      document.getElementById('invisible').style.visibility = 'hidden';
++      document.getElementById('inert-container').inert = true;
++      document.getElementById('inert').setAttribute('role', 'button');
++  )",
++                              content::EXECUTE_SCRIPT_NO_USER_GESTURE));
++  constexpr std::array<std::string_view, 4> kRejectedHtmlIds = {
++      "removed", "aria-hidden", "invisible", "inert"};
++  ASSERT_TRUE(base::test::RunUntil([&]() {
++    return std::ranges::none_of(kRejectedHtmlIds, [&](std::string_view id) {
++      return IsAllowedLinkNode(tree_id, node_ids.at(std::string(id)));
++    });
++  }));
++  EXPECT_TRUE(IsAllowedLinkNode(tree_id, node_ids.at("surviving")));
++
++  GrantUserActivation(web_contents_->GetPrimaryMainFrame());
++  base::HistogramTester histogram_tester;
++  for (std::string_view html_id : kRejectedHtmlIds) {
++    ClickLinkAndFlush(tree_id, node_ids.at(std::string(html_id)));
++  }
++  histogram_tester.ExpectUniqueSample(
++      kLinkClickHistogram,
++      ReadAnythingRendererRequestResult::kDisallowedActionOnNode,
++      kRejectedHtmlIds.size());
++  EXPECT_FALSE(EvalBoolWithoutUserGesture(main_contents, "!!window.clicked"));
++}
++
++IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
++                       OnLinkClicked_RejectsLinksInClearedOrRemovedTree) {
++  ASSERT_TRUE(embedded_test_server()->Start());
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(
++      browser(), embedded_test_server()->GetURL("/simple.html")));
++  content::WebContents* main_contents =
++      browser()->GetActiveTabInterface()->GetContents();
++  SetBodyHtml(main_contents, R"(
++      <p id="container"><a id="nested" href="#nested">Nested</a></p>
++      <a id="surviving" href="#surviving">Surviving</a>
++  )");
++
++  const ui::AXTreeID tree_id =
++      main_contents->GetPrimaryMainFrame()->GetAXTreeID();
++  constexpr std::array<std::string_view, 3> kHtmlIds = {"container", "nested",
++                                                        "surviving"};
++  const base::flat_map<std::string, ui::AXNodeID> node_ids =
++      SetUpHandlerAndWaitForNodesByHtmlId(tree_id, kHtmlIds);
++  ASSERT_EQ(node_ids.size(), kHtmlIds.size());
++  const ui::AXNodeID nested_id = node_ids.at("nested");
++  const ui::AXNodeID surviving_id = node_ids.at("surviving");
++  EXPECT_TRUE(IsAllowedLinkNode(tree_id, nested_id));
++  EXPECT_TRUE(IsAllowedLinkNode(tree_id, surviving_id));
++
++  // Clearing the container removes its descendants, even though the update
++  // only sends the container itself again.
++  ui::AXUpdatesAndEvents details;
++  details.ax_tree_id = tree_id;
++  ui::AXTreeUpdate& update = details.updates.emplace_back();
++  update.node_id_to_clear = node_ids.at("container");
++  ui::AXNodeData& container = update.nodes.emplace_back();
++  container.id = node_ids.at("container");
++  container.role = ax::mojom::Role::kParagraph;
++  AccessibilityEventReceived(details);
++  EXPECT_FALSE(IsAllowedLinkNode(tree_id, nested_id));
++  EXPECT_TRUE(IsAllowedLinkNode(tree_id, surviving_id));
++
++  GrantUserActivation(web_contents_->GetPrimaryMainFrame());
++  {
++    base::HistogramTester histogram_tester;
++    ClickLinkAndFlush(tree_id, nested_id);
++    histogram_tester.ExpectUniqueSample(
++        kLinkClickHistogram,
++        ReadAnythingRendererRequestResult::kDisallowedActionOnNode, 1);
++  }
++
++  // TreeRemoved() drops the removed tree.
++  static_cast<ui::AXActionHandlerObserver*>(handler_.get())
++      ->TreeRemoved(tree_id);
++  EXPECT_FALSE(IsAllowedLinkNode(tree_id, surviving_id));
++}
++
++IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
++                       OnLinkClicked_AllowsLinksAfterAccessibilityReset) {
++  ASSERT_TRUE(embedded_test_server()->Start());
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(
++      browser(), embedded_test_server()->GetURL("/simple.html")));
++  content::WebContents* main_contents =
++      browser()->GetActiveTabInterface()->GetContents();
++  SetBodyHtml(main_contents, R"(
++      <a id="removed" href="#removed">Removed</a>
++      <a id="link" href="#link">Link</a>
++  )");
++
++  const ui::AXTreeID tree_id =
++      main_contents->GetPrimaryMainFrame()->GetAXTreeID();
++  constexpr std::array<std::string_view, 2> kHtmlIds = {"removed", "link"};
++  const base::flat_map<std::string, ui::AXNodeID> node_ids =
++      SetUpHandlerAndWaitForNodesByHtmlId(tree_id, kHtmlIds);
++  ASSERT_EQ(node_ids.size(), kHtmlIds.size());
++  ASSERT_TRUE(content::ExecJs(main_contents,
++                              "document.getElementById('removed').remove();",
++                              content::EXECUTE_SCRIPT_NO_USER_GESTURE));
++  ASSERT_TRUE(base::test::RunUntil(
++      [&]() { return !IsAllowedLinkNode(tree_id, node_ids.at("removed")); }));
++
++  // Resetting accessibility sends the whole tree again, which replaces the
++  // handler's copy of it.
++  constexpr std::array<std::string_view, 1> kLinkHtmlId = {"link"};
++  const base::flat_map<std::string, ui::AXNodeID> reset_node_ids =
++      RunAndWaitForNodes([&]() { main_contents->ResetAccessibility(); },
++                         tree_id, kLinkHtmlId, &GetHtmlId);
++  ASSERT_EQ(reset_node_ids.size(), kLinkHtmlId.size());
++  EXPECT_TRUE(IsAllowedLinkNode(tree_id, reset_node_ids.at("link")));
++  EXPECT_FALSE(IsAllowedLinkNode(tree_id, node_ids.at("removed")));
++}
++
++IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
++                       OnLinkClicked_PdfAllowsHttpLink) {
++  base::HistogramTester histogram_tester;
++
++  ASSERT_TRUE(embedded_test_server()->Start());
++  content::RenderFrameHost* pdf_content_rfh = LoadPdfAndGetContentFrame(
++      embedded_test_server()->GetURL("/pdf/test-link.pdf"));
++  ASSERT_TRUE(pdf_content_rfh);
++
++  const ui::AXTreeID pdf_tree_id = pdf_content_rfh->GetAXTreeID();
++  constexpr std::array<std::string_view, 1> kKeys = {"link"};
++  const base::flat_map<std::string, ui::AXNodeID> node_ids = RunAndWaitForNodes(
++      [this]() { SetUpHandler(); }, pdf_tree_id, kKeys, &GetLinkRoleKey);
++  ASSERT_EQ(node_ids.size(), kKeys.size());
++
++  GrantUserActivation(web_contents_->GetPrimaryMainFrame());
++  ClickLinkAndFlush(pdf_tree_id, node_ids.at("link"));
++  histogram_tester.ExpectUniqueSample(
++      kLinkClickHistogram, ReadAnythingRendererRequestResult::kAllowed, 1);
++}
++
++IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
++                       OnLinkClicked_PdfRejectsInternalLink) {
++  base::HistogramTester histogram_tester;
++
++  ASSERT_TRUE(embedded_test_server()->Start());
++  content::RenderFrameHost* pdf_content_rfh = LoadPdfAndGetContentFrame(
++      embedded_test_server()->GetURL("/pdf/test-internal-link.pdf"));
++  ASSERT_TRUE(pdf_content_rfh);
++
++  const ui::AXTreeID pdf_tree_id = pdf_content_rfh->GetAXTreeID();
++  constexpr std::array<std::string_view, 1> kKeys = {"link"};
++  const base::flat_map<std::string, ui::AXNodeID> node_ids = RunAndWaitForNodes(
++      [this]() { SetUpHandler(); }, pdf_tree_id, kKeys, &GetLinkRoleKey);
++  ASSERT_EQ(node_ids.size(), kKeys.size());
++
++  // Internal links have no HTTP(S) URL.
++  GrantUserActivation(web_contents_->GetPrimaryMainFrame());
++  ClickLinkAndFlush(pdf_tree_id, node_ids.at("link"));
++  histogram_tester.ExpectUniqueSample(
++      kLinkClickHistogram,
++      ReadAnythingRendererRequestResult::kDisallowedActionOnNode, 1);
++}
++
+ IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
+                        OnSelectionChange_RequiresTransientUserActivation) {
+   const std::string histogram_name =
+@@ -3710,12 +4086,12 @@ IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
+   content::RenderFrameHost* rfh = web_contents_->GetPrimaryMainFrame();
+   GrantUserActivation(rfh);
+ 
+-  // Link clicks succeed for PDF tree.
++  // Link clicks pass the tree checks, but node 1 isn't a link.
+   handler_remote_->OnLinkClicked(pdf_rfh->GetAXTreeID(), /*target_node_id=*/1);
+   handler_remote_.FlushForTesting();
+   histogram_tester.ExpectUniqueSample(
+       "Accessibility.ReadAnything.RendererRequestForLinkClick.Result",
+-      ReadAnythingRendererRequestResult::kAllowed,
++      ReadAnythingRendererRequestResult::kDisallowedActionOnNode,
+       /*expected_bucket_count=*/1);
+ 
+   // Image data requests succeed for PDF tree.
+@@ -3760,12 +4136,12 @@ IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
+   content::RenderFrameHost* rfh = web_contents_->GetPrimaryMainFrame();
+   GrantUserActivation(rfh);
+ 
+-  // Link clicks succeed for local PDF tree.
++  // Link clicks pass the tree checks, but node 1 isn't a link.
+   handler_remote_->OnLinkClicked(pdf_rfh->GetAXTreeID(), /*target_node_id=*/1);
+   handler_remote_.FlushForTesting();
+   histogram_tester.ExpectUniqueSample(
+       "Accessibility.ReadAnything.RendererRequestForLinkClick.Result",
+-      ReadAnythingRendererRequestResult::kAllowed,
++      ReadAnythingRendererRequestResult::kDisallowedActionOnNode,
+       /*expected_bucket_count=*/1);
+ 
+   // Image data requests succeed for local PDF tree.
+@@ -3813,13 +4189,13 @@ IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
+   content::RenderFrameHost* rfh = web_contents_->GetPrimaryMainFrame();
+   GrantUserActivation(rfh);
+ 
+-  // Link clicks succeed for PDF content frame tree.
++  // Link clicks pass the tree checks, but node 1 isn't a link.
+   handler_remote_->OnLinkClicked(pdf_content_rfh->GetAXTreeID(),
+                                  /*target_node_id=*/1);
+   handler_remote_.FlushForTesting();
+   histogram_tester.ExpectUniqueSample(
+       "Accessibility.ReadAnything.RendererRequestForLinkClick.Result",
+-      ReadAnythingRendererRequestResult::kAllowed,
++      ReadAnythingRendererRequestResult::kDisallowedActionOnNode,
+       /*expected_bucket_count=*/1);
+ 
+   // Image data requests succeed for PDF content frame tree.
+@@ -3868,13 +4244,13 @@ IN_PROC_BROWSER_TEST_F(ReadAnythingUntrustedPageHandlerTest,
+   content::RenderFrameHost* rfh = web_contents_->GetPrimaryMainFrame();
+   GrantUserActivation(rfh);
+ 
+-  // Link clicks succeed for local PDF content frame tree.
++  // Link clicks pass the tree checks, but node 1 isn't a link.
+   handler_remote_->OnLinkClicked(pdf_content_rfh->GetAXTreeID(),
+                                  /*target_node_id=*/1);
+   handler_remote_.FlushForTesting();
+   histogram_tester.ExpectUniqueSample(
+       "Accessibility.ReadAnything.RendererRequestForLinkClick.Result",
+-      ReadAnythingRendererRequestResult::kAllowed,
++      ReadAnythingRendererRequestResult::kDisallowedActionOnNode,
+       /*expected_bucket_count=*/1);
+ 
+   // Image data requests succeed for local PDF content frame tree.
+diff --git a/tools/metrics/histograms/metadata/accessibility/enums.xml b/tools/metrics/histograms/metadata/accessibility/enums.xml
+index c0dc7a358e..9ea070e119 100644
+--- a/tools/metrics/histograms/metadata/accessibility/enums.xml
++++ b/tools/metrics/histograms/metadata/accessibility/enums.xml
+@@ -2416,6 +2416,7 @@ Unknown properties are collapsed to zero. -->
+   <int value="0" label="Allowed"/>
+   <int value="1" label="Failed: Not from observed tree"/>
+   <int value="2" label="Failed: Disallowed on page type"/>
++  <int value="3" label="Failed: Disallowed on node"/>
+ </enum>
+ 
+ <!-- LINT.ThenChange(//chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.h:ReadAnythingRendererRequestResult) -->
+-- 
+2.43.0
+
