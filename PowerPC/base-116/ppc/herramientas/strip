@@ -1,3 +1,11 @@
 #!/bin/bash
 # Un solo guion con cinco nombres: las herramientas de la cadena sin su prefijo, que es como las pide GN.
-exec "${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}/cadena/bin/powerpc-apple-darwin9-$(basename "$0")" "$@"
+n=$(basename "$0"); a=()
+for x; do
+  case $n$x in
+    libtool-D) ;;                            # el libtool de la cadena no tiene -D…
+    libtool@*) tr ' ' '\n' < "${x#@}" | grep . > "${x#@}.lista"; a+=(-filelist "${x#@}.lista");;   # …ni @fichero
+    *) a+=("$x");;
+  esac
+done
+exec "${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}/cadena/bin/powerpc-apple-darwin9-$n" "${a[@]}"

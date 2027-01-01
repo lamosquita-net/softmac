@@ -1,0 +1,391 @@
+--- a/net/base/platform_mime_util_mac.mm
++++ b/net/base/platform_mime_util_mac.mm
+@@ -38,6 +38,7 @@
+ 
+   // TODO(crbug.com/1227419): Remove iOS availability check when cronet
+   // deployment target is bumped to 14.
++#if !defined(FLYWEB_LEOPARD)
+   if (@available(macOS 11, iOS 14, *)) {
+     UTType* uttype =
+         [UTType typeWithFilenameExtension:base::SysUTF8ToNSString(ext_nodot)];
+@@ -50,10 +51,14 @@
+     *result = base::SysNSStringToUTF8(uttype.preferredMIMEType);
+     return true;
+   }
++#endif
+ #if (BUILDFLAG(IS_MAC) &&                                    \
+      MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_VERSION_11_0) || \
+     (BUILDFLAG(IS_IOS) && __IPHONE_OS_VERSION_MIN_REQUIRED < __IPHONE_14_0)
+-  else {
++#if !defined(FLYWEB_LEOPARD)
++  else
++#endif
++  {
+     base::ScopedCFTypeRef<CFStringRef> ext_ref(
+         base::SysUTF8ToCFStringRef(ext_nodot));
+     if (!ext_ref) {
+@@ -88,6 +93,7 @@
+     base::FilePath::StringType* ext) const {
+   // TODO(crbug.com/1227419): Remove iOS availability check when cronet
+   // deployment target is bumped to 14.
++#if !defined(FLYWEB_LEOPARD)
+   if (@available(macOS 11, iOS 14, *)) {
+     UTType* uttype =
+         [UTType typeWithMIMEType:base::SysUTF8ToNSString(mime_type)];
+@@ -97,10 +103,14 @@
+     *ext = base::SysNSStringToUTF8(uttype.preferredFilenameExtension);
+     return true;
+   }
++#endif
+ #if (BUILDFLAG(IS_MAC) &&                                    \
+      MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_VERSION_11_0) || \
+     (BUILDFLAG(IS_IOS) && __IPHONE_OS_VERSION_MIN_REQUIRED < __IPHONE_14_0)
+-  else {
++#if !defined(FLYWEB_LEOPARD)
++  else
++#endif
++  {
+     base::ScopedCFTypeRef<CFStringRef> mime_ref(
+         base::SysUTF8ToCFStringRef(mime_type));
+     if (!mime_ref) {
+@@ -135,6 +145,7 @@
+     std::unordered_set<base::FilePath::StringType>* extensions) const {
+   // TODO(crbug.com/1227419): Remove iOS availability check when cronet
+   // deployment target is bumped to 14.
++#if !defined(FLYWEB_LEOPARD)
+   if (@available(macOS 11, iOS 14, *)) {
+     NSArray<UTType*>* types =
+         [UTType typesWithTag:base::SysUTF8ToNSString(mime_type)
+@@ -166,10 +177,14 @@
+       extensions->insert(ext);
+     }
+   }
++#endif
+ #if (BUILDFLAG(IS_MAC) &&                                    \
+      MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_VERSION_11_0) || \
+     (BUILDFLAG(IS_IOS) && __IPHONE_OS_VERSION_MIN_REQUIRED < __IPHONE_14_0)
+-  else {
++#if !defined(FLYWEB_LEOPARD)
++  else
++#endif
++  {
+     base::ScopedCFTypeRef<CFStringRef> mime_ref(
+         base::SysUTF8ToCFStringRef(mime_type));
+     if (mime_ref) {
+--- a/net/cert/crl_set.cc
++++ b/net/cert/crl_set.cc
+@@ -9,6 +9,7 @@
+ #include "base/base64.h"
+ #include "base/json/json_reader.h"
+ #include "base/strings/string_piece.h"
++#include "base/sys_byteorder.h"
+ #include "base/time/time.h"
+ #include "base/values.h"
+ #include "crypto/sha2.h"
+@@ -59,8 +60,8 @@
+   if (data->size() < sizeof(header_len)) {
+     return absl::nullopt;
+   }
+-  // Assumes little-endian.
+   memcpy(&header_len, data->data(), sizeof(header_len));
++  header_len = base::ByteSwapToLE16(header_len);
+   data->remove_prefix(sizeof(header_len));
+ 
+   if (data->size() < header_len) {
+@@ -94,8 +95,8 @@
+   uint32_t num_serials;
+   if (data->size() < sizeof(num_serials))
+     return false;
+-  // Assumes little endian.
+   memcpy(&num_serials, data->data(), sizeof(num_serials));
++  num_serials = base::ByteSwapToLE32(num_serials);
+   data->remove_prefix(sizeof(num_serials));
+ 
+   if (num_serials > 32 * 1024 * 1024)  // Sanity check.
+@@ -205,14 +206,9 @@
+ // static
+ bool CRLSet::Parse(base::StringPiece data, scoped_refptr<CRLSet>* out_crl_set) {
+   TRACE_EVENT0(NetTracingCategory(), "CRLSet::Parse");
+-// Other parts of Chrome assume that we're little endian, so we don't lose
+-// anything by doing this.
+ #if defined(__BYTE_ORDER)
+   // Linux check
+   static_assert(__BYTE_ORDER == __LITTLE_ENDIAN, "assumes little endian");
+-#elif defined(__BIG_ENDIAN__)
+-// Mac check
+-#error assumes little endian
+ #endif
+ 
+   absl::optional<base::Value> header_value = ReadHeader(&data);
+--- a/net/cert/x509_util_apple.cc
++++ b/net/cert/x509_util_apple.cc
+@@ -143,6 +143,9 @@
+ 
+ base::ScopedCFTypeRef<CFArrayRef> CertificateChainFromSecTrust(
+     SecTrustRef trust) {
++#if defined(FLYWEB_LEOPARD)
++  return base::ScopedCFTypeRef<CFArrayRef>(SecTrustCopyCertificateChain(trust));
++#else
+   if (__builtin_available(macOS 12.0, iOS 15.0, *)) {
+     return base::ScopedCFTypeRef<CFArrayRef>(
+         SecTrustCopyCertificateChain(trust));
+@@ -169,6 +172,7 @@
+         // MAC_OS_VERSION_12_0)
+         // || (BUILDFLAG(IS_IOS) && __IPHONE_OS_VERSION_MIN_REQUIRED <
+         // __IPHONE_15_0)
++#endif  // defined(FLYWEB_LEOPARD)
+ }
+ 
+ }  // namespace x509_util
+--- a/net/cert/internal/trust_store_mac.cc
++++ b/net/cert/internal/trust_store_mac.cc
+@@ -5,6 +5,8 @@
+ #include "net/cert/internal/trust_store_mac.h"
+ 
+ #include <Security/Security.h>
++
++#include <atomic>
+ 
+ #include "base/atomicops.h"
+ #include "base/callback_list.h"
+@@ -582,7 +584,7 @@
+ 
+   // Returns the current iteration count, which is incremented every time
+   // keychain trust settings change. This may be called from any thread.
+-  int64_t Iteration() const { return base::subtle::Acquire_Load(&iteration_); }
++  int64_t Iteration() const { return iteration_.load(std::memory_order_acquire); }
+ 
+  private:
+   void RegisterCallbackOnNotificationThread() {
+@@ -592,12 +594,12 @@
+             &KeychainObserver::Increment, base::Unretained(this)));
+   }
+ 
+-  void Increment() { base::subtle::Barrier_AtomicIncrement(&iteration_, 1); }
++  void Increment() { iteration_.fetch_add(1); }
+ 
+   // Only accessed on the notification thread.
+   base::CallbackListSubscription subscription_;
+ 
+-  base::subtle::Atomic64 iteration_ = 0;
++  std::atomic<int64_t> iteration_{0};
+ };
+ 
+ using KeychainTrustObserver =
+--- a/net/disk_cache/blockfile/bitmap_unittest.cc
++++ b/net/disk_cache/blockfile/bitmap_unittest.cc
+@@ -96,7 +96,12 @@
+   disk_cache::Bitmap bitmap(kMapSize * 8, false);
+   bitmap.SetMap(reinterpret_cast<uint32_t*>(local_map), kMapSize / 4);
+   for (int i = 0; i < kMapSize; i++) {
+-    if (i % 2)
++#if defined(ARCH_CPU_BIG_ENDIAN)
++    const int byte_index = i ^ 3;
++#else
++    const int byte_index = i;
++#endif
++    if (byte_index % 2)
+       EXPECT_TRUE(bitmap.Get(i * 8));
+     else
+       EXPECT_FALSE(bitmap.Get(i * 8));
+--- a/net/disk_cache/blockfile/block_files.cc
++++ b/net/disk_cache/blockfile/block_files.cc
+@@ -17,6 +17,7 @@
+ #include "base/time/time.h"
+ #include "net/disk_cache/blockfile/file_lock.h"
+ #include "net/disk_cache/blockfile/stress_support.h"
++#include "build/build_config.h"
+ #include "net/disk_cache/cache_util.h"
+ #include "third_party/abseil-cpp/absl/types/optional.h"
+ 
+@@ -37,6 +38,16 @@
+   return s_types[value];
+ }
+ 
++// Returns the position in memory of the byte of the allocation map that holds
++// the bits of block |index|. The map is made of 32-bit words.
++inline int GetMapByteIndex(int index) {
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  return (index / 8) ^ 3;
++#else
++  return index / 8;
++#endif
++}
++
+ }  // namespace
+ 
+ namespace disk_cache {
+@@ -117,7 +128,7 @@
+     NOTREACHED();
+     return;
+   }
+-  int byte_index = index / 8;
++  int byte_index = GetMapByteIndex(index);
+   uint8_t* byte_map = reinterpret_cast<uint8_t*>(header_->allocation_map);
+   uint8_t map_block = byte_map[byte_index];
+ 
+@@ -153,7 +164,7 @@
+   if (size < 0 || size > kMaxNumBlocks)
+     return false;
+ 
+-  int byte_index = index / 8;
++  int byte_index = GetMapByteIndex(index);
+   uint8_t* byte_map = reinterpret_cast<uint8_t*>(header_->allocation_map);
+ 
+   STRESS_DCHECK((((1 << size) - 1) << (index % 8)) < 0x100);
+--- a/net/disk_cache/blockfile/block_files_unittest.cc
++++ b/net/disk_cache/blockfile/block_files_unittest.cc
+@@ -324,7 +324,11 @@
+   uint8_t* buffer = reinterpret_cast<uint8_t*>(&header->allocation_map);
+   for (int i =0; i < 29; i++) {
+     SCOPED_TRACE(i);
++#if defined(ARCH_CPU_BIG_ENDIAN)
++    EXPECT_EQ(0xff, buffer[i ^ 3]);
++#else
+     EXPECT_EQ(0xff, buffer[i]);
++#endif
+   }
+ 
+   for (int i = 0; i < kSize; i++) {
+--- a/net/disk_cache/simple/simple_util.cc
++++ b/net/disk_cache/simple/simple_util.cc
+@@ -13,8 +13,10 @@
+ #include "base/numerics/safe_conversions.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/stringprintf.h"
++#include "base/sys_byteorder.h"
+ #include "base/threading/thread_restrictions.h"
+ #include "base/time/time.h"
++#include "build/build_config.h"
+ #include "net/disk_cache/simple/simple_entry_format.h"
+ #include "third_party/zlib/zlib.h"
+ 
+@@ -55,7 +57,12 @@
+   } u;
+   base::SHA1HashBytes(reinterpret_cast<const unsigned char*>(key.data()),
+                       key.size(), u.sha_hash);
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  // The same name of file whatever the CPU.
++  return base::ByteSwap(u.key_hash);
++#else
+   return u.key_hash;
++#endif
+ }
+ 
+ std::string GetFilenameFromEntryFileKeyAndFileIndex(
+--- a/net/http/http_auth_gssapi_posix.cc
++++ b/net/http/http_auth_gssapi_posix.cc
+@@ -369,7 +369,11 @@
+   } else {
+     static const char* const kDefaultLibraryNames[] = {
+ #if BUILDFLAG(IS_APPLE)
++#if defined(FLYWEB_LEOPARD)
++      "/System/Library/Frameworks/Kerberos.framework/Kerberos"
++#else
+       "/System/Library/Frameworks/GSS.framework/GSS"
++#endif
+ #elif BUILDFLAG(IS_OPENBSD)
+       "libgssapi.so"  // Heimdal - OpenBSD
+ #else
+--- a/net/socket/udp_socket_posix.cc
++++ b/net/socket/udp_socket_posix.cc
+@@ -888,9 +888,15 @@
+   if (multicast_interface_ != 0) {
+     switch (addr_family_) {
+       case AF_INET: {
++#if defined(FLYWEB_LEOPARD)
++        // No ip_mreqn in 10.5: 0.x.x.x is taken as an interface index.
++        in_addr mreq = {};
++        mreq.s_addr = htonl(multicast_interface_);
++#else
+         ip_mreqn mreq = {};
+         mreq.imr_ifindex = multicast_interface_;
+         mreq.imr_address.s_addr = htonl(INADDR_ANY);
++#endif
+         int rv = setsockopt(socket_, IPPROTO_IP, IP_MULTICAST_IF,
+                             reinterpret_cast<const char*>(&mreq), sizeof(mreq));
+         if (rv)
+@@ -953,9 +959,14 @@
+     case IPAddress::kIPv4AddressSize: {
+       if (addr_family_ != AF_INET)
+         return ERR_ADDRESS_INVALID;
++#if defined(FLYWEB_LEOPARD)
++      ip_mreq mreq = {};
++      mreq.imr_interface.s_addr = htonl(multicast_interface_);
++#else
+       ip_mreqn mreq = {};
+       mreq.imr_ifindex = multicast_interface_;
+       mreq.imr_address.s_addr = htonl(INADDR_ANY);
++#endif
+       memcpy(&mreq.imr_multiaddr, group_address.bytes().data(),
+              IPAddress::kIPv4AddressSize);
+       int rv = setsockopt(socket_, IPPROTO_IP, IP_ADD_MEMBERSHIP,
+@@ -993,9 +1004,14 @@
+     case IPAddress::kIPv4AddressSize: {
+       if (addr_family_ != AF_INET)
+         return ERR_ADDRESS_INVALID;
++#if defined(FLYWEB_LEOPARD)
++      ip_mreq mreq = {};
++      mreq.imr_interface.s_addr = htonl(multicast_interface_);
++#else
+       ip_mreqn mreq = {};
+       mreq.imr_ifindex = multicast_interface_;
+       mreq.imr_address.s_addr = INADDR_ANY;
++#endif
+       memcpy(&mreq.imr_multiaddr, group_address.bytes().data(),
+              IPAddress::kIPv4AddressSize);
+       int rv = setsockopt(socket_, IPPROTO_IP, IP_DROP_MEMBERSHIP,
+--- a/net/ssl/ssl_platform_key_mac_unittest.cc
++++ b/net/ssl/ssl_platform_key_mac_unittest.cc
+@@ -7,6 +7,7 @@
+ #include <CoreFoundation/CoreFoundation.h>
+ #include <Security/SecItem.h>
+ #include <Security/SecKey.h>
++#include <Security/Security.h>
+ 
+ #include <string>
+ 
+@@ -57,6 +58,24 @@
+   if (!openssl_key || CBS_len(&cbs) != 0)
+     return base::ScopedCFTypeRef<SecKeyRef>();
+ 
++#if defined(FLYWEB_LEOPARD)
++  // Without a keychain, this gives a key that lives only in memory.
++  base::ScopedCFTypeRef<CFDataRef> der(CFDataCreate(
++      kCFAllocatorDefault, reinterpret_cast<const UInt8*>(pkcs8.data()),
++      base::checked_cast<CFIndex>(pkcs8.size())));
++  SecExternalFormat format = kSecFormatUnknown;
++  SecExternalItemType item_type = kSecItemTypePrivateKey;
++  base::ScopedCFTypeRef<CFArrayRef> items;
++  if (SecKeychainItemImport(der, nullptr, &format, &item_type, 0, nullptr,
++                            nullptr, items.InitializeInto()) != noErr ||
++      !items || CFArrayGetCount(items) != 1) {
++    return base::ScopedCFTypeRef<SecKeyRef>();
++  }
++  return base::ScopedCFTypeRef<SecKeyRef>(
++      reinterpret_cast<SecKeyRef>(
++          const_cast<void*>(CFArrayGetValueAtIndex(items, 0))),
++      base::scoped_policy::RETAIN);
++#else
+   // `SecKeyCreateWithData` expects PKCS#1 for RSA keys, and a concatenated
+   // format for EC keys. See `SecKeyCopyExternalRepresentation` for details.
+   CFStringRef key_type;
+@@ -99,6 +118,7 @@
+ 
+   return base::ScopedCFTypeRef<SecKeyRef>(
+       SecKeyCreateWithData(data, attrs, nullptr));
++#endif
+ }
+ 
+ }  // namespace
+--- a/brave/net/http/partitioned_host_state_map.h
++++ b/brave/net/http/partitioned_host_state_map.h
+@@ -6,6 +6,8 @@
+ #ifndef BRAVE_NET_HTTP_PARTITIONED_HOST_STATE_MAP_H_
+ #define BRAVE_NET_HTTP_PARTITIONED_HOST_STATE_MAP_H_
+ 
++#include <string.h>
++
+ #include <array>
+ #include <string>
+ 

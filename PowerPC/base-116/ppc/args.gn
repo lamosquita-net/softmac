@@ -24,6 +24,7 @@ mac_min_system_version = "10.5"
 use_lld = false
 use_custom_libcxx = false
 clang_use_chrome_plugins = false
+enable_precompiled_headers = false
 treat_warnings_as_errors = false
 # gn lee ficheros de Brave que nombran Rust; content_shell no lo compila. El bloqueador (R2) llegará con PowerPC/rust.
 enable_rust = true

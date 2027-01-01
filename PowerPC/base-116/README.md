@@ -94,7 +94,7 @@ dos buenas de la unión, 2 horas más, con `nice 19` y `-j 24`.
 
 1. `guiones/montar.sh $B abrir`, `herramientas`, `v8 136`, `parches`, `parches-v8` y `suplemento`; después `guiones/completar-lite.sh $B $A` y `guiones/licencias.sh $B Intel`.
 2. `RAMA=… guiones/montar.sh $B union` y, con `PROPIO=1` delante, otra vez.
-3. `guiones/compilar.sh $B Intel content_shell -k 0`. No arranca con menos de 380 GiB libres ni si hay otra compilación.
+3. `guiones/compilar.sh $B Intel content_shell -k 0`. No arranca con menos de 320 GiB libres ni si hay otra compilación.
 4. `guiones/probar.sh $B "<Content Shell.app>" paginas/prueba.html registro.txt`.
 
 `parches/` son solo mis cambios, y van encima de los parches de FlyWeb: `chromium-union-136.patch` (31 ficheros) y `v8-union-136.patch` (2). Reproducen el árbol

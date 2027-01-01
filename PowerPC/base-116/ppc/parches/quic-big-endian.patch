@@ -1,0 +1,747 @@
+--- a/net/third_party/quiche/src/quiche/common/quiche_data_reader.cc
++++ b/net/third_party/quiche/src/quiche/common/quiche_data_reader.cc
+@@ -36,6 +36,8 @@
+   }
+   if (endianness_ == quiche::NETWORK_BYTE_ORDER) {
+     *result = quiche::QuicheEndian::NetToHost16(*result);
++  } else {
++    *result = quiche::QuicheEndian::HostToLittle(*result);
+   }
+   return true;
+ }
+@@ -61,6 +63,8 @@
+   }
+   if (endianness_ == quiche::NETWORK_BYTE_ORDER) {
+     *result = quiche::QuicheEndian::NetToHost32(*result);
++  } else {
++    *result = quiche::QuicheEndian::HostToLittle(*result);
+   }
+   return true;
+ }
+@@ -71,6 +75,8 @@
+   }
+   if (endianness_ == quiche::NETWORK_BYTE_ORDER) {
+     *result = quiche::QuicheEndian::NetToHost64(*result);
++  } else {
++    *result = quiche::QuicheEndian::HostToLittle(*result);
+   }
+   return true;
+ }
+@@ -81,7 +87,11 @@
+     return false;
+   }
+   if (endianness_ == quiche::HOST_BYTE_ORDER) {
+-    return ReadBytes(result, num_bytes);
++    if (!ReadBytes(result, num_bytes)) {
++      return false;
++    }
++    *result = quiche::QuicheEndian::HostToLittle(*result);
++    return true;
+   }
+ 
+   if (!ReadBytes(reinterpret_cast<char*>(result) + sizeof(*result) - num_bytes,
+@@ -131,7 +141,12 @@
+ }
+ 
+ bool QuicheDataReader::ReadTag(uint32_t* tag) {
+-  return ReadBytes(tag, sizeof(*tag));
++  if (!ReadBytes(tag, sizeof(*tag))) {
++    return false;
++  }
++  // The first character of a tag is its lowest byte.
++  *tag = quiche::QuicheEndian::HostToLittle(*tag);
++  return true;
+ }
+ 
+ bool QuicheDataReader::ReadDecimal64(size_t num_digits, uint64_t* result) {
+--- a/net/third_party/quiche/src/quiche/common/quiche_data_writer.cc
++++ b/net/third_party/quiche/src/quiche/common/quiche_data_writer.cc
+@@ -32,6 +32,8 @@
+ bool QuicheDataWriter::WriteUInt16(uint16_t value) {
+   if (endianness_ == quiche::NETWORK_BYTE_ORDER) {
+     value = quiche::QuicheEndian::HostToNet16(value);
++  } else {
++    value = quiche::QuicheEndian::HostToLittle(value);
+   }
+   return WriteBytes(&value, sizeof(value));
+ }
+@@ -39,6 +41,8 @@
+ bool QuicheDataWriter::WriteUInt32(uint32_t value) {
+   if (endianness_ == quiche::NETWORK_BYTE_ORDER) {
+     value = quiche::QuicheEndian::HostToNet32(value);
++  } else {
++    value = quiche::QuicheEndian::HostToLittle(value);
+   }
+   return WriteBytes(&value, sizeof(value));
+ }
+@@ -46,6 +50,8 @@
+ bool QuicheDataWriter::WriteUInt64(uint64_t value) {
+   if (endianness_ == quiche::NETWORK_BYTE_ORDER) {
+     value = quiche::QuicheEndian::HostToNet64(value);
++  } else {
++    value = quiche::QuicheEndian::HostToLittle(value);
+   }
+   return WriteBytes(&value, sizeof(value));
+ }
+@@ -55,6 +61,7 @@
+     return false;
+   }
+   if (endianness_ == quiche::HOST_BYTE_ORDER) {
++    value = quiche::QuicheEndian::HostToLittle(value);
+     return WriteBytes(&value, num_bytes);
+   }
+ 
+@@ -131,6 +138,8 @@
+ }
+ 
+ bool QuicheDataWriter::WriteTag(uint32_t tag) {
++  // The first character of a tag is its lowest byte.
++  tag = quiche::QuicheEndian::HostToLittle(tag);
+   return WriteBytes(&tag, sizeof(tag));
+ }
+ 
+--- a/net/third_party/quiche/src/quiche/common/quiche_endian.h
++++ b/net/third_party/quiche/src/quiche/common/quiche_endian.h
+@@ -7,6 +7,7 @@
+ 
+ #include <algorithm>
+ #include <cstdint>
++#include <cstring>
+ #include <type_traits>
+ 
+ #include "quiche/common/platform/api/quiche_export.h"
+@@ -23,7 +24,11 @@
+ class QUICHE_EXPORT QuicheEndian {
+  public:
+   // Convert |x| from host order (little endian) to network order (big endian).
+-#if defined(__clang__) || \
++#if defined(__BIG_ENDIAN__)
++  static uint16_t HostToNet16(uint16_t x) { return x; }
++  static uint32_t HostToNet32(uint32_t x) { return x; }
++  static uint64_t HostToNet64(uint64_t x) { return x; }
++#elif defined(__clang__) || \
+     (defined(__GNUC__) && \
+      ((__GNUC__ == 4 && __GNUC_MINOR__ >= 8) || __GNUC__ >= 5))
+   static uint16_t HostToNet16(uint16_t x) { return __builtin_bswap16(x); }
+@@ -40,6 +45,28 @@
+   static uint32_t NetToHost32(uint32_t x) { return HostToNet32(x); }
+   static uint64_t NetToHost64(uint64_t x) { return HostToNet64(x); }
+ 
++  // Convert |x| between host order and little endian.
++  template <typename T>
++  static T HostToLittle(T x) {
++#if defined(__BIG_ENDIAN__)
++    return ByteSwap(x);
++#else
++    return x;
++#endif
++  }
++
++  // Reverses the bytes of |x| whatever the order of the host.
++  template <typename T>
++  static T ByteSwap(T x) {
++    static_assert(std::is_integral<T>::value || std::is_enum<T>::value,
++                  "T has to be a number");
++    char bytes[sizeof(T)];
++    memcpy(bytes, &x, sizeof(T));
++    std::reverse(&bytes[0], &bytes[sizeof(T)]);
++    memcpy(&x, bytes, sizeof(T));
++    return x;
++  }
++
+   // Left public for tests.
+   template <typename T>
+   static T PortableByteSwap(T input) {
+--- a/net/third_party/quiche/src/quiche/common/quiche_endian_test.cc
++++ b/net/third_party/quiche/src/quiche/common/quiche_endian_test.cc
+@@ -30,6 +30,20 @@
+             QuicheEndian::PortableByteSwap(k64BitTestData));
+ }
+ 
++// On a big-endian CPU the order of the host is that of the network.
++#if defined(__BIG_ENDIAN__)
++TEST_F(QuicheEndianTest, BigEndianHost) {
++  EXPECT_EQ(k16BitTestData, quiche::QuicheEndian::HostToNet16(k16BitTestData));
++  EXPECT_EQ(k32BitTestData, quiche::QuicheEndian::HostToNet32(k32BitTestData));
++  EXPECT_EQ(k64BitTestData, quiche::QuicheEndian::HostToNet64(k64BitTestData));
++  EXPECT_EQ(k16BitSwappedTestData,
++            quiche::QuicheEndian::HostToLittle(k16BitTestData));
++  EXPECT_EQ(k32BitSwappedTestData,
++            quiche::QuicheEndian::HostToLittle(k32BitTestData));
++  EXPECT_EQ(k64BitSwappedTestData,
++            quiche::QuicheEndian::HostToLittle(k64BitTestData));
++}
++#else
+ TEST_F(QuicheEndianTest, HostToNet) {
+   EXPECT_EQ(k16BitSwappedTestData,
+             quiche::QuicheEndian::HostToNet16(k16BitTestData));
+@@ -47,6 +61,7 @@
+   EXPECT_EQ(k64BitTestData,
+             quiche::QuicheEndian::NetToHost64(k64BitSwappedTestData));
+ }
++#endif
+ 
+ }  // namespace
+ }  // namespace test
+--- a/net/third_party/quiche/src/quiche/common/quiche_ip_address_test.cc
++++ b/net/third_party/quiche/src/quiche/common/quiche_ip_address_test.cc
+@@ -7,6 +7,7 @@
+ #include <cstdint>
+ 
+ #include "quiche/common/platform/api/quiche_test.h"
++#include "quiche/common/quiche_endian.h"
+ #include "quiche/common/quiche_ip_address_family.h"
+ 
+ namespace quiche {
+@@ -49,14 +50,14 @@
+   const in6_addr v6_address = ip_address.GetIPv6();
+   const uint16_t* const v6_address_ptr =
+       reinterpret_cast<const uint16_t*>(&v6_address);
+-  EXPECT_EQ(0x80feu, *(v6_address_ptr + 0));
++  EXPECT_EQ(0x80feu, QuicheEndian::HostToLittle(*(v6_address_ptr + 0)));
+   EXPECT_EQ(0x0000u, *(v6_address_ptr + 1));
+   EXPECT_EQ(0x0000u, *(v6_address_ptr + 2));
+   EXPECT_EQ(0x0000u, *(v6_address_ptr + 3));
+   EXPECT_EQ(0x0000u, *(v6_address_ptr + 4));
+-  EXPECT_EQ(0xff01u, *(v6_address_ptr + 5));
+-  EXPECT_EQ(0x23feu, *(v6_address_ptr + 6));
+-  EXPECT_EQ(0x6745u, *(v6_address_ptr + 7));
++  EXPECT_EQ(0xff01u, QuicheEndian::HostToLittle(*(v6_address_ptr + 5)));
++  EXPECT_EQ(0x23feu, QuicheEndian::HostToLittle(*(v6_address_ptr + 6)));
++  EXPECT_EQ(0x6745u, QuicheEndian::HostToLittle(*(v6_address_ptr + 7)));
+ 
+   EXPECT_EQ(ip_address, ip_address.Normalized());
+   EXPECT_EQ(ip_address, ip_address.DualStacked());
+--- a/net/third_party/quiche/src/quiche/quic/core/quic_connection.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/quic_connection.cc
+@@ -48,6 +48,7 @@
+ #include "quiche/quic/platform/api/quic_socket_address.h"
+ #include "quiche/common/platform/api/quiche_flag_utils.h"
+ #include "quiche/common/platform/api/quiche_testvalue.h"
++#include "quiche/common/quiche_endian.h"
+ #include "quiche/common/quiche_text_utils.h"
+ 
+ namespace quic {
+@@ -5372,16 +5373,19 @@
+     return false;
+   }
+ 
++  // Tags are little-endian on the wire.
++  const QuicTag chlo = quiche::QuicheEndian::HostToLittle(kCHLO);
++  const QuicTag rej = quiche::QuicheEndian::HostToLittle(kREJ);
+   if (perspective_ == Perspective::IS_SERVER &&
+       frame.data_length >= sizeof(kCHLO) &&
+-      strncmp(frame.data_buffer, reinterpret_cast<const char*>(&kCHLO),
++      strncmp(frame.data_buffer, reinterpret_cast<const char*>(&chlo),
+               sizeof(kCHLO)) == 0) {
+     return true;
+   }
+ 
+   if (perspective_ == Perspective::IS_CLIENT &&
+       frame.data_length >= sizeof(kREJ) &&
+-      strncmp(frame.data_buffer, reinterpret_cast<const char*>(&kREJ),
++      strncmp(frame.data_buffer, reinterpret_cast<const char*>(&rej),
+               sizeof(kREJ)) == 0) {
+     return true;
+   }
+--- a/net/third_party/quiche/src/quiche/quic/core/quic_data_writer.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/quic_data_writer.cc
+@@ -63,6 +63,8 @@
+ 
+   if (endianness() == quiche::NETWORK_BYTE_ORDER) {
+     result = quiche::QuicheEndian::HostToNet16(result);
++  } else {
++    result = quiche::QuicheEndian::HostToLittle(result);
+   }
+   return WriteBytes(&result, sizeof(result));
+ }
+--- a/net/third_party/quiche/src/quiche/quic/core/quic_data_writer_test.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/quic_data_writer_test.cc
+@@ -141,6 +141,8 @@
+     uint16_t result = *reinterpret_cast<uint16_t*>(writer.data());
+     if (GetParam().endianness == quiche::NETWORK_BYTE_ORDER) {
+       result = quiche::QuicheEndian::HostToNet16(result);
++    } else {
++      result = quiche::QuicheEndian::HostToLittle(result);
+     }
+     EXPECT_EQ(test_cases[i].encoded, result);
+   }
+@@ -202,6 +204,8 @@
+     uint16_t encoded_ufloat = test_cases[i].encoded;
+     if (GetParam().endianness == quiche::NETWORK_BYTE_ORDER) {
+       encoded_ufloat = quiche::QuicheEndian::HostToNet16(encoded_ufloat);
++    } else {
++      encoded_ufloat = quiche::QuicheEndian::HostToLittle(encoded_ufloat);
+     }
+     QuicDataReader reader(reinterpret_cast<char*>(&encoded_ufloat), 2,
+                           GetParam().endianness);
+@@ -219,6 +223,8 @@
+     uint16_t read_number = i;
+     if (GetParam().endianness == quiche::NETWORK_BYTE_ORDER) {
+       read_number = quiche::QuicheEndian::HostToNet16(read_number);
++    } else {
++      read_number = quiche::QuicheEndian::HostToLittle(read_number);
+     }
+     QuicDataReader reader(reinterpret_cast<char*>(&read_number), 2,
+                           GetParam().endianness);
+@@ -251,6 +257,10 @@
+       encoded1 = quiche::QuicheEndian::NetToHost16(encoded1);
+       encoded2 = quiche::QuicheEndian::NetToHost16(encoded2);
+       encoded3 = quiche::QuicheEndian::NetToHost16(encoded3);
++    } else {
++      encoded1 = quiche::QuicheEndian::HostToLittle(encoded1);
++      encoded2 = quiche::QuicheEndian::HostToLittle(encoded2);
++      encoded3 = quiche::QuicheEndian::HostToLittle(encoded3);
+     }
+     EXPECT_EQ(i - 1, encoded1);
+     // Check roundtrip.
+--- a/net/third_party/quiche/src/quiche/quic/core/quic_framer.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/quic_framer.cc
+@@ -5272,7 +5272,7 @@
+   }
+ 
+   if (num_ack_blocks > 0) {
+-    if (!writer->WriteBytes(&num_ack_blocks, 1)) {
++    if (!writer->WriteUInt8(static_cast<uint8_t>(num_ack_blocks))) {
+       return false;
+     }
+   }
+--- a/net/third_party/quiche/src/quiche/quic/core/quic_interval_deque.h
++++ b/net/third_party/quiche/src/quiche/quic/core/quic_interval_deque.h
+@@ -198,12 +198,12 @@
+     Iterator operator+(difference_type amount) const {
+       Iterator copy = *this;
+       copy.index_ += amount;
+-      QUICHE_DCHECK(copy.index_ < copy.deque_->size());
++      QUICHE_DCHECK(copy.index_ < copy.deque_->Size());
+       return copy;
+     }
+     Iterator& operator+=(difference_type amount) {
+       index_ += amount;
+-      QUICHE_DCHECK(index_ < deque_->size());
++      QUICHE_DCHECK(index_ < deque_->Size());
+       return *this;
+     }
+     difference_type operator-(const Iterator& rhs) const {
+--- a/net/third_party/quiche/src/quiche/quic/core/quic_socket_address_coder.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/quic_socket_address_coder.cc
+@@ -9,6 +9,7 @@
+ #include <vector>
+ 
+ #include "quiche/quic/platform/api/quic_ip_address_family.h"
++#include "quiche/common/quiche_endian.h"
+ 
+ namespace quic {
+ 
+@@ -41,10 +42,11 @@
+     default:
+       return serialized;
+   }
++  address_family = quiche::QuicheEndian::HostToLittle(address_family);
+   serialized.append(reinterpret_cast<const char*>(&address_family),
+                     sizeof(address_family));
+   serialized.append(address_.host().ToPackedString());
+-  uint16_t port = address_.port();
++  uint16_t port = quiche::QuicheEndian::HostToLittle(address_.port());
+   serialized.append(reinterpret_cast<const char*>(&port), sizeof(port));
+   return serialized;
+ }
+@@ -55,6 +57,7 @@
+     return false;
+   }
+   memcpy(&address_family, data, sizeof(address_family));
++  address_family = quiche::QuicheEndian::HostToLittle(address_family);
+   data += sizeof(address_family);
+   length -= sizeof(address_family);
+ 
+@@ -82,6 +85,7 @@
+     return false;
+   }
+   memcpy(&port, data, length);
++  port = quiche::QuicheEndian::HostToLittle(port);
+ 
+   QuicIpAddress ip_address;
+   ip_address.FromPackedString(reinterpret_cast<const char*>(&ip[0]), ip_length);
+--- a/net/third_party/quiche/src/quiche/quic/core/quic_tag.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/quic_tag.cc
+@@ -12,6 +12,7 @@
+ #include "absl/strings/str_split.h"
+ #include "quiche/quic/platform/api/quic_flag_utils.h"
+ #include "quiche/quic/platform/api/quic_flags.h"
++#include "quiche/common/quiche_endian.h"
+ #include "quiche/common/quiche_text_utils.h"
+ 
+ namespace quic {
+@@ -42,7 +43,7 @@
+   }
+   char chars[sizeof tag];
+   bool ascii = true;
+-  const QuicTag orig_tag = tag;
++  const QuicTag orig_tag = quiche::QuicheEndian::HostToLittle(tag);
+ 
+   for (size_t i = 0; i < ABSL_ARRAYSIZE(chars); i++) {
+     chars[i] = static_cast<char>(tag);
+--- a/net/third_party/quiche/src/quiche/quic/core/quic_tag_test.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/quic_tag_test.cc
+@@ -7,6 +7,7 @@
+ #include "quiche/quic/core/crypto/crypto_protocol.h"
+ #include "quiche/quic/platform/api/quic_flags.h"
+ #include "quiche/quic/platform/api/quic_test.h"
++#include "quiche/common/quiche_endian.h"
+ 
+ namespace quic {
+ namespace test {
+@@ -24,7 +25,8 @@
+ }
+ 
+ TEST_F(QuicTagTest, MakeQuicTag) {
+-  QuicTag tag = MakeQuicTag('A', 'B', 'C', 'D');
++  QuicTag tag =
++      quiche::QuicheEndian::HostToLittle(MakeQuicTag('A', 'B', 'C', 'D'));
+   char bytes[4];
+   memcpy(bytes, &tag, 4);
+   EXPECT_EQ('A', bytes[0]);
+--- a/net/third_party/quiche/src/quiche/quic/core/quic_utils.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/quic_utils.cc
+@@ -137,9 +137,8 @@
+ 
+ // static
+ void QuicUtils::SerializeUint128Short(absl::uint128 v, uint8_t* out) {
+-  const uint64_t lo = absl::Uint128Low64(v);
+-  const uint64_t hi = absl::Uint128High64(v);
+-  // This assumes that the system is little-endian.
++  const uint64_t lo = quiche::QuicheEndian::HostToLittle(absl::Uint128Low64(v));
++  const uint64_t hi = quiche::QuicheEndian::HostToLittle(absl::Uint128High64(v));
+   memcpy(out, &lo, sizeof(lo));
+   memcpy(out + sizeof(lo), &hi, sizeof(hi) / 2);
+ }
+--- a/net/third_party/quiche/src/quiche/quic/core/quic_versions.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/quic_versions.cc
+@@ -457,7 +457,7 @@
+ }
+ 
+ std::string QuicVersionLabelToString(QuicVersionLabel version_label) {
+-  return QuicTagToString(quiche::QuicheEndian::HostToNet32(version_label));
++  return QuicTagToString(quiche::QuicheEndian::ByteSwap(version_label));
+ }
+ 
+ ParsedQuicVersion ParseQuicVersionLabelString(
+--- a/net/third_party/quiche/src/quiche/quic/core/crypto/cert_compressor.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/crypto/cert_compressor.cc
+@@ -14,6 +14,7 @@
+ #include "quiche/quic/platform/api/quic_bug_tracker.h"
+ #include "quiche/quic/platform/api/quic_flag_utils.h"
+ #include "quiche/quic/platform/api/quic_flags.h"
++#include "quiche/common/quiche_endian.h"
+ #include "zlib.h"
+ 
+ namespace quic {
+@@ -190,13 +191,12 @@
+       bool cached = false;
+ 
+       uint64_t hash = QuicUtils::FNV1a_64_Hash(*i);
+-      // This assumes that the machine is little-endian.
+       for (size_t j = 0; j < client_cached_cert_hashes.size();
+            j += sizeof(uint64_t)) {
+         uint64_t cached_hash;
+         memcpy(&cached_hash, client_cached_cert_hashes.data() + j,
+                sizeof(uint64_t));
+-        if (hash != cached_hash) {
++        if (hash != quiche::QuicheEndian::HostToLittle(cached_hash)) {
+           continue;
+         }
+ 
+@@ -248,10 +248,12 @@
+     switch (i->type) {
+       case CertEntry::COMPRESSED:
+         break;
+-      case CertEntry::CACHED:
+-        memcpy(out, &i->hash, sizeof(i->hash));
++      case CertEntry::CACHED: {
++        const uint64_t hash = quiche::QuicheEndian::HostToLittle(i->hash);
++        memcpy(out, &hash, sizeof(hash));
+         out += sizeof(uint64_t);
+         break;
++      }
+     }
+   }
+ 
+@@ -342,6 +344,7 @@
+           return false;
+         }
+         memcpy(&entry.hash, in.data(), sizeof(uint64_t));
++        entry.hash = quiche::QuicheEndian::HostToLittle(entry.hash);
+         in.remove_prefix(sizeof(uint64_t));
+ 
+         if (cached_hashes.size() != cached_certs.size()) {
+@@ -462,7 +465,8 @@
+     return result;
+   }
+ 
+-  uint32_t uncompressed_size_32 = uncompressed_size;
++  uint32_t uncompressed_size_32 =
++      quiche::QuicheEndian::HostToLittle(static_cast<uint32_t>(uncompressed_size));
+   memcpy(j, &uncompressed_size_32, sizeof(uint32_t));
+   j += sizeof(uint32_t);
+ 
+@@ -476,7 +480,8 @@
+       continue;
+     }
+ 
+-    uint32_t length32 = certs[i].size();
++    uint32_t length32 =
++        quiche::QuicheEndian::HostToLittle(static_cast<uint32_t>(certs[i].size()));
+     z.next_in = reinterpret_cast<uint8_t*>(&length32);
+     z.avail_in = sizeof(length32);
+     rv = deflate(&z, Z_NO_FLUSH);
+@@ -528,6 +533,7 @@
+ 
+     uint32_t uncompressed_size;
+     memcpy(&uncompressed_size, in.data(), sizeof(uncompressed_size));
++    uncompressed_size = quiche::QuicheEndian::HostToLittle(uncompressed_size);
+     in.remove_prefix(sizeof(uint32_t));
+ 
+     if (uncompressed_size > 128 * 1024) {
+@@ -576,6 +582,7 @@
+         }
+         uint32_t cert_len;
+         memcpy(&cert_len, uncompressed.data(), sizeof(cert_len));
++        cert_len = quiche::QuicheEndian::HostToLittle(cert_len);
+         uncompressed.remove_prefix(sizeof(uint32_t));
+         if (uncompressed.size() < cert_len) {
+           return false;
+--- a/net/third_party/quiche/src/quiche/quic/core/crypto/cert_compressor_test.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/crypto/cert_compressor_test.cc
+@@ -12,6 +12,7 @@
+ #include "quiche/quic/core/quic_utils.h"
+ #include "quiche/quic/platform/api/quic_test.h"
+ #include "quiche/quic/test_tools/crypto_test_utils.h"
++#include "quiche/common/quiche_endian.h"
+ 
+ namespace quic {
+ namespace test {
+@@ -66,7 +67,8 @@
+ TEST_F(CertCompressorTest, Cached) {
+   std::vector<std::string> chain;
+   chain.push_back("testcert");
+-  uint64_t hash = QuicUtils::FNV1a_64_Hash(chain[0]);
++  uint64_t hash =
++      quiche::QuicheEndian::HostToLittle(QuicUtils::FNV1a_64_Hash(chain[0]));
+   absl::string_view hash_bytes(reinterpret_cast<char*>(&hash), sizeof(hash));
+   const std::string compressed =
+       CertCompressor::CompressChain(chain, hash_bytes);
+--- a/net/third_party/quiche/src/quiche/quic/core/crypto/crypto_handshake_message.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/crypto/crypto_handshake_message.cc
+@@ -82,7 +82,7 @@
+   QuicVersionLabelVector version_labels;
+   for (const ParsedQuicVersion& version : versions) {
+     version_labels.push_back(
+-        quiche::QuicheEndian::HostToNet32(CreateQuicVersionLabel(version)));
++        quiche::QuicheEndian::ByteSwap(CreateQuicVersionLabel(version)));
+   }
+   SetVector(tag, version_labels);
+ }
+@@ -90,7 +90,7 @@
+ void CryptoHandshakeMessage::SetVersion(QuicTag tag,
+                                         ParsedQuicVersion version) {
+   SetValue(tag,
+-           quiche::QuicheEndian::HostToNet32(CreateQuicVersionLabel(version)));
++           quiche::QuicheEndian::ByteSwap(CreateQuicVersionLabel(version)));
+ }
+ 
+ void CryptoHandshakeMessage::SetStringPiece(QuicTag tag,
+@@ -121,7 +121,7 @@
+   for (size_t i = 0; i < num_tags; ++i) {
+     QuicTag tag;
+     memcpy(&tag, it->second.data() + i * sizeof(tag), sizeof(tag));
+-    (*out_tags)[i] = tag;
++    (*out_tags)[i] = quiche::QuicheEndian::HostToLittle(tag);
+   }
+   return ret;
+ }
+@@ -134,7 +134,7 @@
+   }
+ 
+   for (size_t i = 0; i < out->size(); ++i) {
+-    (*out)[i] = quiche::QuicheEndian::HostToNet32((*out)[i]);
++    (*out)[i] = quiche::QuicheEndian::ByteSwap((*out)[i]);
+   }
+ 
+   return QUIC_NO_ERROR;
+@@ -147,7 +147,7 @@
+     return error;
+   }
+ 
+-  *out = quiche::QuicheEndian::HostToNet32(*out);
++  *out = quiche::QuicheEndian::ByteSwap(*out);
+   return QUIC_NO_ERROR;
+ }
+ 
+@@ -202,12 +202,16 @@
+ 
+ QuicErrorCode CryptoHandshakeMessage::GetUint32(QuicTag tag,
+                                                 uint32_t* out) const {
+-  return GetPOD(tag, out, sizeof(uint32_t));
++  const QuicErrorCode error = GetPOD(tag, out, sizeof(uint32_t));
++  *out = quiche::QuicheEndian::HostToLittle(*out);
++  return error;
+ }
+ 
+ QuicErrorCode CryptoHandshakeMessage::GetUint64(QuicTag tag,
+                                                 uint64_t* out) const {
+-  return GetPOD(tag, out, sizeof(uint64_t));
++  const QuicErrorCode error = GetPOD(tag, out, sizeof(uint64_t));
++  *out = quiche::QuicheEndian::HostToLittle(*out);
++  return error;
+ }
+ 
+ QuicErrorCode CryptoHandshakeMessage::GetStatelessResetToken(
+@@ -282,6 +286,7 @@
+         if (it->second.size() == 4) {
+           uint32_t value;
+           memcpy(&value, it->second.data(), sizeof(value));
++          value = quiche::QuicheEndian::HostToLittle(value);
+           absl::StrAppend(&ret, value);
+           done = true;
+         }
+@@ -296,6 +301,7 @@
+           for (size_t j = 0; j < it->second.size(); j += sizeof(QuicTag)) {
+             QuicTag tag;
+             memcpy(&tag, it->second.data() + j, sizeof(tag));
++            tag = quiche::QuicheEndian::HostToLittle(tag);
+             if (j > 0) {
+               ret += ",";
+             }
+@@ -310,6 +316,7 @@
+           for (size_t j = 0; j < it->second.size(); j += sizeof(uint32_t)) {
+             uint32_t value;
+             memcpy(&value, it->second.data() + j, sizeof(value));
++            value = quiche::QuicheEndian::HostToLittle(value);
+             if (j > 0) {
+               ret += ",";
+             }
+--- a/net/third_party/quiche/src/quiche/quic/core/crypto/crypto_handshake_message.h
++++ b/net/third_party/quiche/src/quiche/quic/core/crypto/crypto_handshake_message.h
+@@ -9,11 +9,13 @@
+ #include <cstdint>
+ #include <memory>
+ #include <string>
++#include <type_traits>
+ #include <vector>
+ 
+ #include "absl/strings/string_view.h"
+ #include "quiche/quic/core/quic_packets.h"
+ #include "quiche/quic/core/quic_types.h"
++#include "quiche/common/quiche_endian.h"
+ #include "quiche/quic/platform/api/quic_export.h"
+ 
+ namespace quic {
+@@ -47,8 +49,14 @@
+   // |v|.
+   template <class T>
+   void SetValue(QuicTag tag, const T& v) {
+-    tag_value_map_[tag] =
+-        std::string(reinterpret_cast<const char*>(&v), sizeof(v));
++    if constexpr (std::is_integral_v<T> || std::is_enum_v<T>) {
++      const T little = quiche::QuicheEndian::HostToLittle(v);
++      tag_value_map_[tag] =
++          std::string(reinterpret_cast<const char*>(&little), sizeof(little));
++    } else {
++      tag_value_map_[tag] =
++          std::string(reinterpret_cast<const char*>(&v), sizeof(v));
++    }
+   }
+ 
+   // SetVector sets an element with the given tag to the raw contents of an
+@@ -58,8 +66,15 @@
+     if (v.empty()) {
+       tag_value_map_[tag] = std::string();
+     } else {
+-      tag_value_map_[tag] = std::string(reinterpret_cast<const char*>(&v[0]),
+-                                        v.size() * sizeof(T));
++      std::vector<T> little(v);
++      if constexpr (std::is_integral_v<T> || std::is_enum_v<T>) {
++        for (T& x : little) {
++          x = quiche::QuicheEndian::HostToLittle(x);
++        }
++      }
++      tag_value_map_[tag] =
++          std::string(reinterpret_cast<const char*>(little.data()),
++                      little.size() * sizeof(T));
+     }
+   }
+ 
+--- a/net/third_party/quiche/src/quiche/quic/core/crypto/crypto_server_test.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/crypto/crypto_server_test.cc
+@@ -331,7 +331,8 @@
+   }
+ 
+   std::string XlctHexString() {
+-    uint64_t xlct = crypto_test_utils::LeafCertHashForTesting();
++    uint64_t xlct = quiche::QuicheEndian::HostToLittle(
++        crypto_test_utils::LeafCertHashForTesting());
+     return "#" + absl::BytesToHexString(absl::string_view(
+                      reinterpret_cast<char*>(&xlct), sizeof(xlct)));
+   }
+--- a/net/third_party/quiche/src/quiche/quic/core/crypto/quic_crypto_server_config.cc
++++ b/net/third_party/quiche/src/quiche/quic/core/crypto/quic_crypto_server_config.cc
+@@ -51,6 +51,7 @@
+ #include "quiche/quic/platform/api/quic_socket_address.h"
+ #include "quiche/quic/platform/api/quic_testvalue.h"
+ #include "quiche/common/platform/api/quiche_reference_counted.h"
++#include "quiche/common/quiche_endian.h"
+ 
+ namespace quic {
+ 
+@@ -135,6 +136,7 @@
+       for (size_t j = 0; j < value.size(); j += sizeof(uint32_t)) {
+         uint32_t reason;
+         memcpy(&reason, value.data() + j, sizeof(reason));
++        reason = quiche::QuicheEndian::HostToLittle(reason);
+         if (j > 0) {
+           absl::StrAppend(&s, ",");
+         }
+--- a/net/third_party/quiche/src/quiche/quic/load_balancer/load_balancer_encoder.cc
++++ b/net/third_party/quiche/src/quiche/quic/load_balancer/load_balancer_encoder.cc
+@@ -13,6 +13,7 @@
+ #include "quiche/quic/core/quic_utils.h"
+ #include "quiche/quic/load_balancer/load_balancer_config.h"
+ #include "quiche/quic/platform/api/quic_bug_tracker.h"
++#include "quiche/common/quiche_endian.h"
+ 
+ namespace quic {
+ 
+@@ -31,12 +32,12 @@
+         << "Call to WriteUint128() does not have enough space in |out|";
+     return false;
+   }
+-  uint64_t num64 = absl::Uint128Low64(in);
++  uint64_t num64 = quiche::QuicheEndian::HostToLittle(absl::Uint128Low64(in));
+   if (size <= sizeof(num64)) {
+     out.WriteBytes(&num64, size);
+   } else {
+     out.WriteBytes(&num64, sizeof(num64));
+-    num64 = absl::Uint128High64(in);
++    num64 = quiche::QuicheEndian::HostToLittle(absl::Uint128High64(in));
+     out.WriteBytes(&num64, size - sizeof(num64));
+   }
+   return true;
+--- a/net/third_party/quiche/src/quiche/quic/test_tools/quic_test_utils.cc
++++ b/net/third_party/quiche/src/quiche/quic/test_tools/quic_test_utils.cc
+@@ -217,7 +217,7 @@
+ uint64_t SimpleRandom::RandUint64() {
+   uint64_t result;
+   RandBytes(&result, sizeof(result));
+-  return result;
++  return quiche::QuicheEndian::HostToLittle(result);
+ }
+ 
+ void SimpleRandom::RandBytes(void* data, size_t len) {
+@@ -251,6 +251,7 @@
+ 
+ void SimpleRandom::set_seed(uint64_t seed) {
+   static_assert(sizeof(key_) == SHA256_DIGEST_LENGTH, "Key has to be 256 bits");
++  seed = quiche::QuicheEndian::HostToLittle(seed);
+   SHA256(reinterpret_cast<const uint8_t*>(&seed), sizeof(seed), key_);
+ 
+   memset(buffer_, 0, sizeof(buffer_));
