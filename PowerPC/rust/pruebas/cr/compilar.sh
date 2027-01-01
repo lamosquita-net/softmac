@@ -3,7 +3,7 @@
 # Con ANTES=carpeta de un Rust sin el parche hace también el control, antes-rust, que tiene que FALLAR en los casos A.
 set -euo pipefail
 P=$(cd "$(dirname "$0")" && pwd); S=${1:?carpeta del lote}; T=$HOME/proyectos/softmac/temp; export G5=${G5:-$T/g5-cadena-definitiva}
-R=${G5RUST:-$T/g5-rust}; C=$G5/cadena; TT=$C/bin/powerpc-apple-darwin9; CAD=$P/../../../cadena; O=$R/obra/prueba-cr; mkdir -p "$S/lote" "$O"; mal=0
+R=${G5RUST:-$T/g5-rust-sin-cr2}; C=$G5/cadena; TT=$C/bin/powerpc-apple-darwin9; CAD=$P/../../../cadena; O=$R/obra/prueba-cr; mkdir -p "$S/lote" "$O"; mal=0
 "$TT-as" -arch ppc "$CAD/pruebas/cr/vigila.s" -o "$O/vigila.o"; printf '_main\n' > "$O/exporta.txt"
 g() { "$TT-g++" -mmacosx-version-min=10.5 -O2 -ffixed-cr2 -ffixed-cr3 -ffixed-cr4 "$@"; }
 printf 'extern "C" { unsigned valor_ape = 0x00400000; int prueba(); }\nint main() { return prueba() != 0; }\n' > "$O/main.cc"

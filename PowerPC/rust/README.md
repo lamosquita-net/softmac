@@ -16,10 +16,10 @@ Hace falta la cadena de [`PowerPC/cadena`](../cadena/README.md) (`G5`; si no se 
 ./montar.sh
 ```
 ```bash
-pruebas/r1/compilar.sh ~/proyectos/softmac/temp/g5-rust/lote
+pruebas/r1/compilar.sh ~/proyectos/softmac/temp/g5-rust-sin-cr2/lote
 ```
 
-Con 24 hilos tarda unos 20 minutos: LLVM 9 y medio, Rust 8. Trabaja en `G5RUST` (`temp/g5-rust`), pide unos 14 GB y no instala nada en el sistema.
+Con 24 hilos tarda unos 20 minutos: LLVM 9 y medio, Rust 8. Trabaja en `G5RUST` (`temp/g5-rust-sin-cr2`; el `temp/g5-rust` de antes usa cr2-cr4 y no vale), pide unos 14 GB y no instala nada en el sistema.
 Baja solo fuentes con su suma: Rust de rust-lang.org, LLVM de su proyecto, los parches de
 [`rust-darwin-ppc`](https://github.com/cmstuberg/rust-darwin-ppc) (los de LLVM ya vienen con la cadena) y las cajas de crates.io. Ningún binario
 de terceros.
