@@ -24,8 +24,8 @@ La ventana la comprueba el propio programa (visible y con sus colores en su siti
 | Pieza | Origen y versión | Licencia | Estado en la 7,1 |
 |---|---|---|---|
 | Enlazador, ensamblador, `ar`, `lipo`, `otool` | `iains/darwin-xtools` 0.7.0r1 (`7e5dec82`): ld64-236.3 y cctools-855 | APSL 2.0 y otras; solo herramienta | Compila; ppc y ppc64 |
-| clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) + 5 nuestros (`parches/`) | Apache 2.0 con excepción | Compila, 12 min; solo ppc |
-| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila, con cuatro retoques (`parches/gcc-retoques.py`); ppc y ppc64 (ppc64 sin probar en el G5) |
+| clang | LLVM 23.1.8 + 32 parches de `cmstuberg/llvm-darwin-ppc` (`a3eee2cc`) + 6 nuestros (`parches/`) | Apache 2.0 con excepción | Compila, 12 min; solo ppc |
+| GCC 15.3 y libstdc++ | `iains/gcc-15-branch` (`1cd019ef`) | GPL 3, biblioteca con excepción | Compila, con cinco retoques (`parches/gcc-retoques.py`); ppc y ppc64 (ppc64 sin probar en el G5) |
 | SDK 10.5 | Xcode 3.1.4 del G5, lo copia codeG5. **Nunca al repositorio** | Apple | Copiado, 11.976 entradas; se apartan sus dos enlaces absolutos y se retocan 12 cabeceras (abajo) |
 | GMP 6.2.1, MPFR 4.1.0, MPC 1.2.1 | gcc.gnu.org, con el sha512 de `contrib/prerequisites.sha512` | LGPL 3 (GMP también GPL 2); solo para compilar GCC | Compiladas dentro de GCC |
 
@@ -110,6 +110,8 @@ contrasta con el `.s`):
   (`pruebas/acarreo/mira-llc.sh`), y `pruebas/acarreo/compilar.sh` hace el lote que compara en el G5 las dos soluciones.
   En el G5, 600 funciones con el arreglo, con la opción y con `-O0`: las mismas cuentas que en Intel ([`acarreo-g5.txt`](resultados/acarreo-g5.txt)).
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
+- «inline assembly requires more registers than available» en clang: un `@try` en una función con muchas variables. Con el entorno Objective-C antiguo
+  las pasa todas a un ensamblador. Se arregla sacando el `@try` a su propia función.
 - Las herramientas de PowerPC no pueden ir en el PATH sin prefijo: tapan `ar` y `ranlib` del Mac y rompen GCC.
 
 ## El `bool` de 1 byte
@@ -124,6 +126,20 @@ de 1 byte de fábrica**, y `libstdc++` va compilada así. `-mno-one-byte-bool` d
   `parches/sdk-bool.py` en nuestra copia del SDK: en 8 de ellas esos campos pasan a ser `int`. De las 8, FlyWeb 116 usa una, `mach-o/dyld_images.h`
   (Crashpad y las medidas de memoria). Fuera se quedan `curses.h`, `menu.h` y cuatro del núcleo; de estas, FlyWeb solo usa
   `IOEthernetController.h`, y solo por sus constantes.
+
+## cr2, cr3 y cr4: Application Enhancer
+Application Enhancer (APE, de Unsanity) mete código en los programas con ventanas de Leopard, y ese código cambia cr2 sin guardarlo. Lo encontraron
+codeG5 y G5-BASE: un «if» con la condición guardada en cr2 salía torcido después de llamar al sistema. Por eso **lo nuestro no usa cr2, cr3 ni cr4**:
+
+- **clang**: de fábrica (`parches/llvm-23-darwin-sin-cr2-cr4.patch`). Se quita con `-mllvm -ppc-darwin-reserve-nonvolatile-cr=false`.
+- **GCC**: hay que decírselo **siempre**: `-ffixed-cr2 -ffixed-cr3 -ffixed-cr4`. Con ellas dejaba además de guardarlos cuando los pisa un ensamblador en
+  línea, y eso se los rompía a quien llamaba; lo corrige `gcc-retoques.py`. No sirven con un GCC sin ese retoque.
+- **`libstdc++`, `libatomic` y `libarc`** van hechas así. `libgcc` y `libgcc_eh`, no: son las que guardan y devuelven los registros de otros al
+  saltar una excepción. Quedan con esos registros cuatro funciones de `libgcc_eh` y `__powitf2` de `libgcc`.
+- **Pendiente, antes de la FlyWeb completa: Rust.** `rustc` lleva su propio LLVM y sigue usándolos (81 funciones en la prueba R1).
+
+`pruebas/mira-cr.sh programa` dice qué funciones los usan, y `montar.sh` lo pasa por las bibliotecas. `pruebas/cr/compilar.sh` hace el lote del G5: una
+función imita a APE y otra, haciendo de sistema, mira que los tres registros vuelvan intactos, también con excepciones.
 
 ## Objective-C con ARC
 Funciona con ficheros escritos como los de Chromium, con variables y propiedades fuera de `@interface`. Opciones, biblioteca y límites, en

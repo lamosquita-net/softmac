@@ -8,7 +8,7 @@ G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}; C=$G5/cadena; T=pow
 mkdir -p "$S" "$O/grande"; export PATH="$C/bin:$PATH" MACOSX_DEPLOYMENT_TARGET=10.5
 printf '_main\n' > "$O/exporta.txt"
 SOLO=(-nodefaultrpaths -static-libstdc++ -static-libgcc "-Wl,-exported_symbols_list,$O/exporta.txt")
-gcc_()  { "$T-g++" -mmacosx-version-min=10.5 -O2 "$@"; }
+gcc_()  { "$T-g++" -mmacosx-version-min=10.5 -O2 -ffixed-cr2 -ffixed-cr3 -ffixed-cr4 "$@"; }
 clang_(){ "$P/../ppc-clang++" -O2 "$@"; }
 [ -f "$O/grande/tablas.cc" ] || python3 -I "$P/gen_grande.py" "$O/grande" 600000 48 200
 (cd "$O/grande" && ls g*.s | xargs -P "$J" -I{} sh -c "[ -f {}.o ] || nice -n 19 $T-as -arch ppc -o {}.o {}")

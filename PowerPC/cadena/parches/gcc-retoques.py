@@ -92,3 +92,17 @@ cambia("gcc/config/rs6000/rs6000.cc","l_flyweb_bool_1",[(
 }
 
 #endif /* TARGET_MACHO */''',1)])
+
+# 5. Con -ffixed-cr2 -ffixed-cr3 -ffixed-cr4 (ver «Application Enhancer» en el README) GCC no usa esos registros, pero tampoco los guardaba
+#    si un ensamblador en línea los pisa o la función llama a __builtin_unwind_init: quien llamaba se los encontraba cambiados.
+cambia("gcc/config/rs6000/rs6000-logue.cc","IN_RANGE (reg, CR2_REGNO, CR4_REGNO)",[(
+"  return !call_used_or_fixed_reg_p (reg) && df_regs_ever_live_p (reg);\n}\n\n/* Return the first fixed-point",
+"""  /* The caller still owns cr2-cr4 on Darwin when -ffixed-* keeps us from
+     allocating them.  */
+  return ((!call_used_or_fixed_reg_p (reg)
+	   || (DEFAULT_ABI == ABI_DARWIN
+	       && IN_RANGE (reg, CR2_REGNO, CR4_REGNO)))
+	  && df_regs_ever_live_p (reg));
+}
+
+/* Return the first fixed-point""",1)])

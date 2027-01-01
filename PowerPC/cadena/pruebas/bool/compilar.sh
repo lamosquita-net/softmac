@@ -2,7 +2,7 @@
 # «bool» de 1 byte: programa que mezcla GCC y clang, y comprobación de que el enlace falla si una pieza va con 4. Deja el programa en $1.
 set -uo pipefail
 P=$(cd "$(dirname "$0")" && pwd); S=${1:?carpeta de salida}; export G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}; C=$G5/cadena; T=$C/bin/powerpc-apple-darwin9; O=$G5/obra/bool; mkdir -p "$S" "$O"; mal=0
-g() { "$T-g++" -mmacosx-version-min=10.5 -O2 -std=c++20 "$@"; }; k() { "$P/../../ppc-clang++" -O2 -std=c++20 "$@"; }
+g() { "$T-g++" -mmacosx-version-min=10.5 -ffixed-cr2 -ffixed-cr3 -ffixed-cr4 -O2 -std=c++20 "$@"; }; k() { "$P/../../ppc-clang++" -O2 -std=c++20 "$@"; }
 printf '_main\n' > "$O/exporta.txt"; FIN=(-nodefaultrpaths -static-libstdc++ -static-libgcc "-Wl,-exported_symbols_list,$O/exporta.txt" -Wl,-dead_strip -framework ApplicationServices)
 for c in g k; do "$c" -c "$P/main.cc" -o "$O/main-$c.o"; done
 g -DLADO_MIO=de_gcc -c "$P/lado.cc" -o "$O/g.o"; k -DLADO_MIO=de_clang -c "$P/lado.cc" -o "$O/k.o"

@@ -1,0 +1,31 @@
+En Darwin de 32 bits, clang no usa cr2, cr3 ni cr4: Application Enhancer (Leopard) pisa cr2 sin guardarlo en los programas con ventanas.
+Si un ensamblador en línea los pisa, se siguen guardando. Se quita con -mllvm -ppc-darwin-reserve-nonvolatile-cr=false.
+
+--- a/llvm/lib/Target/PowerPC/PPCRegisterInfo.cpp
++++ b/llvm/lib/Target/PowerPC/PPCRegisterInfo.cpp
+@@ -57,6 +57,10 @@
+ static cl::opt<bool>
+ AlwaysBasePointer("ppc-always-use-base-pointer", cl::Hidden, cl::init(false),
+          cl::desc("Force the use of a base pointer in every function"));
++
++static cl::opt<bool> DarwinReserveNonVolatileCR(
++    "ppc-darwin-reserve-nonvolatile-cr", cl::Hidden, cl::init(true),
++    cl::desc("Never use cr2, cr3 or cr4 on 32-bit Darwin"));
+ 
+ static cl::opt<bool>
+ EnableGPRToVecSpills("ppc-enable-gpr-to-vsr-spills", cl::Hidden, cl::init(false),
+@@ -402,6 +406,14 @@
+     if (Subtarget.isSVR4ABI())
+       markSuperRegs(Reserved, PPC::R13); // Small Data Area pointer register.
+   }
++
++  // Code injected into GUI programs on Leopard (Application Enhancer) clobbers
++  // cr2 without saving it, so never keep anything in the non-volatile fields.
++  if (DarwinReserveNonVolatileCR && !TM.isPPC64() &&
++      TM.getTargetTriple().isOSDarwin())
++    for (MCRegister CR : {PPC::CR2, PPC::CR3, PPC::CR4})
++      for (MCPhysReg Reg : subregs_inclusive(CR))
++        markSuperRegs(Reserved, Reg);
+ 
+   // On PPC64, r13 is the thread pointer. Never allocate this register.
+   if (TM.isPPC64())
