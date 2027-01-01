@@ -316,6 +316,18 @@ Las superadas o cumplidas están en [`DIRECTIVAS-archivo.md`](DIRECTIVAS-archivo
   4. Lo del G5 se queda en el G5.
   5. Antes de crear algo grande (compilación, imagen de disco, emulador), `df -h`: el disco local debe tener libre más
      del 10 %. Lo regenerable se excluye de Time Machine.
+  6. **Limpiar durante el proceso, sin perder nada** (Titín, 01-01-2027, «esta norma es muy importante»). Vale también
+     para la Ubuntu. Los discos rápidos (el de la 7,1 y el de trabajo de la Ubuntu, de unos 290 GB) son para el trabajo
+     inmediato. Con lo demás:
+     - **Lo que no funciona o se ha descartado, se borra** (lista nominal y el sí de Titín a esa lista).
+     - **Lo que se necesita o se pueda necesitar para otra versión, se guarda** donde sobra sitio: desde la 7,1, en
+       `/Volumes/trabajoffline/softmac/`, que no se sube a Google Drive; en la Ubuntu, en su disco USB (2,8 TB libres).
+       Se copia, se comprueba con SHA-256 y solo entonces se pide quitar el original. Ante la duda, se guarda.
+     - Lo que lleve claves no va a Google Drive ni sale de su equipo sin cifrar.
+     - **Se limpia antes de lanzar una compilación larga**, no cuando se para: se calcula lo que va a ocupar, enlace
+       final incluido, y se hace sitio primero.
+     - **Una compilación a medias no se borra ni se empieza de cero** si se puede reanudar. Si falta sitio, se mueve otra
+       cosa. Rehacerla cuesta horas, luz y tokens, y necesita el sí expreso de Titín.
 
 <a id="d-una-compilacion"></a>
 - **Una compilación a la vez en la 7,1** (HUMANO, 20-10): las de FlyWeb tienen prioridad. Tareas largas con `nohup` y
