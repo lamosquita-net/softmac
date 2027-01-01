@@ -274,7 +274,11 @@ El envoltorio ya no la descarta: si algún día llega, GCC 15.3 la admite.
 
 ## Bloques 4 y 5: dibujo, sonido y ventanas
 
-En [PANTALLA.md](PANTALLA.md): qué se ha decidido, qué queda fuera y qué hay que probar. Crashpad va fuera.
+En [PANTALLA.md](PANTALLA.md): qué se ha decidido, qué queda fuera y qué hay que probar.
+
+**Pendiente, para decidir antes de la primera versión que se publique: Crashpad.** Va fuera de `content_shell` por ahora (COORDINACIÓN, 1-1-2027): es lo más corto y evita un proceso más. Sin él no hay
+informes de fallos. Tal como está no puede arrancar su proceso auxiliar: `util/mach/child_port_handshake.cc` espera un puerto con `kevent` y `EVFILT_MACHPORT`, que 10.5 rechaza siempre, y su `PCHECK`
+aborta el programa. La alternativa es pasarlo a `kevent64` y llamar a `flyweb_kevent64_forget` antes de cerrar.
 
 **`fileport` con procesos hijos, antes de abrir webs de fuera:**
 
