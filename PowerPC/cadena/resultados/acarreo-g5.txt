@@ -1,0 +1,15 @@
+Fri Jan  1 00:22:14 CET 2027
+Darwin Power-Mac-G5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+dee661001254020056db3255f4eb05e5 arreglado
+39ba843c3095ac86fd22a67f0f2b11fd rodeo
+6bd0662193d133446cbef9f32a7cc485 O0
+== arreglado
+RESULTADO: BIEN (600 funciones, 0 distintas)
+salida=0
+== rodeo
+RESULTADO: BIEN (600 funciones, 0 distintas)
+salida=0
+== O0
+RESULTADO: BIEN (600 funciones, 0 distintas)
+salida=0
+Fri Jan  1 00:22:14 CET 2027
