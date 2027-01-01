@@ -49,7 +49,7 @@ Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/`
 | C++ junto al del sistema (`prueba-cxx`) | Sí (`g5b3f-1`) | 0 | |
 | BoringSSL `ssl` (`g5b3h-2`) | 339 de 339 | 0 | |
 | BoringSSL `crypto` (`g5b3h-2`) | 1.316 de 1.316 | 0. En la primera vuelta, 4, abajo | 36 solo de Intel |
-| `base_unittests` (`g5b3i-3`, segunda vuelta) | El resto | 17, y 17 caídas de hilos UI. En la primera, 62 y 75 | 86, detrás de una caída (antes 443) |
+| `base_unittests` (`g5b3j-3`, tercera vuelta) | El resto | 7, una que agota el plazo y ninguna caída. En la primera, 62 y 75 | 8, detrás de la que agota el plazo |
 | `mojo_unittests` (`g5b3g-4`, primera vuelta) | 0 | 135 caídas, todas por lo mismo: ipcz exige atómicos de 64 bits sin cerrojo | 1.186 |
 | `net_unittests` (`g5b3i-5`) | | No arranca: la compilación llevaba fecha de 2023 | Todo |
 
@@ -91,6 +91,11 @@ Fallos que se quedan, por no tener 10.5 el dato o ser de la compilación: `UnixD
 `MacTerminateOnHeapCorruption` (Chromium no la admite en 32 bits; ver «Protecciones que faltan»).
 `ImmediateCrash.ExpectedOpcodeSequence` fallaba porque el compilador fundía las paradas en una, y el informe de un fallo señalaba otra línea: ahora `immediate_crash.h` usa `trap` en
 ensamblador. Visto en el código generado; por repetir en el G5. Para `shrink_to_fit` se ha pedido el arreglo a la cadena.
+
+**Tercera vuelta (cadena sin `cr2`–`cr4`): pasan las 17 de hilos UI**, y también Base64, `ImmediateCrash`, `StackContainer` y `BackupUtil`. Cinco fallos son los que se quedan. Nuevos:
+- `BuildTime.DateLooksValid`: pide las 5:00 UTC y la fecha nueva ponía las 0:00. Corregido en `fecha.py`, por repetir.
+- `All/MessagePumpTest.TimerSlackWithLongDelays/1`: se quedó parada 180 s; en las dos vueltas anteriores tardaba 2. **Sin localizar.**
+- `TaskEnvironmentTest.AdvanceClockSchedulesRipeDelayedTasks`: carrera de la propia prueba, que mira el resultado mientras otro hilo ya puede haberlo cambiado. Por confirmar repitiéndola.
 
 ## Pruebas que se saltan a propósito
 
