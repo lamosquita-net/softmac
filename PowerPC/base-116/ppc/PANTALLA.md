@@ -68,8 +68,8 @@ El código de la 116 no trae los ficheros de prueba de `media` ni de `web_tests`
 |---|---|---|
 | `flyweb_safe_browsing_unittests` | **185 de 185** (`g5b5-8`) | En `g5b5-6b`, 15 no llegaron a probar nada: el programa, que es nuestro, no arrancaba Mojo |
 | `ui_base_unittests` | **869 de 869** (`g5b5-9`) | En `g5b5-6b`, 8 fallaban, 4 caían y 19 no corrieron por esas caídas |
-| `gfx_unittests` | 5243 de 5295 (`g5b5-6b`) | 48 fallan, 4 caen |
-| `skia_unittests` | 49 de 56 (`g5b5-6b`) | 7 fallan |
+| `gfx_unittests` | 5262 de 5295 (`g5b5-13`) | 33 fallan, 19 de ellas por letras que 10.5 no trae. Ninguna cae |
+| `skia_unittests` | 53 de 56 (`g5b5-13`) | 3 fallan |
 | `blink_common_unittests` | 2236 de 2277 (`g5b5-6b`) | 41 fallan |
 | `blink_platform_unittests` | 6691 de 6851 (`g5b5-6b`) | 77 fallan, 83 caen. Muchas, por datos que faltaban en el lote |
 | `media_unittests` | 6473 de 6554 (`g5b5-6b`) | 65 fallan, 16 caen |
@@ -97,7 +97,7 @@ Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada p
 | Los WAV sonaban a ruido al leerlos con `WavAudioHandler` | Muestras de Intel leídas tal cual | `wav_audio_handler.cc` |
 | Color dominante de un icono equivocado | `color_analysis.cc` da por hecho Intel | `color_analysis.cc` |
 
-`g5b5-11-shell` (`content_shell`): `extensa` **42 de 42**, con los emojis, el chino y los rellenos opacos confirmados en el G5. `basica`, 20 de 21: **un WebP con calidad 1 volvía con otro color** (200,100,50 pasaba a 197,91,39). Skia escribía el tipo de curva del perfil ICC como 32 bits en vez de 16, y en el G5 quedaba en 0. Lo tapaba el fallo de lectura de `skcms`. Arreglado en `SkICC.cpp`; **falta pasar `g5b5-12-shell`**.
+`g5b5-11-shell` (`content_shell`): `extensa` **42 de 42**, con los emojis, el chino y los rellenos opacos confirmados en el G5. `basica`, 20 de 21: **un WebP con calidad 1 volvía con otro color** (200,100,50 pasaba a 197,91,39). Skia escribía el tipo de curva del perfil ICC como 32 bits en vez de 16, y en el G5 quedaba en 0. Lo tapaba el fallo de lectura de `skcms`. Arreglado en `SkICC.cpp` y confirmado en `g5b5-14-shell`: `basica` **21 de 21** y `extensa` **42 de 42**.
 
 `g5b5-10-repetir` repite las 537 pruebas que fallaron, cayeron o quedaron arrastradas: **352 pasan, 180 fallan y 5 caen**. Las caídas bajan de 103 a 5, y las de sonido desaparecen. Sacó dos fallos más de Skia, los dos por leer un píxel dentro de un número más ancho o con los bytes en otro orden:
 
@@ -106,7 +106,12 @@ Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada p
 | Borrar una imagen con un color liso la dejaba transparente | `SkPixmap::erase` |
 | Los trozos de un solo píxel de una imagen de nueve partes salían con otro color (visto al leer el código, sin prueba) | `SkBaseDevice::drawImageLattice` |
 
-Arreglados; **faltan por pasar** `g5b5-13-color` (`gfx` y `skia` enteros) y `g5b5-14-shell`, que sustituye al 12.
+`g5b5-13-color` confirma el primero. Y deja otros dos, ya arreglados, que **faltan por pasar** en `g5b5-15-icc` y `g5b5-16-shell`:
+
+| Qué pasaba | Dónde |
+|---|---|
+| Un perfil ICC con la curva en tabla daba colores absurdos | `eval_curve` de `skcms.cc` invertía siempre los bytes |
+| AppKit leía al revés los colores de las imágenes que le pasamos (parece que 10.5 no mira el orden de bytes al leer un color) | `skia_utils_mac.mm` se las da en R, G, B, A |
 
 **Lo que no es del navegador:**
 
