@@ -49,7 +49,7 @@ Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/`
 | C++ junto al del sistema (`prueba-cxx`) | Sí (`g5b3f-1`) | 0 | |
 | BoringSSL `ssl` (`g5b3h-2`) | 339 de 339 | 0 | |
 | BoringSSL `crypto` (`g5b3h-2`) | 1.316 de 1.316 | 0. En la primera vuelta, 4, abajo | 36 solo de Intel |
-| `base_unittests` (`g5b3g-3`, primera vuelta) | El resto | 62, y 75 caídas. Abajo; por repetir | 443, detrás de una caída |
+| `base_unittests` (`g5b3i-3`, segunda vuelta) | El resto | 17, y 17 caídas de hilos UI. En la primera, 62 y 75 | 86, detrás de una caída (antes 443) |
 | `mojo_unittests` (`g5b3g-4`, primera vuelta) | 0 | 135 caídas, todas por lo mismo: ipcz exige atómicos de 64 bits sin cerrojo | 1.186 |
 | `net_unittests` | | | Todo |
 
@@ -62,7 +62,7 @@ Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/`
 
 Después se repasó por texto el resto de `crypto` y `ssl` (`memcpy`, punteros convertidos y uniones): no apareció ninguno más.
 
-**Primera vuelta de `base_unittests`.** Todo lo de esta tabla está corregido en el código y por repetir en el G5, salvo donde se dice.
+**Primera vuelta de `base_unittests`.** La segunda confirma los arreglos de esta tabla, salvo donde se dice.
 
 | Fallo | Causa | Arreglo |
 |---|---|---|
@@ -71,7 +71,7 @@ Después se repasó por texto el resto de `crypto` y `ssl` (`memcpy`, punteros c
 | `MachPortRendezvousServer`, `FieldTrialList` | 10.5 solo deja recoger los nombres de arranque que declaró `launchd` | `servers/bootstrap.h` registra los demás; vale también para Mojo y Crashpad |
 | `ThreadTest.StartWithOptions_StackSize` | Sin un *pool*, Foundation escribe un aviso por objeto y desborda la pila mínima | *Pool* al preparar el hilo |
 | `Pickle`, `TraceEventArgument`, `TraceArguments` | Un `bool` escrito como entero, o un puntero escrito como número de 64 bits, se leía por el extremo equivocado | `pickle.cc`, `trace_arguments.h` |
-| `Base64`, `Base64Url` | La tabla de big-endian existía, pero nadie la elegía | `modp_b64_data.h` |
+| `Base64`, `Base64Url` | La tabla de big-endian existía, pero nadie la elegía. En la segunda vuelta seguía mal: en big-endian los tres bytes buenos de la palabra son el 1, el 2 y el 3 | `modp_b64_data.h` y `modp_b64.cc`. Por repetir |
 | `SysStrings`, `RTLTest`: **todo el texto entre Chromium y Cocoa** | Pedía UTF-16 y UTF-32 en little-endian | `sys_string_conversions_mac.mm` |
 | `ValuesUtil.UnguessableToken` | Escribía el orden del procesador | `values_util.cc` |
 | `LogOnShutdown*`, `Logging`: VLOG siempre encendido | Nuestro `os/log.h` metía `syslog.h`, cuyo `LOG_INFO` vale 6 y no 0 | `os/log.h` ya no lo incluye |
@@ -79,7 +79,7 @@ Después se repasó por texto el resto de `crypto` y `ssl` (`memcpy`, punteros c
 | `CallWithEHFrame` | Las excepciones de Objective-C de 32 bits no usan marcos | Se recogen y se termina, como en Intel |
 | `EnterpriseUtilMac` | 10.5 no tiene perfiles de gestión | Responde que no hay |
 | `ScopedSendingEvent`, `IsOSEllipsis`, `SharedMemoryMapping`, `DoubleToString`, `BucketRanges` | La prueba suponía otra versión del sistema o little-endian | Corregida la prueba |
-| `BackupUtil` | **Sin localizar** | Ahora escribe el código de error |
+| `BackupUtil` | `CSBackupSetItemExcluded` da -54, permiso denegado. **Sin localizar** | Pedida una consulta a codeG5 |
 | `SetProcessBackgrounded` | Los lotes corren con `nice`, y el núcleo no cambia el papel de un proceso rebajado. Sin `nice` pasa | No es un fallo |
 
 **Mojo.** Un PowerPC de 32 bits no tiene atómicos de 64, y el cerrojo que los imita no vale entre dos procesos. Solo dos datos de ipcz en memoria compartida los usaban
@@ -88,8 +88,9 @@ otros en la memoria que comparte la GPU.**
 
 Fallos que se quedan, por no tener 10.5 el dato o ser de la compilación: `UnixDomainSocket.RecvPid*` (no da el proceso del otro extremo),
 `GetSystemMemoryInfo` (no cuenta la memoria respaldada por fichero), `StackContainer.CustomAllocator` (libstdc++ sin excepciones no encoge vectores),
-`MacTerminateOnHeapCorruption` (Chromium no la admite en 32 bits; ver «Protecciones que faltan») y `ImmediateCrash.ExpectedOpcodeSequence`
-(dos caídas distintas se funden en una: solo afecta a los informes, y se cambiará en la próxima compilación completa).
+`MacTerminateOnHeapCorruption` (Chromium no la admite en 32 bits; ver «Protecciones que faltan»).
+`ImmediateCrash.ExpectedOpcodeSequence` fallaba porque el compilador fundía las paradas en una, y el informe de un fallo señalaba otra línea: ahora `immediate_crash.h` usa `trap` en
+ensamblador. Visto en el código generado; por repetir en el G5. Para `shrink_to_fit` se ha pedido el arreglo a la cadena.
 
 ## Pruebas que se saltan a propósito
 
