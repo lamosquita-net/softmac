@@ -8,7 +8,7 @@ funcionen: lo que ha pasado en el G5 está en «Resultados en el G5». `content_
 | Fichero | Para qué |
 |---|---|
 | `aplicar.py <src>` | Cambia 18 ficheros del árbol (17 de compilación y cabeceras, y `icu_util.cc`) y añade `v8/tools/run_ppc.py`. Se puede repetir |
-| `parches/` y `parches.py` | Los cambios de código, un parche por tema. `parches.py pon <src>` los aplica; `saca` los rehace desde un árbol cambiado y comprueba que coinciden |
+| `parches/` y `parches.py` | Los cambios de código, un parche por tema. `parches.py pon <src>` los aplica; `saca <original> <src>` los rehace desde un árbol cambiado y comprueba que coinciden. Da error si hay un fichero cambiado, nuevo o borrado que no esté en ningún parche ni en `aplicar.py`. El original es el árbol con la unión de la 136 y sin los cambios de PowerPC (`arbol136`) |
 | `leopard/` | Lo que a Leopard le falta: cabeceras, `libleopard.a` y sus dos pruebas (`pruebas.sh`). Al cambiar la capa, `reenlaza.sh`: ninja no se entera |
 | `args.gn` y `gn.sh <src> <out>` | Construyen la capa de Leopard y preparan la carpeta de salida |
 | `compilar.sh <src> <out> <registro> <objetivos>` | Compila con `nice 19` y `-j 24`. No arranca si hay otra compilación o menos de 300 GiB libres; para si baja de ahí o si la salida pasa de 40 GB |
@@ -239,6 +239,9 @@ Application Enhancer (APE, de Unsanity) es una utilidad de Leopard que mete mód
   Como caduca a las diez semanas, hay que volver a pasar `gn.sh` antes de cada versión.
 - **Un diálogo modal parado desde un temporizador o una tarea no se cerraba** hasta que llegaba otro evento (codeG5, con gdb en `ScopedPumpMessagesAttemptWithModalDialog`, también sin el efecto de APE).
   La capa manda un evento vacío después de `stopModalWithCode:`, para las pruebas y para FlyWeb. Pasa en el G5 (`g5b3j-6`).
+- **Un arreglo puede quedarse fuera de los parches.** Pasó con `third_party/modp_b64` (Base64 en big-endian): estaba en el árbol compilado y probado, pero no en el repositorio. Lo vio
+  COORDINACIÓN. Desde entonces `saca` recorre el árbol entero. Comprobado el 1-1-2027: `aplicar.py` y `pon` sobre ficheros limpios dejan los 150 iguales a los compilados.
+- **`SecPolicyCreateSSL` con un nombre de servidor devuelve NULL.** Guardaba un puntero a un nombre de la pila, y no consta que 10.5 lo copie. Chromium llama siempre sin nombre.
 - **`FILTRO` y `OPCIONES` de `lote.sh` van sin comillas dentro:** `todo.sh` las tomaría tal cual y no correría ninguna prueba.
 
 ## Ganchos de Brave y arreglos por procesador
@@ -285,6 +288,14 @@ las páginas internas probablemente espera el bajo. Entre C++ y C++ no afecta.
 
 **Al compilar Skia y WebRTC ya se vio** (vuelta 16, parada a medias): `SkRasterPipeline_opts.h` pide `musttail`, imposible aquí; faltan nombres de CoreText posteriores a 10.5;
 `libpng` busca `fp.h` del Mac clásico; `pffft` toma la ruta de AltiVec sin activarla; WebRTC pide `pthread_spis.h`, y Crashpad llama a `mig` con una arquitectura que no conoce.
+
+**Crashpad no puede arrancar su proceso auxiliar tal como está.** `util/mach/child_port_handshake.cc` espera un puerto con `kevent` y `EVFILT_MACHPORT`, que 10.5 rechaza siempre, y su `PCHECK`
+aborta el programa. Hay que pasarlo a `kevent64` y llamar a `flyweb_kevent64_forget` antes de cerrar, o dejar Crashpad fuera.
+
+**`fileport` con procesos hijos, antes de abrir webs de fuera:**
+
+- Quien envía manda el descriptor al socket cuya ruta elige quien recibe. Un proceso hijo comprometido podría hacer que el navegador escribiera en otro socket Unix.
+- El hijo tiene que poder crear sockets en la carpeta temporal con la zona protegida puesta.
 
 **Lo peligroso es lo que no para:** código que lee números tal cual de memoria. Mojo, IPC y la caché de red hablan solo con el mismo equipo. Faltan los `.pak`, IndexedDB, `serialized_script_value.cc`
 y el C++ de Blink que lee *typed arrays* (WebGL, audio, canvas), que en el G5 van en little-endian.

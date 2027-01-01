@@ -107,18 +107,15 @@ SecPolicyRef SecPolicyCreateBasicX509(void) { return norma(&CSSMOID_APPLE_X509_B
 SecPolicyRef SecPolicyCreateSSL(Boolean server, CFStringRef hostname) {
   SecPolicyRef p = norma(&CSSMOID_APPLE_TP_SSL);
   if (!p) return NULL;
-  char nombre[1024];
+  // Las opciones llevan un puntero al nombre, y no consta que SecPolicySetValue de 10.5 lo copie: con nombre, no hay norma. Chromium
+  // no lo usa (en net/ llama siempre sin nombre y lo comprueba él).
+  if (hostname) {
+    CFRelease(p);
+    return NULL;
+  }
   CSSM_APPLE_TP_SSL_OPTIONS o;
   memset(&o, 0, sizeof o);
   o.Version = CSSM_APPLE_TP_SSL_OPTS_VERSION;
-  if (hostname) {
-    if (!CFStringGetCString(hostname, nombre, sizeof nombre, kCFStringEncodingUTF8)) {
-      CFRelease(p);
-      return NULL;
-    }
-    o.ServerName = nombre;
-    o.ServerNameLen = strlen(nombre);
-  }
   if (!server) o.Flags |= CSSM_APPLE_TP_SSL_CLIENT;
   CSSM_DATA d = {sizeof o, (uint8 *)&o};
   if (SecPolicySetValue(p, &d)) {
