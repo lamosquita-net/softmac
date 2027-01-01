@@ -32,6 +32,7 @@ abre() { # abre <nombre> <segundos> <url> [opciones]
   fi
   sleep 4; mkdir -p "$A/fallos-$n"
   find ~/Library/Logs/CrashReporter -name 'Content Shell*' -newer "$A/$n.marca" -exec cp {} "$A/fallos-$n/" \; 2>/dev/null
+  grep -hE 'FATAL|Received signal|uncaught exception|dyld:|terminating' "$A/$n.txt" | cut -c1-300 | sort -u | head -8 | tee -a "$A/resumen.txt"
   di "   $(grep -ho 'FIN [0-9]* mal' "$A/$n.txt" | head -1); MAL: $(grep -c 'MAL ' "$A/$n.txt"); informes de fallo: $(ls "$A/fallos-$n" | wc -l)"
   tar czf "$R/resultados.tgz" -C "$R" salida
 }

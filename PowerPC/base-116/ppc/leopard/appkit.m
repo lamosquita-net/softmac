@@ -11,7 +11,7 @@ static CFTypeRef suelta(CFTypeRef x) { return x ? ((CFTypeRef (*)(CFTypeRef, SEL
 - (CGColorRef)CGColor {
   NSColor* c = [self colorUsingColorSpace:[NSColorSpace genericRGBColorSpace]];
   CGFloat v[4] = {0, 0, 0, 1};
-  if (c) [c getRed:&v[0] green:&v[1] blue:&v[2] alpha:&v[3]];
+  if (c) [c getComponents:v];  // getRed:… lanza una excepción según el espacio de color
   CGColorSpaceRef s = CGColorSpaceCreateWithName(kCGColorSpaceGenericRGB);
   CGColorRef r = CGColorCreate(s, v);
   CGColorSpaceRelease(s);

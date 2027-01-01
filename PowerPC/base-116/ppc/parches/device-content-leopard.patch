@@ -547,6 +547,31 @@
      }
      if (is_chromeos_lacros) {
        sources += [
+--- a/content/browser/theme_helper_mac.mm
++++ b/content/browser/theme_helper_mac.mm
+@@ -79,11 +79,22 @@
+     // Use nextafter() to avoid rounding colors in a way that could be off-by-
+     // one. See https://bugs.webkit.org/show_bug.cgi?id=6129.
+     static const double kScaleFactor = nextafter(256.0, 0.0);
++#if defined(FLYWEB_LEOPARD)
++    // In 10.5 -redComponent and the like throw for any color space other than
++    // calibrated and device RGB.
++    CGFloat rgba[4] = {0, 0, 0, 1};
++    [color_in_color_space getComponents:rgba];
++    return SkColorSetARGB(static_cast<int>(kScaleFactor * rgba[3]),
++                          static_cast<int>(kScaleFactor * rgba[0]),
++                          static_cast<int>(kScaleFactor * rgba[1]),
++                          static_cast<int>(kScaleFactor * rgba[2]));
++#else
+     return SkColorSetARGB(
+         static_cast<int>(kScaleFactor * [color_in_color_space alphaComponent]),
+         static_cast<int>(kScaleFactor * [color_in_color_space redComponent]),
+         static_cast<int>(kScaleFactor * [color_in_color_space greenComponent]),
+         static_cast<int>(kScaleFactor * [color_in_color_space blueComponent]));
++#endif
+   }
+ 
+   // This conversion above can fail if the NSColor in question is an
 --- a/content/browser/file_system_access/file_system_access_file_handle_impl.cc
 +++ b/content/browser/file_system_access/file_system_access_file_handle_impl.cc
 @@ -46,7 +46,9 @@

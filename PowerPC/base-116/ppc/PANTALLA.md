@@ -20,6 +20,7 @@
 | WebUSB, WebHID y Web Serial | Fuera: 10.5 no da un identificador a cada aparato (`IORegistryEntryGetRegistryEntryID`, 10.6). La función de la capa falla siempre | No ven ningún aparato. Por lo mismo no se cuenta con las llaves de seguridad USB |
 | Aviso de falta de memoria | 10.5 no lo da. El nivel se queda siempre en «normal» | FlyWeb no suelta memoria cuando al Mac le falta. Medirlo en el G5 antes de publicar |
 | Memoria de cada proceso | Se da la residente (`TASK_BASIC_INFO`), que cuenta también la compartida | Sale algo mayor que la real |
+| Configuración de DNS | 10.5 no da `dns_configuration_copy` ni su aviso de cambios. Al arrancar salen dos líneas: «DNS config watch failed to start» y «Failed to read DnsConfig» | Se usa la resolución de nombres del sistema. El DNS seguro (DoH) está por mirar antes de abrir webs de fuera |
 | AppKit | `NS_BUILD_32_LIKE_64`, y los nombres de 10.12 en `leopard/appkit.h` y `appkit.m` | Abajo |
 | Zona protegida | 10.5 solo da `sandbox_init`, con otro lenguaje de perfiles. Lo que falta está en `leopard/zona.c` y **falla siempre** | Un proceso hijo no arranca con la zona puesta. Las páginas locales van con `--no-sandbox`. **Escribir los perfiles para 10.5 es obligatorio antes de abrir webs de fuera** |
 
@@ -61,6 +62,8 @@ Código que leía números tal cual de memoria. Todo esto compila, pero **hay qu
 - **Un cambio a mano en un fichero de `aplicar.py` se quedaba fuera de los parches.** `saca` ahora lo rehace y compara. Cazó uno: Crashpad en `content/shell/BUILD.gn`.
 - **`-rpath @executable_path/`:** el envoltorio tomaba todo lo que empieza por `@` como fichero de argumentos.
 - **Comprobar sin compilar:** con `-fsyntax-only` hay que dejar también `-c`, o `redirect_cc` no pone los cambios de Brave.
+- **Los colores de AppKit se leen con `getComponents:`.** En 10.5, `redComponent` y `getRed:…` lanzan una excepción si el espacio de color no es RGB calibrado o de dispositivo. Tiró el primer arranque en el G5.
+- **`CHECK()` acaba en `SIGTRAP` en PowerPC.** El volcado de pila de Chromium no lo recogía; ahora sí, con el desplazamiento dentro de cada biblioteca.
 - **Un método que 10.5 no tiene solo da un aviso al compilar**, y falla al ejecutarse. Se buscaron con `-Wobjc-method-access` en los 311 ficheros de Cocoa de `content_shell`: había 42. Hay que repetirlo
   con los de Brave en el bloque 6.
 - **Los nombres de comportamiento de ventana posteriores a 10.5 valen cero** en la capa: así ni se le pasan a AppKit ni se dan por puestos.

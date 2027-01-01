@@ -1405,6 +1405,21 @@
    }
  
    [NSGraphicsContext restoreGraphicsState];
+@@ -178,7 +184,14 @@
+          color.colorSpace == NSColorSpace.deviceRGBColorSpace);
+   CGFloat red, green, blue, alpha;
+   color = [color colorUsingColorSpace:NSColorSpace.deviceRGBColorSpace];
++#if defined(FLYWEB_LEOPARD)
++  // -getRed:... may throw in 10.5, depending on the color space.
++  CGFloat rgba[4] = {0, 0, 0, 1};
++  [color getComponents:rgba];
++  red = rgba[0], green = rgba[1], blue = rgba[2], alpha = rgba[3];
++#else
+   [color getRed:&red green:&green blue:&blue alpha:&alpha];
++#endif
+   return SkColor4f{red, green, blue, alpha}.toSkColor();
+ }
+ 
 --- a/skia/ext/test_fonts_mac.mm
 +++ b/skia/ext/test_fonts_mac.mm
 @@ -5,6 +5,9 @@
