@@ -155,7 +155,7 @@ Aparte, `PythonUtils.Python3RunTime` agota el plazo porque pide `vpython3`; en I
 
 ## `content_shell` en el G5
 
-Seis lotes el 1-1-2027 (el `g5b5-6b` es de pruebas de unidades y va aparte), pasados por codeG5 con `pruebas-shell/todo.sh`. Dos páginas locales: `basica.html` (21 comprobaciones) y `extensa.html` (40). Siempre con `--no-sandbox --disable-gpu`
+Nueve lotes el 1-1-2027 (los de pruebas de unidades van aparte, en `PANTALLA.md`), pasados por codeG5 con `pruebas-shell/todo.sh`. Dos páginas locales: `basica.html` (21 comprobaciones) y `extensa.html` (40, y 42 desde el lote 11). Siempre con `--no-sandbox --disable-gpu`
 y sin resolver nombres.
 
 | Lote | `basica` | `extensa` | Qué falló | Causa | Arreglo | Cómo quedó |
@@ -171,6 +171,9 @@ y sin resolver nombres.
 | | | | «Página: tamaños, avisos y eventos» | La prueba miraba un elemento antes de ponerlo en la página | Corregida la prueba; en Chrome, 0 mal | Pasa en el lote 7 |
 | `g5b5-5` | 21 de 21 | 39 de 40 | Solo la anterior: llevaba la prueba vieja | | | Pasa en el lote 7 |
 | `g5b5-7` | **21 de 21** | **40 de 40** | Nada | | Una sola copia de ARC, abajo | Sin caídas ni avisos de clase repetida |
+| `g5b5-11` | 20 de 21 | 42 de 42 | Un WebP con calidad 1 volvía con otro color | Skia escribía mal la curva del perfil ICC | `SkICC.cpp` | Pasa desde el lote 14 |
+| `g5b5-14` | 21 de 21 | 42 de 42 | Nada | | | |
+| `g5b5-16` | **21 de 21** | **42 de 42** | Nada | | Perfiles ICC con curva en tabla e imágenes para AppKit | **Es el binario del código final** |
 
 **Lo que pasa en el lote 7:**
 - `basica`: JavaScript, números, *typed arrays*, canvas, PNG, JPEG, GIF, BMP, SVG y WebP, texto, *workers*, WebAssembly, SHA-256, IndexedDB y animación (37,3 por segundo).

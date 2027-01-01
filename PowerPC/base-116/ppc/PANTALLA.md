@@ -68,11 +68,13 @@ El código de la 116 no trae los ficheros de prueba de `media` ni de `web_tests`
 |---|---|---|
 | `flyweb_safe_browsing_unittests` | **185 de 185** (`g5b5-8`) | En `g5b5-6b`, 15 no llegaron a probar nada: el programa, que es nuestro, no arrancaba Mojo |
 | `ui_base_unittests` | **869 de 869** (`g5b5-9`) | En `g5b5-6b`, 8 fallaban, 4 caían y 19 no corrieron por esas caídas |
-| `gfx_unittests` | 5262 de 5295 (`g5b5-13`) | 33 fallan, 19 de ellas por letras que 10.5 no trae. Ninguna cae |
-| `skia_unittests` | 53 de 56 (`g5b5-13`) | 3 fallan |
-| `blink_common_unittests` | 2236 de 2277 (`g5b5-6b`) | 41 fallan |
-| `blink_platform_unittests` | 6691 de 6851 (`g5b5-6b`) | 77 fallan, 83 caen. Muchas, por datos que faltaban en el lote |
-| `media_unittests` | 6473 de 6554 (`g5b5-6b`) | 65 fallan, 16 caen |
+| `gfx_unittests` | 5267 de 5295 (`g5b5-13` más `g5b5-15`) | 28 fallan, 19 de ellas por letras que 10.5 no trae. Ninguna cae |
+| `skia_unittests` | 55 de 56 (`g5b5-13` más `g5b5-15`) | Falla `NSImageRepToSkBitmap`: 10.5 no deja dibujar en una imagen creada desde otra. Deducido |
+| `blink_common_unittests` | 2236 de 2277 (`g5b5-6b`, `g5b5-10`) | 41 fallan: `PageState`, `Identifiable*` y `ClientHints*`, explicadas abajo |
+| `blink_platform_unittests` | 6802 de 6851 (`g5b5-6b` más `g5b5-10`) | 46 fallan, 3 caen |
+| `media_unittests` | 6508 de 6554 (`g5b5-6b` más `g5b5-10`) | 46 fallan |
+
+Donde dice «más», el segundo lote repite solo lo que fallaba, y la cuenta supone que lo demás sigue pasando. `g5b5-17-completo` lo pasa todo con el código final; **falta su resultado**.
 
 Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada prueba en su proceso, para que una caída no se lleve a las demás.
 
@@ -80,13 +82,13 @@ Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada p
 
 | Prueba | Causa | ¿Afecta a FlyWeb? | Arreglo |
 |---|---|---|---|
-| `OSExchangeDataTest` (2) y `ClipboardMacTest.PDFImage`, se caen | 10.5 pide declarar el tipo antes de escribir en el portapapeles, y Chromium no lo hace. Deducido de lo que tienen en común: falta la pila | **Sí: al arrastrar texto** | `appkit.m` lo declara |
+| `OSExchangeDataTest` (2) y `ClipboardMacTest.PDFImage`, se caen | 10.5 pide declarar el tipo antes de escribir en el portapapeles, y Chromium no lo hace. La pila cae en `-[NSPasteboard setData:forType:]` | **Sí: al arrastrar texto** | `appkit.m` lo declara |
 | `ClipboardMacTest.ReadImage*` (4) | `writeObjects:` de la capa rechazaba las imágenes | **Sí: «Copiar imagen» no copiaba nada** | `NSImage` da su TIFF, en `appkit.m` |
 | `InteractionSequenceSubsequenceTest.FirstSucceedsSecondFails/kAll`, se cae | `unique_ptr`, abajo | Solo en los avisos que enseñan la interfaz | `interaction_sequence.cc` |
-| `BubbleCloserTest` (3) | La ventana sigue en el *autorelease pool* al acabar la prueba. Por confirmar con el lote 9 | No, que se sepa | En la prueba |
+| `BubbleCloserTest` (3) | La ventana sigue en el *autorelease pool* al acabar la prueba. Pasa en el lote 9 | No, que se sepa | En la prueba |
 | `AnimationTest.PlayLinearAnimation` | La prueba leía los píxeles como números del procesador | No | En la prueba |
 
-**Fallos del navegador que sacó el `g5b5-6b`.** Arreglados en el código; **falta confirmarlos en el G5**:
+**Fallos del navegador que sacó el `g5b5-6b`.** Los tres primeros y los perfiles de color, **confirmados en el G5**; los otros dos, por sus pruebas en los lotes 10 y 13:
 
 | Qué pasaba en FlyWeb | Causa | Arreglo |
 |---|---|---|
@@ -106,7 +108,7 @@ Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada p
 | Borrar una imagen con un color liso la dejaba transparente | `SkPixmap::erase` |
 | Los trozos de un solo píxel de una imagen de nueve partes salían con otro color (visto al leer el código, sin prueba) | `SkBaseDevice::drawImageLattice` |
 
-`g5b5-13-color` confirma el primero. Y deja otros dos, ya arreglados, que **faltan por pasar** en `g5b5-15-icc` y `g5b5-16-shell`:
+`g5b5-13-color` confirma el primero. Y dejó otros dos, arreglados y confirmados en `g5b5-15-icc`:
 
 | Qué pasaba | Dónde |
 |---|---|
