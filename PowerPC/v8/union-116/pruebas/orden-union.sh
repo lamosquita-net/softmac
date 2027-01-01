@@ -1,7 +1,7 @@
 #!/bin/bash
-# d8 con la V8 de FlyWeb y la cadena definitiva: d8-970 (G5), d8-g4 (sin V8_PPC_970), d8-antes (el de la V8 de Node, PR 1438).
-# D="970 g4" elige cuáles en rapido y listas.
-# bash orden.sh [rapido|tiempos|listas|largo|memoria|test262|comp]...   Sin nada: rapido y tiempos. No pregunta nada. Reanudable: lo acabado no se repite.
+# d8 con la V8 de FlyWeb y la cadena definitiva: d8-970 (G5), d8-g4 (sin V8_PPC_970), d8-antes (con el que se compara).
+# D="970 g4" elige cuáles en rapido y listas. d8-vigila y d8-control, para control: control-vigila.sh.
+# bash orden.sh [rapido|control|tiempos|posicion|listas|largo|memoria|test262|comp]...   Sin nada: rapido y tiempos. No pregunta nada. Reanudable: lo acabado no se repite.
 cd "$(dirname "$0")" || exit 1; ulimit -c 0; mkdir -p salida; D=${D:-970 g4}
 plazo() { # plazo segundos orden...: la corta si se pasa
   local s=$1; shift; "$@" & local p=$!; ( sleep $s; kill -9 $p 2>/dev/null ) > /dev/null 2>&1 & local g=$!
@@ -20,10 +20,17 @@ rapido() {
     done; done 2>&1 | tee salida/perfilador.tmp; mv salida/perfilador.tmp salida/perfilador-$d.txt; }; done
   [ -x orden-debil-antes ] && paso orden-debil && { for i in 1 2 3; do for v in antes oficial flyweb; do echo "--- $v ($i)"; plazo 600 ./orden-debil-$v 10; echo "estado $?"; done; done 2>&1 | tee salida/orden-debil.tmp; mv salida/orden-debil.tmp salida/orden-debil.txt; }
 }
+control() { # d8-control tiene que pararse con VigilaCR, y d8-vigila no
+  paso control && { for d in control vigila; do plazo 300 ./d8-$d --allow-natives-syntax control-vigila.js > salida/control-$d.log 2>&1; echo "$d: estado $? $(grep -aE 'VigilaCR|^ok$' salida/control-$d.log | head -1)"
+    done 2>&1 | tee salida/control.tmp; mv salida/control.tmp salida/control.txt; }
+}
 tiempos() {
   paso tiempos && { for i in 1 2 3; do for d in antes 970 g4; do [ -x d8-$d ] || continue; for p in medir medir-typed-arrays conversion motor-extra; do
       o=; [ $p = conversion ] && o=--no-use-osr
       ./d8-$d --allow-natives-syntax $o $p.js > salida/$p-$d-$i.log 2>&1; done; done; done; date > salida/tiempos.txt; }
+}
+posicion() { # lo que tarda en escribirse un float según dónde caiga la pila
+  for d in antes 970 g4; do [ -x d8-$d ] && paso posicion-$d && { ./d8-$d --allow-natives-syntax medir-posicion.js > salida/posicion.tmp 2>&1; mv salida/posicion.tmp salida/posicion-$d.txt; }; done
 }
 largo() { # sin el arreglo de join, d8-antes recorre 4.000 millones de huecos antes de fallar
   paso largo && { for d in 970 antes; do t=$(date +%s); plazo 7200 ./d8-$d join-separadores.js -- largo > salida/largo-$d.log 2>&1

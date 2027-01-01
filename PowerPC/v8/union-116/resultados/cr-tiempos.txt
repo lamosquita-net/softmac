@@ -1,0 +1,37 @@
+medir               enteros, 50 M vueltas, ms                    antes 1303/307/1293 | 970 3204/307/311 | g4 322/308/2387
+medir               coma flotante, 20 M, ms                      antes 129/129/130 | 970 128/131/139 | g4 142/186/129
+medir               fib(30), ms                                  antes 75/73/74 | 970 99/74/76 | g4 74/78/74
+medir               objetos y texto, ms                          antes 258/255/249 | 970 252/272/250 | g4 259/260/251
+medir               wasm, 20 M vueltas, ms                       antes 49/54/60 | 970 49/49/55 | g4 49/49/49
+medir-typed-arrays  leer Uint8Array                              antes 4.04/4.04/4.23 | 970 4.02/4.91/4.04 | g4 4.03/4.03/4.04
+medir-typed-arrays  escribir Uint8Array                          antes 3.76/3.76/4.44 | 970 3.76/4.14/3.77 | g4 3.75/3.76/3.78
+medir-typed-arrays  leer Int16Array                              antes 4.04/4.03/4.99 | 970 4.04/4.05/4.65 | g4 4.04/4.08/4.05
+medir-typed-arrays  escribir Int16Array                          antes 4.26/4.26/4.48 | 970 4.28/4.27/4.25 | g4 4.25/4.31/4.28
+medir-typed-arrays  leer Uint16Array                             antes 4.04/4.05/4.06 | 970 4.04/4.06/4.1 | g4 4.03/4.07/4.05
+medir-typed-arrays  escribir Uint16Array                         antes 4.26/4.29/4.86 | 970 4.27/4.27/4.27 | g4 4.25/4.27/4.27
+medir-typed-arrays  leer Int32Array                              antes 4.04/4.06/5.04 | 970 4.05/4.03/4.09 | g4 4.03/4.05/4.06
+medir-typed-arrays  escribir Int32Array                          antes 4.26/4.94/11.21 | 970 4.28/4.36/4.29 | g4 4.26/4.28/4.27
+medir-typed-arrays  leer Uint32Array                             antes 7.54/7.88/9.13 | 970 7.57/7.59/7.54 | g4 7.54/7.54/7.56
+medir-typed-arrays  escribir Uint32Array                         antes 4.29/4.86/4.21 | 970 4.29/4.28/4.29 | g4 5.41/4.26/4.7
+medir-typed-arrays  leer Float32Array                            antes 4.64/5.11/5.76 | 970 4.56/4.64/4.62 | g4 8.47/8.47/8.45
+medir-typed-arrays  escribir Float32Array                        antes 10.03/12.79/10.16 | 970 27.55/27.73/27.87 | g4 28.41/28.38/28.29
+medir-typed-arrays  leer Float64Array                            antes 13/12.82/25.36 | 970 16/14.61/13.37 | g4 13.72/13.36/13.25
+medir-typed-arrays  escribir Float64Array                        antes 13.75/12.39/17.23 | 970 32.59/32.81/12.7 | g4 26.49/26.52/27.44
+medir-typed-arrays  leer Array de double                         antes 5.37/5.48/3.68 | 970 5.4/5.35/5.43 | g4 3.17/5.39/6.67
+medir-typed-arrays  escribir Array de double                     antes 6.98/8.72/8.09 | 970 7.55/7.5/7.49 | g4 18.88/19.41/19.1
+medir-typed-arrays  DataView getFloat64 LE                       antes 40.37/44.62/49.34 | 970 40/39.91/40.33 | g4 42.46/42.29/42.27
+medir-typed-arrays  DataView getFloat64 BE                       antes 13.35/15.03/13.33 | 970 13.41/13.77/13.44 | g4 20.26/20.42/22.12
+conversion          enteros pequeños, a=(a+3)|0, sin salirse     antes 89/126/86 | 970 89/85/85 | g4 85/86/85
+conversion          solo double, a=a+b                           antes 83/119/83 | 970 83/83/87 | g4 85/85/85
+conversion          double a entero, cabe en 32 bits             antes 197/205/199 | 970 188/191/196 | g4 150/149/149
+conversion          double a entero, NO cabe en 32 bits          antes 201/276/187 | 970 198/201/200 | g4 665/664/664
+conversion          entero a double                              antes 130/129/134 | 970 129/132/129 | g4 397/400/403
+conversion          bucle «enteros» avisado de números grandes   antes 1283/1277/1280 | 970 1317/1277/1277 | g4 2435/2416/2397
+conversion          bucle «enteros» sin avisar                   antes 295/296/296 | 970 295/296/296 | g4 295/296/296
+motor-extra         criba de primos 2 M                          antes 277/205/182 | 970 175/181/174 | g4 176/174/174
+motor-extra         matrices 120x120 double                      antes 96/76/69 | 970 69/69/69 | g4 81/74/94
+motor-extra         ordenar 200 k                                antes 557/464/442 | 970 454/442/470 | g4 452/449/541
+motor-extra         clases y Map                                 antes 401/111/115 | 970 116/114/119 | g4 239/118/292
+motor-extra         regexp y texto                               antes 152/109/75 | 970 79/78/81 | g4 112/78/137
+motor-extra         JSON ida y vuelta                            antes 246/193/234 | 970 238/243/249 | g4 191/235/454
+motor-extra         BigInt 2^20000                               antes 83/88/85 | 970 90/84/99 | g4 88/91/108

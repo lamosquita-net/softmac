@@ -1,0 +1,45 @@
+Cadenas CFSTR con acentos en el G5 (Leopard), 01-01-2027. Lo ejecutó codeG5; transcrito de su mensaje.
+
+== normal, recorta y junto (ld con el arreglo): las tres imprimen lo mismo, salida 0
+bien a 0: «uno», leída «uno»
+bien a 1: «Configuración», leída «Configuración»
+bien a 2: «Contraseña», leída «Contraseña»
+bien a 3: «Añadir», leída «Añadir»
+bien a 4: «Añadir página», leída «Añadir página»
+bien a 5: «中文», leída «中文»
+bien a 6: «Señal», leída «Señal»
+bien a 7: «Señas», leída «Señas»
+bien a 8: «€», leída «€»
+bien a 9: «cinco», leída «cinco»
+bien a 10: «común», leída «común»
+bien a 11: «Ir a la página siguiente…», leída «Ir a la página siguiente…»
+bien b 0: «común», leída «común»
+bien b 1: «otra ñ», leída «otra ñ»
+bien b 2: «Búsqueda», leída «Búsqueda»
+bien b 3: «uno», leída «uno»
+bien b 4: «Señales», leída «Señales»
+bien b 5: «Últimas pestañas cerradas», leída «Últimas pestañas cerradas»
+bien b 6: «中文», leída «中文»
+BIEN: 0 cadenas mal
+
+== antes (control, ld sin el arreglo): salida 1
+bien a 0: «uno», leída «uno»
+bien a 1: «Configuración», leída «Configuración»
+MAL  a 2: «Contraseña», leída «Configuración»
+MAL  a 3: «Añadir», leída «Configuración»
+MAL  a 4: «Añadir página», leída «Configuración»
+MAL  a 5: «中文», leída «Configuración»
+MAL  a 6: «Señal», leída «Configuración»
+MAL  a 7: «Señas», leída «Configuración»
+MAL  a 8: «€», leída «Configuración»
+bien a 9: «cinco», leída «cinco»
+MAL  a 10: «común», leída «Configuración»
+MAL  a 11: «Ir a la página siguiente…», leída «Configuración»
+bien b 0: «común», leída «común»
+MAL  b 1: «otra ñ», leída «común»
+MAL  b 2: «Búsqueda», leída «común»
+bien b 3: «uno», leída «uno»
+MAL  b 4: «Señales», leída «común»
+MAL  b 5: «Últimas pestañas cerradas», leída «común»
+MAL  b 6: «中文», leída «común»
+MAL: 14 cadenas mal
