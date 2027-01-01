@@ -604,6 +604,39 @@
                  }
                  dst = SkTAddOffset<uint8_t>(dst, dstRB);
                  src64 = SkTAddOffset<const uint64_t>(src64, srcRB);
+--- a/third_party/skia/src/core/SkDevice.cpp
++++ b/third_party/skia/src/core/SkDevice.cpp
+@@ -7,6 +7,8 @@
+ 
+ #include "src/core/SkDevice.h"
+ 
++#include "src/base/SkEndian.h"
++
+ #include "include/core/SkColorFilter.h"
+ #include "include/core/SkColorSpace.h"
+ #include "include/core/SkDrawable.h"
+@@ -164,11 +166,19 @@
+     SkColor c;
+     bool isFixedColor = false;
+     const SkImageInfo info = SkImageInfo::Make(1, 1, kBGRA_8888_SkColorType, kUnpremul_SkAlphaType);
++
++    // The pixel is read as the bytes B, G, R, A, which is a little-endian SkColor.
++    auto read_color = [&] {
++        if (!image->readPixels(nullptr, info, &c, 4, srcR.fLeft, srcR.fTop)) {
++            return false;
++        }
++        c = SkEndian_SwapLE32(c);
++        return true;
++    };
+ 
+     while (iter.next(&srcR, &dstR, &isFixedColor, &c)) {
+         // TODO: support this fast-path for GPU images
+-        if (isFixedColor || (srcR.width() <= 1.0f && srcR.height() <= 1.0f &&
+-                             image->readPixels(nullptr, info, &c, 4, srcR.fLeft, srcR.fTop))) {
++        if (isFixedColor || (srcR.width() <= 1.0f && srcR.height() <= 1.0f && read_color())) {
+               // Fast draw with drawRect, if this is a patch containing a single color
+               // or if this is a patch containing a single pixel.
+               if (0 != c || !paint.isSrcOver()) {
 --- a/third_party/skia/src/core/SkMipmap.cpp
 +++ b/third_party/skia/src/core/SkMipmap.cpp
 @@ -17,6 +17,7 @@
@@ -829,6 +862,17 @@
  
              float r = ((value)&0xffff) * (1 / 65535.0f),
                    g = ((value >> 16) & 0xffff) * (1 / 65535.0f),
+@@ -734,6 +756,10 @@
+ 
+         unsigned shift = SkColorTypeShiftPerPixel(this->colorType());
+         SkASSERT(shift < std::size(procs));
++#if defined(SK_CPU_BENDIAN)
++        // The pixel was stored at the start of dstPixel[0], which is its high end here.
++        dstPixel[0] >>= 64 - (8 << shift);
++#endif
+         auto proc = procs[shift];
+ 
+         for (int y = clip.fTop; y < clip.fBottom; ++y) {
 --- a/third_party/skia/src/core/SkRasterPipelineBlitter.cpp
 +++ b/third_party/skia/src/core/SkRasterPipelineBlitter.cpp
 @@ -293,6 +293,10 @@
@@ -842,6 +886,23 @@
  
          switch (blitter->fDst.shiftPerPixel()) {
              case 0: blitter->fMemset2D = [](SkPixmap* dst, int x,int y, int w,int h, uint64_t c) {
+--- a/third_party/skia/src/encode/SkICC.cpp
++++ b/third_party/skia/src/encode/SkICC.cpp
+@@ -393,10 +393,12 @@
+         SkASSERT(skcms_TransferFunction_isSRGBish(&fn));
+         if (fn.a == 1.f && fn.b == 0.f && fn.c == 0.f && fn.d == 0.f && fn.e == 0.f &&
+             fn.f == 0.f) {
+-            s.write32(SkEndian_SwapBE16(kExponential_ParaCurveType));
++            s.write16(SkEndian_SwapBE16(kExponential_ParaCurveType));  // Function type
++            s.write16(0);                                              // Reserved
+             s.write32(SkEndian_SwapBE32(float_round_to_fixed(fn.g)));
+         } else {
+-            s.write32(SkEndian_SwapBE16(kGABCDEF_ParaCurveType));
++            s.write16(SkEndian_SwapBE16(kGABCDEF_ParaCurveType));  // Function type
++            s.write16(0);                                          // Reserved
+             s.write32(SkEndian_SwapBE32(float_round_to_fixed(fn.g)));
+             s.write32(SkEndian_SwapBE32(float_round_to_fixed(fn.a)));
+             s.write32(SkEndian_SwapBE32(float_round_to_fixed(fn.b)));
 --- a/third_party/skia/src/gpu/graphite/DrawPass.cpp
 +++ b/third_party/skia/src/gpu/graphite/DrawPass.cpp
 @@ -455,8 +455,10 @@

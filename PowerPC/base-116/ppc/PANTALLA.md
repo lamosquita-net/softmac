@@ -67,12 +67,12 @@ El código de la 116 no trae los ficheros de prueba de `media` ni de `web_tests`
 | Programa | En el G5 | Detalle |
 |---|---|---|
 | `flyweb_safe_browsing_unittests` | **185 de 185** (`g5b5-8`) | En `g5b5-6b`, 15 no llegaron a probar nada: el programa, que es nuestro, no arrancaba Mojo |
-| `ui_base_unittests` | 838 de 869 (`g5b5-6b`) | `DataPack` y `ResourceBundle`, bien. 8 fallan, 4 caen y 19 no corrieron por esas caídas. Arreglado en `g5b5-9`, **que falta pasar** |
-| `gfx_unittests` | 5220 de 5295 (`g5b5-6b`) | 48 fallan, 4 caen, 23 arrastradas |
+| `ui_base_unittests` | **869 de 869** (`g5b5-9`) | En `g5b5-6b`, 8 fallaban, 4 caían y 19 no corrieron por esas caídas |
+| `gfx_unittests` | 5243 de 5295 (`g5b5-6b`) | 48 fallan, 4 caen |
 | `skia_unittests` | 49 de 56 (`g5b5-6b`) | 7 fallan |
 | `blink_common_unittests` | 2236 de 2277 (`g5b5-6b`) | 41 fallan |
-| `blink_platform_unittests` | 6560 de 6851 (`g5b5-6b`) | 67 fallan, 34 caen, 190 arrastradas |
-| `media_unittests` | 6431 de 6554 (`g5b5-6b`) | 65 fallan, 10 caen, 48 arrastradas |
+| `blink_platform_unittests` | 6691 de 6851 (`g5b5-6b`) | 77 fallan, 83 caen. Muchas, por datos que faltaban en el lote |
+| `media_unittests` | 6473 de 6554 (`g5b5-6b`) | 65 fallan, 16 caen |
 
 Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada prueba en su proceso, para que una caída no se lleve a las demás.
 
@@ -97,7 +97,16 @@ Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada p
 | Los WAV sonaban a ruido al leerlos con `WavAudioHandler` | Muestras de Intel leídas tal cual | `wav_audio_handler.cc` |
 | Color dominante de un icono equivocado | `color_analysis.cc` da por hecho Intel | `color_analysis.cc` |
 
-Se comprueba con `g5b5-10-repetir` (las 537 pruebas que fallaron, cayeron o quedaron arrastradas) y `g5b5-11-shell` (`content_shell`, con dos comprobaciones nuevas en la página extensa). **Faltan por pasar.**
+`g5b5-11-shell` (`content_shell`): `extensa` **42 de 42**, con los emojis, el chino y los rellenos opacos confirmados en el G5. `basica`, 20 de 21: **un WebP con calidad 1 volvía con otro color** (200,100,50 pasaba a 197,91,39). Skia escribía el tipo de curva del perfil ICC como 32 bits en vez de 16, y en el G5 quedaba en 0. Lo tapaba el fallo de lectura de `skcms`. Arreglado en `SkICC.cpp`; **falta pasar `g5b5-12-shell`**.
+
+`g5b5-10-repetir` repite las 537 pruebas que fallaron, cayeron o quedaron arrastradas: **352 pasan, 180 fallan y 5 caen**. Las caídas bajan de 103 a 5, y las de sonido desaparecen. Sacó dos fallos más de Skia, los dos por leer un píxel dentro de un número más ancho o con los bytes en otro orden:
+
+| Qué pasaba | Dónde |
+|---|---|
+| Borrar una imagen con un color liso la dejaba transparente | `SkPixmap::erase` |
+| Los trozos de un solo píxel de una imagen de nueve partes salían con otro color (visto al leer el código, sin prueba) | `SkBaseDevice::drawImageLattice` |
+
+Arreglados; **faltan por pasar** `g5b5-13-color` (`gfx` y `skia` enteros) y `g5b5-14-shell`, que sustituye al 12.
 
 **Lo que no es del navegador:**
 
