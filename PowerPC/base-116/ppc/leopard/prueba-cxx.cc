@@ -1,6 +1,9 @@
 // C++ nuevo en un proceso que también carga el libstdc++ de 10.5 (por AppKit) y una biblioteca nuestra con su propia copia.
 // Si las copias se mezclan, se cae al arrancar o al escribir.
 #include <CoreFoundation/CoreFoundation.h>
+#include <mach/mach.h>
+#include <servers/bootstrap.h>
+#include <unistd.h>
 #include <iomanip>
 #include <iostream>
 #include <locale>
@@ -28,6 +31,16 @@ int main() {
   try { std::string("a").at(5); } catch (const std::out_of_range& e) { cazada = *e.what() != 0; }
   SI(cazada);
   std::cout << "C++: bien" << std::endl;
+
+  // Un nombre que launchd no conoce se registra, se encuentra y desaparece con el puerto.
+  std::string nombre = "org.flyweb.prueba." + std::to_string(getpid());
+  mach_port_t arranque, p = 0, w = 0, yo = mach_task_self();
+  SI(!task_get_bootstrap_port(yo, &arranque));
+  SI(!bootstrap_check_in(arranque, nombre.c_str(), &p) && p);
+  SI(!bootstrap_look_up(arranque, nombre.c_str(), &w) && w == p);
+  SI(!mach_port_deallocate(yo, w) && !mach_port_mod_refs(yo, p, MACH_PORT_RIGHT_RECEIVE, -1));
+  SI(bootstrap_look_up(arranque, nombre.c_str(), &w));
+  std::cout << "arranque: bien" << std::endl;
 
   base::test::TestTraceProcessorImpl t;  // vive en la biblioteca: cadenas, vectores y variantes van y vuelven
   auto r = t.ExecuteQuery("select 'una cadena bastante larga, que no cabe dentro' as a, 6 * 7 as b, 0.5 as c");

@@ -21,6 +21,16 @@
 }
 @end
 
+// Lo usa base/mac/call_with_eh_frame.cc: una excepción de Objective-C no sale de aquí hacia el bucle de Cocoa.
+void FlyWebCallNoExceptions(void (^b)(void)) {
+  @try {
+    b();
+  } @catch (NSException* e) {
+    fprintf(stderr, "Excepcion sin recoger: %s: %s\n", [[e name] UTF8String], [[e reason] UTF8String]);
+    abort();
+  }
+}
+
 @implementation NSThread (FlyWebLeopard)
 - (double)threadPriority { return self == [NSThread currentThread] ? [NSThread threadPriority] : 0.5; }
 @end

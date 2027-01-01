@@ -18,7 +18,8 @@ MARCOS = G5 + "/sdk/MacOSX10.5.sdk/System/Library/Frameworks/"
 # /usr/bin/python3 es un puente de Xcode que mete su SDK en el entorno, y GCC le hace caso.
 for v in ("SDKROOT", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "MACOSX_DEPLOYMENT_TARGET"): os.environ.pop(v, None)
 cxx = os.path.basename(sys.argv[0]).endswith("++")
-args = sys.argv[1:]
+# -MMD calla las cabeceras de sistema, y la capa de Leopard entra como tal: sin -MD, ninja no recompila al cambiarla.
+args = ["-MD" if x == "-MMD" else x for x in sys.argv[1:]]
 
 CON_VALOR = {"-Xclang", "-mllvm", "-arch", "-isysroot", "-target", "-B"}   # se quitan con su valor
 def limpia(args, quita, con_valor=CON_VALOR):

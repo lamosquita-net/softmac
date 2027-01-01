@@ -10,7 +10,26 @@
  
  #include <string>
  #include <vector>
-@@ -194,6 +196,7 @@
+@@ -49,6 +51,10 @@
+ }
+ 
+ MacDeviceManagementStateOld IsDeviceRegisteredWithManagementOld() {
++#if defined(FLYWEB_LEOPARD)
++  // Configuration profiles and MDM start in 10.7.
++  return MacDeviceManagementStateOld::kNoEnrollment;
++#else
+   static MacDeviceManagementStateOld state = [] {
+     @autoreleasepool {
+       std::vector<std::string> profiler_argv{"/usr/sbin/system_profiler",
+@@ -110,6 +116,7 @@
+   }();
+ 
+   return state;
++#endif
+ }
+ 
+ MacDeviceManagementStateNew IsDeviceRegisteredWithManagementNew() {
+@@ -194,6 +201,7 @@
    static DeviceUserDomainJoinState state = [] {
      DeviceUserDomainJoinState state{false, false};
  
@@ -18,7 +37,7 @@
      @autoreleasepool {
        ODSession* session = [ODSession defaultSession];
        if (session == nil) {
-@@ -293,6 +296,7 @@
+@@ -293,6 +301,7 @@
          }
        }
      }
@@ -66,6 +85,25 @@
  }
  
  std::string NativeLibraryLoadError::ToString() const {
+--- a/base/pickle.cc
++++ b/base/pickle.cc
+@@ -79,7 +79,16 @@
+ }
+ 
+ bool PickleIterator::ReadBool(bool* result) {
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  // WriteBool() stores an int, whose first byte is the most significant one.
++  int value;
++  if (!ReadInt(&value))
++    return false;
++  *result = value != 0;
++  return true;
++#else
+   return ReadBuiltinType(result);
++#endif
+ }
+ 
+ bool PickleIterator::ReadInt(int* result) {
 --- a/base/values_unittest.cc
 +++ b/base/values_unittest.cc
 @@ -51,7 +51,8 @@
@@ -105,6 +143,25 @@
  // Tests whether the version of macOS supports the MAP_JIT flag and if the
  // current process is signed with the hardened runtime and the allow-jit
  // entitlement, returning whether MAP_JIT should be used to allocate regions
+--- a/base/allocator/partition_allocator/partition_freelist_entry.h
++++ b/base/allocator/partition_allocator/partition_freelist_entry.h
+@@ -58,7 +58,15 @@
+     encoded_ = encoded;
+   }
+ 
+-  PA_ALWAYS_INLINE constexpr explicit operator bool() const { return encoded_; }
++  PA_ALWAYS_INLINE constexpr explicit operator bool() const {
++#if defined(ARCH_CPU_BIG_ENDIAN)
++    // nullptr is encoded as ~0 here, and discarded memory reads as 0. Both end
++    // the freelist.
++    return encoded_ && encoded_ != Transform(0);
++#else
++    return encoded_;
++#endif
++  }
+ 
+   // Transform() works the same in both directions, so can be used for
+   // encoding and decoding.
 --- a/base/allocator/partition_allocator/shim/allocator_interception_mac_unittest.mm
 +++ b/base/allocator/partition_allocator/shim/allocator_interception_mac_unittest.mm
 @@ -49,7 +49,7 @@
@@ -118,7 +175,7 @@
    ChromeMallocZone* default_malloc_zone =
 --- a/base/apple/backup_util.mm
 +++ b/base/apple/backup_util.mm
-@@ -18,7 +18,23 @@
+@@ -18,7 +18,25 @@
  
  namespace base::apple {
  
@@ -132,9 +189,11 @@
 +
 +namespace {
 +bool SetBackupState(const FilePath& file_path, bool excluded) {
-+  return CSBackupSetItemExcluded(
-+             (__bridge CFURLRef)mac::FilePathToNSURL(file_path), excluded,
-+             /*excludeByPath=*/false) == noErr;
++  OSStatus status = CSBackupSetItemExcluded(
++      (__bridge CFURLRef)mac::FilePathToNSURL(file_path), excluded,
++      /*excludeByPath=*/false);
++  LOG_IF(WARNING, status != noErr) << "CSBackupSetItemExcluded: " << status;
++  return status == noErr;
 +}
 +}  // namespace
 +#else
@@ -142,7 +201,7 @@
    base::ScopedBlockingCall scoped_blocking_call(FROM_HERE,
                                                  base::BlockingType::MAY_BLOCK);
  
-@@ -56,6 +72,7 @@
+@@ -56,6 +74,7 @@
  }
  
  }  // namespace
@@ -194,6 +253,36 @@
  #endif
  
  #if defined(NDEBUG) && !BUILDFLAG(IS_APPLE) && !BUILDFLAG(IS_ANDROID)
+--- a/base/debug/stack_trace.cc
++++ b/base/debug/stack_trace.cc
+@@ -78,8 +78,15 @@
+ 
+ uintptr_t GetStackFramePC(uintptr_t fp) {
+   const uintptr_t* fp_addr = reinterpret_cast<const uintptr_t*>(fp);
++#if defined(ARCH_CPU_PPC_FAMILY) && BUILDFLAG(IS_APPLE)
++  // A function saves its return address in the third word of its caller's
++  // frame. The outermost frame has no caller.
++  const uintptr_t caller = fp_addr[0];
++  return caller > fp ? reinterpret_cast<const uintptr_t*>(caller)[2] : 0;
++#else
+   MSAN_UNPOISON(&fp_addr[1], sizeof(uintptr_t));
+   return StripPointerAuthenticationBits(fp_addr[1]);
++#endif
+ }
+ 
+ bool IsStackFrameValid(uintptr_t fp, uintptr_t prev_fp, uintptr_t stack_end) {
+@@ -96,6 +103,11 @@
+   if (stack_end) {
+     // Both fp[0] and fp[1] must be within the stack.
+     if (fp > stack_end - 2 * sizeof(uintptr_t)) return false;
++
++#if defined(ARCH_CPU_PPC_FAMILY) && BUILDFLAG(IS_APPLE)
++    // GetStackFramePC() reads the caller's frame.
++    if (GetNextStackFrame(fp) > stack_end - 3 * sizeof(uintptr_t)) return false;
++#endif
+ 
+     // Additional check to filter out false positives.
+     if (GetStackFramePC(fp) < 32768) return false;
 --- a/base/files/file_path_watcher_fsevents.cc
 +++ b/base/files/file_path_watcher_fsevents.cc
 @@ -235,7 +235,15 @@
@@ -212,6 +301,66 @@
  
    if (!FSEventStreamStart(fsevent_stream_)) {
      task_runner()->PostTask(FROM_HERE,
+--- a/base/json/values_util.cc
++++ b/base/json/values_util.cc
+@@ -6,6 +6,7 @@
+ 
+ #include "base/files/file_path.h"
+ #include "base/strings/string_number_conversions.h"
++#include "base/sys_byteorder.h"
+ #include "base/time/time.h"
+ #include "base/unguessable_token.h"
+ #include "third_party/abseil-cpp/absl/types/optional.h"
+@@ -20,7 +21,7 @@
+ 
+ // Helper to serialize/deserialize an UnguessableToken.
+ //
+-// It assumes a little-endian CPU, which is arguably a bug.
++// The fields are little-endian on every CPU.
+ union UnguessableTokenRepresentation {
+   struct Field {
+     uint64_t high;
+@@ -97,8 +98,8 @@
+ 
+ Value UnguessableTokenToValue(UnguessableToken token) {
+   UnguessableTokenRepresentation repr;
+-  repr.field.high = token.GetHighForSerialization();
+-  repr.field.low = token.GetLowForSerialization();
++  repr.field.high = ByteSwapToLE64(token.GetHighForSerialization());
++  repr.field.low = ByteSwapToLE64(token.GetLowForSerialization());
+   return Value(HexEncode(repr.buffer, sizeof(repr.buffer)));
+ }
+ 
+@@ -113,7 +114,8 @@
+   if (!HexStringToSpan(value.GetString(), repr.buffer))
+     return absl::nullopt;
+   absl::optional<base::UnguessableToken> token =
+-      UnguessableToken::Deserialize(repr.field.high, repr.field.low);
++      UnguessableToken::Deserialize(
++          ByteSwapToLE64(repr.field.high), ByteSwapToLE64(repr.field.low));
+   if (!token.has_value()) {
+     return absl::nullopt;
+   }
+--- a/base/mac/call_with_eh_frame.cc
++++ b/base/mac/call_with_eh_frame.cc
+@@ -44,8 +44,17 @@
+ }
+ #else  // !defined(__x86_64__) && !defined(__aarch64__)
+ // No implementation exists, so just call the block directly.
++#if defined(FLYWEB_LEOPARD)
++// 32-bit Objective-C exceptions are setjmp() based, so there is no frame to
++// stop the search at. leopard/leopard-objc.m catches them and terminates.
++extern "C" void FlyWebCallNoExceptions(void (^block)(void));
+ void CallWithEHFrame(void (^block)(void)) {
++  FlyWebCallNoExceptions(block);
++}
++#else
++void CallWithEHFrame(void (^block)(void)) {
+   block();
+ }
++#endif
+ #endif  // defined(__x86_64__) || defined(__aarch64__)
+ }  // namespace base::mac
 --- a/base/mac/foundation_util.h
 +++ b/base/mac/foundation_util.h
 @@ -116,7 +116,9 @@
@@ -354,6 +503,35 @@
  #else
  #error Time for another chip transition?
  #endif  // ARCH_CPU_*
+--- a/base/mac/mac_util_unittest.mm
++++ b/base/mac/mac_util_unittest.mm
+@@ -168,12 +168,26 @@
+ 
+       TEST_FOR_PAST_10_OS(14);
+       TEST_FOR_SAME_10_OS(15);
++      TEST_FOR_FUTURE_OS(11);
++      TEST_FOR_FUTURE_OS(12);
++      TEST_FOR_FUTURE_OS(13);
++      TEST_FOR_FUTURE_OS(14);
++
++      EXPECT_FALSE(IsOSLaterThan14_DontCallThis());
++#if defined(FLYWEB_LEOPARD)
++    } else if (minor == 5) {
++      EXPECT_FALSE(IsOS10_13());
++      EXPECT_TRUE(IsAtMostOS10_13());
++
++      TEST_FOR_FUTURE_10_OS(14);
++      TEST_FOR_FUTURE_10_OS(15);
+       TEST_FOR_FUTURE_OS(11);
+       TEST_FOR_FUTURE_OS(12);
+       TEST_FOR_FUTURE_OS(13);
+       TEST_FOR_FUTURE_OS(14);
+ 
+       EXPECT_FALSE(IsOSLaterThan14_DontCallThis());
++#endif
+     } else {
+       // macOS 10.15 was the end of the line.
+       FAIL() << "Unexpected 10.x macOS.";
 --- a/base/mac/mach_port_rendezvous.cc
 +++ b/base/mac/mach_port_rendezvous.cc
 @@ -142,7 +142,7 @@
@@ -365,6 +543,59 @@
        mac::ScopedMachReceiveRight::Receiver(server_port_).get());
    BOOTSTRAP_CHECK(kr == KERN_SUCCESS, kr)
        << "bootstrap_check_in " << bootstrap_name;
+--- a/base/mac/scoped_sending_event_unittest.mm
++++ b/base/mac/scoped_sending_event_unittest.mm
+@@ -44,6 +44,11 @@
+     __lsan::ScopedDisabler disable;
+ #endif
+     app_ = [[ScopedSendingEventTestCrApp alloc] init];
++#if defined(FLYWEB_LEOPARD)
++    // In 10.5, init stores the instance in NSApp without retaining it, and the
++    // strong store below releases that value.
++    CFRetain((__bridge CFTypeRef)app_);
++#endif
+     NSApp = app_;
+   }
+   ~ScopedSendingEventTest() override { NSApp = nil; }
+--- a/base/memory/shared_memory_mapping_unittest.cc
++++ b/base/memory/shared_memory_mapping_unittest.cc
+@@ -14,6 +14,7 @@
+ #include "base/ranges/algorithm.h"
+ #include "build/build_config.h"
+ #include "testing/gmock/include/gmock/gmock.h"
++#include "base/sys_byteorder.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ namespace base {
+@@ -72,8 +73,8 @@
+ 
+   for (size_t i = 0; i < write_span.size(); ++i)
+     write_span[i] = i + 1;
+-  EXPECT_EQ(0x04030201u, read_span[0]);
+-  EXPECT_EQ(0x08070605u, read_span[1]);
++  EXPECT_EQ(ByteSwapToLE32(0x04030201u), read_span[0]);
++  EXPECT_EQ(ByteSwapToLE32(0x08070605u), read_span[1]);
+ }
+ 
+ TEST_F(SharedMemoryMappingTest, SpanWithExplicitElementCount) {
+@@ -98,13 +99,13 @@
+ 
+   for (size_t i = 0; i < write_span.size(); ++i)
+     write_span[i] = i + 1;
+-  EXPECT_EQ(0x04030201u, read_span[0]);
+-  EXPECT_EQ(0x08070605u, read_span[1]);
+-  EXPECT_EQ(0x04030201u, read_span_2[0]);
++  EXPECT_EQ(ByteSwapToLE32(0x04030201u), read_span[0]);
++  EXPECT_EQ(ByteSwapToLE32(0x08070605u), read_span[1]);
++  EXPECT_EQ(ByteSwapToLE32(0x04030201u), read_span_2[0]);
+ 
+   ranges::fill(write_span_2, 0);
+   EXPECT_EQ(0u, read_span[0]);
+-  EXPECT_EQ(0x08070605u, read_span[1]);
++  EXPECT_EQ(ByteSwapToLE32(0x08070605u), read_span[1]);
+   EXPECT_EQ(0u, read_span_2[0]);
+ }
+ 
 --- a/base/message_loop/message_pump_kqueue.cc
 +++ b/base/message_loop/message_pump_kqueue.cc
 @@ -148,7 +148,11 @@
@@ -380,6 +611,38 @@
  
  void MessagePumpKqueue::InitializeFeatures() {
    g_use_simplified_version.store(
+--- a/base/metrics/bucket_ranges_unittest.cc
++++ b/base/metrics/bucket_ranges_unittest.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <stdint.h>
+ 
++#include "build/build_config.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ namespace base {
+@@ -64,13 +65,21 @@
+   ranges.set_range(2, 2);
+ 
+   ranges.ResetChecksum();
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  EXPECT_EQ(2767231596u, ranges.checksum());
++#else
+   EXPECT_EQ(289217253u, ranges.checksum());
++#endif
+ 
+   ranges.set_range(2, 3);
+   EXPECT_FALSE(ranges.HasValidChecksum());
+ 
+   ranges.ResetChecksum();
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  EXPECT_EQ(3556223738u, ranges.checksum());
++#else
+   EXPECT_EQ(2843835776u, ranges.checksum());
++#endif
+   EXPECT_TRUE(ranges.HasValidChecksum());
+ }
+ 
 --- a/base/posix/unix_domain_socket.cc
 +++ b/base/posix/unix_domain_socket.cc
 @@ -208,9 +208,13 @@
@@ -801,6 +1064,85 @@
  #endif                         // defined(ARCH_CPU_ARM64)
  }
  
+--- a/base/strings/string_number_conversions_unittest.cc
++++ b/base/strings/string_number_conversions_unittest.cc
+@@ -17,6 +17,7 @@
+ #include "base/format_macros.h"
+ #include "base/strings/stringprintf.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "base/sys_byteorder.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ namespace base {
+@@ -911,11 +912,13 @@
+   const char input_bytes[8] = {0, 0, 0, 0, '\xee', '\x6d', '\x73', '\x42'};
+   double input = 0;
+   memcpy(&input, input_bytes, std::size(input_bytes));
++  input = bit_cast<double>(ByteSwapToLE64(bit_cast<uint64_t>(input)));
+   EXPECT_EQ("1.335179083776e+12", NumberToString(input));
+   const char input_bytes2[8] = {0,      0,      0,      '\xa0',
+                                 '\xda', '\x6c', '\x73', '\x42'};
+   input = 0;
+   memcpy(&input, input_bytes2, std::size(input_bytes2));
++  input = bit_cast<double>(ByteSwapToLE64(bit_cast<uint64_t>(input)));
+   EXPECT_EQ("1.33489033216e+12", NumberToString(input));
+ }
+ 
+--- a/base/strings/sys_string_conversions_mac.mm
++++ b/base/strings/sys_string_conversions_mac.mm
+@@ -14,6 +14,7 @@
+ #include "base/mac/scoped_cftyperef.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "base/strings/string_piece.h"
++#include "build/build_config.h"
+ 
+ #if !defined(__has_feature) || !__has_feature(objc_arc)
+ #error "This file requires ARC support."
+@@ -113,17 +114,24 @@
+ // The CFStringEncodings used below specify the byte ordering explicitly,
+ // otherwise CFString will be confused when strings don't carry BOMs, as they
+ // typically won't.
++#if defined(ARCH_CPU_BIG_ENDIAN)
++constexpr CFStringEncoding kNativeUTF16 = kCFStringEncodingUTF16BE;
++constexpr CFStringEncoding kNativeUTF32 = kCFStringEncodingUTF32BE;
++#else
++constexpr CFStringEncoding kNativeUTF16 = kCFStringEncodingUTF16LE;
++constexpr CFStringEncoding kNativeUTF32 = kCFStringEncodingUTF32LE;
++#endif
+ 
+ // Do not assert in this function since it is used by the assertion code!
+ std::string SysWideToUTF8(const std::wstring& wide) {
+   return StringToStringWithEncodingsT<std::wstring, std::string>(
+-      wide, kCFStringEncodingUTF32LE, kCFStringEncodingUTF8);
++      wide, kNativeUTF32, kCFStringEncodingUTF8);
+ }
+ 
+ // Do not assert in this function since it is used by the assertion code!
+ std::wstring SysUTF8ToWide(StringPiece utf8) {
+   return StringToStringWithEncodingsT<StringPiece, std::wstring>(
+-      utf8, kCFStringEncodingUTF8, kCFStringEncodingUTF32LE);
++      utf8, kCFStringEncodingUTF8, kNativeUTF32);
+ }
+ 
+ std::string SysWideToNativeMB(const std::wstring& wide) {
+@@ -139,7 +147,7 @@
+ }
+ 
+ ScopedCFTypeRef<CFStringRef> SysUTF16ToCFStringRef(StringPiece16 utf16) {
+-  return StringPieceToCFStringWithEncodingsT(utf16, kCFStringEncodingUTF16LE);
++  return StringPieceToCFStringWithEncodingsT(utf16, kNativeUTF16);
+ }
+ 
+ NSString* SysUTF8ToNSString(StringPiece utf8) {
+@@ -157,7 +165,7 @@
+ 
+ std::u16string SysCFStringRefToUTF16(CFStringRef ref) {
+   return CFStringToStringWithEncodingT<std::u16string>(
+-      ref, kCFStringEncodingUTF16LE);
++      ref, kNativeUTF16);
+ }
+ 
+ std::string SysNSStringToUTF8(NSString* nsstring) {
 --- a/base/synchronization/waitable_event_mac.cc
 +++ b/base/synchronization/waitable_event_mac.cc
 @@ -14,6 +14,7 @@
@@ -846,6 +1188,39 @@
  #define uint32_in_expected_order(x) (bswap_32(x))
  #define uint64_in_expected_order(x) (bswap_64(x))
  #else
+--- a/base/threading/platform_thread_mac.mm
++++ b/base/threading/platform_thread_mac.mm
+@@ -171,8 +171,12 @@
+ void PlatformThread::SetCurrentThreadRealtimePeriodValue(
+     TimeDelta realtime_period) {
+   if (g_use_optimized_realtime_threading.load()) {
+-    NSThread.currentThread.threadDictionary[kRealtimePeriodNsKey] =
+-        @(realtime_period.InNanoseconds());
++    // This runs before the thread has a pool. Without one, Foundation in 10.5
++    // logs every autorelease, which overflows the smallest stacks.
++    @autoreleasepool {
++      NSThread.currentThread.threadDictionary[kRealtimePeriodNsKey] =
++          @(realtime_period.InNanoseconds());
++    }
+   }
+ }
+ 
+@@ -304,6 +308,7 @@
+ 
+ void SetCurrentThreadTypeImpl(ThreadType thread_type,
+                               MessagePumpType pump_type_hint) {
++  @autoreleasepool {
+   // Changing the priority of the main thread causes performance
+   // regressions. https://crbug.com/601270
+   // TODO(1280764): Remove this check. kCompositing is the default on Mac, so
+@@ -356,6 +361,7 @@
+ 
+   NSThread.currentThread.threadDictionary[kThreadPriorityForTestKey] =
+       @(static_cast<int>(priority));
++  }
+ }
+ 
+ }  // namespace internal
 --- /dev/null
 +++ b/base/time/time64_leopard.h
 @@ -0,0 +1,112 @@
@@ -1007,6 +1382,63 @@
  // TODO(b/167763382) Find an alternate solution for Chromecast devices, since
  // adding the icui18n dep significantly increases the binary size.
  #if !BUILDFLAG(IS_CASTOS) && !BUILDFLAG(IS_CAST_ANDROID)
+--- a/base/trace_event/trace_arguments.cc
++++ b/base/trace_event/trace_arguments.cc
+@@ -241,7 +241,7 @@
+   for (size_t n = 0; n < size_; ++n) {
+     types_[n] = arg_types[n];
+     names_[n] = arg_names[n];
+-    values_[n].as_uint = arg_values[n];
++    values_[n].InitFromLegacy(arg_types[n], arg_values[n]);
+   }
+ }
+ 
+--- a/base/trace_event/trace_arguments.h
++++ b/base/trace_event/trace_arguments.h
+@@ -15,6 +15,7 @@
+ 
+ #include "base/base_export.h"
+ #include "base/memory/raw_ptr_exclusion.h"
++#include "build/build_config.h"
+ #include "base/trace_event/common/trace_event_common.h"
+ #include "base/tracing_buildflags.h"
+ #include "third_party/perfetto/include/perfetto/protozero/scattered_heap_buffer.h"
+@@ -236,6 +237,26 @@
+   RAW_PTR_EXCLUSION protozero::HeapBuffered<
+       perfetto::protos::pbzero::DebugAnnotation>* as_proto;
+ 
++  // Sets the value from the 64-bit integer used by the legacy trace API. Members
++  // narrower than 64 bits don't share its low bytes on big-endian CPUs.
++  void InitFromLegacy(unsigned char type, unsigned long long value) {
++    as_uint = value;
++#if defined(ARCH_CPU_BIG_ENDIAN)
++    switch (type) {
++      case TRACE_VALUE_TYPE_BOOL:
++        as_bool = value != 0;
++        break;
++      case TRACE_VALUE_TYPE_POINTER:
++      case TRACE_VALUE_TYPE_STRING:
++      case TRACE_VALUE_TYPE_COPY_STRING:
++        as_pointer = reinterpret_cast<const void*>(static_cast<uintptr_t>(value));
++        break;
++      default:
++        break;
++    }
++#endif
++  }
++
+   // Static method to create a new TraceValue instance from a given
+   // initialization value. Note that this deduces the TRACE_VALUE_TYPE_XXX
+   // type but doesn't return it, use ForType<T>::value for this.
+@@ -688,7 +709,7 @@
+         values_[n].Init(
+             std::forward<CONVERTABLE_TYPE>(std::move(arg_convertables[n])));
+       } else {
+-        values_[n].as_uint = arg_values[n];
++        values_[n].InitFromLegacy(arg_types[n], arg_values[n]);
+       }
+     }
+   }
 --- a/base/types/expected.h
 +++ b/base/types/expected.h
 @@ -949,12 +949,12 @@

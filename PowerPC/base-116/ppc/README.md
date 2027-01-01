@@ -47,9 +47,10 @@ Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/`
 |---|---|---|---|
 | Capa de Leopard (`prueba`) | 11 bloques de 11, 41 pasadas | 0 | |
 | C++ junto al del sistema (`prueba-cxx`) | Sí (`g5b3f-1`) | 0 | |
-| BoringSSL `ssl` (`g5b3f-2`, con un método de `NSBundle` añadido por fuera) | 339 de 339 | 0 | |
-| BoringSSL `crypto` (igual) | 1.312 de 1.316 | 4: uno real y tres de las pruebas, abajo. Corregidos; por repetir en `g5b3h-2` | 36 solo de Intel |
-| `base_unittests`, `mojo_unittests`, `net_unittests` | | | Todo |
+| BoringSSL `ssl` (`g5b3h-2`) | 339 de 339 | 0 | |
+| BoringSSL `crypto` (`g5b3h-2`) | 1.316 de 1.316 | 0. En la primera vuelta, 4, abajo | 36 solo de Intel |
+| `base_unittests` (`g5b3g-3`, primera vuelta) | El resto | 62, y 75 caídas. Abajo; por repetir | 443, detrás de una caída |
+| `mojo_unittests`, `net_unittests` | | | Todo |
 
 **Los cuatro fallos de `crypto`:**
 
@@ -59,6 +60,31 @@ Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/`
 - `CompilerTest.IntegerRepresentation`: exige little-endian. En big-endian comprueba ahora el orden contrario.
 
 Después se repasó por texto el resto de `crypto` y `ssl` (`memcpy`, punteros convertidos y uniones): no apareció ninguno más.
+
+**Primera vuelta de `base_unittests`.** Todo lo de esta tabla está corregido en el código y por repetir en el G5, salvo donde se dice.
+
+| Fallo | Causa | Arreglo |
+|---|---|---|
+| Unas 50 caídas de `PartitionAlloc` | En big-endian el final de la lista de libres se guarda como `~0`, y el código solo reconocía 0 | `partition_freelist_entry.h` acepta los dos |
+| 17 caídas en hilos de tipo UI (`Timer`, `WaitableEventWatcher`, `MemoryPressureListener`) | **Sin localizar.** `current_default_handle` se guarda y luego se lee nulo | Pendiente de una medida con gdb |
+| `MachPortRendezvousServer`, `FieldTrialList` | 10.5 solo deja recoger los nombres de arranque que declaró `launchd` | `servers/bootstrap.h` registra los demás; vale también para Mojo y Crashpad |
+| `ThreadTest.StartWithOptions_StackSize` | Sin un *pool*, Foundation escribe un aviso por objeto y desborda la pila mínima | *Pool* al preparar el hilo |
+| `Pickle`, `TraceEventArgument`, `TraceArguments` | Un `bool` escrito como entero, o un puntero escrito como número de 64 bits, se leía por el extremo equivocado | `pickle.cc`, `trace_arguments.h` |
+| `Base64`, `Base64Url` | La tabla de big-endian existía, pero nadie la elegía | `modp_b64_data.h` |
+| `SysStrings`, `RTLTest`: **todo el texto entre Chromium y Cocoa** | Pedía UTF-16 y UTF-32 en little-endian | `sys_string_conversions_mac.mm` |
+| `ValuesUtil.UnguessableToken` | Escribía el orden del procesador | `values_util.cc` |
+| `LogOnShutdown*`, `Logging`: VLOG siempre encendido | Nuestro `os/log.h` metía `syslog.h`, cuyo `LOG_INFO` vale 6 y no 0 | `os/log.h` ya no lo incluye |
+| `StackTrace` | En PowerPC la dirección de vuelta está en el marco de quien llama | `stack_trace.cc` |
+| `CallWithEHFrame` | Las excepciones de Objective-C de 32 bits no usan marcos | Se recogen y se termina, como en Intel |
+| `EnterpriseUtilMac` | 10.5 no tiene perfiles de gestión | Responde que no hay |
+| `ScopedSendingEvent`, `IsOSEllipsis`, `SharedMemoryMapping`, `DoubleToString`, `BucketRanges` | La prueba suponía otra versión del sistema o little-endian | Corregida la prueba |
+| `BackupUtil` | **Sin localizar** | Ahora escribe el código de error |
+| `SetProcessBackgrounded` | Los lotes corren con `nice`, y el núcleo no cambia el papel de un proceso rebajado. Por confirmar sin `nice` | |
+
+Fallos que se quedan, por no tener 10.5 el dato o ser de la compilación: `UnixDomainSocket.RecvPid*` (no da el proceso del otro extremo),
+`GetSystemMemoryInfo` (no cuenta la memoria respaldada por fichero), `StackContainer.CustomAllocator` (libstdc++ sin excepciones no encoge vectores),
+`MacTerminateOnHeapCorruption` (Chromium no la admite en 32 bits; ver «Protecciones que faltan») y `ImmediateCrash.ExpectedOpcodeSequence`
+(dos caídas distintas se funden en una: solo afecta a los informes, y se cambiará en la próxima compilación completa).
 
 ## Pruebas que se saltan a propósito
 
@@ -117,6 +143,9 @@ La primera pasada de `content_shell` se parará ahí hasta que codeG5 lo ejecute
   que alguna vez dé código malo sin avisar: lo compilado antes (`out/G5`, lotes `g5b3-*` y `g5b3b-*`) no sirve para dar nada por bueno. Lo bueno es `out/G5b`.
 - **`torque` corre en la 7,1 en 64 bits.** Sin `-m32` escribe la disposición de memoria de una V8 de 64 bits, sin avisar. GN solo lo ponía para la prueba propia de V8.
 - **`/usr/bin/python3` mete el SDK de Xcode en el entorno**, y GCC lo usa. El envoltorio limpia esas variables.
+- **Cambiar una cabecera de la capa no recompilaba nada.** Chromium pide las dependencias sin las de sistema (`-MMD`), y la capa entra como tal. El envoltorio lo cambia por `-MD`;
+  lo compilado antes del 1-1-2027 sigue sin saberlo hasta la próxima compilación completa.
+- **Una función de la capa que sustituye a otra de C va con macro, no sobrecargada:** si quien llama pasa un `char*`, C++ elige la original.
 
 ## Ganchos de Brave y arreglos por procesador
 
@@ -135,6 +164,7 @@ Valen para las pruebas del bloque 3. **Hay que decidirlas antes de abrir webs de
 |---|---|---|
 | PartitionAlloc como `malloc` (`use_partition_alloc_as_malloc`, `use_allocator_shim`) | Separa la memoria y dificulta aprovechar un fallo | Sin estudiar para 32 bits y Leopard |
 | BackupRefPtr (`enable_backup_ref_ptr_support`) | Protege los punteros `raw_ptr` a memoria ya liberada | Depende de lo anterior |
+| Parar cuando `malloc` detecta el montón dañado | macOS termina el proceso solo si es de 64 bits | En 10.5 `malloc` avisa y sigue. Tiene la variable `MallocErrorAbort`; sin probar |
 | `_FORTIFY_SOURCE=2` | Comprueba tamaños en `memcpy`, `strcpy`… | GN la quita en `ppc`. Falta ver si las cabeceras de 10.5 la admiten |
 
 **Límites de `vector` comprobados: sí los lleva lo que compila clang**, con `-D_GLIBCXX_ASSERTIONS` (en Intel, `_LIBCPP_ENABLE_ASSERTIONS`). V8 va con GCC y no los lleva:
