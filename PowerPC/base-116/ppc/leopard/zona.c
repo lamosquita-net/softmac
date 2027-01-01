@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/types.h>
 #define NO { errno = ENOTSUP; return -1; }
 static const char* POR_QUE = "sandbox: sin perfiles para Mac OS X 10.5";
 void* sandbox_create_params(void) { return calloc(1, 4); }
@@ -21,3 +22,12 @@ int64_t sandbox_extension_consume(const char* t) { (void)t; NO }
 int sandbox_extension_release(int64_t h) { (void)h; NO }
 char* sandbox_extension_issue_file(const char* c, const char* r, uint32_t f) { (void)c; (void)r; (void)f; errno = ENOTSUP; return 0; }
 int sandbox_check(int p, const char* o, int t, ...) { (void)p; (void)o; (void)t; return 0; }  // 0: el proceso no está encerrado
+const char* APP_SANDBOX_READ = "com.apple.app-sandbox.read";
+const char* APP_SANDBOX_READ_WRITE = "com.apple.app-sandbox.read-write";
+int __sandbox_ms(const char* p, int o, void* a) { (void)p; (void)o; (void)a; NO }  // solo pregunta por AMFI, que es de 10.12
+
+// Nombres internos de Apple que Chromium solo usa tras comprobar la versión, o para cortar con launchservicesd, que 10.5 no tiene.
+pid_t responsibility_get_pid_responsible_for_pid(pid_t p) { return p; }
+void _CSCheckFixDisable(void) {}
+void _LSSetApplicationLaunchServicesServerConnectionStatus(uint64_t f, void* b) { (void)f; (void)b; }
+unsigned char CGFontRenderingGetFontSmoothingDisabled(void) { return 0; }

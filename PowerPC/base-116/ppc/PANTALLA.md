@@ -1,6 +1,6 @@
 # FlyWeb 1.15.2 para PowerPC: dibujo, sonido y ventanas (bloques 4 y 5)
 
-**Estado (1-1-2027): esto compila, pero nada se ha ejecutado en el G5.** `content_shell` está compilado, con la V8 `66ce2053…`, hasta donde se puede sin la instantánea de V8, que tiene que salir de `mksnapshot` en el G5. No se ha enlazado. Lo de la base y la red está en [README.md](README.md).
+**Estado (1-1-2027): esto compila y enlaza, pero del navegador nada se ha ejecutado en el G5.** `content_shell` está compilado y enlazado con la V8 `66ce2053…` y la instantánea que `mksnapshot` generó en el G5 (22,8 s). Falta abrirlo allí: lo hace `pruebas-shell/todo.sh` con `basica.html`, una página local que da 21 de 21 en Chrome. Lo de la base y la red está en [README.md](README.md).
 
 `content_shell` solo abrirá páginas locales hasta que se decida la tabla «Protecciones que faltan» del README y llegue el repaso de SEGURIDAD-PORTES.
 

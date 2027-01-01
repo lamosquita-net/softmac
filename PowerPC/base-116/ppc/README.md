@@ -1,7 +1,7 @@
 # FlyWeb 1.15.2 para PowerPC: base, Mojo y red (bloque 3)
 
 **`base_unittests`, `mojo_unittests`, `net_unittests` y las dos pruebas de BoringSSL compilan y enlazan para PowerPC de 32 bits y Leopard (31-12-2026).** Que enlacen no dice que
-funcionen: lo que ha pasado en el G5 está en «Resultados en el G5». `content_shell` (bloque 5) está compilado salvo `mksnapshot`, que va al G5, y no se ha enlazado: [PANTALLA.md](PANTALLA.md).
+funcionen: lo que ha pasado en el G5 está en «Resultados en el G5». `content_shell` (bloque 5) está compilado y enlazado, pero aún no se ha abierto en el G5: [PANTALLA.md](PANTALLA.md).
 
 ## Qué hay
 

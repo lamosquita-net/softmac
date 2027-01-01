@@ -805,3 +805,11 @@ bool CTFontDescriptorIsSystemUIFont(CTFontDescriptorRef d) {
   return si;
 }
 IOReturn IOPMAssertionCreateWithName(CFStringRef t, IOPMAssertionLevel l, CFStringRef n, IOPMAssertionID* i) { return IOPMAssertionCreate(t, l, i); }
+
+// Accesibilidad entre procesos (10.7). Sin ella no hay elemento remoto: la ficha va vacía y quien la recibe ya lo admite.
+@interface NSAccessibilityRemoteUIElement : NSObject
+@end
+@implementation NSAccessibilityRemoteUIElement
++ (NSData*)remoteTokenForLocalUIElement:(id)e { return [NSData data]; }
+- (id)initWithRemoteToken:(NSData*)d { return nil; }
+@end
