@@ -64,13 +64,31 @@ Código que leía números tal cual de memoria. Todo esto compila, pero **hay qu
 Objetivos: `flyweb_safe_browsing_unittests`, `ui_base_unittests`, `gfx_unittests`, `skia_unittests`, `media_unittests`, `blink_platform_unittests` y `blink_common_unittests`. Se empaquetan con `lote.sh`.
 El código de la 116 no trae los ficheros de prueba de `media` ni de `web_tests`; `DATOS=` los toma de otro Chromium (aquí, de la 156), y alguna diferencia puede venir de ahí.
 
-**Safe Browsing en el G5 (`g5b5-6b`, 1-1-2027): 170 de 185.** Pasan las 17 de `V4RiceTest`, que descomprimen la lista. Las otras 15 no llegaron a probar nada: el programa, que es nuestro, no arrancaba Mojo.
-Corregido en el lote `g5b5-8-safe`, **que falta pasar en el G5**. Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada prueba en su proceso, para que una caída no se lleve a las demás.
+| Programa | En el G5 | Detalle |
+|---|---|---|
+| `flyweb_safe_browsing_unittests` | **185 de 185** (`g5b5-8`) | En `g5b5-6b`, 15 no llegaron a probar nada: el programa, que es nuestro, no arrancaba Mojo |
+| `ui_base_unittests` | 838 de 869 (`g5b5-6b`) | `DataPack` y `ResourceBundle`, bien. 8 fallan, 4 caen y 19 no corrieron por esas caídas. Arreglado en `g5b5-9`, **que falta pasar** |
+
+Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada prueba en su proceso, para que una caída no se lleve a las demás.
+
+**Lo que falló en `ui_base`:**
+
+| Prueba | Causa | ¿Afecta a FlyWeb? | Arreglo |
+|---|---|---|---|
+| `OSExchangeDataTest` (2) y `ClipboardMacTest.PDFImage`, se caen | 10.5 pide declarar el tipo antes de escribir en el portapapeles, y Chromium no lo hace. Deducido de lo que tienen en común: falta la pila | **Sí: al arrastrar texto** | `appkit.m` lo declara |
+| `ClipboardMacTest.ReadImage*` (4) | `writeObjects:` de la capa rechazaba las imágenes | **Sí: «Copiar imagen» no copiaba nada** | `NSImage` da su TIFF, en `appkit.m` |
+| `InteractionSequenceSubsequenceTest.FirstSucceedsSecondFails/kAll`, se cae | `unique_ptr`, abajo | Solo en los avisos que enseñan la interfaz | `interaction_sequence.cc` |
+| `BubbleCloserTest` (3) | La ventana sigue en el *autorelease pool* al acabar la prueba. Por confirmar con el lote 9 | No, que se sepa | En la prueba |
+| `AnimationTest.PlayLinearAnimation` | La prueba leía los píxeles como números del procesador | No | En la prueba |
 
 Fuera de la compilación en PowerPC, cada una con su `sources -=`: las de VideoToolbox, CoreVideo y AudioToolbox, y las de menús (piden 10.6 a 10.12); `cdm_paths` (no hay CDM para PowerPC); y seis de Blink que no compilan con este
 árbol: letras (`font_test`, `shape_result_bloberizer_test`), medidas (`length_test`), WebGL (dos) y `bridge_ice_controller_test`. **Lo que prueban esas no está comprobado.**
 
 ## Trampas ya evitadas
+
+- **`~unique_ptr` no hace lo mismo en las dos bibliotecas de C++.** libc++ (Intel) pone el puntero a cero y después borra el objeto; libstdc++ (la nuestra) lo borra primero. Si el objeto, al destruirse, vuelve a
+  mirar a quien lo guarda, en Intel ve un cero y aquí ve un objeto a medio destruir: **puede borrarlo dos veces**. Visto en `interaction_sequence.cc`. Puede haber más, y no se ven al compilar.
+  Propuesto a G5-CADENA que nuestro `~unique_ptr` siga el orden de libc++.
 
 - **`v4_rice.cc` no compilaba y nadie lo había visto:** `content_shell` no lleva Safe Browsing. Que `content_shell` enlace no dice nada de lo que solo usa FlyWeb.
 

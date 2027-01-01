@@ -598,7 +598,33 @@ static NSString* texto(id x) {
   return [x isKindOfClass:[NSString class]] ? x : nil;
 }
 
+// 10.5 pide declarar el tipo antes de escribirlo. Desde 10.6 basta con escribir, y Chromium cuenta con ello al arrastrar.
+static void declara(NSPasteboard* p, NSString* t) {
+  NSArray* hay = [p types];
+  if (!t || [hay containsObject:t]) return;
+  NSArray* uno = [NSArray arrayWithObject:t];
+  if ([hay count]) [p addTypes:uno owner:nil]; else [p declareTypes:uno owner:nil];
+}
+static BOOL (*pon_datos)(id, SEL, NSData*, NSString*);
+static BOOL (*pon_texto)(id, SEL, NSString*, NSString*);
+static BOOL (*pon_lista)(id, SEL, id, NSString*);
+static BOOL pon_datos_declarado(id self, SEL s, NSData* d, NSString* t) { declara(self, t); return pon_datos(self, s, d, t); }
+static BOOL pon_texto_declarado(id self, SEL s, NSString* d, NSString* t) { declara(self, t); return pon_texto(self, s, d, t); }
+static BOOL pon_lista_declarada(id self, SEL s, id d, NSString* t) { declara(self, t); return pon_lista(self, s, d, t); }
+
+// Sin esto, writeObjects: rechaza una imagen, y «Copiar imagen» no copia nada.
+@implementation NSImage (FlyWebLeopardPortapapeles)
+- (NSArray*)writableTypesForPasteboard:(NSPasteboard*)p { return [NSArray arrayWithObject:NSPasteboardTypeTIFF]; }
+- (id)pasteboardPropertyListForType:(NSString*)t { return [t isEqualToString:NSPasteboardTypeTIFF] ? [self TIFFRepresentation] : nil; }
+@end
+
 @implementation NSPasteboard (FlyWebLeopard)
++ (void)load {
+  Class k = [NSPasteboard class];
+  pon_datos = (BOOL (*)(id, SEL, NSData*, NSString*))method_setImplementation(class_getInstanceMethod(k, @selector(setData:forType:)), (IMP)pon_datos_declarado);
+  pon_texto = (BOOL (*)(id, SEL, NSString*, NSString*))method_setImplementation(class_getInstanceMethod(k, @selector(setString:forType:)), (IMP)pon_texto_declarado);
+  pon_lista = (BOOL (*)(id, SEL, id, NSString*))method_setImplementation(class_getInstanceMethod(k, @selector(setPropertyList:forType:)), (IMP)pon_lista_declarada);
+}
 - (NSInteger)clearContents { return [self declareTypes:[NSArray array] owner:nil]; }
 // 10.5 guarda un solo elemento: manda el primero que trae cada tipo, y los ficheros de todos van juntos en su lista.
 - (BOOL)writeObjects:(NSArray*)o {

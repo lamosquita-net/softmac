@@ -475,6 +475,38 @@
  
  - (instancetype)initWithFrame:(NSRect)frame {
    if ((self = [super initWithFrame:frame])) {
+--- a/ui/base/cocoa/bubble_closer_unittest.mm
++++ b/ui/base/cocoa/bubble_closer_unittest.mm
+@@ -47,7 +47,15 @@
+     CocoaTest::TearDown();
+   }
+ 
++  // FLYWEB: 10.5 leaves the window in the autorelease pool, and it would still be
++  // there when the test checks that it is gone.
+   void SendClick(Button left_or_right, InOrOut in_or_out) {
++    @autoreleasepool {
++      SendClickInPool(left_or_right, in_or_out);
++    }
++  }
++
++  void SendClickInPool(Button left_or_right, InOrOut in_or_out) {
+     NSWindow* window = in_or_out == INSIDE ? bubble_window_ : test_window();
+     NSEvent* event =
+         left_or_right == LEFT
+@@ -74,8 +82,11 @@
+ // Test for lifetime issues around NSEvent monitors.
+ TEST_F(BubbleCloserTest, SecondBubbleCloser) {
+   auto resetter = [](BubbleCloserTest* me) { me->ResetCloser(); };
+-  auto deleter = std::make_unique<BubbleCloser>(
+-      bubble_window(), base::BindRepeating(resetter, this));
++  std::unique_ptr<BubbleCloser> deleter;
++  @autoreleasepool {
++    deleter = std::make_unique<BubbleCloser>(
++        bubble_window(), base::BindRepeating(resetter, this));
++  }
+   SendClick(LEFT, OUTSIDE);
+ 
+   // The order is non-deterministic, so click_outside_count() may not change.
 --- a/ui/base/cocoa/permissions_utils.mm
 +++ b/ui/base/cocoa/permissions_utils.mm
 @@ -11,7 +11,9 @@
@@ -569,6 +601,22 @@
  - (instancetype)initWithWindow:(NSWindow*)window;
  @property(readonly) NSWindow* window;
  @end
+--- a/ui/base/interaction/interaction_sequence.cc
++++ b/ui/base/interaction/interaction_sequence.cc
+@@ -1073,7 +1073,12 @@
+   AbortedCallback aborted_callback =
+       std::move(configuration_->aborted_callback);
+   std::unique_ptr<Step> current_step = std::move(current_step_);
+-  configuration_->steps.clear();
++  {
++    // FLYWEB: destroying a step can abort its subsequences, which look at the
++    // steps again. Take them out first: libstdc++ keeps them in sight.
++    decltype(configuration_->steps) steps;
++    steps.swap(configuration_->steps);
++  }
+ 
+   // Note that if the sequence has already been aborted, this is a no-op, the
+   // callbacks will already be null.
 --- a/ui/base/resource/data_pack.cc
 +++ b/ui/base/resource/data_pack.cc
 @@ -33,6 +33,14 @@
@@ -1045,6 +1093,25 @@
  
  // From ANGLE's egl/eglext_angle.h.
  #ifndef EGL_ANGLE_metal_shared_event_sync
+--- a/ui/lottie/animation_unittest.cc
++++ b/ui/lottie/animation_unittest.cc
+@@ -8,6 +8,7 @@
+ #include <string>
+ 
+ #include "base/check.h"
++#include "base/sys_byteorder.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/ref_counted_memory.h"
+ #include "base/memory/scoped_refptr.h"
+@@ -289,7 +290,7 @@
+       const SkColor* pixels = reinterpret_cast<SkColor*>(bitmap.getPixels());
+       const int num_pixels = bitmap.width() * bitmap.height();
+       for (int i = 0; i < num_pixels; i++)
+-        EXPECT_EQ(pixels[i], color);
++        EXPECT_EQ(base::ByteSwapToLE32(pixels[i]), color);  // B, G, R, A.
+     } else {
+       for (int x = 0; x < bitmap.width(); x++)
+         for (int y = 0; y < bitmap.height(); y++)
 --- a/ui/native_theme/caption_style_mac.mm
 +++ b/ui/native_theme/caption_style_mac.mm
 @@ -2,6 +2,19 @@
