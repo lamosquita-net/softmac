@@ -127,10 +127,15 @@ paso_gcc() { # C, C++, Objective-C y Objective-C++; ppc por defecto y ppc64 como
     --disable-libsanitizer --disable-libgomp --disable-libitm --disable-libssp --disable-libquadmath \
     --enable-checking=release --with-pkgversion="FlyWeb G5" \
     CFLAGS_FOR_TARGET="$LIMPIA" CXXFLAGS_FOR_TARGET="$LIMPIA"
-  $LENTO make -j "$JOBS"
+  # Lo nuestro no usa cr2, cr3 ni cr4 (Application Enhancer pisa cr2; ver README). libgcc y libgcc_eh van antes y sin esas opciones:
+  # son las que guardan y devuelven los registros de otros.
+  local SIN="$LIMPIA -ffixed-cr2 -ffixed-cr3 -ffixed-cr4"
+  $LENTO make -j "$JOBS" all-gcc all-target-libgcc
+  $LENTO make -j "$JOBS" CFLAGS_FOR_TARGET="$SIN" CXXFLAGS_FOR_TARGET="$SIN"
   # Si una herramienta se cae durante una prueba de configure, GCC lo toma por un «no» y sigue sin avisar.
   if find . -name config.log -exec grep -H 'terminated with signal' {} + ; then echo "Una herramienta se cayó al configurar GCC"; return 1; fi
   $LENTO make install
+  "$AQUI/pruebas/mira-cr.sh" "$CADENA"/powerpc-apple-darwin9/lib/lib{stdc++,supc++,atomic}.a
 }
 
 paso_arc() { # biblioteca de ARC y de bloques para Leopard (libarc.a), la comprobación de arranque y la cabecera de los literales
@@ -141,6 +146,7 @@ paso_arc() { # biblioteca de ARC y de bloques para Leopard (libarc.a), la compro
     -DHAVE_OSATOMIC_COMPARE_AND_SWAP_INT -DHAVE_OSATOMIC_COMPARE_AND_SWAP_LONG -c "$b/$f.c" -o "$o/bloques-$f.o"; done
   "$k" "${OP[@]}" -c "$AQUI/arc/arc.m" -o "$o/arc.o"; "$k" "${OP[@]}" -c "$AQUI/arc/revisa-clases.c" -o "$d/revisa-clases.o"
   rm -f "$d/libarc.a"; "$CADENA/bin/powerpc-apple-darwin9-ar" rc "$d/libarc.a" "$o"/{arc,bloques-runtime,bloques-data}.o; "$CADENA/bin/powerpc-apple-darwin9-ranlib" "$d/libarc.a"
+  "$AQUI/pruebas/mira-cr.sh" "$d/libarc.a"
   cp "$AQUI/arc/leopard-objc.h" "$AQUI/arc/revisa-clases.py" "$b/Block.h" "$d/"
 }
 

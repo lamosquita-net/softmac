@@ -92,3 +92,46 @@ cambia("gcc/config/rs6000/rs6000.cc","l_flyweb_bool_1",[(
 }
 
 #endif /* TARGET_MACHO */''',1)])
+
+# 5. Con -ffixed-cr2 -ffixed-cr3 -ffixed-cr4 (ver «Application Enhancer» en el README) GCC no usa esos registros, pero tampoco los guardaba
+#    si un ensamblador en línea los pisa o la función llama a __builtin_unwind_init: quien llamaba se los encontraba cambiados.
+cambia("gcc/config/rs6000/rs6000-logue.cc","IN_RANGE (reg, CR2_REGNO, CR4_REGNO)",[(
+"  return !call_used_or_fixed_reg_p (reg) && df_regs_ever_live_p (reg);\n}\n\n/* Return the first fixed-point",
+"""  /* The caller still owns cr2-cr4 on Darwin when -ffixed-* keeps us from
+     allocating them.  */
+  return ((!call_used_or_fixed_reg_p (reg)
+	   || (DEFAULT_ABI == ABI_DARWIN
+	       && IN_RANGE (reg, CR2_REGNO, CR4_REGNO)))
+	  && df_regs_ever_live_p (reg));
+}
+
+/* Return the first fixed-point""",1)])
+
+# 6. Sin excepciones (como Chromium), shrink_to_fit() de vector, deque y string no devolvía memoria: la rama sin «try» no hacía nada.
+#    Hace lo mismo que la otra; quedarse sin memoria sin excepciones ya termina el programa. Lo encontró G5-BASE.
+cambia("libstdc++-v3/include/bits/alloc_traits.h","no try needed",[(
+"	catch(...)\n	  { return false; }\n#else\n	return false;\n#endif\n",
+"""	catch(...)
+	  { return false; }
+#else // no try needed
+	_Tp(__make_move_if_noexcept_iterator(__c.begin()),
+	    __make_move_if_noexcept_iterator(__c.end()),
+	    __c.get_allocator()).swap(__c);
+	return true;
+#endif
+""",1)])
+cambia("libstdc++-v3/include/bits/basic_string.tcc","no try needed",[(
+"	catch (...)\n	  { /* swallow the exception */ }\n#endif\n",
+"""	catch (...)
+	  { /* swallow the exception */ }
+#else // no try needed
+      else if (__length < __capacity)
+	{
+	  pointer __tmp = _S_allocate(_M_get_allocator(), __length + 1);
+	  this->_S_copy(__tmp, _M_data(), __length + 1);
+	  _M_dispose();
+	  _M_data(__tmp);
+	  _M_capacity(__length);
+	}
+#endif
+""",1)])
