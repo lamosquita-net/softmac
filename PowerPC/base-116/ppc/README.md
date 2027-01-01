@@ -50,7 +50,7 @@ Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/`
 | BoringSSL `ssl` (`g5b3h-2`) | 339 de 339 | 0 | |
 | BoringSSL `crypto` (`g5b3h-2`) | 1.316 de 1.316 | 0. En la primera vuelta, 4, abajo | 36 solo de Intel |
 | `base_unittests` (`g5b3j-3`, tercera vuelta) | El resto | 7, una que agota el plazo y ninguna caída. En la primera, 62 y 75 | 8, detrás de la que agota el plazo |
-| `mojo_unittests` (`g5b3g-4`, primera vuelta) | 0 | 135 caídas, todas por lo mismo: ipcz exige atómicos de 64 bits sin cerrojo | 1.186 |
+| `mojo_unittests` (`g5b3j-4`, segunda vuelta) | El resto de 1.321 | 2, y 2 caídas. En la primera, 135 caídas. Abajo; corregido, por repetir | 1, detrás de una caída |
 | `net_unittests` (`g5b3i-5`) | | No arranca: la compilación llevaba fecha de 2023 | Todo |
 
 **Los cuatro fallos de `crypto`:**
@@ -94,8 +94,16 @@ ensamblador. Visto en el código generado; por repetir en el G5. Para `shrink_to
 
 **Tercera vuelta (cadena sin `cr2`–`cr4`): pasan las 17 de hilos UI**, y también Base64, `ImmediateCrash`, `StackContainer` y `BackupUtil`. Cinco fallos son los que se quedan. Nuevos:
 - `BuildTime.DateLooksValid`: pide las 5:00 UTC y la fecha nueva ponía las 0:00. Corregido en `fecha.py`, por repetir.
-- `All/MessagePumpTest.TimerSlackWithLongDelays/1`: se quedó parada 180 s; en las dos vueltas anteriores tardaba 2. **Sin localizar.**
-- `TaskEnvironmentTest.AdvanceClockSchedulesRipeDelayedTasks`: carrera de la propia prueba, que mira el resultado mientras otro hilo ya puede haberlo cambiado. Por confirmar repitiéndola.
+- `All/MessagePumpTest.TimerSlackWithLongDelays/1`: se quedó parada 180 s. Suelta pasa 20 de 20, y las tres juntas 5 de 5. En la pasada iba con `nice 19` y detrás de otras pruebas. **Sin localizar.**
+- `TaskEnvironmentTest.AdvanceClockSchedulesRipeDelayedTasks`: carrera de la propia prueba, que mira el resultado mientras otro hilo ya puede haberlo cambiado. Suelta pasa 20 de 20.
+
+Las 8 que no corrieron pasan sueltas. Las dos de ventanas (`g5b3j-6`) pasan: el evento vacío tras `stopModalWithCode:` funciona.
+
+**Mojo, segunda vuelta:**
+- **`SendWithMultiplePipes`, fallo real:** una invitación numera sus canales con 64 bits y Mojo leía los 4 primeros bytes, que en big-endian son siempre 0. Todos los canales acababan en el
+  mismo, y `content` usa tres por cada proceso hijo: sin esto, el navegador no arranca. Corregido en `ipcz_driver/invitation.cc`.
+- `OptionsValidationTest.InvalidDeath`: la prueba escribe por un puntero mal alineado y clang 23 deduce de ahí que está bien alineado, así que quita la comprobación. Es de la prueba, no del código.
+- `ValidationTest.InputParser`: la prueba exigía little-endian sin necesitarlo.
 
 ## Pruebas que se saltan a propósito
 
@@ -155,8 +163,8 @@ Application Enhancer (APE, de Unsanity) es una utilidad de Leopard que mete mód
   - Lo cambia un código sin símbolos, que corre dentro de `mach_msg` desde `_CGSCheckInApplication` y carga `ApplicationEnhancer.framework`.
 - **Contraprueba:** devolviendo `cr2`–`cr4` a su valor tras esa llamada, pasan `TimerTestWithThreadType.OneShotTimers/2`, `WaitableEventWatcherTest.BasicCancel/2` y
   `MemoryPressureListenerTest.NotifyMemoryPressure`. Sin devolverlos caen las tres, en dos vueltas y con APE cargado en las seis ejecuciones.
-- **Límites:** que ese código sea de APE se deduce de que carga su framework. No hay prueba sin APE: obligaba a tocar su configuración general, y COORDINACIÓN decidió no hacerla.
-  Se cierra cuando pasen las 17 con APE puesto y la compilación que no usa `cr2`–`cr4`.
+- **Cerrado el 1-1-2027:** con la compilación que no usa `cr2`–`cr4` y APE cargado (visto con `DYLD_PRINT_LIBRARIES` en esas tres), pasan las 17 de hilos UI, sin gdb. No hay prueba sin APE, porque
+  obligaba a tocar su configuración general: que el código inyectado sea suyo se deduce de que carga su framework.
 - **Qué se hace:** nada de lo compilado usa `cr2`, `cr3` ni `cr4`; así da igual cuándo los pise. En GCC, `-ffixed-cr2 -ffixed-cr3 -ffixed-cr4` en `herramientas/clang`; en clang, `libstdc++` y `libarc`,
   lo hace la cadena desde el 1-1-2027. En los binarios enlazados, las funciones de `base_unittests` que los escriben bajan de 2.603 a 3, todas de `libgcc_eh`, que los guarda.
   El código que genera V8 no los usa. Queda el de Rust, que trae su propio LLVM: no hace falta en el bloque 3, sí en la FlyWeb completa.
