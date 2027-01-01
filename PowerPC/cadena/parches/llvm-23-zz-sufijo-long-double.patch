@@ -1,0 +1,138 @@
+En Leopard, cada función con long double está dos veces: con el nombre a secas, la de 64 bits; con $LDBL128, la de 128. Las cabeceras piden la
+buena, pero clang, con sus __builtin (los de <cmath>), y el generador, con las operaciones que acaban en llamada, pedían la de 64 y daban
+números equivocados. GCC ya lo hace (gcc/config/darwin-ppc-ldouble-patch.def). Prueba: pruebas/long_double.
+--- a/llvm/include/llvm/Analysis/TargetLibraryInfo.h
++++ b/llvm/include/llvm/Analysis/TargetLibraryInfo.h
+@@ -144,6 +144,11 @@
+   /// Currently, only the frem instruction is supported.
+   LLVM_ABI bool getLibFunc(unsigned int Opcode, Type *Ty, LibFunc &F) const;
+ 
++  /// Mac OS X on PowerPC has two versions of every function that takes or
++  /// returns a long double.  The plain name is the 64-bit one; the 128-bit one
++  /// has an $LDBL128 suffix.  Returns true if Name is one of those functions.
++  LLVM_ABI static bool hasDarwinLDBL128Variant(StringRef Name);
++
+   /// Forces a function to be marked as unavailable.
+   void setUnavailable(LibFunc F) {
+     setState(F, Unavailable);
+--- a/llvm/include/llvm/IR/RuntimeLibcalls.td
++++ b/llvm/include/llvm/IR/RuntimeLibcalls.td
+@@ -3031,12 +3031,35 @@
+ }
+ 
+ defvar PPCOverrides = !foreach(entry, PPCRuntimeLibcalls, entry.Provides);
++
++// Mac OS X has two versions of each long double function.  The plain name is
++// the 64-bit one; ppc_fp128 needs the one with the $LDBL128 suffix.
++defvar PPCDarwinPlainLongDouble = [
++  acosl_ppcf128, asinl_ppcf128, atanl_ppcf128, atan2l_ppcf128, cbrtl_ppcf128,
++  ceill_ppcf128, copysignl_ppcf128, cosl_ppcf128, coshl_ppcf128, expl_ppcf128,
++  exp2l_ppcf128, fdiml_ppcf128, floorl_ppcf128, fmal_ppcf128, fmaxl_ppcf128,
++  fminl_ppcf128, fmodl_ppcf128, frexpl_ppcf128, ldexpl_ppcf128,
++  llrintl_ppcf128, llroundl_ppcf128, logl_ppcf128, log10l_ppcf128,
++  log2l_ppcf128, lrintl_ppcf128, lroundl_ppcf128, modfl_ppcf128, nanl_ppcf128,
++  nearbyintl_ppcf128, nexttowardl_ppcf128, powl_ppcf128, remainderl_ppcf128,
++  remquol_ppcf128, rintl_ppcf128, roundl_ppcf128, scalblnl_ppcf128,
++  scalbnl_ppcf128, sinl_ppcf128, sinhl_ppcf128, sqrtl_ppcf128, tanl_ppcf128,
++  tanhl_ppcf128, tgammal_ppcf128, truncl_ppcf128, cabsl_ppcf128
++];
+ 
++defset list<RuntimeLibcallImpl> PPCDarwinLongDouble = {
++  foreach entry = PPCDarwinPlainLongDouble in
++    def entry#"_ldbl128" : RuntimeLibcallImpl<entry.Provides,
++                                              entry.LibCallFuncName#"$LDBL128">;
++}
++
+ def isPPC : RuntimeLibcallPredicate<"TT.isPPC()">;
+ def isPPC32 : RuntimeLibcallPredicate<"TT.isPPC32()">;
+ def isPPC64 : RuntimeLibcallPredicate<"TT.isPPC64()">;
+ def isAIX : RuntimeLibcallPredicate<"TT.isOSAIX()">;
+ def isNotAIX : RuntimeLibcallPredicate<"!TT.isOSAIX()">;
++def isPPCDarwin : RuntimeLibcallPredicate<"TT.isOSDarwin()">;
++def isPPCNotDarwin : RuntimeLibcallPredicate<"!TT.isOSDarwin()">;
+ def isPPC32_AIX : RuntimeLibcallPredicate<"(TT.isPPC32() && TT.isOSAIX())">;
+ def isPPC64_AIX : RuntimeLibcallPredicate<"(TT.isPPC64() && TT.isOSAIX())">;
+ 
+@@ -3053,7 +3076,10 @@
+            (sub DefaultRuntimeLibcallImpls, memcpy,
+                 DefaultRuntimeLibcallImpls_f128),
+            __extendkftf2, __trunctfkf2,
+-           DefaultRuntimeLibcallImpls_ppcf128,
++           !listremove(DefaultRuntimeLibcallImpls_ppcf128,
++                       PPCDarwinPlainLongDouble),
++           LibcallImpls<(add PPCDarwinPlainLongDouble), isPPCNotDarwin>,
++           LibcallImpls<(add PPCDarwinLongDouble), isPPCDarwin>,
+            exp10f, exp10, exp10l_ppcf128,
+            LibmF128Libcalls, AIX32Calls, AIX64Calls,
+            LibmHasSinCosF32, LibmHasSinCosF64, LibmHasSinCosF128,
+--- a/llvm/lib/Analysis/TargetLibraryInfo.cpp
++++ b/llvm/lib/Analysis/TargetLibraryInfo.cpp
+@@ -35,6 +35,30 @@
+ #define GET_TARGET_LIBRARY_INFO_SIGNATURE_TABLE
+ #include "llvm/Analysis/TargetLibraryInfo.inc"
+ 
++// Every function of libSystem 10.5 with an $LDBL128 version that LLVM or clang
++// may call on their own.
++static constexpr StringRef DarwinLDBL128Names[] = {
++    "acosl", "acoshl", "asinl", "asinhl", "atanl", "atan2l", "atanhl", "cabsl",
++    "cacosl", "cacoshl", "cargl", "casinl", "casinhl", "catanl", "catanhl",
++    "cbrtl", "ccosl", "ccoshl", "ceill", "cexpl", "cimagl", "clogl", "conjl",
++    "copysignl", "cosl", "coshl", "cpowl", "cprojl", "creall", "csinl",
++    "csinhl", "csqrtl", "ctanl", "ctanhl", "erfl", "erfcl", "expl", "exp2l",
++    "expm1l", "fabsl", "fdiml", "floorl", "fmal", "fmaxl", "fminl", "fmodl",
++    "frexpl", "hypotl", "ilogbl", "ldexpl", "lgammal", "llrintl", "llroundl",
++    "logl", "log10l", "log1pl", "log2l", "logbl", "lrintl", "lroundl", "modfl",
++    "nanl", "nearbyintl", "nextafterl", "nexttoward", "nexttowardf",
++    "nexttowardl", "powl", "remainderl", "remquol", "rintl", "roundl",
++    "scalblnl", "scalbnl", "sinl", "sinhl", "sqrtl", "strtold", "tanl",
++    "tanhl", "tgammal", "truncl", "fprintf", "printf", "snprintf", "sprintf",
++    "vfprintf", "vprintf", "vsnprintf", "vsprintf", "fscanf", "scanf",
++    "sscanf", "vfscanf", "vscanf", "vsscanf", "__snprintf_chk",
++    "__sprintf_chk", "__vsnprintf_chk", "__vsprintf_chk",
++};
++
++bool TargetLibraryInfoImpl::hasDarwinLDBL128Variant(StringRef Name) {
++  return is_contained(DarwinLDBL128Names, Name);
++}
++
+ static bool hasSinCosPiStret(const Triple &T) {
+   // Only Darwin variants have _stret versions of combined trig functions.
+   if (!T.isOSDarwin())
+@@ -206,6 +230,13 @@
+     TLI.setAvailableWithName(LibFunc_fputs, "fputs$UNIX2003");
+   }
+ 
++  if (T.isMacOSX() && T.isPPC32())
++    for (StringRef Name : DarwinLDBL128Names) {
++      LibFunc F;
++      if (TLI.getLibFunc(Name, F))
++        TLI.setAvailableWithName(F, (Name + "$LDBL128").str());
++    }
++
+   // iprintf and friends are only available on XCore, TCE, and Emscripten.
+   if (T.getArch() != Triple::xcore && T.getArch() != Triple::tce &&
+       T.getOS() != Triple::Emscripten) {
+--- a/clang/lib/CodeGen/CGBuiltin.cpp
++++ b/clang/lib/CodeGen/CGBuiltin.cpp
+@@ -29,6 +29,7 @@
+ #include "clang/Basic/DiagnosticFrontend.h"
+ #include "clang/Basic/TargetInfo.h"
+ #include "llvm/ADT/APFloat.h"
++#include "llvm/Analysis/TargetLibraryInfo.h"
+ #include "llvm/IR/InlineAsm.h"
+ #include "llvm/IR/Instruction.h"
+ #include "llvm/IR/Intrinsics.h"
+@@ -245,6 +246,13 @@
+       Name = AIXLongDouble64Builtins.lookup(BuiltinID);
+     else
+       Name = Context.BuiltinInfo.getName(BuiltinID).substr(10);
++
++    // The plain names are the 64-bit long double versions.
++    if (getTriple().isMacOSX() && getTriple().isPPC32() &&
++        &getTarget().getLongDoubleFormat() ==
++            &llvm::APFloat::PPCDoubleDouble() &&
++        llvm::TargetLibraryInfoImpl::hasDarwinLDBL128Variant(Name))
++      Name += "$LDBL128";
+   }
+ 
+   llvm::FunctionType *Ty =

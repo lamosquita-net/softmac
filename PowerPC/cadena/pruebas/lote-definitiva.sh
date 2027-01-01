@@ -19,7 +19,7 @@ corre() { local n=$1; shift; echo "== $n"; "$@" > "$V/$n.txt" 2>&1; echo "salida
   md5 -r */* 2>/dev/null | grep -v "$V/" > $V/md5-g5.txt
   for p in gcc clang; do corre bool-$p bool/bool-$p; done
   for o in O0 O2; do for p in arc oculta; do corre $p-$o env FLYWEB_REVISA_CLASES=1 arc/$p-$o; done; done
-  corre hilos-O0 arc/hilos-O0 $Q; corre hilos-O2 arc/hilos-O2 $((Q*3))
+  corre carrera arc/carrera; corre hilos-O0 arc/hilos-O0 $Q; corre hilos-O2 arc/hilos-O2 $((Q*3))
   corre pisa-sin-revisar arc/pisa-sin-revisar; corre pisa-revisado arc/pisa-revisado
   # Cómo hace Leopard el release: solo se lee.
   otool -tV /System/Library/Frameworks/Foundation.framework/Foundation -p '-[NSObject release]' 2>/dev/null | head -40 > $V/release.txt

@@ -52,6 +52,8 @@ for O in O0 O2; do for f in arc oculta hilos; do
   "$K" -$O "${ARC[@]}" -ffile-prefix-map="$G5"=. -ffile-prefix-map="$P"=arc -c "$P/$f.mm" -o "$S/$f-$O.o" &&
   "$T-g++" -mmacosx-version-min=10.5 -o "$S/lote/$f-$O" "$S/$f-$O.o" "$D/revisa-clases.o" "$D/libarc.a" "${SOLO[@]}" && "$T-strip" -S "$S/lote/$f-$O" && python3 -I "$D/revisa-clases.py" "$S/lote/$f-$O" || mal=1
 done; done
+# La carrera de las __weak, con el orden forzado. Sin ARC.
+"$K" -O2 -fobjc-exceptions -c "$P/carrera.mm" -o "$S/carrera.o" && "$T-g++" -mmacosx-version-min=10.5 -o "$S/lote/carrera" "$S/carrera.o" "$D/libarc.a" "${SOLO[@]}" && "$T-strip" -S "$S/lote/carrera" || mal=1
 # Una hija que no ve la variable que esconde su madre: el guion lo para al enlazar; sin él, la memoria se pisa.
 for f in madre hija; do "$K" -O2 "${ARC[@]}" -c "$P/$f.mm" -o "$S/$f.o" || mal=1; done
 "$T-g++" -mmacosx-version-min=10.5 -o "$S/lote/pisa-sin-revisar" "$S"/{madre,hija}.o "$D/libarc.a" "${SOLO[@]}"; "$T-g++" -mmacosx-version-min=10.5 -o "$S/lote/pisa-revisado" "$S"/{madre,hija}.o "$D/revisa-clases.o" "$D/libarc.a" "${SOLO[@]}"

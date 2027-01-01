@@ -3,9 +3,9 @@
 // Referencias débiles con varios hilos. El peligro: un hilo suelta la última referencia mientras otro lee la débil.
 // En Leopard, -[NSObject release] es «si NSDecrementExtraRefCountWasZero(self), [self dealloc]» (visto en su código, en el G5). Aquí se cambia y,
 // cuando la cuenta llega a cero, se cierra la tabla del objeto y se mira otra vez:
-//   - si otro hilo lo ha retenido por una débil, la cuenta ya no es cero: se le resta la nuestra y el objeto sigue vivo;
+//   - si otro hilo lo ha retenido por una débil, aunque ya no exista, la cuenta no es cero: se le resta la nuestra y el objeto sigue vivo;
 //   - si no, se ponen a nil sus débiles con la tabla cerrada y después se destruye. Desde ahí nadie puede encontrarlo.
-// Un objeto sin referencias débiles solo paga, al morir, leer un contador.
+// Un objeto sin referencias débiles solo paga, al morir, cerrar y abrir su tabla.
 //
 // Los objetos de CoreFoundation (NSCFString, NSCFArray…) no pasan por -release: se cuentan dentro de CFRelease, que llama a la
 // función «finalize» de su tipo cuando queda una referencia y después vuelve a mirar la cuenta. Se cambia esa función en los
@@ -81,15 +81,11 @@ static void pon_a_nil(Tabla *t, id o) {
 // ---------------------------------------------------------------- objetos normales
 static void release_nuestro(id o, SEL c) {
   if (!NSDecrementExtraRefCountWasZero(o)) return;
-  Tabla *t = tabla_de(o);
-  if (t->objetos) {
-    cierra(t);
-    if (busca(t, o)) {
-      if (NSExtraRefCount(o) > 0) { NSDecrementExtraRefCountWasZero(o); abre(t); return; }   // lo ha cogido otro hilo
-      pon_a_nil(t, o);
-    }
-    abre(t);
-  }
+  // Se cierra siempre, aunque ya no tenga débiles: entre la línea de arriba y esta, otro hilo ha podido cogerlo por una débil y un tercero
+  // quitarla. Con la tabla cerrada, si vuelve a dar cero nadie más lo tiene ni lo puede coger. Prueba: pruebas/arc/carrera.mm.
+  Tabla *t = tabla_de(o); cierra(t);
+  if (!NSDecrementExtraRefCountWasZero(o)) { abre(t); return; }   // lo ha cogido otro hilo: se resta la nuestra
+  pon_a_nil(t, o); abre(t);
   [o dealloc];
 }
 static void dealloc_nuestro(id o, SEL c) {   // débiles creadas durante el propio dealloc, y clases con su propia cuenta
@@ -108,18 +104,13 @@ static pthread_mutex_t cierre_tipos = PTHREAD_MUTEX_INITIALIZER;
 
 static void finalize_nuestro(CFTypeRef cf) {
   id o = (id)cf; Tabla *t = tabla_de(o);
-  if (t->objetos) {
-    cierra(t);
-    if (busca(t, o)) {
-      if (CFGetRetainCount(cf) > 1) {
-        // Lo ha cogido otro hilo. CFRelease volverá a mirar la cuenta y restará la suya; la que se añade aquí garantiza que no vea un 1
-        // si ese hilo lo suelta antes, y se devuelve al vaciar la «autorelease pool».
-        CFRetain(cf); abre(t); [o autorelease]; return;
-      }
-      pon_a_nil(t, o);
-    }
-    abre(t);
+  cierra(t);   // siempre, como en release_nuestro
+  if (CFGetRetainCount(cf) > 1) {
+    // Lo ha cogido otro hilo. CFRelease volverá a mirar la cuenta y restará la suya; la que se añade aquí garantiza que no vea un 1
+    // si ese hilo lo suelta antes, y se devuelve al vaciar la «autorelease pool».
+    CFRetain(cf); abre(t); [o autorelease]; return;
   }
+  pon_a_nil(t, o); abre(t);
   void (*f)(CFTypeRef) = finalize_original[CFGetTypeID(cf)];
   if (f) f(cf);
 }

@@ -1,0 +1,803 @@
+# Segunda tanda en el G5 (codeG5, 01-01-2027, con Application Enhancer), con el clang, el llc y las cabeceras por instalar. Los antes-* son el control.
+# «larga» falló la primera vez por la prueba: pedía a erfl, cabsl, cargl, clogl... más precisión que la de Leopard. Corregida y repetida más abajo.
+# hilos-O2 se cerró: carrera en libarc.a, anterior a estos cambios. Corregida; la repetición, al final.
+
+######## 1-nuevo
+Fri Jan  1 21:45:30 CET 2027
+Darwin Power-Mac-G5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+/Library/Frameworks/ApplicationEnhancer.framework
+8ba403418c1ed58bd26dc1f4e5355da2 larga
+dfccab9f469276558d30abff7b34b763 cruce
+e8899561229aad812e5138fa07efe76e sistema
+3f4f778376185023beac929b485bff05 sistema-gcc
+61271389084541abe016b93a762904e8 orden-clang
+92de77bdb1f700097dd8db63f8e54a80 orden-gcc
+5185bde7b0a7cd4a7c7722bece769b49 antes-cruce
+a00110cc7ca9847e373b4a405d58d0eb antes-larga
+2554456a2ad492e1d770f5c7b1e6468c antes-orden-clang
+b00b9ca0aee257e3a9a62c7145272b7d antes-orden-gcc
+b7d474232eca3bc8497765344c85cdba antes-sistema
+== larga
+  MAL GCC: std::erf                 0.67780119383741855 0, Intel 0.67780119383741844 0
+  MAL GCC: __builtin_erfl           0.67780119383741855 0, Intel 0.67780119383741844 0
+  MAL GCC: std::erfc                0.32219880616258151 0, Intel 0.32219880616258151 0
+  MAL GCC: __builtin_erfcl          0.32219880616258151 0, Intel 0.32219880616258151 0
+  MAL GCC: std::abs                 1.4764823060233401 0, Intel 1.4764823060233401 0
+  MAL GCC: std::log                 0.3896624384004988 1.0768549578753153, Intel 0.3896624384004988 1.0768549578753155
+  MAL GCC: std::log10               0.16922824680230242 0.46767216601540817, Intel 0.16922824680230242 0.46767216601540817
+  MAL GCC: std::pow                 -1.4100124876698719 -0.36612515238223425, Intel -1.4100124876698716 -0.36612515238223448
+  MAL GCC: std::atan                1.1355644751118499 0.57478271453148955, Intel 1.1355644751118501 0.57478271453148955
+  MAL GCC: std::atanh               0.23627140845552494 0.99842205492089253, Intel 0.23627140845552494 0.99842205492089253
+GCC frente a Intel           148 casos, 10 mal
+  MAL clang -O2: std::arg                 1.0768549578753153 0, GCC 1.0768549578753155 0
+clang -O2                    148 casos, 1 mal
+  MAL clang -O2 -fmath-errno: std::arg                 1.0768549578753153 0, GCC 1.0768549578753155 0
+clang -O2 -fmath-errno       148 casos, 1 mal
+  MAL clang -O0: std::arg                 1.0768549578753153 0, GCC 1.0768549578753155 0
+clang -O0                    148 casos, 1 mal
+MAL: 13
+salida=1
+== cruce
+gcc   llama a gcc    char     bien
+gcc   llama a gcc    short    bien
+gcc   llama a gcc    int      bien
+gcc   llama a gcc    llong    bien
+gcc   llama a gcc    float    bien
+gcc   llama a gcc    double   bien
+gcc   llama a gcc    ldouble  bien
+clang llama a clang  char     bien
+clang llama a clang  short    bien
+clang llama a clang  int      bien
+clang llama a clang  llong    bien
+clang llama a clang  float    bien
+clang llama a clang  double   bien
+clang llama a clang  ldouble  bien
+gcc   llama a clang  char     bien
+gcc   llama a clang  short    bien
+gcc   llama a clang  int      bien
+gcc   llama a clang  llong    bien
+gcc   llama a clang  float    bien
+gcc   llama a clang  double   bien
+gcc   llama a clang  ldouble  bien
+clang llama a gcc    char     bien
+clang llama a gcc    short    bien
+clang llama a gcc    int      bien
+clang llama a gcc    llong    bien
+clang llama a gcc    float    bien
+clang llama a gcc    double   bien
+clang llama a gcc    ldouble  bien
+BIEN: 784 casos, 0 mal
+salida=0
+== sistema
+  cabs                       5.000000     0.000000  bien
+  carg                       0.785398     0.000000  bien
+  csqrt                      2.000000     1.000000  bien
+  cexp                      -1.131204     2.471727  bien
+  clog                       1.609438     0.927295  bien
+  cpow                      -3.000000     4.000000  bien
+  conj                       3.000000    -4.000000  bien
+  cimag                      4.000000     0.000000  bien
+  cabsf                      5.000000     0.000000  bien
+  cexpf                     -1.131204     2.471727  bien
+  cabsl                      5.000000     0.000000  bien
+  csqrtl                     2.000000     1.000000  bien
+  a*b                       -5.000000    10.000000  bien
+  a/b (__divdc3)             1.000000     2.000000  bien
+  a*b float                 -5.000000    10.000000  bien
+  a/b float (__divsc3)       1.000000     2.000000  bien
+  a/b long (__divtc3)        1.000000     2.000000  bien
+  inf*b (__muldc3)                                  bien
+  std::abs                   5.000000     0.000000  bien
+  std::arg                   0.785398     0.000000  bien
+  std::sqrt                  2.000000     1.000000  bien
+  std::exp                  -1.131204     2.471727  bien
+  std::log                   1.609438     0.927295  bien
+  std::pow                  -3.000000     4.000000  bien
+  std a/b                    1.000000     2.000000  bien
+  std::abs float             5.000000     0.000000  bien
+BIEN: 26 casos, 0 mal
+salida=0
+== sistema-gcc
+  cabs                       5.000000     0.000000  bien
+  carg                       0.785398     0.000000  bien
+  csqrt                      2.000000     1.000000  bien
+  cexp                      -1.131204     2.471727  bien
+  clog                       1.609438     0.927295  bien
+  cpow                      -3.000000     4.000000  bien
+  conj                       3.000000    -4.000000  bien
+  cimag                      4.000000     0.000000  bien
+  cabsf                      5.000000     0.000000  bien
+  cexpf                     -1.131204     2.471727  bien
+  cabsl                      5.000000     0.000000  bien
+  csqrtl                     2.000000     1.000000  bien
+  a*b                       -5.000000    10.000000  bien
+  a/b (__divdc3)             1.000000     2.000000  bien
+  a*b float                 -5.000000    10.000000  bien
+  a/b float (__divsc3)       1.000000     2.000000  bien
+  a/b long (__divtc3)        1.000000     2.000000  bien
+  inf*b (__muldc3)                                  bien
+  std::abs                   5.000000     0.000000  bien
+  std::arg                   0.785398     0.000000  bien
+  std::sqrt                  2.000000     1.000000  bien
+  std::exp                  -1.131204     2.471727  bien
+  std::log                   1.609438     0.927295  bien
+  std::pow                  -3.000000     4.000000  bien
+  std a/b                    1.000000     2.000000  bien
+  std::abs float             5.000000     0.000000  bien
+BIEN: 26 casos, 0 mal
+salida=0
+== orden-gcc
+~unique_ptr                  1:ya no está
+~unique_ptr (tabla)          1:ya no está
+unique_ptr::reset            1:ya no está
+unique_ptr = nullptr         1:ya no está
+unique_ptr = otro            1:ya no está
+~shared_ptr                  1:sigue ahí
+shared_ptr::reset            1:ya no está
+shared_ptr = otro            1:ya no está
+~optional                    1:ya no está
+optional::reset              1:ya no está
+variant = otro               1:sigue ahí
+~function                    1:sigue ahí
+function = nullptr           1:ya no está
+function = nullptr (grande)  1:ya no está
+function = function()        1:ya no está
+function = otra              1:sigue ahí
+vector::clear                1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~vector                      1:quedan 3 | 2:quedan 3 | 3:quedan 3
+vector::erase                
+deque::clear                 1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~deque                       1:quedan 3 | 2:quedan 3 | 3:quedan 3
+deque::erase                 1:quedan 3
+map::clear                   3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~map                         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+map::erase                   1:quedan 3
+unordered_map::clear         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~unordered_map               3:quedan 3 | 2:quedan 3 | 1:quedan 3
+unordered_map::erase         3:quedan 3
+list::clear                  1:quedan 0 | 2:quedan 0 | 3:quedan 0
+~list                        1:quedan 0 | 2:quedan 0 | 3:quedan 0
+list::erase                  1:quedan 2
+vector::pop_back             1:quedan 0
+list::pop_front              1:quedan 0
+deque::pop_front             1:quedan 1
+list::clear y se añade      bien
+function = nullptr y se pone bien
+BIEN
+salida=0
+== orden-clang
+~unique_ptr                  1:ya no está
+~unique_ptr (tabla)          1:ya no está
+unique_ptr::reset            1:ya no está
+unique_ptr = nullptr         1:ya no está
+unique_ptr = otro            1:ya no está
+~shared_ptr                  1:sigue ahí
+shared_ptr::reset            1:ya no está
+shared_ptr = otro            1:ya no está
+~optional                    1:ya no está
+optional::reset              1:ya no está
+variant = otro               1:sigue ahí
+~function                    1:sigue ahí
+function = nullptr           1:ya no está
+function = nullptr (grande)  1:ya no está
+function = function()        1:ya no está
+function = otra              1:sigue ahí
+vector::clear                1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~vector                      1:quedan 3 | 2:quedan 3 | 3:quedan 3
+vector::erase                
+deque::clear                 1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~deque                       1:quedan 3 | 2:quedan 3 | 3:quedan 3
+deque::erase                 1:quedan 3
+map::clear                   3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~map                         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+map::erase                   1:quedan 3
+unordered_map::clear         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~unordered_map               3:quedan 3 | 2:quedan 3 | 1:quedan 3
+unordered_map::erase         3:quedan 3
+list::clear                  1:quedan 0 | 2:quedan 0 | 3:quedan 0
+~list                        1:quedan 0 | 2:quedan 0 | 3:quedan 0
+list::erase                  1:quedan 2
+vector::pop_back             1:quedan 0
+list::pop_front              1:quedan 0
+deque::pop_front             1:quedan 1
+list::clear y se añade      bien
+function = nullptr y se pone bien
+BIEN
+salida=0
+== antes-cruce
+gcc   llama a gcc    char     bien
+gcc   llama a gcc    short    bien
+gcc   llama a gcc    int      bien
+gcc   llama a gcc    llong    bien
+gcc   llama a gcc    float    bien
+gcc   llama a gcc    double   bien
+gcc   llama a gcc    ldouble  bien
+clang llama a clang  char     bien
+clang llama a clang  short    bien
+clang llama a clang  int      bien
+clang llama a clang  llong    bien
+clang llama a clang  float    bien
+clang llama a clang  double   bien
+clang llama a clang  ldouble  bien
+gcc   llama a clang  char     MAL
+gcc   llama a clang  short    MAL
+gcc   llama a clang  int      bien
+gcc   llama a clang  llong    bien
+gcc   llama a clang  float    MAL
+gcc   llama a clang  double   MAL
+gcc   llama a clang  ldouble  MAL
+clang llama a gcc    char     MAL
+clang llama a gcc    short    MAL
+clang llama a gcc    int      bien
+clang llama a gcc    llong    bien
+clang llama a gcc    float    MAL
+clang llama a gcc    double   MAL
+clang llama a gcc    ldouble  MAL
+MAL: 784 casos, 280 mal
+salida=1
+== antes-larga
+1-nuevo/todo.sh: line 5: 10324 Bus error               "./$1"
+salida=138
+== antes-orden-clang
+antes-orden-clang(10325) malloc: *** error for object 0x100140: double free
+*** set a breakpoint in malloc_error_break to debug
+~unique_ptr                  1:sigue ahí
+~unique_ptr (tabla)          1:sigue ahí
+unique_ptr::reset            1:ya no está
+unique_ptr = nullptr         1:ya no está
+unique_ptr = otro            1:ya no está
+~shared_ptr                  1:sigue ahí
+shared_ptr::reset            1:ya no está
+shared_ptr = otro            1:ya no está
+~optional                    1:ya no está
+optional::reset              1:ya no está
+variant = otro               1:sigue ahí
+~function                    1:sigue ahí
+function = nullptr           1:sigue ahí
+function = nullptr (grande)  1:sigue ahí
+function = function()        1:ya no está
+function = otra              1:sigue ahí
+vector::clear                1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~vector                      1:quedan 3 | 2:quedan 3 | 3:quedan 3
+vector::erase                
+deque::clear                 1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~deque                       1:quedan 3 | 2:quedan 3 | 3:quedan 3
+deque::erase                 1:quedan 3
+map::clear                   3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~map                         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+map::erase                   1:quedan 3
+unordered_map::clear         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~unordered_map               3:quedan 3 | 2:quedan 3 | 1:quedan 3
+unordered_map::erase         3:quedan 3
+list::clear                  1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~list                        1:quedan 3 | 2:quedan 3 | 3:quedan 3
+list::erase                  1:quedan 2
+vector::pop_back             1:quedan 0
+list::pop_front              1:quedan 0
+deque::pop_front             1:quedan 1
+list::clear y se añade      MAL
+function = nullptr y se pone MAL
+MAL: 8
+salida=8
+== antes-orden-gcc
+antes-orden-gcc(10326) malloc: *** error for object 0x100140: double free
+*** set a breakpoint in malloc_error_break to debug
+~unique_ptr                  1:sigue ahí
+~unique_ptr (tabla)          1:sigue ahí
+unique_ptr::reset            1:ya no está
+unique_ptr = nullptr         1:ya no está
+unique_ptr = otro            1:ya no está
+~shared_ptr                  1:sigue ahí
+shared_ptr::reset            1:ya no está
+shared_ptr = otro            1:ya no está
+~optional                    1:ya no está
+optional::reset              1:ya no está
+variant = otro               1:sigue ahí
+~function                    1:sigue ahí
+function = nullptr           1:sigue ahí
+function = nullptr (grande)  1:sigue ahí
+function = function()        1:ya no está
+function = otra              1:sigue ahí
+vector::clear                1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~vector                      1:quedan 3 | 2:quedan 3 | 3:quedan 3
+vector::erase                
+deque::clear                 1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~deque                       1:quedan 3 | 2:quedan 3 | 3:quedan 3
+deque::erase                 1:quedan 3
+map::clear                   3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~map                         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+map::erase                   1:quedan 3
+unordered_map::clear         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~unordered_map               3:quedan 3 | 2:quedan 3 | 1:quedan 3
+unordered_map::erase         3:quedan 3
+list::clear                  1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~list                        1:quedan 3 | 2:quedan 3 | 3:quedan 3
+list::erase                  1:quedan 2
+vector::pop_back             1:quedan 0
+list::pop_front              1:quedan 0
+deque::pop_front             1:quedan 1
+list::clear y se añade      MAL
+function = nullptr y se pone MAL
+MAL: 8
+salida=8
+== antes-sistema
+  cabs                       1.999085     0.000000  MAL
+  carg                       0.017855     0.000000  MAL
+  csqrt                      0.000000     0.000000  MAL
+  cexp                       1.000000     2.000000  MAL
+  clog                       0.017855          nan  MAL
+  cpow                       1.000000          nan  MAL
+  conj                       3.000000    -4.000000  bien
+  cimag                      4.000000     0.000000  bien
+  cabsf                      0.000000     0.000000  MAL
+  cexpf                      1.000000     2.000000  MAL
+  cabsl                      0.000000     0.000000  MAL
+  csqrtl                     0.000000     0.500000  MAL
+  a*b                       -5.000000    10.000000  bien
+  a/b (__divdc3)            -5.000000    10.000000  MAL
+  a*b float                 -5.000000    10.000000  bien
+  a/b float (__divsc3)      -5.000000    10.000000  MAL
+  a/b long (__divtc3)        1.000000     0.000000  MAL
+  inf*b (__muldc3)                                  bien
+  std::abs                   0.000000     0.000000  MAL
+  std::arg                   0.017855     0.000000  MAL
+  std::sqrt                  0.000000     0.000000  MAL
+  std::exp                   1.000000     2.000000  MAL
+  std::log                   0.017855          nan  MAL
+  std::pow                   1.000000          nan  MAL
+  std a/b                   -5.000000    10.000000  MAL
+  std::abs float             0.000000     0.000000  MAL
+MAL: 26 casos, 21 mal
+salida=1
+LOTE CON 1 FALLOS
+Fri Jan  1 21:45:30 CET 2027
+
+######## larga, repetida
+fb57f0721513b9a19e83ca4f0eadc99f
+GCC frente a Intel           148 casos, 0 mal
+clang -O2                    148 casos, 0 mal
+clang -O2 -fmath-errno       148 casos, 0 mal
+clang -O0                    148 casos, 0 mal
+BIEN
+salida=0
+
+######## 2-cr
+Fri Jan  1 21:45:30 CET 2027
+Darwin Power-Mac-G5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+e7d633fddc0b3e670eb753233023d3b2 cr-clang
+7dc3043e068e9d8ef9a43630d8d13936 cr-gcc
+8da2a4b1ce4831d6aa3623abf1bc76ac usa-clang
+13bdf2280aae69074c6dc2b0b6229e9d usa-gcc
+== cr-clang
+-- cr2 pasa a valer 8
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+-- cr2 pasa a valer 4
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+-- cr2 pasa a valer 2
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+BIEN   B excepción recogida
+BIEN   B excepción relanzada
+BIEN   B ensamblador que pisa los tres
+BIEN   B ensamblador que los pisa y excepción
+BIEN   B ordenar y std::function
+BIEN   B qsort del sistema con excepciones dentro
+BIEN   B Foundation ordenando con excepciones dentro
+BIEN   B NSException que atraviesa Foundation
+BIEN   B excepción de C++ dentro de un método llamado por Foundation
+BIEN   B desde el bucle de eventos
+BIEN   B drawRect: llamado por AppKit
+RESULTADO: BIEN (32 casos, 0 fallos)
+salida=0
+== cr-gcc
+-- cr2 pasa a valer 8
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+-- cr2 pasa a valer 4
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+-- cr2 pasa a valer 2
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   B excepción recogida
+BIEN   B excepción relanzada
+BIEN   B ensamblador que pisa los tres
+BIEN   B ensamblador que los pisa y excepción
+BIEN   B ordenar y std::function
+BIEN   B qsort del sistema con excepciones dentro
+BIEN   B Foundation ordenando con excepciones dentro
+BIEN   B NSException que atraviesa Foundation
+BIEN   B excepción de C++ dentro de un método llamado por Foundation
+BIEN   B desde el bucle de eventos
+BIEN   B drawRect: llamado por AppKit
+RESULTADO: BIEN (29 casos, 0 fallos)
+salida=0
+== usa-clang
+-- cr2 pasa a valer 8
+FALLO  A condiciones en un bucle
+FALLO  A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+-- cr2 pasa a valer 4
+FALLO  A condiciones en un bucle
+FALLO  A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+-- cr2 pasa a valer 2
+FALLO  A condiciones en un bucle
+FALLO  A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+BIEN   B excepción recogida
+BIEN   B excepción relanzada
+BIEN   B ensamblador que pisa los tres
+BIEN   B ensamblador que los pisa y excepción
+BIEN   B ordenar y std::function
+BIEN   B qsort del sistema con excepciones dentro
+BIEN   B Foundation ordenando con excepciones dentro
+BIEN   B NSException que atraviesa Foundation
+BIEN   B excepción de C++ dentro de un método llamado por Foundation
+BIEN   B desde el bucle de eventos
+FALLO  B drawRect: llamado por AppKit
+RESULTADO: MAL (32 casos, 7 fallos)
+salida=1
+== usa-gcc
+-- cr2 pasa a valer 8
+FALLO  A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+-- cr2 pasa a valer 4
+FALLO  A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+-- cr2 pasa a valer 2
+FALLO  A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   B excepción recogida
+BIEN   B excepción relanzada
+BIEN   B ensamblador que pisa los tres
+BIEN   B ensamblador que los pisa y excepción
+BIEN   B ordenar y std::function
+BIEN   B qsort del sistema con excepciones dentro
+BIEN   B Foundation ordenando con excepciones dentro
+BIEN   B NSException que atraviesa Foundation
+BIEN   B excepción de C++ dentro de un método llamado por Foundation
+BIEN   B desde el bucle de eventos
+BIEN   B drawRect: llamado por AppKit
+RESULTADO: MAL (29 casos, 3 fallos)
+salida=1
+== cr-clang cruza
+CRUZA Foundation: BIEN
+salida=0
+== cr-gcc cruza
+CRUZA Foundation: BIEN
+salida=0
+Fri Jan  1 21:45:35 CET 2027
+
+######## 3-acarreo
+Fri Jan  1 21:45:35 CET 2027
+Darwin Power-Mac-G5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+6f824944bdc9609a9269e8fcb12255ae arreglado
+ca719a9d289d98c3f4cb1d36ea3c501b rodeo
+6bd0662193d133446cbef9f32a7cc485 O0
+== arreglado
+RESULTADO: BIEN (600 funciones, 0 distintas)
+salida=0
+== rodeo
+RESULTADO: BIEN (600 funciones, 0 distintas)
+salida=0
+== O0
+RESULTADO: BIEN (600 funciones, 0 distintas)
+salida=0
+Fri Jan  1 21:45:36 CET 2027
+
+######## 4-definitiva
+Fri Jan  1 21:45:36 CET 2027
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+Darwin Power-Mac-G5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+== bool-gcc
+salida=0
+RESULTADO: BIEN
+== bool-clang
+salida=0
+RESULTADO: BIEN
+== arc-O0
+salida=0
+revisa-clases: 4 clases nuestras, bien
+dato: objetos sin liberar tras 20 @throw: 20
+RESULTADO: BIEN
+== oculta-O0
+salida=0
+revisa-clases: 4 clases nuestras, bien
+RESULTADO: BIEN
+== arc-O2
+salida=0
+revisa-clases: 4 clases nuestras, bien
+dato: objetos sin liberar tras 20 @throw: 20
+RESULTADO: BIEN
+== oculta-O2
+salida=0
+revisa-clases: 4 clases nuestras, bien
+RESULTADO: BIEN
+== hilos-O0
+salida=0
+dato: 6080300 creados, 2170959 lecturas con objeto, 3041 con nil
+dato: 5056900 creados, 2259709 lecturas con objeto, 8491 con nil
+RESULTADO: BIEN
+== hilos-O2
+4-definitiva/todo.sh: line 5: 10822 Bus error               "$@" > "$V/$n.txt" 2>&1
+salida=138
+== pisa-sin-revisar
+salida=1
+la madre lee 99 (debe 7)
+== pisa-revisado
+4-definitiva/todo.sh: line 5: 10830 Abort trap              "$@" > "$V/$n.txt" 2>&1
+salida=134
+revisa-clases: Hija (empieza en 8, ocupa 12) pisa a Madre (ocupa 12)
+== base
+== 1-cpp20-clang
+RESULTADO 1-cpp20: BIEN (0 fallos)
+salida=0
+== 1-cpp20-gcc
+RESULTADO 1-cpp20: BIEN (0 fallos)
+salida=0
+== 2-cocoa-clang.app/Contents/MacOS/2-cocoa
+RESULTADO 2-cocoa: BIEN (0 fallos)
+salida=0
+== 2-cocoa-gcc.app/Contents/MacOS/2-cocoa
+RESULTADO 2-cocoa: BIEN (0 fallos)
+salida=0
+== 3-grande-clang
+RESULTADO 3-grande: BIEN (0 fallos)
+salida=0
+== 3-grande-gcc
+RESULTADO 3-grande: BIEN (0 fallos)
+salida=0
+== 4-direcciones-gcc
+RESULTADO: BIEN
+salida=0
+== 5-encoger-clang
+RESULTADO: BIEN (vector 1, deque 1, string 1, vector<bool> 1; sin liberar 0)
+salida=0
+== 5-encoger-gcc
+RESULTADO: BIEN (vector 1, deque 1, string 1, vector<bool> 1; sin liberar 0)
+salida=0
+quejas de malloc: 0
+== r1
+Fri Jan  1 21:48:05 CET 2027
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+== r1-gcc
+9ec420c7f1179f181cd5aca69794a11b
+vueltas iguales a Intel: 100 de 100
+quejas de malloc: 0
+dato: 4166 señales, 5458 vueltas de AltiVec
+r1/lote.sh: line 4: 11942 Abort trap              "./$p" panico > "$p.panico" 2>&1
+error a proposito: salida=134 (debe 134)
+0
+antes
+
+index out of bounds: the len is 3 but the index is 7
+== r1-clang
+a0d476f3e2b224a91e41ce52f996b168
+vueltas iguales a Intel: 100 de 100
+quejas de malloc: 0
+dato: 4906 señales, 5122 vueltas de AltiVec
+r1/lote.sh: line 4: 12896 Abort trap              "./$p" panico > "$p.panico" 2>&1
+error a proposito: salida=134 (debe 134)
+0
+antes
+
+index out of bounds: the len is 3 but the index is 7
+quejas de malloc en todo: 0
+Fri Jan  1 21:55:58 CET 2027
+
+######## ARC con la libarc.a corregida. antes-carrera, con la de hoy. Sin pila del cierre de hilos-O2: que fuera esta carrera es lo más probable, no está demostrado.
+Fri Jan  1 22:04:50 CET 2027
+Darwin Power-Mac-G5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+/Library/Frameworks/ApplicationEnhancer.framework
+9e5395517d58b96f2206fe89fb7e93d5 carrera
+e76b2c0f7a5e0fafc8d2146a86efd591 antes-carrera
+bdd8e6b7a76bc3a3380cbc26b1ca797b arc-O0
+b957008cc3d73bdda78bc45be889eaca arc-O2
+9179011bf957a8e38295c5ae5a40af96 oculta-O0
+3840548e163b47c3c461db4ae45598d8 oculta-O2
+8b120e67bea4ae3e1d09d4a6e0307307 hilos-O0
+9bce9597bbe4edc1a8c069886a51bbc6 hilos-O2
+1a03413b3a92eff806ef5c652121a30a pisa-revisado
+98f4ccbe67e1e590d02c15c7aa09544d pisa-sin-revisar
+== carrera
+BIEN  objeto nuestro: 10 bien, 0 destruidos mientras se usaban, 0 sin liberar, 0 sin llegar a la carrera
+BIEN  objeto de CoreFoundation: 10 bien, 0 destruidos mientras se usaban, 0 sin liberar, 0 sin llegar a la carrera
+RESULTADO: BIEN
+salida=0
+== antes-carrera
+FALLO objeto nuestro: 0 bien, 10 destruidos mientras se usaban, 0 sin liberar, 0 sin llegar a la carrera
+FALLO objeto de CoreFoundation: 0 bien, 10 destruidos mientras se usaban, 0 sin liberar, 0 sin llegar a la carrera
+RESULTADO: FALLO
+salida=1
+== arc-O0
+revisa-clases: 4 clases nuestras, bien
+BIEN  valores: 78 (debe 78)
+BIEN  locales liberados: 0 (debe 0)
+BIEN  dentro de la caja: 54 (debe 54)
+BIEN  al cambiar: 53 (debe 53)
+BIEN  ivars liberadas (.cxx_destruct): 0 (debe 0)
+BIEN  debil viva: 9 (debe 9)
+BIEN  debil a nil: 1 (debe 1)
+BIEN  structs de C++: 1 (debe 1)
+BIEN  structs liberados: 0 (debe 0)
+BIEN  @try: 2020 (debe 2020)
+dato: objetos sin liberar tras 20 @throw: 20
+BIEN  try de C++: 2040 (debe 2040)
+BIEN  liberados tras throw de C++: 0 (debe 0)
+BIEN  puentes con CF: 123456 (debe 123456)
+BIEN  200.000 vueltas: 0 (debe 0)
+RESULTADO: BIEN
+salida=0
+== arc-O2
+revisa-clases: 4 clases nuestras, bien
+BIEN  valores: 78 (debe 78)
+BIEN  locales liberados: 0 (debe 0)
+BIEN  dentro de la caja: 54 (debe 54)
+BIEN  al cambiar: 53 (debe 53)
+BIEN  ivars liberadas (.cxx_destruct): 0 (debe 0)
+BIEN  debil viva: 9 (debe 9)
+BIEN  debil a nil: 1 (debe 1)
+BIEN  structs de C++: 1 (debe 1)
+BIEN  structs liberados: 0 (debe 0)
+BIEN  @try: 2020 (debe 2020)
+dato: objetos sin liberar tras 20 @throw: 20
+BIEN  try de C++: 2040 (debe 2040)
+BIEN  liberados tras throw de C++: 0 (debe 0)
+BIEN  puentes con CF: 123456 (debe 123456)
+BIEN  200.000 vueltas: 0 (debe 0)
+RESULTADO: BIEN
+salida=0
+== oculta-O0
+revisa-clases: 4 clases nuestras, bien
+BIEN  variables ocultas: 335 (debe 335)
+BIEN  sin solapes: 0 (debe 0)
+BIEN  declaradas, vistas antes: 43 (debe 43)
+BIEN  a medias: 100 (debe 100)
+BIEN  hija y propiedad weak: 1051 (debe 1051)
+BIEN  la madre sigue igual: 335 (debe 335)
+BIEN  vivos: 8 (debe 8)
+BIEN  liberadas (.cxx_destruct): 0 (debe 0)
+BIEN  bloque con __block: 1113 (debe 1113)
+BIEN  bloques en un NSArray: 100 (debe 100)
+BIEN  los bloques retienen: 6 (debe 6)
+BIEN  un bloque es un NSObject: 1 (debe 1)
+BIEN  en std::function: 7 (debe 7)
+BIEN  weak dentro de un bloque: 9 (debe 9)
+BIEN  bloques liberados: 0 (debe 0)
+BIEN  diccionario: 9 (debe 9)
+BIEN  sin clave: 1 (debe 1)
+BIEN  lista: 1 (debe 1)
+BIEN  literales anidados: 2 (debe 2)
+RESULTADO: BIEN
+salida=0
+== oculta-O2
+revisa-clases: 4 clases nuestras, bien
+BIEN  variables ocultas: 335 (debe 335)
+BIEN  sin solapes: 0 (debe 0)
+BIEN  declaradas, vistas antes: 43 (debe 43)
+BIEN  a medias: 100 (debe 100)
+BIEN  hija y propiedad weak: 1051 (debe 1051)
+BIEN  la madre sigue igual: 335 (debe 335)
+BIEN  vivos: 8 (debe 8)
+BIEN  liberadas (.cxx_destruct): 0 (debe 0)
+BIEN  bloque con __block: 1113 (debe 1113)
+BIEN  bloques en un NSArray: 100 (debe 100)
+BIEN  los bloques retienen: 6 (debe 6)
+BIEN  un bloque es un NSObject: 1 (debe 1)
+BIEN  en std::function: 7 (debe 7)
+BIEN  weak dentro de un bloque: 9 (debe 9)
+BIEN  bloques liberados: 0 (debe 0)
+BIEN  diccionario: 9 (debe 9)
+BIEN  sin clave: 1 (debe 1)
+BIEN  lista: 1 (debe 1)
+BIEN  literales anidados: 2 (debe 2)
+RESULTADO: BIEN
+salida=0
+== pisa-sin-revisar
+la madre lee 99 (debe 7)
+salida=1
+== pisa-revisado
+revisa-clases: Hija (empieza en 8, ocupa 12) pisa a Madre (ocupa 12)
+todo.sh: line 5: 15371 Abort trap              "./$@"
+salida=134
+== hilos-O0 60
+revisa-clases: 2 clases nuestras, bien
+== objetos nuestros
+BIEN  objetos muertos leidos: 0 (debe 0)
+BIEN  sin liberar: 0 (debe 0)
+BIEN  debiles sin poner a nil: 0 (debe 0)
+dato: 5746350 creados, 2050475 lecturas con objeto, 1775 con nil
+== objetos de CoreFoundation
+BIEN  objetos muertos leidos: 0 (debe 0)
+BIEN  sin liberar: 0 (debe 0)
+BIEN  debiles sin poner a nil: 0 (debe 0)
+dato: 4720150 creados, 2309526 lecturas con objeto, 101124 con nil
+RESULTADO: BIEN
+salida=0
+== hilos-O2 180
+revisa-clases: 2 clases nuestras, bien
+== objetos nuestros
+BIEN  objetos muertos leidos: 0 (debe 0)
+BIEN  sin liberar: 0 (debe 0)
+BIEN  debiles sin poner a nil: 0 (debe 0)
+dato: 17022500 creados, 6552905 lecturas con objeto, 5295 con nil
+== objetos de CoreFoundation
+BIEN  objetos muertos leidos: 0 (debe 0)
+BIEN  sin liberar: 0 (debe 0)
+BIEN  debiles sin poner a nil: 0 (debe 0)
+dato: 15259550 creados, 9552321 lecturas con objeto, 12729 con nil
+RESULTADO: BIEN
+salida=0
+== hilos-O2 180
+revisa-clases: 2 clases nuestras, bien
+== objetos nuestros
+BIEN  objetos muertos leidos: 0 (debe 0)
+BIEN  sin liberar: 0 (debe 0)
+BIEN  debiles sin poner a nil: 0 (debe 0)
+dato: 15489250 creados, 8603420 lecturas con objeto, 5330 con nil
+== objetos de CoreFoundation
+BIEN  objetos muertos leidos: 0 (debe 0)
+BIEN  sin liberar: 0 (debe 0)
+BIEN  debiles sin poner a nil: 0 (debe 0)
+dato: 16074250 creados, 7142843 lecturas con objeto, 357657 con nil
+RESULTADO: BIEN
+salida=0
+Fri Jan  1 22:19:10 CET 2027
