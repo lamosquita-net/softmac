@@ -36,7 +36,7 @@ def limpia(args, quita, con_valor=CON_VALOR):
 
 compila = any(a in ("-c", "-S", "-E", "-fsyntax-only") for a in args)
 if not compila:
-    args = [y for x in args for y in (shlex.split(open(x[1:]).read()) if x.startswith("@") else [x])]
+    args = [y for x in args for y in (shlex.split(open(x[1:]).read()) if x.startswith("@") and x.endswith(".rsp") else [x])]   # «@executable_path/» no es un fichero
     a = limpia(args, ("-mmacos-version-min", "-mmacosx-version-min", "-fuse-ld", "-Wl,-no_", "-Wl,-dead_strip_dylibs",
                       "-Wl,-fatal_warnings", "-nostdlib++", "--unwindlib", "-Wl,-mllvm", "-no-canonical-prefixes", "-fobjc-link-runtime", "-lpmenergy", "-lpmsample"))
     # Los marcos que 10.5 no tiene se quitan; los que aún viven dentro de otro entran por su marco paraguas.
@@ -62,6 +62,13 @@ if not compila:
     a = [prog, "-mmacosx-version-min=10.5", "-nodefaultrpaths", "-static-libstdc++", "-static-libgcc"] + a + \
         ["leopard/leopard-objc.o", "leopard/libleopard.a", FLYWEB + "/libarc.a", glob.glob(G5 + "/cadena/powerpc-apple-darwin9/lib/libatomic.a")[0],
          "-framework", "Foundation", "-framework", "CoreServices", "-lobjc"]
+    # appkit.o trae categorías de AppKit: en un programa sin él, no enlazaría.
+    # Las clases de la capa y las tablas de ARC tienen que estar una sola vez por proceso: las llevan el marco y los programas de pruebas, no el
+    # lanzador ni las bibliotecas que se cargan con ellos. Ver «Una sola copia de ARC» en el README.
+    nombre = os.path.basename(r[r.index("-o") + 1]) if "-o" in r else ""
+    if nombre.startswith("Content Shell") and not nombre.endswith("Framework") or {"-shared", "-dynamiclib", "-bundle"} & set(r) and not nombre.endswith("Framework"):
+        a = [x for x in a if x not in ("leopard/leopard-objc.o", "-ObjC", "-Wl,-ObjC")]   # -ObjC trae de las .a todo lo que lleve clases
+    elif {"AppKit", "Cocoa"} & set(r): a.insert(a.index("leopard/leopard-objc.o"), "leopard/appkit.o"); a += ["-framework", "Carbon"]
 elif "-DFLYWEB_PPC_GCC" in args:
     # Los avisos de clang no existen en GCC, y los errores de V8 los decide -fpermissive, como en PowerPC/v8/guiones/g5-gcc.cmake.
     a = limpia(args, ("-W", "-mmacos-version-min", "-mmacosx-version-min", "-fcolor-diagnostics", "-fcrash-diagnostics", "-ffile-compilation-dir",
@@ -79,9 +86,9 @@ else:
          "-DFLYWEB_LEOPARD", "-D_GLIBCXX_ASSERTIONS", "-fmacro-prefix-map=" + G5 + "=cadena", "-D_DARWIN_USE_64_BIT_INODE=1", "-D__STDC_LIMIT_MACROS", "-D__STDC_CONSTANT_MACROS", "-D__STDC_FORMAT_MACROS"]
     fuente = next((x for x in a if x.endswith((".c", ".cc", ".cpp", ".cxx", ".m", ".mm"))), "")
     if fuente: m += ["-fblocks", "-include", LEOPARD + "/previo.h"]
-    if cxx: m += ["-faligned-allocation", "-Wno-missing-template-arg-list-after-template-kw"]
+    if cxx: m += ["-faligned-allocation", "-Wno-missing-template-arg-list-after-template-kw", "-Wno-c++11-narrowing-const-reference"]
     if fuente.endswith((".m", ".mm")):
-        m += ["-fobjc-exceptions", "-fobjc-fragile-hidden-ivars", "-fobjc-ignore-class-type-args", "-Werror=objc-property-implementation",
+        m += ["-fobjc-exceptions", "-fobjc-fragile-hidden-ivars", "-DNS_BUILD_32_LIKE_64=1", "-fobjc-ignore-class-type-args", "-Werror=objc-property-implementation",
               "-include", FLYWEB + "/leopard-objc.h", "-include", LEOPARD + "/previo-objc.h"]
     a = [prog] + m + a
 if not compila:

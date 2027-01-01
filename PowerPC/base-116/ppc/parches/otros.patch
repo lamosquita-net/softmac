@@ -1,3 +1,160 @@
+--- a/third_party/highway/BUILD.gn
++++ b/third_party/highway/BUILD.gn
+@@ -23,5 +23,10 @@
+     "src/hwy/targets.cc",
+   ]
+ 
++  if (target_cpu == "ppc") {
++    # FlyWeb: Highway's PowerPC code needs VSX (POWER7); the G5 has AltiVec.
++    defines = [ "HWY_COMPILE_ONLY_STATIC" ]
++  }
++
+   public_configs = [ ":libhwy_external_config" ]
+ }
+--- a/third_party/distributed_point_functions/BUILD.gn
++++ b/third_party/distributed_point_functions/BUILD.gn
+@@ -62,6 +62,10 @@
+   configs += [ "//build/config/compiler:no_chromium_code" ]
+ 
+   public_configs = [ ":distributed_point_functions_includes" ]
++  if (target_cpu == "ppc") {
++    # FlyWeb: no vector code without VSX. It falls back to BoringSSL's AES.
++    defines = [ "HWY_COMPILE_ONLY_SCALAR" ]
++  }
+ }
+ 
+ fuzzer_test("dpf_fuzzer") {
+--- a/third_party/tflite/src/tensorflow/lite/core/model_builder.cc
++++ b/third_party/tflite/src/tensorflow/lite/core/model_builder.cc
+@@ -152,7 +152,7 @@
+ }
+ 
+ void FlatBufferModel::ByteSwapTFLiteModel(const tflite::Model* tfl_model) {
+-  bool buffer_swapped[tfl_model->buffers()->size()] = {};
++  std::vector<bool> buffer_swapped(tfl_model->buffers()->size());
+   for (size_t subgraph_idx = 0; subgraph_idx < tfl_model->subgraphs()->size();
+        subgraph_idx++) {
+     const tflite::SubGraph* subgraph =
+@@ -202,7 +202,7 @@
+ 
+ void FlatBufferModel::ByteSwapTFLiteModelT(tflite::ModelT* tfl_modelt) {
+   size_t bytes_per_elem = 0;
+-  bool buffer_swapped[tfl_modelt->buffers.size()] = {};
++  std::vector<bool> buffer_swapped(tfl_modelt->buffers.size());
+   for (size_t subgraph_idx = 0; subgraph_idx < tfl_modelt->subgraphs.size();
+        subgraph_idx++) {
+     tflite::SubGraphT* subgraph = tfl_modelt->subgraphs.at(subgraph_idx).get();
+--- a/third_party/tflite/src/tensorflow/lite/profiling/memory_info.cc
++++ b/third_party/tflite/src/tensorflow/lite/profiling/memory_info.cc
+@@ -56,6 +56,15 @@
+   result.in_use_allocated_bytes = mem.uordblks;
+ #endif  // defined(__NO_MALLINFO__)
+ #elif defined(__APPLE__)
++#if defined(FLYWEB_LEOPARD)
++  task_basic_info_data_t basic_info;
++  mach_msg_type_number_t count = TASK_BASIC_INFO_COUNT;
++  if (task_info(mach_task_self(), TASK_BASIC_INFO,
++                reinterpret_cast<task_info_t>(&basic_info),
++                &count) == KERN_SUCCESS) {
++    result.mem_footprint_kb = basic_info.resident_size / 1024;
++  }
++#else
+   struct task_vm_info vm_info;
+   mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+   auto status = task_info(mach_task_self(), TASK_VM_INFO,
+@@ -64,6 +73,7 @@
+     result.mem_footprint_kb =
+         static_cast<int64_t>(vm_info.phys_footprint / 1024.0);
+   }
++#endif
+   struct mstats stats = mstats();
+   result.total_allocated_bytes = stats.bytes_total;
+   result.in_use_allocated_bytes = stats.bytes_used;
+--- a/third_party/tflite/src/tensorflow/lite/profiling/time.cc
++++ b/third_party/tflite/src/tensorflow/lite/profiling/time.cc
+@@ -18,6 +18,9 @@
+ #include <chrono>  // NOLINT(build/c++11)
+ #include <thread>  // NOLINT(build/c++11)
+ #else
++#if defined(FLYWEB_LEOPARD)
++#include <mach/mach_time.h>
++#endif
+ #include <sys/time.h>
+ #include <time.h>
+ #endif
+@@ -42,7 +45,12 @@
+ #else
+ 
+ uint64_t NowMicros() {
+-#if defined(__APPLE__)
++#if defined(FLYWEB_LEOPARD)
++  mach_timebase_info_data_t base;
++  mach_timebase_info(&base);
++  return static_cast<uint64_t>(static_cast<double>(mach_absolute_time()) *
++                               base.numer / base.denom / 1e3);
++#elif defined(__APPLE__)
+   // Prefer using CLOCK_MONOTONIC_RAW for measuring duration and latency on
+   // macOS.
+   return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1e3;
+--- a/third_party/crc32c/BUILD.gn
++++ b/third_party/crc32c/BUILD.gn
+@@ -15,12 +15,14 @@
+   ]
+ 
+   defines = [
+-    "BYTE_ORDER_BIG_ENDIAN=0",
+     "CRC32C_TESTS_BUILT_WITH_GLOG=0",
+   ]
+ 
+-  # If we ever support big-endian builds, add logic to conditionally enable
+-  # BYTE_ORDER_BIG_ENDIAN.
++  if (current_cpu == "ppc") {
++    defines += [ "BYTE_ORDER_BIG_ENDIAN=1" ]
++  } else {
++    defines += [ "BYTE_ORDER_BIG_ENDIAN=0" ]
++  }
+ 
+   if (current_cpu == "x86" || current_cpu == "x64") {
+     defines += [
+--- a/third_party/flac/BUILD.gn
++++ b/third_party/flac/BUILD.gn
+@@ -122,6 +122,12 @@
+     "PACKAGE_VERSION=\"1.4.2\"",
+     "HAVE_LROUND",
+   ]
++  if (current_cpu == "ppc") {
++    defines += [
++      "CPU_IS_BIG_ENDIAN=1",
++      "WORDS_BIGENDIAN=1",
++    ]
++  }
+ 
+   if (is_win) {
+     sources += [
+--- a/third_party/libsrtp/BUILD.gn
++++ b/third_party/libsrtp/BUILD.gn
+@@ -34,6 +34,9 @@
+     "HAVE_UINT64_T",
+     "HAVE_UINT8_T",
+   ]
++  if (current_cpu == "ppc") {
++    defines += [ "WORDS_BIGENDIAN=1" ]
++  }
+ 
+   if (is_posix || is_fuchsia) {
+     defines += [
+--- a/third_party/snappy/mac/config.h
++++ b/third_party/snappy/mac/config.h
+@@ -54,6 +54,8 @@
+ 
+ /* Define to 1 if your processor stores words with the most significant byte
+    first (like Motorola and SPARC, unlike Intel and VAX). */
+-/* #undef SNAPPY_IS_BIG_ENDIAN */
++#if defined(__BIG_ENDIAN__)
++#define SNAPPY_IS_BIG_ENDIAN 1
++#endif
+ 
+ #endif  // THIRD_PARTY_SNAPPY_OPENSOURCE_CMAKE_CONFIG_H_
 --- a/url/url_canon_host.cc
 +++ b/url/url_canon_host.cc
 @@ -136,8 +136,10 @@
@@ -21,6 +178,121 @@
      }
  
      if (source < 0x80) {
+--- a/services/resource_coordinator/public/cpp/memory_instrumentation/os_metrics_mac.cc
++++ b/services/resource_coordinator/public/cpp/memory_instrumentation/os_metrics_mac.cc
+@@ -45,6 +45,7 @@
+ // it that 10.14 and earlier can handle by limiting the length we request. The
+ // rest of the fields just get ignored, but we don't use them anyway.
+ 
++#if !defined(FLYWEB_LEOPARD)
+ constexpr mach_msg_type_number_t ChromeTaskVMInfoCount =
+     TASK_VM_INFO_REV2_COUNT;
+ 
+@@ -55,6 +56,7 @@
+     52 / (sizeof(natural_t) / sizeof(integer_t));
+ static_assert(ChromeTaskVMInfoCount <= MAX_MIG_SIZE_FOR_1014,
+               "task_vm_info must be small enough for 10.14 MIG interfaces");
++#endif
+ 
+ using VMRegion = mojom::VmRegion;
+ 
+@@ -62,6 +64,9 @@
+ #if BUILDFLAG(IS_IOS)
+   return address >= SHARED_REGION_BASE_ARM64 &&
+          address < (SHARED_REGION_BASE_ARM64 + SHARED_REGION_SIZE_ARM64);
++#elif defined(FLYWEB_LEOPARD)
++  return address >= SHARED_REGION_BASE_PPC &&
++         address < (SHARED_REGION_BASE_PPC + SHARED_REGION_SIZE_PPC);
+ #else
+   // TODO: Need to fix this for ARM64 Mac.
+   return address >= SHARED_REGION_BASE_X86_64 &&
+@@ -88,6 +93,10 @@
+ // Creates VMRegions for all dyld images. Returns whether the operation
+ // succeeded.
+ bool GetDyldRegions(std::vector<VMRegion>* regions) {
++#if defined(FLYWEB_LEOPARD)
++  // Only detailed memory traces use it. 10.5 has no TASK_DYLD_INFO.
++  return false;
++#else
+   task_dyld_info_data_t dyld_info;
+   mach_msg_type_number_t count = TASK_DYLD_INFO_COUNT;
+   kern_return_t kr =
+@@ -182,6 +191,7 @@
+     }
+   }
+   return true;
++#endif
+ }
+ 
+ // Creates VMRegions using mach vm syscalls. Returns whether the operation
+@@ -252,6 +262,19 @@
+ // static
+ bool OSMetrics::FillOSMemoryDump(base::ProcessId pid,
+                                  mojom::RawOSMemDump* dump) {
++#if defined(FLYWEB_LEOPARD)
++  // 10.5 has no footprint count. The resident size is the closest figure; it
++  // also counts shared pages.
++  task_basic_info_data_t info;
++  mach_msg_type_number_t count = TASK_BASIC_INFO_COUNT;
++  if (task_info(mach_task_self(), TASK_BASIC_INFO,
++                reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS) {
++    return false;
++  }
++  dump->platform_private_footprint->phys_footprint_bytes = info.resident_size;
++  dump->resident_set_kb = info.resident_size / 1024;
++  return true;
++#else
+   task_vm_info info;
+   mach_msg_type_number_t count = ChromeTaskVMInfoCount;
+   kern_return_t result =
+@@ -272,6 +295,7 @@
+   }
+ 
+   return true;
++#endif
+ }
+ 
+ // static
+--- a/components/memory_pressure/system_memory_pressure_evaluator_mac.cc
++++ b/components/memory_pressure/system_memory_pressure_evaluator_mac.cc
+@@ -18,6 +18,13 @@
+ #include "base/memory/memory_pressure_monitor.h"
+ #include "base/task/sequenced_task_runner.h"
+ 
++#if defined(FLYWEB_LEOPARD)
++// 10.5 does not notify memory pressure: the level always stays at NORMAL.
++#define DISPATCH_MEMORYPRESSURE_NORMAL 0x01
++#define DISPATCH_MEMORYPRESSURE_WARN 0x02
++#define DISPATCH_MEMORYPRESSURE_CRITICAL 0x04
++#endif
++
+ namespace memory_pressure::mac {
+ 
+ base::MemoryPressureListener::MemoryPressureLevel
+@@ -37,12 +44,14 @@
+ SystemMemoryPressureEvaluator::SystemMemoryPressureEvaluator(
+     std::unique_ptr<MemoryPressureVoter> voter)
+     : memory_pressure::SystemMemoryPressureEvaluator(std::move(voter)),
++#if !defined(FLYWEB_LEOPARD)
+       memory_level_event_source_(dispatch_source_create(
+           DISPATCH_SOURCE_TYPE_MEMORYPRESSURE,
+           0,
+           DISPATCH_MEMORYPRESSURE_WARN | DISPATCH_MEMORYPRESSURE_CRITICAL |
+               DISPATCH_MEMORYPRESSURE_NORMAL,
+           dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0))),
++#endif
+       renotify_current_vote_timer_(
+           FROM_HERE,
+           kRenotifyVotePeriod,
+@@ -82,7 +91,7 @@
+ int SystemMemoryPressureEvaluator::GetMacMemoryPressureLevel() {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+   // Get the raw memory pressure level from macOS.
+-  int mac_memory_pressure_level;
++  int mac_memory_pressure_level = DISPATCH_MEMORYPRESSURE_NORMAL;
+   size_t length = sizeof(int);
+   sysctlbyname("kern.memorystatus_vm_pressure_level",
+                &mac_memory_pressure_level, &length, nullptr, 0);
 --- a/components/power_metrics/mach_time_mac.mm
 +++ b/components/power_metrics/mach_time_mac.mm
 @@ -18,8 +18,12 @@
@@ -38,33 +310,634 @@
  }
  
  mach_timebase_info_data_t GetSystemMachTimeBase() {
---- a/third_party/webrtc/rtc_base/system_time.cc
-+++ b/third_party/webrtc/rtc_base/system_time.cc
-@@ -58,7 +58,11 @@
-         << "The multiplication " << a << " * " << b << " overflows";
-     return rtc::dchecked_cast<int64_t>(a * b);
-   };
--  ticks = mul(mach_absolute_time(), timebase.numer) / timebase.denom;
-+  // Divide first: with a big numer (1000000000 on the Power Mac G5) the whole
-+  // product does not fit in 64 bits after a few minutes.
-+  const uint64_t absolute_time = mach_absolute_time();
-+  ticks = mul(absolute_time / timebase.denom, timebase.numer) +
-+          mul(absolute_time % timebase.denom, timebase.numer) / timebase.denom;
- #elif defined(WEBRTC_POSIX)
-   struct timespec ts;
-   // TODO(deadbeef): Do we need to handle the case when CLOCK_MONOTONIC is not
---- a/third_party/crashpad/crashpad/util/misc/clock_mac.cc
-+++ b/third_party/crashpad/crashpad/util/misc/clock_mac.cc
-@@ -39,7 +39,11 @@
- uint64_t ClockMonotonicNanoseconds() {
-   uint64_t absolute_time = mach_absolute_time();
-   mach_timebase_info_data_t* timebase_info = Timebase();
--  return absolute_time * timebase_info->numer / timebase_info->denom;
-+  // Divide first: with a big numer (1000000000 on the Power Mac G5) the whole
-+  // product does not fit in 64 bits after a few minutes.
-+  return absolute_time / timebase_info->denom * timebase_info->numer +
-+         absolute_time % timebase_info->denom * timebase_info->numer /
-+             timebase_info->denom;
+--- a/components/remote_cocoa/app_shim/bridged_content_view_touch_bar.mm
++++ b/components/remote_cocoa/app_shim/bridged_content_view_touch_bar.mm
+@@ -4,6 +4,8 @@
+ 
+ #include <os/availability.h>
+ 
++#if !defined(FLYWEB_LEOPARD)  // No Touch Bar.
++
+ #import "base/mac/scoped_nsobject.h"
+ #include "base/strings/sys_string_conversions.h"
+ #import "components/remote_cocoa/app_shim/bridged_content_view.h"
+@@ -114,3 +116,5 @@
  }
  
- }  // namespace crashpad
+ @end
++
++#endif  // !defined(FLYWEB_LEOPARD)
+--- a/components/remote_cocoa/app_shim/color_panel_bridge.mm
++++ b/components/remote_cocoa/app_shim/color_panel_bridge.mm
+@@ -80,7 +80,11 @@
+   }
+   _nonUserChange = NO;
+   NSColor* color = panel.color;
++#if defined(FLYWEB_LEOPARD)
++  if ([[color colorSpaceName] isEqualToString:NSNamedColorSpace]) {
++#else
+   if (color.type == NSColorTypeCatalog) {
++#endif  // defined(FLYWEB_LEOPARD)
+     color = [color colorUsingColorSpace:NSColorSpace.genericRGBColorSpace];
+     // Some colors in "Developer" palette in "Color Palettes" tab can't be
+     // converted to RGB. We just ignore such colors.
+@@ -93,7 +97,14 @@
+     // genericRGB -> deviceRGB conversion isn't ignorable.  We'd like to use RGB
+     // values shown in NSColorPanel UI.
+     CGFloat red, green, blue, alpha;
++#if defined(FLYWEB_LEOPARD)
++    // -getRed:... may throw in 10.5, depending on the color space.
++    CGFloat rgba[4] = {0, 0, 0, 1};
++    [color getComponents:rgba];
++    red = rgba[0], green = rgba[1], blue = rgba[2], alpha = rgba[3];
++#else
+     [color getRed:&red green:&green blue:&blue alpha:&alpha];
++#endif
+     skColor = SkColorSetARGB(
+         SkScalarRoundToInt(255.0 * alpha), SkScalarRoundToInt(255.0 * red),
+         SkScalarRoundToInt(255.0 * green), SkScalarRoundToInt(255.0 * blue));
+--- a/components/remote_cocoa/app_shim/immersive_mode_controller.mm
++++ b/components/remote_cocoa/app_shim/immersive_mode_controller.mm
+@@ -3,6 +3,66 @@
+ // found in the LICENSE file.
+ 
+ #include "components/remote_cocoa/app_shim/immersive_mode_controller.h"
++
++#if defined(FLYWEB_LEOPARD)
++
++// 10.5 has no full screen mode of its own. The controllers do nothing.
++#include <memory>
++
++#include "ui/gfx/geometry/rect.h"
++
++namespace remote_cocoa {
++
++bool IsNSToolbarFullScreenWindow(NSWindow* window) {
++  return false;
++}
++
++struct ImmersiveModeController::ObjCStorage {
++  NSWindow* browser_window;
++  NSWindow* overlay_window;
++};
++ImmersiveModeController::ImmersiveModeController(NSWindow* browser_window,
++                                                 NSWindow* overlay_window)
++    : objc_storage_(std::make_unique<ObjCStorage>()), weak_ptr_factory_(this) {
++  objc_storage_->browser_window = browser_window;
++  objc_storage_->overlay_window = overlay_window;
++}
++ImmersiveModeController::~ImmersiveModeController() = default;
++void ImmersiveModeController::Enable() {}
++void ImmersiveModeController::FullscreenTransitionCompleted() {}
++void ImmersiveModeController::OnTopViewBoundsChanged(const gfx::Rect&) {}
++void ImmersiveModeController::UpdateToolbarVisibility(
++    mojom::ToolbarVisibilityStyle style) {
++  last_used_style_ = style;
++}
++void ImmersiveModeController::RevealLock() {}
++void ImmersiveModeController::RevealUnlock() {}
++void ImmersiveModeController::OnTitlebarFrameDidChange(NSRect) {}
++void ImmersiveModeController::OnChildWindowAdded(NSWindow*) {}
++void ImmersiveModeController::OnChildWindowRemoved(NSWindow*) {}
++void ImmersiveModeController::ObserveChildWindows(NSWindow*) {}
++void ImmersiveModeController::StopObservingChildWindows(NSWindow*) {}
++bool ImmersiveModeController::ShouldObserveChildWindow(NSWindow*) {
++  return false;
++}
++NSWindow* ImmersiveModeController::browser_window() {
++  return objc_storage_->browser_window;
++}
++NSWindow* ImmersiveModeController::overlay_window() {
++  return objc_storage_->overlay_window;
++}
++BridgedContentView* ImmersiveModeController::overlay_content_view() {
++  return static_cast<BridgedContentView*>(
++      objc_storage_->overlay_window.contentView);
++}
++void ImmersiveModeController::ImmersiveModeViewWillMoveToWindow(NSWindow*) {}
++bool ImmersiveModeController::IsTabbed() {
++  return false;
++}
++
++}  // namespace remote_cocoa
++
++#else
+ 
+ #include "base/auto_reset.h"
+ #include "base/check.h"
+@@ -617,3 +677,5 @@
+ }
+ 
+ }  // namespace remote_cocoa
++
++#endif  // defined(FLYWEB_LEOPARD)
+--- a/components/remote_cocoa/app_shim/immersive_mode_tabbed_controller.mm
++++ b/components/remote_cocoa/app_shim/immersive_mode_tabbed_controller.mm
+@@ -4,6 +4,39 @@
+ 
+ #include "components/remote_cocoa/app_shim/immersive_mode_tabbed_controller.h"
+ 
++#if defined(FLYWEB_LEOPARD)
++
++// 10.5 has no full screen mode of its own. The controllers do nothing.
++#include <memory>
++
++namespace remote_cocoa {
++
++struct ImmersiveModeTabbedController::ObjCStorage {};
++ImmersiveModeTabbedController::ImmersiveModeTabbedController(NSWindow* b,
++                                                             NSWindow* o,
++                                                             NSWindow* t)
++    : ImmersiveModeController(b, o) {}
++ImmersiveModeTabbedController::~ImmersiveModeTabbedController() = default;
++void ImmersiveModeTabbedController::Enable() {}
++void ImmersiveModeTabbedController::UpdateToolbarVisibility(
++    mojom::ToolbarVisibilityStyle) {}
++void ImmersiveModeTabbedController::OnTopViewBoundsChanged(const gfx::Rect&) {}
++void ImmersiveModeTabbedController::RevealLock() {}
++void ImmersiveModeTabbedController::RevealUnlock() {}
++void ImmersiveModeTabbedController::OnTitlebarFrameDidChange(NSRect) {}
++void ImmersiveModeTabbedController::OnChildWindowAdded(NSWindow*) {}
++void ImmersiveModeTabbedController::OnChildWindowRemoved(NSWindow*) {}
++bool ImmersiveModeTabbedController::ShouldObserveChildWindow(NSWindow*) {
++  return false;
++}
++bool ImmersiveModeTabbedController::IsTabbed() {
++  return true;
++}
++
++}  // namespace remote_cocoa
++
++#else
++
+ #include "base/functional/callback_forward.h"
+ #include "base/mac/foundation_util.h"
+ #import "components/remote_cocoa/app_shim/bridged_content_view.h"
+@@ -270,3 +303,5 @@
+ }
+ 
+ }  // namespace remote_cocoa
++
++#endif  // defined(FLYWEB_LEOPARD)
+--- a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
++++ b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
+@@ -8,6 +8,8 @@
+ #import <Cocoa/Cocoa.h>
+ 
+ #include "base/mac/foundation_util.h"
++#include "base/mac/scoped_nsobject.h"
++#include "base/memory/raw_ptr_exclusion.h"
+ #include "components/remote_cocoa/app_shim/remote_cocoa_app_shim_export.h"
+ #import "ui/base/cocoa/command_dispatcher.h"
+ 
+@@ -19,12 +21,28 @@
+ 
+ // Weak lets Chrome launch even if a future macOS doesn't have the below classes
+ WEAK_IMPORT_ATTRIBUTE
++#if defined(FLYWEB_LEOPARD)
++// The 32-bit runtime fixes the instance size of subclasses at compile time, so
++// these have to be as large as the AppKit classes: 108 and 192 bytes in 10.5.
++@interface NSNextStepFrame : NSView {
++  char _flyweb_size[108 - 80];
++}
++@end
++#else
+ @interface NSNextStepFrame : NSView
+ @end
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ WEAK_IMPORT_ATTRIBUTE
++#if defined(FLYWEB_LEOPARD)
++@interface NSThemeFrame : NSView {
++  char _flyweb_size[192 - 80];
++}
++@end
++#else
+ @interface NSThemeFrame : NSView
+ @end
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ REMOTE_COCOA_APP_SHIM_EXPORT
+ @interface NativeWidgetMacNSWindowBorderlessFrame : NSNextStepFrame
+@@ -38,6 +56,27 @@
+ // can only be accomplished by overriding methods.
+ REMOTE_COCOA_APP_SHIM_EXPORT
+ @interface NativeWidgetMacNSWindow : NSWindow <CommandDispatchingWindow>
++#if defined(FLYWEB_LEOPARD)
++{
++  // The 32-bit runtime fixes the offsets of subclass ivars at compile time, so
++  // subclasses have to see these.
++ @private
++  base::scoped_nsobject<CommandDispatcher> _commandDispatcher;
++  base::scoped_nsprotocol<id<UserInterfaceItemCommandHandler>> _commandHandler;
++  id<WindowTouchBarDelegate> _touchBarDelegate;  // Weak.
++  uint64_t _bridgedNativeWidgetId;
++  // This field is not a raw_ptr<> because it requires @property rewrite.
++  RAW_PTR_EXCLUSION remote_cocoa::NativeWidgetNSWindowBridge* _bridge;
++  BOOL _willUpdateRestorableState;
++  BOOL _isEnforcingNeverMadeVisible;
++  BOOL _preventKeyWindow;
++  BOOL _isTooltip;
++  BOOL _isHeadless;
++  BOOL _miniaturizationInProgress;
++  void (^_childWindowAddedHandler)(NSWindow*);
++  void (^_childWindowRemovedHandler)(NSWindow*);
++}
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ // Set a CommandDispatcherDelegate, i.e. to implement key event handling.
+ - (void)setCommandDispatcherDelegate:(id<CommandDispatcherDelegate>)delegate;
+--- a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
++++ b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
+@@ -109,7 +109,11 @@
+ - (void)_regularMinimizeToDock;
+ @end
+ 
++#if defined(FLYWEB_LEOPARD)
++@interface NativeWidgetMacNSWindow ()
++#else
+ @interface NativeWidgetMacNSWindow () <NSKeyedArchiverDelegate>
++#endif  // defined(FLYWEB_LEOPARD)
+ - (ViewsNSWindowDelegate*)viewsNSWindowDelegate;
+ - (BOOL)hasViewsMenuActive;
+ - (id<NSAccessibility>)rootAccessibilityObject;
+@@ -161,7 +165,9 @@
+ }
+ @end
+ 
+-@implementation NativeWidgetMacNSWindow {
++@implementation NativeWidgetMacNSWindow
++#if !defined(FLYWEB_LEOPARD)  // See native_widget_mac_nswindow.h.
++{
+  @private
+   base::scoped_nsobject<CommandDispatcher> _commandDispatcher;
+   base::scoped_nsprotocol<id<UserInterfaceItemCommandHandler>> _commandHandler;
+@@ -176,6 +182,7 @@
+   BOOL _isHeadless;
+   BOOL _miniaturizationInProgress;
+ }
++#endif  // !defined(FLYWEB_LEOPARD)
+ @synthesize bridgedNativeWidgetId = _bridgedNativeWidgetId;
+ @synthesize bridge = _bridge;
+ @synthesize isTooltip = _isTooltip;
+@@ -605,6 +612,7 @@
+   if (![self _isConsideredOpenForPersistentState])
+     return;
+ 
++#if !defined(FLYWEB_LEOPARD)
+   // On macOS 12+, create restorable state archives with secure encoding. See
+   // the article at
+   // https://sector7.computest.nl/post/2022-08-process-injection-breaking-all-macos-security-layers-with-a-single-vulnerability/
+@@ -620,12 +628,15 @@
+   _bridge->host()->OnWindowStateRestorationDataChanged(
+       std::vector<uint8_t>(bytes, bytes + restorableStateData.length));
+   _willUpdateRestorableState = NO;
++#endif  // defined(FLYWEB_LEOPARD)
+ }
+ 
+ // AppKit calls -invalidateRestorableState when a property of the window which
+ // affects its restorable state changes.
+ - (void)invalidateRestorableState {
++#if !defined(FLYWEB_LEOPARD)
+   [super invalidateRestorableState];
++#endif  // defined(FLYWEB_LEOPARD)
+   if ([self _isConsideredOpenForPersistentState]) {
+     if (_willUpdateRestorableState)
+       return;
+--- a/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm
++++ b/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm
+@@ -703,6 +703,7 @@
+ 
+   // Restore Cocoa window state.
+   if (HasWindowRestorationData()) {
++#if !defined(FLYWEB_LEOPARD)
+     NSData* restore_ns_data =
+         [NSData dataWithBytes:pending_restoration_data_.data()
+                        length:pending_restoration_data_.size()];
+@@ -710,6 +711,7 @@
+         initForReadingFromData:restore_ns_data
+                          error:nil]);
+     [window_ restoreStateWithCoder:decoder];
++#endif  // defined(FLYWEB_LEOPARD)
+     pending_restoration_data_.clear();
+ 
+     session_restore_in_progress = true;
+@@ -1190,7 +1192,10 @@
+     if (NSView* subview = remote_cocoa::GetNSViewFromId(subview_id))
+       rank[subview] = rank.size() + 1;
+   }
+-  [bridged_view_ sortSubviewsUsingFunction:&SubviewSorter context:&rank];
++  [bridged_view_
++      sortSubviewsUsingFunction:reinterpret_cast<NSComparisonResult (*)(
++                                    id, id, void*)>(&SubviewSorter)
++                        context:&rank];
+ }
+ 
+ void NativeWidgetNSWindowBridge::SetAnimationEnabled(bool animate) {
+@@ -1575,7 +1580,9 @@
+ }
+ 
+ void NativeWidgetNSWindowBridge::ClearTouchBar() {
++#if !defined(FLYWEB_LEOPARD)
+   [bridged_view_ setTouchBar:nil];
++#endif  // defined(FLYWEB_LEOPARD)
+ }
+ 
+ void NativeWidgetNSWindowBridge::UpdateTooltip() {
+--- a/components/remote_cocoa/app_shim/select_file_dialog_bridge.mm
++++ b/components/remote_cocoa/app_shim/select_file_dialog_bridge.mm
+@@ -34,6 +34,9 @@
+ }
+ 
+ NSString* GetDescriptionFromExtension(const base::FilePath::StringType& ext) {
++#if defined(FLYWEB_LEOPARD)
++  {
++#else
+   if (@available(macOS 11, *)) {
+     UTType* type =
+         [UTType typeWithFilenameExtension:base::SysUTF8ToNSString(ext)];
+@@ -43,6 +46,7 @@
+       return description;
+     }
+   } else {
++#endif  // defined(FLYWEB_LEOPARD)
+     base::ScopedCFTypeRef<CFStringRef> uti(CreateUTIFromExtension(ext));
+     base::ScopedCFTypeRef<CFStringRef> description(
+         UTTypeCopyDescription(uti.get()));
+@@ -65,7 +69,9 @@
+   NSTextField* label =
+       [NSTextField labelWithString:l10n_util::GetNSString(
+                                        IDS_SAVE_PAGE_FILE_FORMAT_PROMPT_MAC)];
++#if !defined(FLYWEB_LEOPARD)
+   label.translatesAutoresizingMaskIntoConstraints = NO;
++#endif  // defined(FLYWEB_LEOPARD)
+   if (base::mac::IsAtLeastOS10_14())
+     label.textColor = NSColor.secondaryLabelColor;
+   if (base::mac::IsAtLeastOS11())
+@@ -74,7 +80,9 @@
+   // The popup.
+   NSPopUpButton* popup = [[[NSPopUpButton alloc] initWithFrame:NSZeroRect
+                                                      pullsDown:NO] autorelease];
++#if !defined(FLYWEB_LEOPARD)
+   popup.translatesAutoresizingMaskIntoConstraints = NO;
++#endif  // defined(FLYWEB_LEOPARD)
+   popup.tag = kFileTypePopupTag;
+ 
+   // A view to group the label and popup together. The top-level view used as
+@@ -83,7 +91,9 @@
+   // view to do centering within it, so use a view to group the label and
+   // popup.
+   NSView* group = [[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
++#if !defined(FLYWEB_LEOPARD)
+   group.translatesAutoresizingMaskIntoConstraints = NO;
++#endif  // defined(FLYWEB_LEOPARD)
+   [group addSubview:label];
+   [group addSubview:popup];
+ 
+@@ -92,9 +102,23 @@
+   base::scoped_nsobject<NSView> scoped_view(
+       [[NSView alloc] initWithFrame:NSZeroRect]);
+   NSView* view = scoped_view.get();
++#if !defined(FLYWEB_LEOPARD)
+   view.translatesAutoresizingMaskIntoConstraints = NO;
++#endif  // defined(FLYWEB_LEOPARD)
+   [view addSubview:group];
+ 
++#if defined(FLYWEB_LEOPARD)
++  // The popup is still empty: give it a fixed width.
++  const NSSize label_size = label.frame.size;
++  [popup sizeToFit];
++  const CGFloat popup_height = popup.frame.size.height;
++  const CGFloat height = popup_height + 20;
++  [label setFrameOrigin:NSMakePoint(10, (height - label_size.height) / 2 + 1)];
++  [popup setFrame:NSMakeRect(15 + label_size.width, 10, 240, popup_height)];
++  group.frame = NSMakeRect(0, 0, label_size.width + 265, height);
++  view.frame = group.frame;
++  group.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin;
++#else
+   NSMutableArray* constraints = [NSMutableArray array];
+ 
+   // The required constraints for the group, instantiated top-to-bottom:
+@@ -160,6 +184,7 @@
+       addObject:[view.bottomAnchor constraintEqualToAnchor:group.bottomAnchor]];
+ 
+   [NSLayoutConstraint activateConstraints:constraints];
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+   return scoped_view;
+ }
+@@ -188,23 +213,36 @@
+   // An array where each item is an array of different extensions in an
+   // extension group.
+   base::scoped_nsobject<NSArray<NSArray<NSString*>*>> _fileTypeLists;
++#if !defined(FLYWEB_LEOPARD)
+   base::scoped_nsobject<NSArray<NSArray<UTType*>*>> _fileUTTypeLists
+       API_AVAILABLE(macos(11.0));
++#endif  // defined(FLYWEB_LEOPARD)
+ }
+ 
+ // TODO(macOS 11): Remove this.
+ - (instancetype)initWithDialog:(NSSavePanel*)dialog
+                  fileTypeLists:(NSArray<NSArray<NSString*>*>*)fileTypeLists;
+ 
++#if !defined(FLYWEB_LEOPARD)
+ - (instancetype)initWithDialog:(NSSavePanel*)dialog
+                fileUTTypeLists:(NSArray<NSArray<UTType*>*>*)fileUTTypeLists
+     API_AVAILABLE(macos(11.0));
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ - (void)popupAction:(id)sender;
+ @end
+ 
+ @implementation SelectFileDialogDelegate
+ 
++#if defined(FLYWEB_LEOPARD)
++// The name of -panel:validateURL:error: before 10.6.
++- (BOOL)panel:(id)sender isValidFilename:(NSString*)filename {
++  return [self panel:sender
++         validateURL:[NSURL fileURLWithPath:filename]
++               error:nil];
++}
++#endif
++
+ - (BOOL)panel:(id)sender validateURL:(NSURL*)url error:(NSError**)outError {
+   // Refuse to accept users closing the dialog with a key repeat, since the key
+   // may have been first pressed while the user was looking at insecure content.
+@@ -231,6 +269,7 @@
+   return self;
+ }
+ 
++#if !defined(FLYWEB_LEOPARD)
+ - (instancetype)initWithDialog:(NSSavePanel*)dialog
+                fileUTTypeLists:(NSArray<NSArray<UTType*>*>*)fileUTTypeLists
+     API_AVAILABLE(macos(11.0)) {
+@@ -240,9 +279,13 @@
+   }
+   return self;
+ }
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ - (void)popupAction:(id)sender {
+   NSUInteger index = [sender indexOfSelectedItem];
++#if defined(FLYWEB_LEOPARD)
++  {
++#else
+   if (@available(macOS 11, *)) {
+     if (index < [_fileUTTypeLists count]) {
+       // For save dialogs, this causes the first item in the allowedContentTypes
+@@ -254,6 +297,7 @@
+       _dialog.allowedContentTypes = @[];
+     }
+   } else {
++#endif  // defined(FLYWEB_LEOPARD)
+     if (index < [_fileTypeLists count]) {
+       // For save dialogs, this causes the first item in the allowedFileTypes
+       // array to be used as the extension for the save panel.
+@@ -457,6 +501,9 @@
+         default_extension_index = i;
+       }
+ 
++#if defined(FLYWEB_LEOPARD)
++      {
++#else
+       if (@available(macOS 11, *)) {
+         UTType* type =
+             [UTType typeWithFilenameExtension:base::SysUTF8ToNSString(ext)];
+@@ -478,6 +525,7 @@
+           [file_uttype_array addObject:type];
+         }
+       } else {
++#endif  // defined(FLYWEB_LEOPARD)
+         // Crash reports suggest that CreateUTIFromExtension may return nil.
+         // Hence we nil check before adding to |file_type_set|. See
+         // crbug.com/630101 and rdar://27490414.
+@@ -519,11 +567,15 @@
+     }
+   }
+ 
++#if defined(FLYWEB_LEOPARD)
++  {
++#else
+   if (@available(macOS 11, *)) {
+     extension_dropdown_handler_.reset([[ExtensionDropdownHandler alloc]
+          initWithDialog:dialog
+         fileUTTypeLists:file_uttype_lists]);
+   } else {
++#endif  // defined(FLYWEB_LEOPARD)
+     extension_dropdown_handler_.reset([[ExtensionDropdownHandler alloc]
+         initWithDialog:dialog
+          fileTypeLists:file_type_lists]);
+--- a/components/safe_browsing/core/browser/db/BUILD.gn
++++ b/components/safe_browsing/core/browser/db/BUILD.gn
+@@ -2,6 +2,7 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//testing/test.gni")
+ import("//testing/libfuzzer/fuzzer_test.gni")
+ import("//third_party/protobuf/proto_library.gni")
+ 
+@@ -399,5 +400,14 @@
+     ":v4_store",
+     ":v4_test_util",
+     "//base/test:test_support",
++  ]
++}
++
++# FlyWeb: components_unittests without everything else, to run on PowerPC.
++test("flyweb_safe_browsing_unittests") {
++  deps = [
++    ":unit_tests_shared",
++    ":unit_tests_local_db",
++    "//mojo/core/test:run_all_unittests",  # It starts Mojo.
+   ]
+ }
+--- a/components/safe_browsing/core/browser/db/v4_rice.cc
++++ b/components/safe_browsing/core/browser/db/v4_rice.cc
+@@ -9,6 +9,7 @@
+ #include "base/notreached.h"
+ #include "base/numerics/safe_math.h"
+ #include "base/strings/stringprintf.h"
++#include "base/sys_byteorder.h"
+ #include "build/build_config.h"
+ #include "components/safe_browsing/core/browser/db/v4_rice.h"
+ 
+@@ -22,7 +23,9 @@
+ using ::google::protobuf::int64;
+ using ::google::protobuf::RepeatedField;
+ 
+-#if !defined(ARCH_CPU_LITTLE_ENDIAN) || (ARCH_CPU_LITTLE_ENDIAN != 1)
++// The data is read a byte at a time, so the order of the processor does not
++// matter.
++#if !defined(ARCH_CPU_LITTLE_ENDIAN) && !defined(ARCH_CPU_BIG_ENDIAN)
+ #error The code below assumes little-endianness.
+ #endif
+ 
+@@ -118,7 +121,7 @@
+   out->reserve((num_entries + 1));
+ 
+   base::CheckedNumeric<uint32_t> last_value(first_value);
+-  out->push_back(htonl(last_value.ValueOrDie()));
++  out->push_back(base::ByteSwap(uint32_t{last_value.ValueOrDie()}));
+ 
+   if (num_entries > 0) {
+     V4RiceDecoder decoder(rice_parameter, num_entries, encoded_data);
+@@ -137,7 +140,7 @@
+ 
+       // This flipping is done so that the decoded uint32 is interpreted
+       // correcly as a string of 4 bytes.
+-      out->push_back(htonl(last_value.ValueOrDie()));
++      out->push_back(base::ByteSwap(uint32_t{last_value.ValueOrDie()}));
+     }
+   }
+ 
+@@ -148,7 +151,7 @@
+   // This flipping is done so that when the vector is interpreted as a string,
+   // the bytes are in the correct order.
+   for (size_t i = 0; i < out->size(); i++) {
+-    (*out)[i] = ntohl((*out)[i]);
++    (*out)[i] = base::NetToHost32((*out)[i]);
+   }
+ 
+   return DECODE_SUCCESS;
+--- a/components/safe_browsing/core/browser/db/v4_rice_unittest.cc
++++ b/components/safe_browsing/core/browser/db/v4_rice_unittest.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "components/safe_browsing/core/browser/db/v4_rice.h"
+ #include "base/logging.h"
++#include "base/sys_byteorder.h"
+ #include "testing/platform_test.h"
+ 
+ using ::google::protobuf::int32;
+@@ -247,7 +248,8 @@
+   EXPECT_EQ(DECODE_SUCCESS,
+             V4RiceDecoder::DecodePrefixes(0x69F67F51u, 2, 0, "", &out));
+   EXPECT_EQ(1u, out.size());
+-  EXPECT_EQ(0x69F67F51u, out[0]);
++  // FLYWEB: the bytes in memory are what counts; they go in little-endian.
++  EXPECT_EQ(0x69F67F51u, base::ByteSwapToLE32(out[0]));
+ }
+ 
+ TEST_F(V4RiceTest, TestDecoderPrefixesWithMultipleValues) {
+@@ -259,7 +261,7 @@
+   std::vector<uint32_t> expected = {5, 0xad934c0cu, 0x6ff67f56u, 0x81316fceu};
+   EXPECT_EQ(expected.size(), out.size());
+   for (unsigned i = 0; i < expected.size(); i++) {
+-    EXPECT_EQ(expected[i], out[i]);
++    EXPECT_EQ(expected[i], base::ByteSwapToLE32(out[i]));
+   }
+ }
+ 
+--- a/components/variations/service/variations_field_trial_creator.cc
++++ b/components/variations/service/variations_field_trial_creator.cc
+@@ -126,7 +126,9 @@
+     }
+     return Study::X86_64;
+   }
++#if !defined(FLYWEB_LEOPARD)  // PowerPC: no study names it.
+   NOTREACHED();
++#endif
+   return Study::X86_64;
+ }
+ 

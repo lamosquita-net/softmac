@@ -1,0 +1,1119 @@
+--- a/device/bluetooth/BUILD.gn
++++ b/device/bluetooth/BUILD.gn
+@@ -206,7 +206,8 @@
+     ]
+   }
+ 
+-  if (is_apple) {
++  # 10.5 has no CoreBluetooth: there is no adapter.
++  if (is_apple && current_cpu != "ppc") {
+     sources += [
+       "bluetooth_advertisement_mac.h",
+       "bluetooth_advertisement_mac.mm",
+@@ -243,7 +244,7 @@
+     configs += [ "//build/config/compiler:enable_arc" ]
+   }
+ 
+-  if (is_mac) {
++  if (is_mac && current_cpu != "ppc") {
+     sources += [
+       "bluetooth_adapter_mac.h",
+       "bluetooth_adapter_mac.mm",
+--- a/device/bluetooth/bluetooth_adapter.cc
++++ b/device/bluetooth/bluetooth_adapter.cc
+@@ -31,8 +31,9 @@
+ BluetoothAdapter::ServiceOptions::ServiceOptions() = default;
+ BluetoothAdapter::ServiceOptions::~ServiceOptions() = default;
+ 
+-#if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS) && \
+-    !BUILDFLAG(IS_APPLE) && !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_LINUX)
++#if defined(FLYWEB_LEOPARD) ||                                \
++    (!BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS) && \
++     !BUILDFLAG(IS_APPLE) && !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_LINUX))
+ // static
+ scoped_refptr<BluetoothAdapter> BluetoothAdapter::CreateAdapter() {
+   return nullptr;
+--- a/device/bluetooth/bluetooth_adapter_factory.cc
++++ b/device/bluetooth/bluetooth_adapter_factory.cc
+@@ -38,6 +38,9 @@
+ 
+ // static
+ bool BluetoothAdapterFactory::IsBluetoothSupported() {
++#if defined(FLYWEB_LEOPARD)
++  return false;
++#endif
+   // SetAdapterForTesting() may be used to provide a test or mock adapter
+   // instance even on platforms that would otherwise not support it.
+   if (Get()->adapter_)
+@@ -51,6 +54,9 @@
+ }
+ 
+ bool BluetoothAdapterFactory::IsLowEnergySupported() {
++#if defined(FLYWEB_LEOPARD)
++  return false;
++#endif
+   if (values_for_testing_) {
+     return values_for_testing_->GetLESupported();
+   }
+--- a/device/fido/BUILD.gn
++++ b/device/fido/BUILD.gn
+@@ -217,8 +217,15 @@
+     ]
+   }
+ 
+-  if (is_mac) {
++  if (is_mac && current_cpu == "ppc") {
++    # 10.5 has neither LocalAuthentication nor AuthenticationServices.
+     sources += [
++      "mac/authenticator_config.h",
++      "mac/credential_metadata.cc",
++      "mac/credential_metadata.h",
++    ]
++  } else if (is_mac) {
++    sources += [
+       "mac/authenticator.h",
+       "mac/authenticator.mm",
+       "mac/authenticator_config.h",
+--- a/device/fido/fido_discovery_factory.cc
++++ b/device/fido/fido_discovery_factory.cc
+@@ -34,7 +34,9 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+ #include "base/process/process_info.h"
++#if !defined(FLYWEB_LEOPARD)
+ #include "device/fido/mac/discovery.h"
++#endif
+ #endif  // BUILDFLAG(IS_MAC)
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+@@ -215,6 +217,7 @@
+ std::vector<std::unique_ptr<FidoDiscoveryBase>>
+ FidoDiscoveryFactory::MaybeCreatePlatformDiscovery() const {
+   std::vector<std::unique_ptr<FidoDiscoveryBase>> ret;
++#if !defined(FLYWEB_LEOPARD)
+   if (mac_touch_id_config_) {
+     ret.emplace_back(std::make_unique<fido::mac::FidoTouchIdDiscovery>(
+         *mac_touch_id_config_));
+@@ -223,6 +226,7 @@
+       fido::icloud_keychain::IsSupported()) {
+     ret.emplace_back(fido::icloud_keychain::NewDiscovery(nswindow_));
+   }
++#endif
+   return ret;
+ }
+ #endif
+--- a/device/fido/get_assertion_request_handler.cc
++++ b/device/fido/get_assertion_request_handler.cc
+@@ -35,7 +35,9 @@
+ #include "device/fido/public_key_credential_descriptor.h"
+ 
+ #if BUILDFLAG(IS_MAC)
++#if !defined(FLYWEB_LEOPARD)
+ #include "device/fido/mac/authenticator.h"
++#endif
+ #endif  // BUILDFLAG(IS_MAC)
+ 
+ #if BUILDFLAG(IS_WIN)
+--- a/device/fido/cable/fido_cable_discovery.cc
++++ b/device/fido/cable/fido_cable_discovery.cc
+@@ -31,7 +31,7 @@
+ #include "device/fido/features.h"
+ #include "device/fido/fido_parsing_utils.h"
+ 
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+ #include "device/fido/mac/util.h"
+ #endif
+ 
+@@ -221,7 +221,7 @@
+     OnSetPowered();
+   }
+ 
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+   // TODO(crbug.com/1314404): turn this into a user-visible UI if we believe
+   // that it's a good signal.
+   switch (fido::mac::ProcessIsSigned()) {
+--- a/device/gamepad/game_controller_data_fetcher_mac.mm
++++ b/device/gamepad/game_controller_data_fetcher_mac.mm
+@@ -4,6 +4,22 @@
+ 
+ #include "device/gamepad/game_controller_data_fetcher_mac.h"
+ 
++#if defined(FLYWEB_LEOPARD)
++
++// 10.5 has no GameController framework. HID gamepads have their own fetcher.
++namespace device {
++
++GameControllerDataFetcherMac::GameControllerDataFetcherMac() = default;
++GameControllerDataFetcherMac::~GameControllerDataFetcherMac() = default;
++GamepadSource GameControllerDataFetcherMac::source() {
++  return Factory::static_source();
++}
++void GameControllerDataFetcherMac::GetGamepadData(bool) {}
++
++}  // namespace device
++
++#else
++
+ #import <GameController/GameController.h>
+ #include <string.h>
+ 
+@@ -167,3 +183,5 @@
+ }
+ 
+ }  // namespace device
++
++#endif  // defined(FLYWEB_LEOPARD)
+--- a/device/gamepad/gamepad_device_mac.mm
++++ b/device/gamepad/gamepad_device_mac.mm
+@@ -496,6 +496,10 @@
+ // static
+ FFDeviceObjectReference GamepadDeviceMac::CreateForceFeedbackDevice(
+     IOHIDDeviceRef device_ref) {
++#if defined(FLYWEB_LEOPARD)
++  // IOHIDDeviceGetService() is new in 10.6.
++  return nullptr;
++#else
+   io_service_t service = IOHIDDeviceGetService(device_ref);
+ 
+   if (service == MACH_PORT_NULL)
+@@ -511,6 +515,7 @@
+     return nullptr;
+ 
+   return ff_device_ref;
++#endif  // defined(FLYWEB_LEOPARD)
+ }
+ 
+ // static
+--- a/device/gamepad/xbox_controller_mac.h
++++ b/device/gamepad/xbox_controller_mac.h
+@@ -21,6 +21,10 @@
+ #include "device/gamepad/gamepad_id_list.h"
+ #include "device/gamepad/public/mojom/gamepad.mojom-forward.h"
+ 
++#if defined(FLYWEB_LEOPARD)
++#define IOUSBDeviceStruct320 IOUSBDeviceStruct300
++#define kIOUSBDeviceInterfaceID320 kIOUSBDeviceInterfaceID300
++#endif
+ struct IOUSBDeviceStruct320;
+ struct IOUSBInterfaceStruct300;
+ 
+--- a/device/gamepad/xbox_controller_mac.mm
++++ b/device/gamepad/xbox_controller_mac.mm
+@@ -561,7 +561,8 @@
+   // The location ID is unique per controller, and can be used to track
+   // controllers through reconnections (though if a controller is detached from
+   // one USB hub and attached to another, the location ID will change).
+-  kr = (*device_)->GetLocationID(device_, &location_id_);
++  kr = (*device_)->GetLocationID(
++      device_, reinterpret_cast<UInt32*>(&location_id_));
+   if (kr != KERN_SUCCESS)
+     return OPEN_FAILED;
+ 
+--- a/device/gamepad/xbox_data_fetcher_mac.cc
++++ b/device/gamepad/xbox_data_fetcher_mac.cc
+@@ -144,7 +144,7 @@
+ // static
+ void XboxDataFetcher::InterestCallback(void* context,
+                                        io_service_t service,
+-                                       IOMessage message_type,
++                                       uint32_t message_type,
+                                        void* message_argument) {
+   if (message_type == kIOMessageServiceWasClosed) {
+     PendingController* pending = static_cast<PendingController*>(context);
+--- a/device/gamepad/xbox_data_fetcher_mac.h
++++ b/device/gamepad/xbox_data_fetcher_mac.h
+@@ -66,7 +66,7 @@
+   static void DeviceRemoved(void* context, io_iterator_t iterator);
+   static void InterestCallback(void* context,
+                                io_service_t service,
+-                               IOMessage message_type,
++                               uint32_t message_type,
+                                void* message_argument);
+ 
+   bool TryOpenDevice(io_service_t iterator);
+--- a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.h
++++ b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.h
+@@ -60,7 +60,9 @@
+ @interface RenderWidgetHostViewCocoa
+     : ToolTipBaseView <CommandDispatcherTarget,
+                        RenderWidgetHostNSViewHostOwner,
++#if !defined(FLYWEB_LEOPARD)
+                        NSCandidateListTouchBarItemDelegate,
++#endif  // defined(FLYWEB_LEOPARD)
+                        NSTextInputClient,
+                        NSAccessibility> {
+  @private
+--- a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
++++ b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
+@@ -163,8 +163,10 @@
+   bool _keyboardLockActive;
+   absl::optional<base::flat_set<ui::DomCode>> _lockedKeys;
+ 
++#if !defined(FLYWEB_LEOPARD)
+   base::scoped_nsobject<NSCandidateListTouchBarItem> _candidateListTouchBarItem;
+   NSInteger _textSuggestionsSequenceNumber;
++#endif  // defined(FLYWEB_LEOPARD)
+   BOOL _shouldRequestTextSubstitutions;
+   BOOL _substitutionWasApplied;
+ }
+@@ -190,11 +192,13 @@
+ - (bool)hostIsDisconnected;
+ - (void)invalidateTouchBar;
+ 
++#if !defined(FLYWEB_LEOPARD)
+ // NSCandidateListTouchBarItemDelegate implementation
+ - (void)candidateListTouchBarItem:(NSCandidateListTouchBarItem*)anItem
+      endSelectingCandidateAtIndex:(NSInteger)index;
+ - (void)candidateListTouchBarItem:(NSCandidateListTouchBarItem*)anItem
+     changedCandidateListVisibility:(BOOL)isVisible;
++#endif  // defined(FLYWEB_LEOPARD)
+ @end
+ 
+ @implementation RenderWidgetHostViewCocoa
+@@ -211,8 +215,10 @@
+               withHostHelper:(RenderWidgetHostNSViewHostHelper*)hostHelper {
+   self = [super initWithFrame:NSZeroRect];
+   if (self) {
++#if !defined(FLYWEB_LEOPARD)
+     // Enable trackpad touches ("direct" touches are touchbar touches).
+     self.allowedTouchTypes |= NSTouchTypeMaskIndirect;
++#endif  // defined(FLYWEB_LEOPARD)
+     _editCommandHelper =
+         std::make_unique<RenderWidgetHostViewMacEditCommandHelper>();
+ 
+@@ -267,6 +273,15 @@
+   return NSSpellChecker.sharedSpellChecker;
+ }
+ 
++#if defined(FLYWEB_LEOPARD)
++// 10.5 has no automatic text substitutions, correction panel or Touch Bar.
++- (void)requestTextSubstitutions {
++}
++- (void)requestTextSuggestions {
++}
++- (void)orderFrontSubstitutionsPanel:(id)sender {
++}
++#else
+ - (void)requestTextSubstitutions {
+   NSTextCheckingType textCheckingTypes =
+       self.allowedTextCheckingTypes & self.enabledTextCheckingTypes;
+@@ -436,6 +451,7 @@
+ - (void)orderFrontSubstitutionsPanel:(id)sender {
+   [NSSpellChecker.sharedSpellChecker.substitutionsPanel orderFront:sender];
+ }
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ - (bool)canTransformText {
+   if (_textInputType == ui::TEXT_INPUT_TYPE_NONE)
+@@ -451,7 +467,7 @@
+   if (!text)
+     return;
+ 
+-  [self insertText:text.localizedUppercaseString
++  [self insertText:text.uppercaseString
+       replacementRange:_textSelectionRange.ToNSRange()];
+ }
+ 
+@@ -460,7 +476,7 @@
+   if (!text)
+     return;
+ 
+-  [self insertText:text.localizedLowercaseString
++  [self insertText:text.lowercaseString
+       replacementRange:_textSelectionRange.ToNSRange()];
+ }
+ 
+@@ -469,7 +485,7 @@
+   if (!text)
+     return;
+ 
+-  [self insertText:text.localizedCapitalizedString
++  [self insertText:text.capitalizedString
+       replacementRange:_textSelectionRange.ToNSRange()];
+ }
+ 
+@@ -480,7 +496,9 @@
+   _availableTextOffset = offset;
+   _textSelectionRange = range;
+   _substitutionWasApplied = NO;
++#if !defined(FLYWEB_LEOPARD)
+   [NSSpellChecker.sharedSpellChecker dismissCorrectionIndicatorForView:self];
++#endif
+   if (_shouldRequestTextSubstitutions && !_substitutionWasApplied &&
+       _textSelectionRange.is_empty()) {
+     _shouldRequestTextSubstitutions = NO;
+@@ -489,6 +507,7 @@
+   [self requestTextSuggestions];
+ }
+ 
++#if !defined(FLYWEB_LEOPARD)
+ - (void)candidateListTouchBarItem:(NSCandidateListTouchBarItem*)anItem
+      endSelectingCandidateAtIndex:(NSInteger)index {
+   if (index == NSNotFound)
+@@ -504,6 +523,7 @@
+     changedCandidateListVisibility:(BOOL)isVisible {
+   [self requestTextSuggestions];
+ }
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ - (void)setTextInputType:(ui::TextInputType)textInputType {
+   if (_textInputType == textInputType)
+@@ -1643,6 +1663,12 @@
+   if (item.action == @selector(orderFrontSubstitutionsPanel:))
+     return YES;
+   if (NSMenuItem* menuItem = base::mac::ObjCCast<NSMenuItem>(item)) {
++#if defined(FLYWEB_LEOPARD)
++    if (item.action == @selector(toggleAutomaticQuoteSubstitution:) ||
++        item.action == @selector(toggleAutomaticDashSubstitution:) ||
++        item.action == @selector(toggleAutomaticTextReplacement:)) {
++      return NO;
++#else
+     if (item.action == @selector(toggleAutomaticQuoteSubstitution:)) {
+       menuItem.state = self.automaticQuoteSubstitutionEnabled;
+       return !!(self.allowedTextCheckingTypes & NSTextCheckingTypeQuote);
+@@ -1652,6 +1678,7 @@
+     } else if (item.action == @selector(toggleAutomaticTextReplacement:)) {
+       menuItem.state = self.automaticTextReplacementEnabled;
+       return !!(self.allowedTextCheckingTypes & NSTextCheckingTypeReplacement);
++#endif  // defined(FLYWEB_LEOPARD)
+     } else if (item.action == @selector(uppercaseWord:)) {
+       return self.canTransformText;
+     } else if (item.action == @selector(lowercaseWord:)) {
+@@ -1888,6 +1915,7 @@
+   rect = [self convertRect:rect toView:nil];
+   rect = [[self window] convertRectToScreen:rect];
+ 
++#if !defined(FLYWEB_LEOPARD)
+   if (_textInputFlags & blink::kWebTextInputFlagVertical) {
+     // Google Japanese Input doesn't use the result of
+     // drawsVerticallyForCharacterAtIndex. So we'd like to ask it to show its
+@@ -1898,6 +1926,7 @@
+     if ([inputSourceName hasPrefix:kGoogleJapaneseInputPrefix])
+       rect.origin.x += rect.size.width;
+   }
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+   return rect;
+ }
+@@ -2091,7 +2120,9 @@
+                              NSMaxRange(newSelRange));
+   }
+ 
++#if !defined(FLYWEB_LEOPARD)
+   [[self inputContext] invalidateCharacterCoordinates];
++#endif  // defined(FLYWEB_LEOPARD)
+   [self setNeedsDisplay:YES];
+ }
+ 
+@@ -2285,13 +2316,19 @@
+ }
+ 
+ - (void)cancelComposition {
++#if !defined(FLYWEB_LEOPARD)
+   [NSSpellChecker.sharedSpellChecker dismissCorrectionIndicatorForView:self];
++#endif
+ 
+   if (!_hasMarkedText)
+     return;
+ 
++#if defined(FLYWEB_LEOPARD)
++  [[NSInputManager currentInputManager] markedTextAbandoned:self];
++#else
+   NSTextInputContext* inputContext = [self inputContext];
+   [inputContext discardMarkedText];
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+   _hasMarkedText = NO;
+   // Should not call [self unmarkText] here, because it'll send unnecessary
+@@ -2365,14 +2402,17 @@
+ }
+ 
+ - (void)invalidateTouchBar {
++#if !defined(FLYWEB_LEOPARD)
+   // Work around a crash (https://crbug.com/822427).
+   [_candidateListTouchBarItem setCandidates:@[]
+                            forSelectedRange:NSMakeRange(NSNotFound, 0)
+                                    inString:nil];
+   _candidateListTouchBarItem.reset();
+   self.touchBar = nil;
++#endif  // defined(FLYWEB_LEOPARD)
+ }
+ 
++#if !defined(FLYWEB_LEOPARD)
+ - (NSTouchBar*)makeTouchBar {
+   if (_textInputType != ui::TEXT_INPUT_TYPE_NONE) {
+     _candidateListTouchBarItem.reset([[NSCandidateListTouchBarItem alloc]
+@@ -2406,6 +2446,7 @@
+ 
+   return [super makeTouchBar];
+ }
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ - (BOOL)isHandlingKeyDown {
+   return _currentKeyDownCode.has_value();
+--- a/content/app_shim_remote_cocoa/sharing_service_picker.mm
++++ b/content/app_shim_remote_cocoa/sharing_service_picker.mm
+@@ -11,6 +11,7 @@
+ #include "third_party/blink/public/mojom/webshare/webshare.mojom.h"
+ #include "url/gurl.h"
+ 
++#if !defined(FLYWEB_LEOPARD)
+ @interface SharingServicePicker
+     : NSObject <NSSharingServiceDelegate, NSSharingServicePickerDelegate>
+ // Displays the NSSharingServicePicker which is positioned center and overlaps
+@@ -82,6 +83,8 @@
+ 
+ @end
+ 
++#endif  // !defined(FLYWEB_LEOPARD)
++
+ namespace remote_cocoa {
+ 
+ void ShowSharingServicePickerForView(
+@@ -91,6 +94,10 @@
+     const std::string& url,
+     const std::vector<std::string>& file_paths,
+     mojom::RenderWidgetHostNSView::ShowSharingServicePickerCallback callback) {
++#if defined(FLYWEB_LEOPARD)
++  // 10.5 has no sharing services.
++  std::move(callback).Run(blink::mojom::ShareError::INTERNAL_ERROR);
++#else
+   NSString* ns_title = base::SysUTF8ToNSString(title);
+   NSString* ns_url = base::SysUTF8ToNSString(url);
+   NSString* ns_text = base::SysUTF8ToNSString(text);
+@@ -109,6 +116,7 @@
+                                          callback:std::move(callback)
+                                              view:view]);
+   [picker.get() show];
++#endif  // defined(FLYWEB_LEOPARD)
+ }
+ 
+ }  // namespace remote_cocoa
+--- a/content/app_shim_remote_cocoa/web_drag_source_mac.mm
++++ b/content/app_shim_remote_cocoa/web_drag_source_mac.mm
+@@ -132,11 +132,15 @@
+     }
+ 
+     if (!mimeType.empty()) {
++#if defined(FLYWEB_LEOPARD)
++      {
++#else
+       if (@available(macOS 11, *)) {
+         UTType* type =
+             [UTType typeWithMIMEType:base::SysUTF8ToNSString(mimeType)];
+         _fileUTType.reset(type.identifier, base::scoped_policy::RETAIN);
+       } else {
++#endif  // defined(FLYWEB_LEOPARD)
+         base::ScopedCFTypeRef<CFStringRef> mimeTypeCF(
+             base::SysUTF8ToCFStringRef(mimeType));
+         _fileUTType.reset(
+@@ -177,11 +181,15 @@
+   // (The only time that Blink fills in the DropData::file_contents is with
+   // an image drop, but the MIME time is tested anyway for paranoia's sake.)
+   bool hasImageData;
++#if defined(FLYWEB_LEOPARD)
++  {
++#else
+   if (@available(macOS 11, *)) {
+     hasImageData = !_dropData.file_contents.empty() && _fileUTType &&
+                    [[UTType typeWithIdentifier:_fileUTType.get()]
+                        conformsToType:UTTypeImage];
+   } else {
++#endif  // defined(FLYWEB_LEOPARD)
+     hasImageData = !_dropData.file_contents.empty() && _fileUTType &&
+                    UTTypeConformsTo(base::mac::NSToCFCast(_fileUTType.get()),
+                                     kUTTypeImage);
+--- a/content/browser/BUILD.gn
++++ b/content/browser/BUILD.gn
+@@ -2721,6 +2721,19 @@
+       ]
+       frameworks += [ "CoreMedia.framework" ]
+       weak_frameworks += [ "ScreenCaptureKit.framework" ]  # macOS 12.3
++      if (current_cpu == "ppc") {
++        # CGDisplayStream is 10.8, ScreenCaptureKit is 12.3.
++        sources -= [
++          "media/capture/desktop_capture_device_mac.cc",
++          "media/capture/desktop_capture_device_mac.h",
++          "media/capture/io_surface_capture_device_base_mac.cc",
++          "media/capture/io_surface_capture_device_base_mac.h",
++          "media/capture/screen_capture_kit_device_mac.h",
++          "media/capture/screen_capture_kit_device_mac.mm",
++          "media/capture/screen_capture_kit_fullscreen_module.h",
++          "media/capture/screen_capture_kit_fullscreen_module.mm",
++        ]
++      }
+     }
+     if (is_chromeos_lacros) {
+       sources += [
+--- a/content/browser/theme_helper_mac.mm
++++ b/content/browser/theme_helper_mac.mm
+@@ -79,11 +79,22 @@
+     // Use nextafter() to avoid rounding colors in a way that could be off-by-
+     // one. See https://bugs.webkit.org/show_bug.cgi?id=6129.
+     static const double kScaleFactor = nextafter(256.0, 0.0);
++#if defined(FLYWEB_LEOPARD)
++    // In 10.5 -redComponent and the like throw for any color space other than
++    // calibrated and device RGB.
++    CGFloat rgba[4] = {0, 0, 0, 1};
++    [color_in_color_space getComponents:rgba];
++    return SkColorSetARGB(static_cast<int>(kScaleFactor * rgba[3]),
++                          static_cast<int>(kScaleFactor * rgba[0]),
++                          static_cast<int>(kScaleFactor * rgba[1]),
++                          static_cast<int>(kScaleFactor * rgba[2]));
++#else
+     return SkColorSetARGB(
+         static_cast<int>(kScaleFactor * [color_in_color_space alphaComponent]),
+         static_cast<int>(kScaleFactor * [color_in_color_space redComponent]),
+         static_cast<int>(kScaleFactor * [color_in_color_space greenComponent]),
+         static_cast<int>(kScaleFactor * [color_in_color_space blueComponent]));
++#endif
+   }
+ 
+   // This conversion above can fail if the NSColor in question is an
+--- a/content/browser/file_system_access/file_system_access_file_handle_impl.cc
++++ b/content/browser/file_system_access/file_system_access_file_handle_impl.cc
+@@ -46,7 +46,9 @@
+ #endif
+ 
+ #if BUILDFLAG(IS_MAC)
++#if !defined(FLYWEB_LEOPARD)
+ #include <sys/clonefile.h>
++#endif
+ 
+ #include "base/files/file.h"
+ #endif
+@@ -98,11 +100,16 @@
+ // already exists. Must be called on a sequence which allows blocking.
+ base::File::Error CreateCowSwapFile(const storage::FileSystemURL& source_url,
+                                     const storage::FileSystemURL& swap_url) {
++#if defined(FLYWEB_LEOPARD)
++  // HFS+ cannot clone files: the caller falls back to copying.
++  return base::File::FILE_ERROR_FAILED;
++#else
+   return clonefile(source_url.path().value().c_str(),
+                    swap_url.path().value().c_str(),
+                    /*flags=*/0) == 0
+              ? base::File::Error::FILE_OK
+              : base::File::GetLastFileError();
++#endif
+ }
+ #endif  // BUILDFLAG(IS_MAC)
+ 
+--- a/content/browser/memory/swap_metrics_driver_impl_mac.cc
++++ b/content/browser/memory/swap_metrics_driver_impl_mac.cc
+@@ -32,6 +32,10 @@
+ 
+ SwapMetricsDriver::SwapMetricsUpdateResult
+ SwapMetricsDriverImplMac::UpdateMetricsInternal(base::TimeDelta interval) {
++#if defined(FLYWEB_LEOPARD)
++  // 10.5 does not count swapped or compressed pages.
++  return SwapMetricsDriver::SwapMetricsUpdateResult::kSwapMetricsUpdateFailed;
++#else
+   vm_statistics64_data_t statistics;
+   mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+   kern_return_t result =
+@@ -62,6 +66,7 @@
+   delegate_->OnCompressedPageCount(compressions, interval);
+ 
+   return SwapMetricsDriver::SwapMetricsUpdateResult::kSwapMetricsUpdateSuccess;
++#endif
+ }
+ 
+ }  // namespace content
+--- a/content/browser/renderer_host/media/in_process_video_capture_device_launcher.cc
++++ b/content/browser/renderer_host/media/in_process_video_capture_device_launcher.cc
+@@ -45,8 +45,10 @@
+ #include "content/browser/media/capture/desktop_capture_device.h"
+ #endif  // !BUILDFLAG(IS_ANDROID)
+ #if BUILDFLAG(IS_MAC)
++#if !defined(FLYWEB_LEOPARD)
+ #include "content/browser/media/capture/desktop_capture_device_mac.h"
+ #include "content/browser/media/capture/screen_capture_kit_device_mac.h"
++#endif
+ #include "content/browser/media/capture/views_widget_video_capture_device_mac.h"
+ #endif
+ #if BUILDFLAG(IS_CHROMEOS_LACROS)
+@@ -181,7 +183,7 @@
+     const DesktopMediaID& desktop_id,
+     std::unique_ptr<media::VideoCaptureDevice>& device_out) {
+   DCHECK_EQ(device_out.get(), nullptr);
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+   // Prefer using ScreenCaptureKit. After that try DesktopCaptureDeviceMac, and
+   // if both fail, use the generic DesktopCaptureDevice.
+   if (base::FeatureList::IsEnabled(kScreenCaptureKitMac) ||
+--- a/content/browser/webauth/authenticator_common_impl.cc
++++ b/content/browser/webauth/authenticator_common_impl.cc
+@@ -53,7 +53,9 @@
+ #include "third_party/abseil-cpp/absl/types/optional.h"
+ 
+ #if BUILDFLAG(IS_MAC)
++#if !defined(FLYWEB_LEOPARD)
+ #include "device/fido/mac/authenticator.h"
++#endif
+ #include "device/fido/mac/credential_metadata.h"
+ #endif
+ 
+@@ -1204,7 +1206,7 @@
+     std::move(callback).Run(false);
+     return;
+   }
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+   std::move(callback).Run(true);
+ #elif BUILDFLAG(IS_WIN)
+   device::WinWebAuthnApiAuthenticator::IsConditionalMediationAvailable(
+--- a/content/browser/webauth/is_uvpaa.cc
++++ b/content/browser/webauth/is_uvpaa.cc
+@@ -13,8 +13,10 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+ #include "content/public/browser/content_browser_client.h"
++#if !defined(FLYWEB_LEOPARD)
+ #include "device/fido/mac/authenticator.h"
+ #endif
++#endif
+ 
+ #if BUILDFLAG(IS_WIN)
+ #include "device/fido/win/authenticator.h"
+@@ -31,6 +33,9 @@
+ void IsUVPlatformAuthenticatorAvailable(
+     BrowserContext* browser_context,
+     IsUVPlatformAuthenticatorAvailableCallback callback) {
++#if defined(FLYWEB_LEOPARD)
++  std::move(callback).Run(false);
++#else
+   const absl::optional<device::fido::mac::AuthenticatorConfig> config =
+       GetContentClient()
+           ->browser()
+@@ -42,6 +47,7 @@
+   }
+   device::fido::mac::TouchIdAuthenticator::IsAvailable(*config,
+                                                        std::move(callback));
++#endif
+ }
+ 
+ #elif BUILDFLAG(IS_WIN)
+--- a/content/gpu/gpu_main.cc
++++ b/content/gpu/gpu_main.cc
+@@ -100,7 +100,9 @@
+ #include "base/message_loop/message_pump_mac.h"
+ #include "components/metal_util/device_removal.h"
+ #include "gpu/ipc/service/built_in_shader_cache_loader.h"
++#if !defined(FLYWEB_LEOPARD)
+ #include "media/gpu/mac/vt_video_decode_accelerator_mac.h"
++#endif
+ #include "sandbox/mac/seatbelt.h"
+ #endif
+ 
+@@ -162,7 +164,7 @@
+     media::PreSandboxMediaFoundationInitialization();
+ #endif
+ 
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+     {
+       TRACE_EVENT0("gpu", "Initialize VideoToolbox");
+       media::InitializeVideoToolbox();
+--- a/content/renderer/render_process_impl.cc
++++ b/content/renderer/render_process_impl.cc
+@@ -178,9 +178,11 @@
+   SetV8FlagIfOverridden(features::kWebAssemblyDynamicTiering,
+                         "--wasm-dynamic-tiering", "--no-wasm-dynamic-tiering");
+ 
++#if !defined(FLYWEB_LEOPARD)  // V8 13.6 no longer has this flag.
+   constexpr char kImportAssertionsFlag[] = "--harmony-import-assertions";
+   v8::V8::SetFlagsFromString(kImportAssertionsFlag,
+                              sizeof(kImportAssertionsFlag));
++#endif
+ 
+   bool enable_shared_array_buffer_unconditionally =
+       base::FeatureList::IsEnabled(features::kSharedArrayBuffer);
+--- a/content/shell/browser/shell_javascript_dialog_mac.mm
++++ b/content/shell/browser/shell_javascript_dialog_mac.mm
+@@ -55,10 +55,10 @@
+ - (NSTextField*)textField {
+   NSTextField* textField =
+       [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 300, 22)];
+-  textField.cell.lineBreakMode = NSLineBreakByTruncatingTail;
++  ((NSCell*)textField.cell).lineBreakMode = NSLineBreakByTruncatingTail;
+ 
+   _alert.accessoryView = textField;
+-  _alert.window.initialFirstResponder = textField;
++  ((NSWindow*)_alert.window).initialFirstResponder = textField;
+ 
+   _textField = textField;
+   return textField;
+--- a/content/utility/services.cc
++++ b/content/utility/services.cc
+@@ -216,6 +216,7 @@
+   MACH_LOG_IF(ERROR, result != KERN_SUCCESS, result)
+       << "task_policy_set TASK_CATEGORY_POLICY";
+ 
++#if !defined(FLYWEB_LEOPARD)  // 10.9.
+   task_qos_policy qos;
+   qos.task_latency_qos_tier = LATENCY_QOS_TIER_0;
+   qos.task_throughput_qos_tier = THROUGHPUT_QOS_TIER_0;
+@@ -225,6 +226,7 @@
+ 
+   MACH_LOG_IF(ERROR, result != KERN_SUCCESS, result)
+       << "task_policy_set TASK_QOS_POLICY";
++#endif  // FLYWEB_LEOPARD
+ #endif
+ 
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
+--- a/sandbox/mac/BUILD.gn
++++ b/sandbox/mac/BUILD.gn
+@@ -30,7 +30,9 @@
+     "seatbelt_exec.cc",
+     "seatbelt_exec.h",
+   ]
+-  libs = [ "sandbox" ]
++  if (current_cpu != "ppc") {  # FlyWeb: 10.5 has it in libSystem.
++    libs = [ "sandbox" ]
++  }
+   deps = [
+     ":seatbelt_export",
+     ":seatbelt_proto",
+@@ -47,7 +49,9 @@
+     "seatbelt_extension_token.h",
+   ]
+   deps = [ ":seatbelt_export" ]
+-  libs = [ "sandbox" ]
++  if (current_cpu != "ppc") {  # FlyWeb: 10.5 has it in libSystem.
++    libs = [ "sandbox" ]
++  }
+   public_deps = [ "//base" ]
+   defines = [ "SEATBELT_IMPLEMENTATION" ]
+ }
+--- a/sandbox/mac/sandbox_logging.cc
++++ b/sandbox/mac/sandbox_logging.cc
+@@ -30,6 +30,8 @@
+     asm volatile("udf %0;" ::"i"(static_cast<unsigned char>(__COUNTER__))); \
+     __builtin_unreachable();                                                \
+   }
++#elif defined(ARCH_CPU_PPC_FAMILY)
++#define ABORT() __builtin_trap()
+ #endif
+ 
+ extern "C" {
+--- a/sandbox/mac/seatbelt.cc
++++ b/sandbox/mac/seatbelt.cc
+@@ -5,8 +5,11 @@
+ #include "sandbox/mac/seatbelt.h"
+ 
+ #include <errno.h>
++#include <string.h>
+ #include <unistd.h>
+ 
++#include <utility>
++
+ extern "C" {
+ #include <sandbox.h>
+ 
+--- a/services/device/battery/battery_status_manager_mac.cc
++++ b/services/device/battery/battery_status_manager_mac.cc
+@@ -5,6 +5,7 @@
+ #include "services/device/battery/battery_status_manager.h"
+ 
+ #include <CoreFoundation/CoreFoundation.h>
++#include <IOKit/IOKitLib.h>
+ #include <IOKit/ps/IOPSKeys.h>
+ #include <IOKit/ps/IOPowerSources.h>
+ 
+--- a/services/device/generic_sensor/platform_sensor_ambient_light_mac.cc
++++ b/services/device/generic_sensor/platform_sensor_ambient_light_mac.cc
+@@ -92,6 +92,10 @@
+ 
+ bool PlatformSensorAmbientLightMac::StartSensor(
+     const PlatformSensorConfiguration& configuration) {
++#if defined(FLYWEB_LEOPARD)
++  // 10.5 cannot deliver IOKit notifications to a dispatch queue.
++  return false;
++#else
+   // Tested and verified by riju that the following call works on
+   // MacBookPro9,1 : Macbook Pro 15" (Mid 2012 model)
+   // MacBookPro10,1 : Macbook Pro 15" (Retina Display, Early 2013 model).
+@@ -141,6 +145,7 @@
+     StopSensor();
+ 
+   return success;
++#endif  // FLYWEB_LEOPARD
+ }
+ 
+ void PlatformSensorAmbientLightMac::StopSensor() {
+--- a/services/device/geolocation/BUILD.gn
++++ b/services/device/geolocation/BUILD.gn
+@@ -120,7 +120,7 @@
+       "//chromeos/crosapi/mojom",
+       "//chromeos/lacros",
+     ]
+-  } else if (is_mac) {
++  } else if (is_mac && current_cpu != "ppc") {
+     frameworks += [
+       "CoreWLAN.framework",
+       "Foundation.framework",
+--- a/services/device/public/cpp/geolocation/system_geolocation_source_mac.mm
++++ b/services/device/public/cpp/geolocation/system_geolocation_source_mac.mm
+@@ -4,6 +4,55 @@
+ 
+ #include "services/device/public/cpp/geolocation/system_geolocation_source_mac.h"
+ 
++#if defined(FLYWEB_LEOPARD)
++
++// 10.5 has no CoreLocation: location access is always denied.
++#include "base/functional/callback_helpers.h"
++
++@interface GeolocationManagerDelegate : NSObject
++@end
++@implementation GeolocationManagerDelegate
++@end
++
++namespace device {
++
++SystemGeolocationSourceMac::SystemGeolocationSourceMac()
++    : permission_update_callback_(base::DoNothing()),
++      position_update_callback_(base::DoNothing()) {}
++SystemGeolocationSourceMac::~SystemGeolocationSourceMac() = default;
++
++std::unique_ptr<GeolocationManager>
++SystemGeolocationSourceMac::CreateGeolocationManagerOnMac() {
++  return std::make_unique<GeolocationManager>(
++      std::make_unique<SystemGeolocationSourceMac>());
++}
++
++void SystemGeolocationSourceMac::RegisterPermissionUpdateCallback(
++    PermissionUpdateCallback callback) {
++  permission_update_callback_ = callback;
++  permission_update_callback_.Run(GetSystemPermission());
++}
++void SystemGeolocationSourceMac::RegisterPositionUpdateCallback(
++    PositionUpdateCallback callback) {
++  position_update_callback_ = callback;
++}
++void SystemGeolocationSourceMac::PermissionUpdated() {}
++void SystemGeolocationSourceMac::PositionUpdated(const mojom::Geoposition&) {}
++void SystemGeolocationSourceMac::PositionError(
++    const mojom::GeopositionError&) {}
++void SystemGeolocationSourceMac::StartWatchingPosition(bool) {}
++void SystemGeolocationSourceMac::StopWatchingPosition() {}
++LocationSystemPermissionStatus SystemGeolocationSourceMac::GetSystemPermission()
++    const {
++  return LocationSystemPermissionStatus::kDenied;
++}
++void SystemGeolocationSourceMac::TrackGeolocationAttempted(
++    const std::string&) {}
++
++}  // namespace device
++
++#else
++
+ #import <CoreLocation/CoreLocation.h>
+ 
+ #include <memory>
+@@ -182,3 +231,5 @@
+   _manager->PositionUpdated(position);
+ }
+ @end
++
++#endif  // defined(FLYWEB_LEOPARD)
+--- a/services/device/usb/usb_device_handle_mac.cc
++++ b/services/device/usb/usb_device_handle_mac.cc
+@@ -223,7 +223,7 @@
+   while (usb_interface.reset(IOIteratorNext(interface_iterator)),
+          usb_interface) {
+     base::mac::ScopedIOPluginInterface<IOCFPlugInInterface> plugin_interface;
+-    int32_t score;
++    SInt32 score;
+     kr = IOCreatePlugInInterfaceForService(
+         usb_interface, kIOUSBInterfaceUserClientTypeID, kIOCFPlugInInterfaceID,
+         plugin_interface.InitializeInto(), &score);
+--- a/services/device/usb/usb_device_mac.cc
++++ b/services/device/usb/usb_device_mac.cc
+@@ -48,7 +48,7 @@
+   }
+ 
+   base::mac::ScopedIOPluginInterface<IOCFPlugInInterface> plugin_interface;
+-  int32_t score;
++  SInt32 score;
+   IOReturn kr = IOCreatePlugInInterfaceForService(
+       usb_device, kIOUSBDeviceUserClientTypeID, kIOCFPlugInInterfaceID,
+       plugin_interface.InitializeInto(), &score);
+--- a/services/device/usb/usb_service_mac.cc
++++ b/services/device/usb/usb_service_mac.cc
+@@ -93,7 +93,7 @@
+ 
+ void UsbServiceMac::AddDevice(io_service_t device) {
+   base::mac::ScopedIOPluginInterface<IOCFPlugInInterface> plugin_interface;
+-  int32_t score;
++  SInt32 score;
+ 
+   // This call fails sometimes due to a resource shortage.
+   // TODO(richardmachado): Figure out what is causing this failure.
+@@ -161,7 +161,7 @@
+     return;
+   }
+ 
+-  uint32_t location_id;
++  UInt32 location_id;
+   if ((*device_interface)->GetLocationID(device_interface, &location_id) !=
+       kIOReturnSuccess) {
+     return;
+--- a/services/device/wake_lock/power_save_blocker/power_save_blocker_mac.cc
++++ b/services/device/wake_lock/power_save_blocker/power_save_blocker_mac.cc
+@@ -84,8 +84,14 @@
+   if (level) {
+     base::ScopedCFTypeRef<CFStringRef> cf_description(
+         base::SysUTF8ToCFStringRef(description_));
++#if defined(FLYWEB_LEOPARD)
++    // 10.5 takes no description.
++    IOReturn result =
++        IOPMAssertionCreate(level, kIOPMAssertionLevelOn, &assertion_);
++#else
+     IOReturn result = IOPMAssertionCreateWithName(level, kIOPMAssertionLevelOn,
+                                                   cf_description, &assertion_);
++#endif
+     LOG_IF(ERROR, result != kIOReturnSuccess)
+         << "IOPMAssertionCreate: " << result;
+   }
+--- a/services/shape_detection/BUILD.gn
++++ b/services/shape_detection/BUILD.gn
+@@ -22,7 +22,7 @@
+     "//ui/gfx/geometry",
+   ]
+ 
+-  if (is_mac) {
++  if (is_mac && current_cpu != "ppc") {
+     sources += [
+       "detection_utils_mac.h",
+       "detection_utils_mac.mm",
+@@ -58,7 +58,7 @@
+     ]
+   }
+ 
+-  if (is_mac) {
++  if (is_mac && current_cpu != "ppc") {
+     # On macOS there is a barcode detection API available from the platform.
+     sources += [
+       "barcode_detection_impl_mac.h",
+--- a/services/shape_detection/shape_detection_service.cc
++++ b/services/shape_detection/shape_detection_service.cc
+@@ -17,7 +17,7 @@
+ #include "services/shape_detection/shape_detection_jni_headers/InterfaceRegistrar_jni.h"
+ #endif
+ 
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+ #include "services/shape_detection/barcode_detection_provider_mac.h"
+ #elif BUILDFLAG(IS_ANDROID)
+ // No C++ code, barcode detection comes from Java.
+@@ -29,7 +29,7 @@
+ 
+ #if BUILDFLAG(IS_WIN)
+ #include "services/shape_detection/face_detection_provider_win.h"
+-#elif BUILDFLAG(IS_MAC)
++#elif BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+ #include "services/shape_detection/face_detection_provider_mac.h"
+ #elif BUILDFLAG(IS_ANDROID)
+ // No C++ code, face detection comes from Java.
+@@ -52,7 +52,7 @@
+   Java_InterfaceRegistrar_bindBarcodeDetectionProvider(
+       base::android::AttachCurrentThread(),
+       receiver.PassPipe().release().value());
+-#elif BUILDFLAG(IS_MAC)
++#elif BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+   BarcodeDetectionProviderMac::Create(std::move(receiver));
+ #elif BUILDFLAG(GOOGLE_CHROME_BRANDING) && BUILDFLAG(IS_CHROMEOS)
+   BarcodeDetectionProviderBarhopper::Create(std::move(receiver));
+@@ -67,7 +67,7 @@
+   Java_InterfaceRegistrar_bindFaceDetectionProvider(
+       base::android::AttachCurrentThread(),
+       receiver.PassPipe().release().value());
+-#elif BUILDFLAG(IS_MAC)
++#elif BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+   FaceDetectionProviderMac::Create(std::move(receiver));
+ #elif BUILDFLAG(IS_WIN)
+   FaceDetectionProviderWin::Create(std::move(receiver));
+--- a/components/system_media_controls/BUILD.gn
++++ b/components/system_media_controls/BUILD.gn
+@@ -38,7 +38,7 @@
+       "//components/dbus/thread_linux",
+       "//dbus",
+     ]
+-  } else if (is_mac) {
++  } else if (is_mac && current_cpu != "ppc") {
+     sources = [
+       "mac/now_playing_info_center_delegate.h",
+       "mac/now_playing_info_center_delegate.mm",
+--- a/printing/print_settings.cc
++++ b/printing/print_settings.cc
+@@ -15,7 +15,11 @@
+ #if BUILDFLAG(USE_CUPS)
+ #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_CHROMEOS)
+ #include <cups/cups.h>
++#if !defined(CUPS_PRINT_COLOR_MODE_COLOR)  // CUPS 1.3, in 10.5.
++#define CUPS_PRINT_COLOR_MODE_COLOR "color"
++#define CUPS_PRINT_COLOR_MODE_MONOCHROME "monochrome"
+ #endif
++#endif
+ 
+ #include "printing/print_job_constants_cups.h"
+ #endif  // BUILDFLAG(USE_CUPS)
+--- a/printing/printing_context_mac.mm
++++ b/printing/printing_context_mac.mm
+@@ -143,7 +143,11 @@
+     // this code's POV the right answer is to defer running the panel until
+     // after the current transaction. See https://crbug.com/849538.
+     __block auto block_callback = std::move(callback);
++#if defined(FLYWEB_LEOPARD)
++    dispatch_async(dispatch_get_main_queue(), ^{
++#else
+     [CATransaction setCompletionBlock:^{
++#endif  // defined(FLYWEB_LEOPARD)
+       NSInteger selection = [panel runModalWithPrintInfo:print_info_];
+       if (selection == NSModalResponseOK) {
+         print_info_ = [panel printInfo];
+@@ -153,7 +157,11 @@
+       } else {
+         std::move(block_callback).Run(mojom::ResultCode::kCanceled);
+       }
++#if defined(FLYWEB_LEOPARD)
++    });
++#else
+     }];
++#endif
+   }
+ }
+ 
+@@ -413,6 +421,9 @@
+   }
+ 
+   // First, set the default CUPS IPP output color.
++#if !defined(CUPS_PRINT_COLOR_MODE)
++#define CUPS_PRINT_COLOR_MODE "print-color-mode"
++#endif
+   if (!SetKeyValue(CUPS_PRINT_COLOR_MODE,
+                    GetIppColorModelForModel(color_model))) {
+     return false;
+--- a/components/metrics/drive_metrics_provider_mac.mm
++++ b/components/metrics/drive_metrics_provider_mac.mm
+@@ -23,6 +23,17 @@
+ #error "This file requires ARC support."
+ #endif
+ 
++// 10.5's IOKit knows only the medium type key, not its values.
++#if !defined(kIOPropertyMediumTypeKey)
++#define kIOPropertyMediumTypeKey "Medium Type"
++#endif
++#if !defined(kIOPropertyMediumTypeRotationalKey)
++#define kIOPropertyMediumTypeRotationalKey "Rotational"
++#endif
++#if !defined(kIOPropertyMediumTypeSolidStateKey)
++#define kIOPropertyMediumTypeSolidStateKey "Solid State"
++#endif
++
+ namespace metrics {
+ 
+ // static

@@ -339,6 +339,47 @@
  
      // Additional check to filter out false positives.
      if (GetStackFramePC(fp) < 32768) return false;
+--- a/base/debug/stack_trace_posix.cc
++++ b/base/debug/stack_trace_posix.cc
+@@ -252,6 +252,18 @@
+       handler->HandleOutput(" ");
+ 
+       const bool dl_info_found = dladdr(trace[i], &dl_info) != 0;
++#if defined(FLYWEB_LEOPARD)
++      // The offset in the library is enough to find the function later.
++      if (dl_info_found) {
++        OutputPointer(
++            reinterpret_cast<void*>(static_cast<const char*>(trace[i]) -
++                                    static_cast<char*>(dl_info.dli_fbase)),
++            handler);
++        handler->HandleOutput(" ");
++        handler->HandleOutput(dl_info.dli_sname ? dl_info.dli_sname : "?");
++        handler->HandleOutput(" ");
++      }
++#endif
+       if (dl_info_found) {
+         const char* last_sep = strrchr(dl_info.dli_fname, '/');
+         const char* basename = last_sep ? last_sep + 1 : dl_info.dli_fname;
+@@ -353,7 +365,7 @@
+ // or DCHECK() failure. While it may not be fully safe to run the stack symbol
+ // printing code, in practice it's better to provide meaningful stack traces -
+ // and the risk is low given we're likely crashing already.
+-#if !BUILDFLAG(IS_APPLE) || !DCHECK_IS_ON()
++#if (!BUILDFLAG(IS_APPLE) || !DCHECK_IS_ON()) && !defined(FLYWEB_LEOPARD)
+   // Record the fact that we are in the signal handler now, so that the rest
+   // of StackTrace can behave in an async-signal-safe manner.
+   in_signal_handler = 1;
+@@ -928,6 +940,10 @@
+   sigemptyset(&action.sa_mask);
+ 
+   success &= (sigaction(SIGILL, &action, nullptr) == 0);
++#if defined(FLYWEB_LEOPARD)
++  // On PowerPC, CHECK() and IMMEDIATE_CRASH() end in a trap.
++  success &= (sigaction(SIGTRAP, &action, nullptr) == 0);
++#endif
+   success &= (sigaction(SIGABRT, &action, nullptr) == 0);
+   success &= (sigaction(SIGFPE, &action, nullptr) == 0);
+   success &= (sigaction(SIGBUS, &action, nullptr) == 0);
 --- a/base/files/file_path_watcher_fsevents.cc
 +++ b/base/files/file_path_watcher_fsevents.cc
 @@ -235,7 +235,15 @@

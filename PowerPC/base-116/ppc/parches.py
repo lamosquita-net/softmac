@@ -5,11 +5,14 @@
 Los de aplicar.py (GN y cabeceras de compilación) no van aquí."""
 import os, re, subprocess, sys, tempfile, shutil
 AQUI = os.path.dirname(os.path.abspath(__file__)); DONDE = os.path.join(AQUI, "parches")
-TEMAS = [("boringssl-big-endian", ["third_party/boringssl/src"]), ("perfetto-big-endian", ["third_party/perfetto"]),
+TEMAS = [("skia-leopard", ["third_party/skia", "skia"]), ("codecs-big-endian", ["third_party/ffmpeg", "third_party/libaom", "third_party/libvpx", "third_party/dav1d", "third_party/libpng", "third_party/pffft"]),
+         ("angle-leopard", ["third_party/angle"]), ("blink-big-endian", ["third_party/blink", "brave/chromium_src/third_party/blink"]), ("media-leopard", ["media", "third_party/webrtc"]),
+         ("ui-leopard", ["ui"]), ("gpu-leopard", ["gpu", "cc", "components/viz", "components/metal_util"]), ("crashpad-fuera", ["third_party/crashpad", "components/crash"]),
+         ("device-content-leopard", ["device", "content", "sandbox", "services/device", "services/shape_detection", "components/system_media_controls", "printing", "components/metrics"]),
+         ("boringssl-big-endian", ["third_party/boringssl/src"]), ("perfetto-big-endian", ["third_party/perfetto"]),
          ("quic-big-endian", ["net/third_party/quiche"]), ("net-leopard", ["net", "brave/net"]),
          ("mojo-leopard", ["mojo", "ipc", "crypto", "third_party/ipcz"]), ("base-leopard", ["base", "third_party/modp_b64", "chrome/browser/ui/webui/version"]),
-         ("otros", ["third_party/googletest", "third_party/protobuf", "third_party/zlib", "third_party/libevent", "url", "testing", "services", "components",
-          "third_party/webrtc/rtc_base", "third_party/crashpad/crashpad/util"])]
+         ("otros", ["third_party/googletest", "third_party/highway", "third_party/distributed_point_functions", "third_party/tflite", "third_party/protobuf", "third_party/zlib", "third_party/libevent", "third_party/crc32c", "third_party/flac", "third_party/libsrtp", "third_party/snappy", "url", "testing", "services", "components"])]
 # v8 y abseil los pone montar.sh, y su propio README comprueba las huellas; lo demás no es código.
 AJENOS = {"out", "v8", "third_party/abseil-cpp", "tools/clang/crashreports"}
 def sobra(f): return f.endswith((".orig", ".rej", ".pyc")) or f == ".DS_Store"
@@ -63,6 +66,12 @@ def saca(orig, src):
     print(len(vistos), "ficheros rehechos,", len(mal), "mal", *mal)
     o = olvidados(orig, src, vistos | deaplicar)
     if o: print("CAMBIADOS Y SIN PARCHE (añadir su carpeta a TEMAS):", *o, sep="\n  ")
-    sys.exit(bool(mal or o))
+    # Un cambio a mano en un fichero de aplicar.py tampoco puede quedarse fuera (v8 no se mira: la pone montar.sh).
+    t2 = tempfile.mkdtemp(); os.makedirs(os.path.join(t2, "v8/tools"))
+    for r in deaplicar: os.makedirs(os.path.dirname(os.path.join(t2, r)), exist_ok=True); shutil.copy(os.path.join(orig, r), os.path.join(t2, r))
+    subprocess.run([sys.executable, os.path.join(AQUI, "aplicar.py"), t2], check=True, capture_output=True)
+    d = [r for r in sorted(deaplicar) if not r.startswith("v8/") and lee(os.path.join(t2, r)) != lee(os.path.join(src, r))]
+    if d: print("CAMBIADOS A MANO Y NO EN aplicar.py:", *d, sep="\n  ")
+    sys.exit(bool(mal or o or d))
 if sys.argv[1] == "pon": pon(sys.argv[2])
 else: saca(*sys.argv[2:4])

@@ -1,0 +1,157 @@
+# FlyWeb 1.15.2 para PowerPC: dibujo, sonido y ventanas (bloques 4 y 5)
+
+**Estado (1-1-2027): `content_shell` abre páginas locales en el G5 sin caídas.** Lleva la V8 `66ce2053…` y la instantánea que `mksnapshot` generó en el G5 (22,8 s). Los resultados de cada lote, la base y la red están en [README.md](README.md).
+
+`content_shell` solo abrirá páginas locales hasta que se decida la tabla «Protecciones que faltan» del README y llegue el repaso de SEGURIDAD-PORTES.
+
+## Decisiones
+
+| Qué | Cómo queda | Consecuencia |
+|---|---|---|
+| Píxeles de Skia | El nombre del formato dice el orden **en memoria**: `kBGRA_8888` son los bytes B, G, R, A, como en Intel. `SkColor` sigue siendo el número `0xAARRGGBB`; los de 16 bits y F16, nativos | Lo que comparte memoria con otro (IOSurface, PNG, canvas) no cambia. El G5 tiene que dar la vuelta a los bytes para pintar: medirlo |
+| Tubería de Skia | Con un bucle que llama a las etapas (`JUMPER_LOOP_STAGES`), sin `musttail` | Más lenta que en Intel, una llamada más por etapa |
+| `skcms` | Un píxel por vuelta | Sin AltiVec |
+| IOSurface | No existe en 10.5. `leopard/iosurface.c` da la misma API con memoria compartida de Mach | Cuesta un `vm_map` cada vez que llega una a otro proceso |
+| Dibujo | Por software (`--disable-gpu`). ANGLE se compila solo con el traductor de shaders, sin OpenGL | No hay WebGL. ANGLE con OpenGL 2.0 queda para después |
+| Crashpad | Fuera: `crashpad_leopard.cc`, vacío | No hay informes de fallos. Su proceso auxiliar usa `EVFILT_MACHPORT`, que 10.5 rechaza |
+| FFmpeg, libaom, libvpx y dav1d | C genérico en big-endian, sin AltiVec | El vídeo irá lento. AltiVec es la mejora evidente |
+| Vídeo y sonido del sistema | 10.5 no tiene VideoToolbox, AVFoundation, CoreMedia ni los decodificadores nuevos de AudioToolbox | Sin cámara, sin vídeo por hardware y sin USAC ni AC-3 |
+| Bluetooth, llaves de acceso con Touch ID o iCloud, teclas de medios, detección de caras y códigos, posición por wifi y captura de pantalla | Fuera: todos usan marcos posteriores a 10.5 | La web recibe «no disponible», como en un equipo que no lo tiene |
+| WebUSB, WebHID y Web Serial | Fuera: 10.5 no da un identificador a cada aparato (`IORegistryEntryGetRegistryEntryID`, 10.6). La función de la capa falla siempre | No ven ningún aparato. Por lo mismo no se cuenta con las llaves de seguridad USB |
+| Aviso de falta de memoria | 10.5 no lo da. El nivel se queda siempre en «normal» | FlyWeb no suelta memoria cuando al Mac le falta. Medirlo en el G5 antes de publicar |
+| Memoria de cada proceso | Se da la residente (`TASK_BASIC_INFO`), que cuenta también la compartida | Sale algo mayor que la real |
+| Configuración de DNS | 10.5 no da `dns_configuration_copy` ni su aviso de cambios. Al arrancar salen dos líneas: «DNS config watch failed to start» y «Failed to read DnsConfig» | Se usa la resolución de nombres del sistema. El DNS seguro (DoH) está por mirar antes de abrir webs de fuera |
+| AppKit | `NS_BUILD_32_LIKE_64`, y los nombres de 10.12 en `leopard/appkit.h` y `appkit.m` | Abajo |
+| Zona protegida | 10.5 solo da `sandbox_init`, con otro lenguaje de perfiles. Lo que falta está en `leopard/zona.c` y **falla siempre** | Un proceso hijo no arranca con la zona puesta. Las páginas locales van con `--no-sandbox`. **Escribir los perfiles para 10.5 es obligatorio antes de abrir webs de fuera** |
+
+## La capa de Cocoa
+
+`appkit.h` entra en todo lo que es Objective-C. `appkit.o` solo se enlaza si el programa lleva AppKit o Cocoa.
+
+- **10.5 no da** fases de la rueda, aspecto oscuro ni pantallas Retina. La capa contesta «no hay».
+- **Portapapeles:** en 10.5 hay un solo elemento. `NSPasteboardItem` es nuestro y convierte ficheros y direcciones a los tipos viejos.
+- **Arrastrar:** `beginDraggingSessionWithItems:` va sobre `dragImage:at:…`, que no vuelve hasta que se suelta. Empieza en la siguiente vuelta del bucle.
+- **Vigilantes de eventos:** se intercepta `-[NSApplication sendEvent:]`.
+- **Menús:** `popUpMenuPositioningItem:` va sobre `NSPopUpButtonCell` o `popUpContextMenu:`. El tamaño de un menú es aproximado.
+- **Abrir y guardar:** el panel de 10.5 quiere la carpeta y el nombre al abrirse; la capa los guarda hasta entonces.
+- **Ventanas tapadas:** 10.5 no avisa. Solo se da por oculta la que está en el Dock; las tapadas siguen dibujando y gastan procesador.
+- **Objetos asociados** (`objc_setAssociatedObject`) son de 10.6. Los nuestros interceptan `-[NSObject dealloc]` desde el primer uso.
+- **Contraseñas:** Chromium evita que un método de entrada enseñe lo que se teclea devolviendo `nil` en `inputContext`. En 10.5 ese método no está documentado: **comprobar en el G5 que AppKit lo llama**.
+- **Fuera:** barra táctil, compartir, sustituciones automáticas de texto, restaurar ventanas al arrancar y `GameController`. Los mandos siguen por HID, sin vibración.
+- **Sin hacer:** pantalla completa (`toggleFullScreen:` no hace nada) y VoiceOver. Chromium da la página a VoiceOver con los métodos de 10.10, que 10.5 no llama; faltaría un puente.
+- **Sin dar la vuelta a los bytes:** `ImageData` con números de 16 o 32 bits (`CanvasFloatingPoint`, experimental), WebGL, WebGPU, WebNN y WebXR. Ninguno está encendido en el G5; quien los encienda tiene que mirarlo.
+- **OpenGL:** `OpenGL/gl.h` da solo los tipos, porque choca con las cabeceras de GLES. Quien llame al del sistema define `FLYWEB_OPENGL_DEL_SISTEMA`.
+
+## Lo que habría fallado sin avisar
+
+Código que leía números tal cual de memoria. Todo esto compila, pero **hay que probarlo en el G5**:
+
+| Dónde | Qué pasaba | Prueba |
+|---|---|---|
+| **Safe Browsing**, `v4_rice.cc` | La lista de webs peligrosas se descomprimía mal: **no habría protegido** | `flyweb_safe_browsing_unittests` (nuestro: `components_unittests` no se puede generar aquí) |
+| `.pak`, `data_pack.cc` | Índices al revés | `ui_base_unittests` |
+| Skia | Colores cambiados | Las de Skia y una imagen conocida |
+| `media`: MP4, WebP, WAV, FFmpeg | Tamaños y muestras al revés | `media_unittests` |
+| Blink: WebGL, `serialized_script_value` y decodificadores | Los *typed arrays* van en little-endian en el G5 | Las de Blink |
+| **Mojo en JavaScript**, páginas internas | Los booleanos que van como campos de un bit salían cambiados de sitio: en C++ de PowerPC el primero ocupa el bit alto. Las listas de booleanos no cambian | Las de `mojo/public/js`, con un mensaje de varios booleanos |
+| **Audio web y matrices de Blink** | Blink trata la memoria de los `Float32Array` y `Float64Array` como números del procesador: tonos falsos y `NaN`. Ahora pasa por `typed_array_byte_order.h` | `extensa.html`: pasa en el G5 |
+| IOSurface entre procesos | Es nuestro | Prueba propia: dos procesos, un dibujo |
+
+`hyphenator_aosp.cc` no entra en la compilación de Mac. 10.5 tampoco parte palabras: `hyphens: auto` no hace nada.
+
+## Pruebas de unidades
+
+Objetivos: `flyweb_safe_browsing_unittests`, `ui_base_unittests`, `gfx_unittests`, `skia_unittests`, `media_unittests`, `blink_platform_unittests` y `blink_common_unittests`. Se empaquetan con `lote.sh`.
+El código de la 116 no trae los ficheros de prueba de `media` ni de `web_tests`; `DATOS=` los toma de otro Chromium (aquí, de la 156), y alguna diferencia puede venir de ahí.
+
+| Programa | En el G5 | Detalle |
+|---|---|---|
+| `flyweb_safe_browsing_unittests` | **185 de 185** (`g5b5-8`) | En `g5b5-6b`, 15 no llegaron a probar nada: el programa, que es nuestro, no arrancaba Mojo |
+| `ui_base_unittests` | **869 de 869** (`g5b5-9`) | En `g5b5-6b`, 8 fallaban, 4 caían y 19 no corrieron por esas caídas |
+| `gfx_unittests` | 5267 de 5295 (`g5b5-13` más `g5b5-15`) | 28 fallan, 19 de ellas por letras que 10.5 no trae. Ninguna cae |
+| `skia_unittests` | 55 de 56 (`g5b5-13` más `g5b5-15`) | Falla `NSImageRepToSkBitmap`: 10.5 no deja dibujar en una imagen creada desde otra. Deducido |
+| `blink_common_unittests` | 2236 de 2277 (`g5b5-6b`, `g5b5-10`) | 41 fallan: `PageState`, `Identifiable*` y `ClientHints*`, explicadas abajo |
+| `blink_platform_unittests` | 6802 de 6851 (`g5b5-6b` más `g5b5-10`) | 46 fallan, 3 caen |
+| `media_unittests` | 6508 de 6554 (`g5b5-6b` más `g5b5-10`) | 46 fallan |
+
+Donde dice «más», el segundo lote repite solo lo que fallaba, y la cuenta supone que lo demás sigue pasando. `g5b5-17-completo` lo pasa todo con el código final; **falta su resultado**.
+
+Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada prueba en su proceso, para que una caída no se lleve a las demás.
+
+**Lo que falló en `ui_base`:**
+
+| Prueba | Causa | ¿Afecta a FlyWeb? | Arreglo |
+|---|---|---|---|
+| `OSExchangeDataTest` (2) y `ClipboardMacTest.PDFImage`, se caen | 10.5 pide declarar el tipo antes de escribir en el portapapeles, y Chromium no lo hace. La pila cae en `-[NSPasteboard setData:forType:]` | **Sí: al arrastrar texto** | `appkit.m` lo declara |
+| `ClipboardMacTest.ReadImage*` (4) | `writeObjects:` de la capa rechazaba las imágenes | **Sí: «Copiar imagen» no copiaba nada** | `NSImage` da su TIFF, en `appkit.m` |
+| `InteractionSequenceSubsequenceTest.FirstSucceedsSecondFails/kAll`, se cae | `unique_ptr`, abajo | Solo en los avisos que enseñan la interfaz | `interaction_sequence.cc` |
+| `BubbleCloserTest` (3) | La ventana sigue en el *autorelease pool* al acabar la prueba. Pasa en el lote 9 | No, que se sepa | En la prueba |
+| `AnimationTest.PlayLinearAnimation` | La prueba leía los píxeles como números del procesador | No | En la prueba |
+
+**Fallos del navegador que sacó el `g5b5-6b`.** Los tres primeros y los perfiles de color, **confirmados en el G5**; los otros dos, por sus pruebas en los lotes 10 y 13:
+
+| Qué pasaba en FlyWeb | Causa | Arreglo |
+|---|---|---|
+| Un emoji, un ideograma o ciertos símbolos tiraban la página | La tabla de propiedades de los caracteres se genera en el Intel y sale en su orden de bytes; ICU la rechaza y queda un puntero nulo | El generador la da la vuelta para `ppc` (`character_property_data_generator.cc`) |
+| Sin sonido: el programa se cerraba al abrir la salida | 10.5 no da la distribución de canales y Chromium reservaba memoria con un tamaño sin inicializar | Se usan los canales del formato (`audio_manager_mac.cc`) |
+| Rellenar un rectángulo con un color opaco, sustituyendo lo que hay, lo dejaba transparente | Skia guarda el píxel en 64 bits y leía la otra mitad | `SkRasterPipelineBlitter.cpp` |
+| Los perfiles de color de imágenes y pantallas se rechazaban | `skcms` invertía siempre los bytes | `skcms.cc` |
+| Los WAV sonaban a ruido al leerlos con `WavAudioHandler` | Muestras de Intel leídas tal cual | `wav_audio_handler.cc` |
+| Color dominante de un icono equivocado | `color_analysis.cc` da por hecho Intel | `color_analysis.cc` |
+
+`g5b5-11-shell` (`content_shell`): `extensa` **42 de 42**, con los emojis, el chino y los rellenos opacos confirmados en el G5. `basica`, 20 de 21: **un WebP con calidad 1 volvía con otro color** (200,100,50 pasaba a 197,91,39). Skia escribía el tipo de curva del perfil ICC como 32 bits en vez de 16, y en el G5 quedaba en 0. Lo tapaba el fallo de lectura de `skcms`. Arreglado en `SkICC.cpp` y confirmado en `g5b5-14-shell`: `basica` **21 de 21** y `extensa` **42 de 42**.
+
+`g5b5-10-repetir` repite las 537 pruebas que fallaron, cayeron o quedaron arrastradas: **352 pasan, 180 fallan y 5 caen**. Las caídas bajan de 103 a 5, y las de sonido desaparecen. Sacó dos fallos más de Skia, los dos por leer un píxel dentro de un número más ancho o con los bytes en otro orden:
+
+| Qué pasaba | Dónde |
+|---|---|
+| Borrar una imagen con un color liso la dejaba transparente | `SkPixmap::erase` |
+| Los trozos de un solo píxel de una imagen de nueve partes salían con otro color (visto al leer el código, sin prueba) | `SkBaseDevice::drawImageLattice` |
+
+`g5b5-13-color` confirma el primero. Y dejó otros dos, arreglados y confirmados en `g5b5-15-icc`:
+
+| Qué pasaba | Dónde |
+|---|---|
+| Un perfil ICC con la curva en tabla daba colores absurdos | `eval_curve` de `skcms.cc` invertía siempre los bytes |
+| AppKit leía al revés los colores de las imágenes que le pasamos (parece que 10.5 no mira el orden de bytes al leer un color) | `skia_utils_mac.mm` se las da en R, G, B, A |
+
+**Lo que no es del navegador:**
+
+- **Faltaban datos en el lote.** `lote.sh` quitaba toda ruta con `/testing/` y se llevó `third_party/blink/renderer/platform/testing/data`. De ahí salen casi todos los fallos de imágenes, letras y recursos de Blink. Arreglado.
+- **VP9 y AV1** los oculta FlyWeb a propósito (`brave/chromium_src/media/base/supported_types.cc`). Esas pruebas se pasan con `--enable-features=FlyWebSoftwareVp9Av1`.
+- **Datos de otra versión:** los de `media` son de Chromium 156 (`H264ParserTest`, 2733 frente a 2734 ms).
+- **Pruebas que dan por hecho Intel:** `PageStateSerializationTest` y los resúmenes de `Identifiable*`. Las de píxeles están corregidas.
+- **De FlyWeb o Brave, igual que en Intel:** `ClientHints*`. `CullRectTest` y `ParseHTTPRefresh` fallan porque la prueba espera apagadas dos opciones de Blink que están encendidas. Deducido del código.
+- **De 10.5:** letras de respaldo (`GetFallbackFont`), nombres de meses, grosores de letra y guiones.
+- **Sin arreglar:** codificar AV1 (`Av1*`), solo con esa opción encendida, y las pruebas de vídeo con GL, que piden IOSurface.
+
+Fuera de la compilación en PowerPC, cada una con su `sources -=`: las de VideoToolbox, CoreVideo y AudioToolbox, y las de menús (piden 10.6 a 10.12); `cdm_paths` (no hay CDM para PowerPC); y seis de Blink que no compilan con este
+árbol: letras (`font_test`, `shape_result_bloberizer_test`), medidas (`length_test`), WebGL (dos) y `bridge_ice_controller_test`. **Lo que prueban esas no está comprobado.**
+
+## Trampas ya evitadas
+
+- **`~unique_ptr` no hace lo mismo en las dos bibliotecas de C++.** libc++ (Intel) pone el puntero a cero y después borra el objeto; libstdc++ (la nuestra) lo borra primero. Si el objeto, al destruirse, vuelve a
+  mirar a quien lo guarda, en Intel ve un cero y aquí ve un objeto a medio destruir: **puede borrarlo dos veces**. Visto en `interaction_sequence.cc`. Puede haber más, y no se ven al compilar.
+  Propuesto a G5-CADENA que nuestro `~unique_ptr` siga el orden de libc++.
+
+- **`v4_rice.cc` no compilaba y nadie lo había visto:** `content_shell` no lleva Safe Browsing. Que `content_shell` enlace no dice nada de lo que solo usa FlyWeb.
+
+- **Un cambio a mano en un fichero de `aplicar.py` se quedaba fuera de los parches.** `saca` ahora lo rehace y compara. Cazó uno: Crashpad en `content/shell/BUILD.gn`.
+- **`-rpath @executable_path/`:** el envoltorio tomaba todo lo que empieza por `@` como fichero de argumentos.
+- **Comprobar sin compilar:** con `-fsyntax-only` hay que dejar también `-c`, o `redirect_cc` no pone los cambios de Brave.
+- **Los colores de AppKit se leen con `getComponents:`.** En 10.5, `redComponent` y `getRed:…` lanzan una excepción si el espacio de color no es RGB calibrado o de dispositivo. Tiró el primer arranque en el G5.
+- **`CHECK()` acaba en `SIGTRAP` en PowerPC.** El volcado de pila de Chromium no lo recogía; ahora sí, con el desplazamiento dentro de cada biblioteca.
+- **Orden de bytes fijado a mano en la compilación.** `crc32c`, `snappy`, `flac` y `libsrtp` dependen de una definición (`BYTE_ORDER_BIG_ENDIAN`, `WORDS_BIGENDIAN`…) que Chromium fija para Intel o no pone. Compilan sin avisar. Con `crc32c` mal, LevelDB daba por dañado lo que acababa de escribir, y fallaba IndexedDB. `libwebp`, `farmhash` y `simdutf` lo detectan solas.
+- **Una clase de Cocoa no puede esconder variables si tiene hijas en otro fichero.** En el Objective-C de 32 bits la hija lleva fijo el sitio de las suyas, y escribe encima. Pasaba en nueve clases, entre ellas la vista
+  de la página: fallos en sitios sin relación. Las madres las declaran ahora en la cabecera. `lote.sh` no empaqueta si `cadena/arc/revisa-clases.py` encuentra alguna, y el paso `clases` lo mira en el G5 con las clases del sistema.
+  **Repetirlo con las de Brave en el bloque 6.** Dos más solo se ven en el G5: `NSThemeFrame` y `NSNextStepFrame`, que Chromium declara sin su tamaño. Llevan relleno.
+- **Los números complejos van en registros distintos.** Nuestro clang los pasa en los de coma flotante; el sistema y libgcc, en los enteros. `std::abs` de un complejo daba siempre lo mismo. Lo arregla `leopard/complejos.c`,
+  que **tiene que salir el día que se corrija clang**. Si aparece otra función (`cexp`, `clog`, `cpow`…), hay que añadirla: se buscan con `nm -u` en los `.o`.
+- **Las letras web se cargan por ATS.** `CTFontCreateWithGraphicsFont` con una letra que solo está en memoria la da rota, o da Lucida Grande. Con ATS salen bien, con dos pegas: se quedan activas hasta que
+  acaba el proceso, y una letra web que se llame como una del sistema puede taparla dentro de ese proceso. **Lo segundo está por mirar.**
+- **`CTFontCopyLocalizedName` no toca el idioma si la letra no tiene nombre** (letras web). Skia leía un puntero sin iniciar.
+- **FlyWeb esconde VP9 y AV1 a las webs en todos los Mac** (`FlyWebSoftwareVp9Av1`, apagada). No es un fallo del porte; la prueba los enciende.
+- **Un método que 10.5 no tiene solo da un aviso al compilar**, y falla al ejecutarse. Se buscaron con `-Wobjc-method-access` en los 311 ficheros de Cocoa de `content_shell`: había 42. Hay que repetirlo
+  con los de Brave en el bloque 6.
+- **Los nombres de comportamiento de ventana posteriores a 10.5 valen cero** en la capa: así ni se le pasan a AppKit ni se dan por puestos.
+- **Cada biblioteca necesita su lista en `herramientas/exporta/`.** Hechas las de ANGLE y el marco de `content_shell`.

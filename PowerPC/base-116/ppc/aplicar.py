@@ -203,6 +203,19 @@ cambia("content/shell/BUILD.gn", [('''      sources += [ "$root_out_dir/icudtl.d
         sources += [ "$root_out_dir/icudtl.dat" ]
       }''')])
 
+# Crashpad se queda fuera: no hay proceso auxiliar que llevar.
+cambia("content/shell/BUILD.gn", [('''    sources = [ "$root_out_dir/chrome_crashpad_handler" ]
+    outputs = [ "{{bundle_contents_dir}}/Helpers/{{source_file_part}}" ]
+    public_deps = [ "//components/crash/core/app:chrome_crashpad_handler" ]
+''', '''    sources = []
+    public_deps = []
+    if (current_cpu != "ppc") {
+      sources += [ "$root_out_dir/chrome_crashpad_handler" ]
+      public_deps += [ "//components/crash/core/app:chrome_crashpad_handler" ]
+    }
+    outputs = [ "{{bundle_contents_dir}}/Helpers/{{source_file_part}}" ]
+''')])
+
 cambia("chrome/BUILD.gn", [('''      sources += [ "$root_out_dir/icudtl.dat" ]''', '''      if (current_cpu == "ppc") {
         sources += [ "$root_out_dir/icudtb.dat" ]
       } else {
@@ -267,6 +280,9 @@ cambia("v8/src/common/globals.h", [('static_assert((kTaggedSize == 8) == TAGGED_
 // FlyWeb: torque and the other generators for 32-bit PowerPC are 64-bit programs.
 static_assert((kTaggedSize == 8) == TAGGED_SIZE_8_BYTES);
 #endif''')])
+# V8 13.6 dentro de Chromium: la ruta llega como «//v8//…» y sale así en los #include.
+cambia("v8/third_party/inspector_protocol/code_generator.py", [
+    ("    inspector_protocol_dir = arg_options.inspector_protocol_dir\n", "    inspector_protocol_dir = arg_options.inspector_protocol_dir.lstrip('/')\n")])
 open(S + "v8/tools/run_ppc.py", "w").write('''#!/usr/bin/env python3
 """FlyWeb: runs mksnapshot for PowerPC through the program named in CORRER_PPC,
 which takes it to a real PowerPC Mac and brings the results back."""

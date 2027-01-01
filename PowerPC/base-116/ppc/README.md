@@ -1,7 +1,8 @@
-# FlyWeb 1.15.2 para PowerPC: base, Mojo y red (bloque 3)
+# FlyWeb 1.15.2 para PowerPC: base, Mojo, red y `content_shell` (bloques 3 a 5)
 
 **`base_unittests`, `mojo_unittests`, `net_unittests` y las dos pruebas de BoringSSL compilan y enlazan para PowerPC de 32 bits y Leopard (31-12-2026).** Que enlacen no dice que
-funcionen: lo que ha pasado en el G5 está en «Resultados en el G5». `content_shell` es el bloque 5 y no se ha compilado.
+funcionen: lo que ha pasado en el G5 está en «Resultados en el G5». `content_shell` (bloque 5) **abre páginas locales en el G5 desde el 1-1-2027**, sin red, sin aceleración y sin zona
+protegida: «`content_shell` en el G5», abajo, y [PANTALLA.md](PANTALLA.md).
 
 ## Qué hay
 
@@ -152,6 +153,51 @@ orden de la máquina. Las 180 que no corrieron en `g5b3k-5`, por ir en el mismo 
 
 Aparte, `PythonUtils.Python3RunTime` agota el plazo porque pide `vpython3`; en Intel no se ha contado.
 
+## `content_shell` en el G5
+
+Nueve lotes el 1-1-2027 (los de pruebas de unidades van aparte, en `PANTALLA.md`), pasados por codeG5 con `pruebas-shell/todo.sh`. Dos páginas locales: `basica.html` (21 comprobaciones) y `extensa.html` (40, y 42 desde el lote 11). Siempre con `--no-sandbox --disable-gpu`
+y sin resolver nombres.
+
+| Lote | `basica` | `extensa` | Qué falló | Causa | Arreglo | Cómo quedó |
+|---|---|---|---|---|---|---|
+| `g5b5-1` | No abre | Aún no existía | Se cierra al arrancar | En 10.5, `redComponent` lanza una excepción si el color no es RGB calibrado o de dispositivo | `getComponents:`, en `appkit.m` | Abre desde el lote 2 |
+| `g5b5-2` | 20 de 21 | Aún no existía | IndexedDB | `crc32c` creía estar en little-endian y LevelDB daba por dañado lo que acababa de escribir | El orden de bytes, en la compilación; también en `snappy`, `flac` y `libsrtp` | Pasa desde el lote 3 |
+| `g5b5-3` | 21 de 21 | Se cae; antes, 10 bien y 6 mal | La caída | Nueve clases de Cocoa escribían encima de las variables de su madre, y Skia leía un puntero sin iniciar al cargar una letra web | Las variables, en la cabecera; el puntero, iniciado | Sin caídas desde el lote 4 |
+| | | | Cuatro de sonido: tonos falsos y `NaN` | Blink leía los `Float32Array` como números del procesador | `typed_array_byte_order.h` | Pasan desde el lote 4 |
+| | | | Vídeo VP9 y AV1 | No es un fallo: FlyWeb los esconde a las webs | La prueba los enciende | Pasan desde el lote 4 |
+| `g5b5-4` | 21 de 21 | 37 de 40 | El análisis de sonido | Nuestro clang pasa los números complejos en otros registros que el sistema | `leopard/complejos.c` | Pasa en el lote 5 |
+| | | | La letra web | CoreText de 10.5 da rota una letra que solo está en memoria | Cargarla por ATS, en `coretext.c` | Pasa en el lote 5 |
+| | | | El paso `clases`: dos marcos de ventana | `NSThemeFrame` y `NSNextStepFrame` miden más de lo que declara Chromium | Relleno | 95 clases bien en el lote 5 |
+| | | | «Página: tamaños, avisos y eventos» | La prueba miraba un elemento antes de ponerlo en la página | Corregida la prueba; en Chrome, 0 mal | Pasa en el lote 7 |
+| `g5b5-5` | 21 de 21 | 39 de 40 | Solo la anterior: llevaba la prueba vieja | | | Pasa en el lote 7 |
+| `g5b5-7` | **21 de 21** | **40 de 40** | Nada | | Una sola copia de ARC, abajo | Sin caídas ni avisos de clase repetida |
+| `g5b5-11` | 20 de 21 | 42 de 42 | Un WebP con calidad 1 volvía con otro color | Skia escribía mal la curva del perfil ICC | `SkICC.cpp` | Pasa desde el lote 14 |
+| `g5b5-14` | 21 de 21 | 42 de 42 | Nada | | | |
+| `g5b5-16` | **21 de 21** | **42 de 42** | Nada | | Perfiles ICC con curva en tabla e imágenes para AppKit | **Es el binario del código final** |
+
+**Lo que pasa en el lote 7:**
+- `basica`: JavaScript, números, *typed arrays*, canvas, PNG, JPEG, GIF, BMP, SVG y WebP, texto, *workers*, WebAssembly, SHA-256, IndexedDB y animación (37,3 por segundo).
+- `extensa`: guardar y volver a leer tras recargar; PNG de 16 bits, WebP y AVIF; vídeo VP8, VP9, AV1 y H.264 de 64×64; sonido WAV, FLAC, Opus y AAC; audio web; letra web; filtros y transformaciones de CSS;
+  canvas en un *worker*; compresión, idiomas, criptografía, XML y XSLT.
+
+**Lo que no dicen estas pruebas:** nada sobre webs de fuera, red, zona protegida ni aceleración. Tampoco sobre la velocidad con vídeo de tamaño normal: los de prueba son diminutos.
+
+`crc32c_tests` pasa (16) y `leveldb_unittests` también (221 de 221). En el lote 7, `basica` pasa entera en un solo proceso (21 de 21) y, sin JIT, 20 de 21:
+falla WebAssembly, que no existe en ese modo.
+
+## Una sola copia de ARC por proceso
+
+La capa (`leopard-objc.o` y `libarc.a`) se enlazaba en todas las imágenes, así que un mismo proceso llevaba varias copias de sus clases (`FlyWebBloque`, `FlyWebAvisado` y `NSUUID`) **y de las tablas de referencias débiles**.
+
+- **Qué hace 10.5:** con dos clases del mismo nombre se queda con la última que carga (`really_connect_class`, en objc4-371), y lo avisa por consola. En los lotes 4 y 5 el aviso sale en todos los procesos: estaban en el marco
+  y en `libtest_trace_processor.dylib`, y ganaba la del marco. Es la que toca, pero **solo por el orden de carga**.
+- **No es inofensivo** (leído en el código, no visto fallar). `FlyWebBloque` compara con las tablas de su propia imagen: si gana la de otra, los bloques del marco no se sueltan nunca. Además, cada copia cambia
+  `-[NSObject release]` por la suya: si una biblioteca se carga después, las débiles del marco pierden la protección entre hilos. Con aceleración pasaría, porque ANGLE se carga más tarde.
+- **Cómo queda:** la llevan solo el marco y los programas de pruebas. El envoltorio (`herramientas/clang`) no la mete en el lanzador, los auxiliares ni las bibliotecas, y les quita `-ObjC`, que la traía igualmente.
+  `lote.sh` no empaqueta si hay más de una, y `todo.sh` da por malo cualquier aviso de clase repetida. **Probado en el G5 (`g5b5-7`):** ningún aviso, en ninguna de las cuatro variantes.
+- **Excepción:** los dos complementos de prueba de PPAPI, que llevan `base` dentro. Nadie los carga y FlyWeb no los lleva.
+- **En el bloque 6**, mirar lo mismo en FlyWeb entera: cualquier biblioteca nueva que use ARC de verdad no puede traer su copia.
+
 ## Pruebas que se saltan a propósito
 
 No cuentan como aprobadas ni como fallos. La lista es la de nuestros cambios; las que Chromium ya quita en procesadores que no conoce no están contadas.
@@ -199,7 +245,8 @@ Compilado el 31-12-2026 en una salida aparte del árbol con los parches (`out/In
   Las diferencias que quedan son las de Chromium: ICU en fichero y sin los ganchos de promesas de Node.
 
 **Un solo programa de PowerPC se ejecuta a mitad de la compilación: `mksnapshot`.** Va por `run_ppc.py`, que llama al programa de `CORRER_PPC` (`PowerPC/v8/guiones/correr-ppc.py`).
-La primera pasada de `content_shell` se parará ahí hasta que codeG5 lo ejecute. `base_unittests` no lo necesita.
+`content_shell` se para ahí hasta que codeG5 lo ejecute. Antes de compilar: `G5V8=<carpeta que contiene lotes/>`, `G5=<cadena>` y `CORRER_PPC=<ruta de correr-ppc.py>`. El lote queda en
+`lotes/mksnapshot-…`, con `icudtb.dat`; con su `salida/` devuelta a esa carpeta, se repite la misma orden. `base_unittests` no lo necesita.
 
 ## Application Enhancer: FlyWeb tiene que aguantarlo
 
@@ -262,6 +309,7 @@ Valen para las pruebas del bloque 3. **Hay que decidirlas antes de abrir webs de
 | PartitionAlloc como `malloc` (`use_partition_alloc_as_malloc`, `use_allocator_shim`) | Separa la memoria y dificulta aprovechar un fallo | Sin estudiar para 32 bits y Leopard |
 | BackupRefPtr (`enable_backup_ref_ptr_support`) | Protege los punteros `raw_ptr` a memoria ya liberada | Depende de lo anterior |
 | Parar cuando `malloc` detecta el montón dañado | macOS termina el proceso solo si es de 64 bits | En 10.5 `malloc` avisa y sigue. Tiene la variable `MallocErrorAbort`; sin probar |
+| **La zona protegida de los procesos hijos** (`sandbox`) | Un proceso comprometido no puede tocar ficheros ni abrir programas | Escribir los perfiles en el lenguaje de 10.5. Hoy falla cerrado: con ella puesta, el hijo no arranca |
 | `_FORTIFY_SOURCE=2` | Comprueba tamaños en `memcpy`, `strcpy`… | GN la quita en `ppc`. Falta ver si las cabeceras de 10.5 la admiten |
 
 **Límites de `vector` comprobados: sí los lleva lo que compila clang**, con `-D_GLIBCXX_ASSERTIONS` (en Intel, `_LIBCPP_ENABLE_ASSERTIONS`). V8 va con GCC y no los lleva:
@@ -271,34 +319,20 @@ lleva la ruta de la 7,1 dentro: **no publicar esos binarios**.
 **`-ftrivial-auto-var-init` en V8 no es una diferencia:** `v8/gni/v8.gni` la quita en toda compilación que no sea de depuración, también en Intel. `base` sí la lleva en los dos.
 El envoltorio ya no la descarta: si algún día llega, GCC 15.3 la admite.
 
-## Lo que va a parar al compilar los bloques 4 y 5
+## Bloques 4 y 5: dibujo, sonido y ventanas
 
-Paradas `#error` por procesador u orden de bytes, buscadas por texto. Algunas pueden quedar dentro de una condición que no se cumpla.
+En [PANTALLA.md](PANTALLA.md): qué se ha decidido, qué queda fuera y qué hay que probar.
 
-| Dónde | Bloque |
-|---|---|
-| `ui/base/resource/data_pack.cc`, `variations_murmur_hash.cc` | 4 o 5 |
-| Crashpad: `simulate_crash_mac.cc` y las fotos de hilos y excepciones | 5 o quitarlo |
-| Skia: `SkLoadUserConfig.h` | 4 |
-| Blink: decodificadores de JPEG, WebP y AVIF | 5 |
-| `media/`: `ffmpeg_common.cc`, `box_definitions.cc`, `webp_parser.cc`; WebRTC: `arch.h`, `wav_file.cc`, `wav_header.cc` | 5 |
-
-**Para el bloque 5, sin comprobar: los booleanos de Mojo en JavaScript.** El C++ los guarda como campos de un bit, y en PowerPC el primero ocupa el bit alto. El JavaScript de
-las páginas internas probablemente espera el bajo. Entre C++ y C++ no afecta.
-
-**Al compilar Skia y WebRTC ya se vio** (vuelta 16, parada a medias): `SkRasterPipeline_opts.h` pide `musttail`, imposible aquí; faltan nombres de CoreText posteriores a 10.5;
-`libpng` busca `fp.h` del Mac clásico; `pffft` toma la ruta de AltiVec sin activarla; WebRTC pide `pthread_spis.h`, y Crashpad llama a `mig` con una arquitectura que no conoce.
-
-**Crashpad no puede arrancar su proceso auxiliar tal como está.** `util/mach/child_port_handshake.cc` espera un puerto con `kevent` y `EVFILT_MACHPORT`, que 10.5 rechaza siempre, y su `PCHECK`
-aborta el programa. Hay que pasarlo a `kevent64` y llamar a `flyweb_kevent64_forget` antes de cerrar, o dejar Crashpad fuera.
+**Pendiente, para decidir antes de la primera versión que se publique: Crashpad.** Va fuera de `content_shell` por ahora (COORDINACIÓN, 1-1-2027): es lo más corto y evita un proceso más. Sin él no hay
+informes de fallos. Tal como está no puede arrancar su proceso auxiliar: `util/mach/child_port_handshake.cc` espera un puerto con `kevent` y `EVFILT_MACHPORT`, que 10.5 rechaza siempre, y su `PCHECK`
+aborta el programa. La alternativa es pasarlo a `kevent64` y llamar a `flyweb_kevent64_forget` antes de cerrar.
 
 **`fileport` con procesos hijos, antes de abrir webs de fuera:**
 
 - Quien envía manda el descriptor al socket cuya ruta elige quien recibe. Un proceso hijo comprometido podría hacer que el navegador escribiera en otro socket Unix.
 - El hijo tiene que poder crear sockets en la carpeta temporal con la zona protegida puesta.
 
-**Lo peligroso es lo que no para:** código que lee números tal cual de memoria. Mojo, IPC y la caché de red hablan solo con el mismo equipo. Faltan los `.pak`, IndexedDB, `serialized_script_value.cc`
-y el C++ de Blink que lee *typed arrays* (WebGL, audio, canvas), que en el G5 van en little-endian.
+**Lo peligroso es lo que no para:** código que lee números tal cual de memoria. Lo encontrado está en PANTALLA.md. IndexedDB y la caché de red hablan solo con el mismo equipo.
 
 **Memoria que se pierde en los hilos:** Leopard no crea un `NSAutoreleasePool` en los hilos que no lo tienen; los sistemas modernos, sí. En el G5 se ve un aviso o dos por
 proceso («just leaking»). En las pruebas da igual; en `content_shell` hay que mirar cuánto crece.

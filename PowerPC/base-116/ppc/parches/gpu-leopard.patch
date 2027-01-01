@@ -1,0 +1,243 @@
+--- a/gpu/command_buffer/service/command_buffer_service.cc
++++ b/gpu/command_buffer/service/command_buffer_service.cc
+@@ -112,6 +112,11 @@
+     if (ret != KERN_SUCCESS)
+       return false;
+ 
++#if defined(FLYWEB_LEOPARD)
++    // 10.5 does not tag these regions.
++#define VM_MEMORY_IOSURFACE 0xfffffffe
++#define VM_MEMORY_IOACCELERATOR 0xfffffffd
++#endif
+     switch (info.user_tag) {
+       case VM_MEMORY_IOSURFACE:
+         surface_virtual_size += size;
+--- a/gpu/command_buffer/service/shared_image/iosurface_image_backing.mm
++++ b/gpu/command_buffer/service/shared_image/iosurface_image_backing.mm
+@@ -36,7 +36,9 @@
+ 
+ #include <EGL/egl.h>
+ 
++#if !defined(FLYWEB_LEOPARD)
+ #import <Metal/Metal.h>
++#endif
+ 
+ // Usage of BUILDFLAG(USE_DAWN) needs to be after the include for
+ // ui/gl/buildflags.h
+@@ -73,6 +75,7 @@
+   return gfx::BufferFormat::RGBA_8888;
+ }
+ 
++#if !defined(FLYWEB_LEOPARD)
+ [[maybe_unused]] base::scoped_nsprotocol<id<MTLTexture>> CreateMetalTexture(
+     id<MTLDevice> mtl_device,
+     IOSurfaceRef io_surface,
+@@ -114,6 +117,7 @@
+   DCHECK(mtl_texture);
+   return mtl_texture;
+ }
++#endif  // !defined(FLYWEB_LEOPARD)
+ 
+ #if BUILDFLAG(SKIA_USE_METAL)
+ std::vector<skgpu::graphite::BackendTexture> CreateGraphiteMetalTextures(
+@@ -686,29 +690,35 @@
+ SharedEventAndSignalValue::SharedEventAndSignalValue(id shared_event,
+                                                      uint64_t signaled_value)
+     : shared_event_(shared_event), signaled_value_(signaled_value) {
++#if !defined(FLYWEB_LEOPARD)
+   if (@available(macOS 10.14, *)) {
+     if (shared_event_) {
+       [static_cast<id<MTLSharedEvent>>(shared_event_) retain];
+     }
+   }
++#endif
+ }
+ 
+ SharedEventAndSignalValue::~SharedEventAndSignalValue() {
++#if !defined(FLYWEB_LEOPARD)
+   if (@available(macOS 10.14, *)) {
+     if (shared_event_) {
+       [static_cast<id<MTLSharedEvent>>(shared_event_) release];
+     }
+   }
++#endif
+   shared_event_ = nil;
+ }
+ 
+ bool SharedEventAndSignalValue::HasCompleted() const {
++#if !defined(FLYWEB_LEOPARD)
+   if (@available(macOS 10.14, *)) {
+     if (shared_event_) {
+       return [static_cast<id<MTLSharedEvent>>(shared_event_) signaledValue] >=
+              signaled_value_;
+     }
+   }
++#endif
+   return true;
+ }
+ 
+--- a/gpu/command_buffer/service/shared_image/iosurface_image_backing_factory.mm
++++ b/gpu/command_buffer/service/shared_image/iosurface_image_backing_factory.mm
+@@ -32,7 +32,9 @@
+ #include "ui/gfx/mac/display_icc_profiles.h"
+ #endif
+ 
++#if !defined(FLYWEB_LEOPARD)
+ #import <Metal/Metal.h>
++#endif
+ 
+ namespace gpu {
+ 
+--- a/gpu/command_buffer/service/shared_image/shared_image_format_service_utils_mac.mm
++++ b/gpu/command_buffer/service/shared_image/shared_image_format_service_utils_mac.mm
+@@ -4,7 +4,9 @@
+ 
+ #include "gpu/command_buffer/service/shared_image/shared_image_format_service_utils.h"
+ 
++#if !defined(FLYWEB_LEOPARD)
+ #include <Metal/Metal.h>
++#endif
+ 
+ #include "base/check_op.h"
+ #include "base/logging.h"
+@@ -12,7 +14,12 @@
+ 
+ namespace gpu {
+ 
++#if defined(FLYWEB_LEOPARD)
+ unsigned int ToMTLPixelFormat(viz::SharedImageFormat format, int plane_index) {
++  return 0;  // MTLPixelFormatInvalid
++}
++#else
++unsigned int ToMTLPixelFormat(viz::SharedImageFormat format, int plane_index) {
+   MTLPixelFormat mtl_pixel_format = MTLPixelFormatInvalid;
+   if (format.is_single_plane()) {
+     if (format == viz::SinglePlaneFormat::kR_8 ||
+@@ -63,6 +70,7 @@
+   }
+   return static_cast<unsigned int>(mtl_pixel_format);
+ }
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ #if BUILDFLAG(SKIA_USE_METAL)
+ skgpu::graphite::MtlTextureInfo GetGraphiteMetalTextureInfo(
+--- a/gpu/config/gpu_info_collector_mac.mm
++++ b/gpu/config/gpu_info_collector_mac.mm
+@@ -12,7 +12,10 @@
+ #include "ui/gl/gl_display.h"
+ #include "ui/gl/gl_utils.h"
+ 
++#import <Foundation/Foundation.h>
++#if !defined(FLYWEB_LEOPARD)
+ #import <Metal/Metal.h>
++#endif
+ 
+ namespace gpu {
+ 
+@@ -28,6 +31,7 @@
+   kMaxValue = kTier2_AdditionalFormats,
+ };
+ 
++#if !defined(FLYWEB_LEOPARD)
+ void RecordReadWriteMetalTexturesSupportedHistogram() {
+   // Metal tiers are `MTLReadWriteTextureTier[None|1|2]` which correspond to the
+   // integers 0, 1, and 2. The enum `MetalReadWriteTextureSupportTier` was
+@@ -46,6 +50,7 @@
+       "Gpu.Metal.ReadWriteTextureSupport",
+       static_cast<MetalReadWriteTextureSupportTier>(best_tier));
+ }
++#endif
+ 
+ bool IsLowPowerGpu(const GPUInfo::GPUDevice& gpu) {
+   // Apple GPUs are considered low power. This may not be the case in the
+@@ -72,7 +77,9 @@
+   gpu_info->macos_specific_texture_target =
+       gpu::GetPlatformSpecificTextureTarget();
+ 
++#if !defined(FLYWEB_LEOPARD)
+   RecordReadWriteMetalTexturesSupportedHistogram();
++#endif
+ 
+   return CollectGraphicsInfoGL(gpu_info, gl::GetDefaultDisplayEGL());
+ }
+--- a/cc/layers/mirror_layer_impl.h
++++ b/cc/layers/mirror_layer_impl.h
+@@ -56,7 +56,8 @@
+  private:
+   const char* LayerTypeAsString() const override;
+   viz::CompositorRenderPassId mirrored_layer_render_pass_id() const {
+-    return viz::CompositorRenderPassId{mirrored_layer_id()};
++    return viz::CompositorRenderPassId{
++        static_cast<uint64_t>(mirrored_layer_id())};
+   }
+ 
+   int mirrored_layer_id_ = 0;
+--- a/components/viz/common/resources/platform_color.h
++++ b/components/viz/common/resources/platform_color.h
+@@ -16,7 +16,7 @@
+  private:
+   // Returns the most efficient supported format.
+   static SharedImageFormat BestSupportedFormat(bool supports_bgra) {
+-    if (supports_bgra && !SK_B32_SHIFT) {
++    if (supports_bgra && SK_PMCOLOR_BYTE_ORDER(B, G, R, A)) {
+       return SinglePlaneFormat::kBGRA_8888;
+     }
+ 
+--- a/components/metal_util/BUILD.gn
++++ b/components/metal_util/BUILD.gn
+@@ -49,4 +49,14 @@
+     ]
+     frameworks += [ "Cocoa.framework" ]
+   }
++
++  if (current_cpu == "ppc") {
++    sources -= [
++      "device.mm",
++      "device_removal.mm",
++      "hdr_copier_layer.mm",
++    ]
++    sources += [ "metal_util_leopard.mm" ]
++    weak_frameworks = []
++  }
+ }
+--- /dev/null
++++ b/components/metal_util/metal_util_leopard.mm
+@@ -0,0 +1,38 @@
++// Copyright 2017 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// 10.5 has no Metal: there is no device, nothing to eject, and no HDR.
++
++#import <QuartzCore/QuartzCore.h>
++
++#include "components/metal_util/device.h"
++#include "components/metal_util/device_removal.h"
++#include "components/metal_util/hdr_copier_layer.h"
++
++namespace metal {
++
++MTLDevicePtr CreateDefaultDevice() {
++  return nil;
++}
++
++void RegisterGracefulExitOnDeviceRemoval() {}
++
++bool ShouldUseHDRCopier(IOSurfaceRef buffer,
++                        gfx::HDRMode hdr_mode,
++                        const gfx::ColorSpace& color_space) {
++  return false;
++}
++
++CALayer* CreateHDRCopierLayer() {
++  return nil;
++}
++
++void UpdateHDRCopierLayer(
++    CALayer* layer,
++    IOSurfaceRef buffer,
++    id<MTLDevice> device,
++    const gfx::ColorSpace& color_space,
++    const absl::optional<gfx::HDRMetadata>& hdr_metadata) {}
++
++}  // namespace metal

@@ -40,6 +40,7 @@ dispatch_queue_t dispatch_get_main_queue(void);
 dispatch_queue_t dispatch_get_global_queue(long priority, unsigned long flags);
 void dispatch_async(dispatch_queue_t q, dispatch_block_t b);
 void dispatch_sync(dispatch_queue_t q, dispatch_block_t b);
+void dispatch_after(dispatch_time_t t, dispatch_queue_t q, dispatch_block_t b);
 void dispatch_async_f(dispatch_queue_t q, void* ctx, dispatch_function_t f);
 void dispatch_sync_f(dispatch_queue_t q, void* ctx, dispatch_function_t f);
 void dispatch_once(dispatch_once_t* t, dispatch_block_t b);

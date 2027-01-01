@@ -3,20 +3,25 @@
 # Uso: lote.sh <src> <out> <carpeta de lotes> <nombre> <//objetivo:prueba>...     «leopard» es la prueba de la capa.
 # TROZOS=n parte cada prueba en n; FILTRO=… va a --gtest_filter; LISTA=fichero, a --test-launcher-filter-file; OPCIONES=…, tal cual.
 # FECHA=segundos desde 1970: las pruebas creen que es ese día (herramientas/fecha-falsa.c). EJECUTABLE=fichero cambia el de la prueba (net-fecha.sh).
+# DATOS=<src de otro Chromium>: de ahí salen los ficheros de prueba que no trae el código de la 116. Pueden ser de otra versión.
 # En el G5: bash todo.sh   No borra nada y todo queda en la carpeta del lote, en salida/.
 set -eu
 AQUI=$(cd "$(dirname "$0")" && pwd); G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}
-S=$(cd "$1" && pwd); O=$2; L=$3; N=$4; shift 4; D=$L/$N
+S=$(cd "$1" && pwd); O=$2; L=$(cd "$3" && pwd); N=$4; shift 4; D=$L/$N
 [ ! -e "$D" ] || { echo "ya existe $D"; exit 1; }
 export PATH="$S/buildtools/mac:$PATH"; mkdir -p "$D/src/out/$O" "$D/salida"; cd "$S/out/$O"
-copia() { [ -e "$1" ] || return 0; local d="$D/src/out/$O/$(dirname "$1")"; mkdir -p "$d"; cp -Rc "${1%/}" "$d/"; }
+copia() {
+  local d="$D/src/out/$O/$(dirname "$1")" de=$1
+  case $1 in ../../*) [ -z "${DATOS:-}" ] || [ -n "$(find "$1" -type f 2>/dev/null | head -1)" ] || { de="$DATOS/${1#../../}"; [ ! -e "$de" ] || echo "de $DATOS: ${1#../../}"; };; esac
+  [ -e "$de" ] || return 0; mkdir -p "$d"; cp -Rc "${de%/}" "$d/"
+}
 PRUEBAS=
 for t in "$@"; do
   if [ "$t" = leopard ]; then
     copia leopard/prueba; copia prueba-cxx; copia Libraries/libtest_trace_processor.dylib; PRUEBAS="$PRUEBAS leopard/prueba prueba-cxx"; continue
   fi
   p=${t##*:}; PRUEBAS="$PRUEBAS $p"
-  gn desc . "$t" runtime_deps | grep -vE '\.py$|/testing/|/build/util/|\.vpython|^bin/' | while read -r f; do copia "$f"; done
+  gn desc . "$t" runtime_deps | grep -vE '\.py$|^(\.\./)+testing/|/build/util/|\.vpython|^bin/|goldctl' | while read -r f; do copia "$f"; done
 done
 [ -z "${EJECUTABLE:-}" ] || { [ $# = 1 ]; cp "$EJECUTABLE" "$D/src/out/$O/$p"; }
 [ -z "${LISTA:-}" ] || cp "$LISTA" "$D/lista.txt"

@@ -7,6 +7,9 @@
 #include <mach/thread_switch.h>
 #include <os/lock.h>
 #include <pthread.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -110,3 +113,13 @@ int change_fdguard_np(int fd, const uint64_t *guard, unsigned flags, const uint6
   return 0;
 }
 int guarded_close_np(int fd, const uint64_t *guard) { return close(fd); }
+
+// Lo llama la zona protegida cuando no puede seguir. El de Apple deja el texto en el informe de fallos; aquí sale por la salida de errores.
+void abort_report_np(const char* f, ...) {
+  va_list a;
+  va_start(a, f);
+  vfprintf(stderr, f, a);
+  va_end(a);
+  fputc('\n', stderr);
+  abort();
+}
