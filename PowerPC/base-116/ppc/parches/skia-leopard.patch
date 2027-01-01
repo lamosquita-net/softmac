@@ -1356,9 +1356,48 @@
      }
  }
  #if defined(SK_ARM_HAS_NEON)
+--- a/third_party/skia/src/ports/SkFontHost_FreeType.cpp
++++ b/third_party/skia/src/ports/SkFontHost_FreeType.cpp
+@@ -37,6 +37,9 @@
+ #include "src/sfnt/SkTTCFHeader.h"
+ #include "src/utils/SkCallableTraits.h"
+ #include "src/utils/SkMatrix22.h"
++#if defined(FLYWEB_LEOPARD)
++#include "src/utils/mac/SkCTFont.h"
++#endif
+ 
+ #include <memory>
+ #include <optional>
+@@ -770,7 +773,16 @@
+     //the total matrix is not taken into account here.
+     if (rec->fTextSize > SkIntToScalar(1 << 14)) {
+         rec->fTextSize = SkIntToScalar(1 << 14);
++    }
++
++#if defined(FLYWEB_LEOPARD)
++    // Web fonts are drawn here and system ones by CoreGraphics, often on the same line.
++    // If the system does not smooth by subpixels, do not do it here either: plain grays, and
++    // no gamma (below), as SkTypeface_Mac does.
++    if (isLCD(*rec) && SkCTFontGetSmoothBehavior() != SkCTFontSmoothBehavior::subpixel) {
++        rec->fMaskFormat = SkMask::kA8_Format;
+     }
++#endif
+ 
+     SkFontHinting h = rec->getHinting();
+     if (SkFontHinting::kFull == h && !isLCD(*rec)) {
 --- a/third_party/skia/src/ports/SkTypeface_mac_ct.cpp
 +++ b/third_party/skia/src/ports/SkTypeface_mac_ct.cpp
-@@ -854,7 +854,7 @@
+@@ -58,6 +58,9 @@
+ #include "src/utils/mac/SkCGGeometry.h"
+ #include "src/utils/mac/SkCTFont.h"
+ #include "src/utils/mac/SkUniqueCFRef.h"
++#if defined(FLYWEB_LEOPARD)
++#include "src/ports/SkFontHost_FreeType_common.h"
++#endif
+ 
+ #include <dlfcn.h>
+ #include <limits.h>
+@@ -854,7 +857,7 @@
      sk_sp<SkTypeface::LocalizedStrings> nameIter =
              SkOTUtils::LocalizedStrings_NameTable::MakeForFamilyNames(*this);
      if (!nameIter) {
@@ -1367,23 +1406,39 @@
          SkUniqueCFRef<CFStringRef> cfFamilyName(
                  CTFontCopyLocalizedName(fFontRef.get(), kCTFontFamilyNameKey, &cfLanguageRaw));
          SkUniqueCFRef<CFStringRef> cfLanguage(cfLanguageRaw);
-@@ -1324,12 +1324,16 @@
+@@ -1282,6 +1285,7 @@
+                                 fStream ? fStream->duplicate() : nullptr);
+ }
  
-     SkUniqueCFRef<CFDataRef> cfData(cfdata_from_skdata(std::move(data)));
- 
-+#if defined(FLYWEB_LEOPARD)
-+    return SkUniqueCFRef<CTFontRef>(FlyWebCTFontCreateFromData(cfData.get(), 0));
-+#else
-     SkUniqueCFRef<CTFontDescriptorRef> desc(
-             CTFontManagerCreateFontDescriptorFromData(cfData.get()));
-     if (!desc) {
-         return nullptr;
++#if !defined(FLYWEB_LEOPARD)
+ static sk_sp<SkData> skdata_from_skstreamasset(std::unique_ptr<SkStreamAsset> stream) {
+     size_t size = stream->getLength();
+     if (const void* base = stream->getMemoryBase()) {
+@@ -1331,10 +1335,16 @@
      }
      return SkUniqueCFRef<CTFontRef>(CTFontCreateWithFontDescriptor(desc.get(), 0, nullptr));
+ }
++#endif  // !defined(FLYWEB_LEOPARD)
+ 
+ sk_sp<SkTypeface> SkTypeface_Mac::MakeFromStream(std::unique_ptr<SkStreamAsset> stream,
+                                                  const SkFontArguments& args)
+ {
++#if defined(FLYWEB_LEOPARD)
++    // Fonts that arrive as data (web fonts, pictures from another process) never reach the font
++    // parser of 10.5, which has had no fixes since 2011. If FreeType rejects one, it is not used.
++    return SkTypeface_FreeType::MakeFromStream(std::move(stream), args);
++#else
+     // TODO: Use CTFontManagerCreateFontDescriptorsFromData when available.
+     int ttcIndex = args.getCollectionIndex();
+     if (ttcIndex != 0) {
+@@ -1377,6 +1387,7 @@
+     }
+ 
+     return SkTypeface_Mac::Make(std::move(ctVariant), ctVariation.opsz, std::move(stream));
 +#endif
  }
  
- sk_sp<SkTypeface> SkTypeface_Mac::MakeFromStream(std::unique_ptr<SkStreamAsset> stream,
+ int SkTypeface_Mac::onGetVariationDesignParameters(SkFontParameters::Variation::Axis parameters[],
 --- a/third_party/skia/src/utils/SkJSON.cpp
 +++ b/third_party/skia/src/utils/SkJSON.cpp
 @@ -185,7 +185,9 @@

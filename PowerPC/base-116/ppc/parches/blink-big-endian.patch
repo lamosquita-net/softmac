@@ -688,6 +688,36 @@
  }
  
  ALWAYS_INLINE static void Zvmul(const float* real1p,
+--- a/third_party/blink/renderer/platform/fonts/mac/font_cache_mac.mm
++++ b/third_party/blink/renderer/platform/fonts/mac/font_cache_mac.mm
+@@ -151,8 +151,15 @@
+   NSString* string = [[NSString alloc]
+       initWithCharacters:reinterpret_cast<UniChar*>(code_units)
+                   length:code_units_length];
++  NSFont* like_font = ns_font;
++#if defined(FLYWEB_LEOPARD)
++  // Web fonts are FreeType ones and have no CTFont. Give 10.5 a real font.
++  if (!like_font) {
++    like_font = [NSFont systemFontOfSize:font_description.ComputedPixelSize()];
++  }
++#endif
+   NSFont* substitute_font =
+-      [NSFont findFontLike:ns_font
++      [NSFont findFontLike:like_font
+                  forString:string
+                  withRange:NSMakeRange(0, code_units_length)
+                 inLanguage:nil];
+@@ -160,7 +167,9 @@
+   // FIXME: Remove this SPI usage: http://crbug.com/255122
+   if (!substitute_font && code_units_length == 1)
+     substitute_font =
+-        [NSFont findFontLike:ns_font forCharacter:code_units[0] inLanguage:nil];
++        [NSFont findFontLike:like_font
++                forCharacter:code_units[0]
++                  inLanguage:nil];
+   if (!substitute_font)
+     return nullptr;
+ 
 --- a/third_party/blink/renderer/platform/fonts/mac/font_matcher_mac_test.mm
 +++ b/third_party/blink/renderer/platform/fonts/mac/font_matcher_mac_test.mm
 @@ -19,7 +19,7 @@
@@ -699,6 +729,22 @@
  }
  
  TEST(FontMatcherMacTest, NoUniqueFontMatchOnUnavailableFont) {
+--- a/third_party/blink/renderer/platform/fonts/mac/font_platform_data_mac.mm
++++ b/third_party/blink/renderer/platform/fonts/mac/font_platform_data_mac.mm
+@@ -263,6 +263,13 @@
+       (font_description->FontSmoothing() == kAntialiased ||
+        font_description->TextRendering() == kGeometricPrecision))
+     skfont.setHinting(SkFontHinting::kNone);
++#if defined(FLYWEB_LEOPARD)
++  // FreeType draws the web fonts. CoreGraphics does not fit outlines to the
++  // pixel grid, so web fonts next to system ones should not do it either.
++  if (!CtFont()) {
++    skfont.setHinting(SkFontHinting::kNone);
++  }
++#endif
+   return skfont;
+ }
+ 
 --- a/third_party/blink/renderer/platform/fonts/opentype/open_type_caps_support_test.mm
 +++ b/third_party/blink/renderer/platform/fonts/opentype/open_type_caps_support_test.mm
 @@ -36,8 +36,8 @@
