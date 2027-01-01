@@ -1,0 +1,22 @@
+Cierre del hueco alineado, 1-1-2027, Power Mac G5. Lotes 78, 79 y 80. Comparado prueba a prueba con las pasadas del 31-12-2026.
+
+d8-970, test262 (94.913): 92.225 bien, 2.393 fallos esperados, 170 bien inesperados, 65 fallos, 60 señales. Ninguna prueba cambia.
+d8-970, memoria: 60 min, 122.312.000 objetos, 0 mal, de 125 a 134 MB reales.
+                 21 min con --gc-interval=2000 --stress-compaction, 28.220.000 objetos, 0 mal, de 25 a 26 MB.
+d8-970, join-separadores.js -- largo: BIEN, en menos de 1 s.
+d8-comp, mjsunit (7.285): 6.987 bien, 102 bien inesperados, 88 fallos, 98 señales, 9 fallos esperados, 1 por tiempo.
+                 Solo cambia atomics64-stress: de bien en 22 s a cortada a los 600 s (abajo).
+                 "Debug check failed" solo en verify-assert-false, que la provoca adrede.
+d8-comp, lista de 88 y las 2 nuevas: igual que antes.
+d8-comp, propias: todas bien, menos d8-smoke --jitless (93 de 98, como siempre). Perfilador: 9 de 9, ninguna lectura hacia atrás.
+
+atomics64-stress con marcas de fase, semilla 1:
+             pasadas   bien   FAIL   búsqueda agotada   hilos acabados    búsqueda agotada, duración
+d8-970          40      19      8          13           0,5 a 1,2 s       40 a 48 s
+d8-comp         52      24     18          10           7,7 a 11,6 s      562 a 655 s
+Ninguna bloqueada.
+
+La misma prueba por tamaños (pruebas/atomics64-tamanos.sh), d8-970, 40 semillas:
+mezcla (la original)      15 bien, 23 FAIL, 2 con la búsqueda agotada
+solo 64 bits              39 bien,  0 FAIL, 1 con la búsqueda agotada
+solo 8, 16 y 32           36 bien,  0 FAIL, 4 con la búsqueda agotada

@@ -33,7 +33,7 @@ posicion() { # lo que tarda en escribirse un float según dónde caiga la pila
   for d in antes 970 g4; do [ -x d8-$d ] && paso posicion-$d && { ./d8-$d --allow-natives-syntax medir-posicion.js > salida/posicion.tmp 2>&1; mv salida/posicion.tmp salida/posicion-$d.txt; }; done
 }
 largo() { # sin el arreglo de join, d8-antes recorre 4.000 millones de huecos antes de fallar
-  paso largo && { for d in 970 antes; do t=$(date +%s); plazo 7200 ./d8-$d join-separadores.js -- largo > salida/largo-$d.log 2>&1
+  paso largo && { for d in 970 antes; do [ -x d8-$d ] || continue; t=$(date +%s); plazo 7200 ./d8-$d join-separadores.js -- largo > salida/largo-$d.log 2>&1
       echo "$d: estado $? en $(($(date +%s) - t)) s: $(tail -3 salida/largo-$d.log | tr '\n' ' ' | cut -c1-300)"; done 2>&1 | tee salida/largo.tmp; mv salida/largo.tmp salida/largo.txt; }
 }
 c() { (cd v8; python ../correr-lista.py ../d8-$1 ../$2.tsv ../salida/$2-$1.tsv -t $3 -j 2 $4 "$5" 2>&1 | tee -a ../salida/registro.txt); }
