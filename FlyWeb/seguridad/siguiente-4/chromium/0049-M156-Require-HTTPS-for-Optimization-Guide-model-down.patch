@@ -1,0 +1,621 @@
+From c4d7d48fb1a0f3c58d16e44ff40716e452a5713f Mon Sep 17 00:00:00 2001
+From: Steven Holte <holte@google.com>
+Date: Thu, 3 Dec 2026 17:44:35 -0800
+Subject: [PATCH] [M156] Require HTTPS for Optimization Guide model download
+ URLs
+
+Original change's description:
+> Require HTTPS for Optimization Guide model download URLs
+>
+> Previously, PredictionManager::StartModelDownload() only checked
+> GURL::is_valid() before passing model download URLs from
+> GetModelsResponse to PredictionModelDownloadManager::StartDownload().
+> Because GURL::is_valid() accepts non-HTTPS schemes such as http:// and
+> file://, non-HTTPS URLs could be forwarded to the download service.
+>
+> Move download URL validation into IsValidModelDownloadURL() in
+> model_util.h so model downloads require a valid HTTPS URL, and add unit
+> and browser tests verifying rejected non-HTTPS URLs.
+>
+> Bug: 582925773
+> Change-Id: Ib25cd41b846ed57c0f076894058cfa9f6a6a6964
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8856745
+> Reviewed-by: Zekun Jiang <zekunjiang@google.com>
+> Auto-Submit: Steven Holte <holte@chromium.org>
+> Commit-Queue: Steven Holte <holte@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1758098}
+
+(cherry picked from commit c5717603e730d8236dab4387c5f168f24e875c89)
+
+Bug: 592897279,582925773
+Change-Id: Ib25cd41b846ed57c0f076894058cfa9f6a6a6964
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8900008
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2566}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ chrome/browser/optimization_guide/BUILD.gn    |   2 +
+ .../prediction_manager_browsertest.cc         |  80 ++++++++
+ components/optimization_guide/core/BUILD.gn   |   6 +-
+ .../core/delivery/model_util.cc               |   6 +
+ .../core/delivery/model_util.h                |   5 +
+ .../core/delivery/model_util_unittest.cc      |  15 ++
+ .../core/delivery/prediction_manager.cc       |   6 +-
+ .../core/delivery/prediction_manager.h        |   5 +-
+ .../delivery/prediction_manager_unittest.cc   | 177 +++++++++++++++++-
+ 9 files changed, 294 insertions(+), 8 deletions(-)
+
+diff --git a/chrome/browser/optimization_guide/BUILD.gn b/chrome/browser/optimization_guide/BUILD.gn
+index 4729e1faed..cb158beb66 100644
+--- a/chrome/browser/optimization_guide/BUILD.gn
++++ b/chrome/browser/optimization_guide/BUILD.gn
+@@ -182,7 +182,9 @@ if (!is_android) {
+       "//components/optimization_guide/core:test_support",
+       "//components/site_engagement/content",
+       "//components/variations/service",
++      "//net",
+       "//third_party/tflite:buildflags",
++      "//url",
+     ]
+   }
+ }
+diff --git a/chrome/browser/optimization_guide/prediction/prediction_manager_browsertest.cc b/chrome/browser/optimization_guide/prediction/prediction_manager_browsertest.cc
+index cad3f6b362..799a0aaa79 100644
+--- a/chrome/browser/optimization_guide/prediction/prediction_manager_browsertest.cc
++++ b/chrome/browser/optimization_guide/prediction/prediction_manager_browsertest.cc
+@@ -46,11 +46,13 @@
+ #include "content/public/test/browser_test.h"
+ #include "content/public/test/browser_test_utils.h"
+ #include "content/public/test/network_connection_change_simulator.h"
++#include "net/base/filename_util.h"
+ #include "net/base/ip_address.h"
+ #include "net/dns/mock_host_resolver.h"
+ #include "net/test/embedded_test_server/http_request.h"
+ #include "net/test/embedded_test_server/http_response.h"
+ #include "testing/gmock/include/gmock/gmock.h"
++#include "url/gurl.h"
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include "ash/constants/ash_switches.h"
+@@ -72,6 +74,7 @@ enum class PredictionModelsFetcherRemoteResponseType {
+   kSuccessfulWithNoModelUpdate = 4,
+   kSuccessfulWithNullModel = 5,
+   kUnsuccessful = 6,
++  kSuccessfulWithFileDownloadUrl = 7,
+ };
+ 
+ }  // namespace
+@@ -152,6 +155,14 @@ class PredictionManagerBrowserTestBase : public InProcessBrowserTest {
+         &PredictionManagerBrowserTestBase::HandleGetModelsRequest,
+         base::Unretained(this)));
+ 
++    base::FilePath src_dir;
++    ASSERT_TRUE(base::PathService::Get(chrome::DIR_TEST_DATA, &src_dir));
++    const base::FilePath local_model_file_path =
++        src_dir.AppendASCII("optimization_guide")
++            .AppendASCII("signed_valid_model.crx3");
++    ASSERT_TRUE(base::PathExists(local_model_file_path));
++    local_model_file_url_ = net::FilePathToFileURL(local_model_file_path);
++
+     ASSERT_TRUE(models_server_->Start());
+     InProcessBrowserTest::SetUp();
+   }
+@@ -283,6 +294,10 @@ class PredictionManagerBrowserTestBase : public InProcessBrowserTest {
+     } else if (response_type_ ==
+                PredictionModelsFetcherRemoteResponseType::kUnsuccessful) {
+       response->set_code(net::HTTP_NOT_FOUND);
++    } else if (response_type_ == PredictionModelsFetcherRemoteResponseType::
++                                     kSuccessfulWithFileDownloadUrl) {
++      get_models_response->mutable_models(0)->mutable_model()->set_download_url(
++          local_model_file_url_.spec());
+     }
+ 
+     std::string serialized_response;
+@@ -292,6 +307,7 @@ class PredictionManagerBrowserTestBase : public InProcessBrowserTest {
+   }
+ 
+   GURL model_file_url_;
++  GURL local_model_file_url_;
+   GURL model_file_with_good_additional_file_url_;
+   GURL model_file_with_nonexistent_additional_file_url_;
+   GURL https_url_with_content_, https_url_without_content_;
+@@ -533,6 +549,70 @@ IN_PROC_BROWSER_TEST_F(PredictionManagerModelDownloadingBrowserTest,
+       "OptimizationGuide.PredictionModelUpdateVersion.PainfulPageLoad", 0);
+ }
+ 
++IN_PROC_BROWSER_TEST_F(PredictionManagerModelDownloadingBrowserTest,
++                       TestNonHttpsDownloadUrlRejected) {
++  content::NetworkConnectionChangeSimulator().SetConnectionType(
++      net::NetworkChangeNotifier::ConnectionType::CONNECTION_ETHERNET);
++
++  {
++    base::HistogramTester histogram_tester;
++
++    SetResponseType(PredictionModelsFetcherRemoteResponseType::
++                        kSuccessfulWithFileDownloadUrl);
++    SetUpNoModelInfoReceival(model_file_observer());
++
++    RegisterModelFileObserverWithKeyedService();
++
++    RetryForHistogramUntilCountReached(
++        &histogram_tester,
++        "OptimizationGuide.PredictionModelFetcher.GetModelsResponse.Status", 1);
++    RetryForHistogramUntilCountReached(
++        &histogram_tester,
++        "OptimizationGuide.PredictionManager.ModelDeliveryEvents."
++        "PainfulPageLoad",
++        2);
++    base::RunLoop().RunUntilIdle();
++
++    EXPECT_THAT(
++        histogram_tester.GetAllSamples("OptimizationGuide.PredictionManager."
++                                       "ModelDeliveryEvents.PainfulPageLoad"),
++        testing::UnorderedElementsAre(
++            base::Bucket(static_cast<base::HistogramBase::Sample32>(
++                             ModelDeliveryEvent::kGetModelsRequest),
++                         1),
++            base::Bucket(static_cast<base::HistogramBase::Sample32>(
++                             ModelDeliveryEvent::kDownloadURLInvalid),
++                         1)));
++    histogram_tester.ExpectTotalCount(
++        "OptimizationGuide.PredictionModelDownloadManager.State."
++        "PainfulPageLoad",
++        0);
++    histogram_tester.ExpectTotalCount(
++        "OptimizationGuide.PredictionModelDownloadManager.DownloadStatus", 0);
++    histogram_tester.ExpectTotalCount(
++        "OptimizationGuide.PredictionModelUpdateVersion.PainfulPageLoad", 0);
++  }
++
++  // Verify that a subsequent valid HTTPS model download URL succeeds
++  // end-to-end.
++  base::HistogramTester histogram_tester;
++  base::RunLoop run_loop;
++  SetResponseType(
++      PredictionModelsFetcherRemoteResponseType::kSuccessfulWithValidModelFile);
++  SetUpValidModelInfoReceival(model_file_observer(), &run_loop);
++  GetPredictionManager()
++      ->GetPredictionModelFetchTimerForTesting()
++      ->ScheduleImmediateFetchForTesting();
++  {
++    base::test::ScopedRunLoopTimeout file_download_timeout(
++        FROM_HERE, kModelFileDownloadTimeout);
++    run_loop.Run();
++  }
++  histogram_tester.ExpectUniqueSample(
++      "OptimizationGuide.PredictionModelDownloadManager.DownloadStatus",
++      PredictionModelDownloadStatus::kSuccess, 1);
++}
++
+ IN_PROC_BROWSER_TEST_F(PredictionManagerModelDownloadingBrowserTest,
+                        TestSuccessfulModelFileFlow) {
+   base::HistogramTester histogram_tester;
+diff --git a/components/optimization_guide/core/BUILD.gn b/components/optimization_guide/core/BUILD.gn
+index 58a82ba84a..5dd92de105 100644
+--- a/components/optimization_guide/core/BUILD.gn
++++ b/components/optimization_guide/core/BUILD.gn
+@@ -534,7 +534,10 @@ static_library("prediction") {
+     "delivery/prediction_model_store.h",
+     "delivery/profile_download_service_tracker.h",
+   ]
+-  public_deps = [ "//components/download/public/background_service:public" ]
++  public_deps = [
++    "//components/download/public/background_service:public",
++    "//url",
++  ]
+   deps = [
+     ":core_util",
+     ":features",
+@@ -813,6 +816,7 @@ source_set("delivery_unit_tests") {
+     "//services/network:test_support",
+     "//testing/gtest",
+     "//third_party/zlib/google:zip",
++    "//url",
+   ]
+ }
+ 
+diff --git a/components/optimization_guide/core/delivery/model_util.cc b/components/optimization_guide/core/delivery/model_util.cc
+index 2a8300ea7a..7ba9925d5f 100644
+--- a/components/optimization_guide/core/delivery/model_util.cc
++++ b/components/optimization_guide/core/delivery/model_util.cc
+@@ -15,6 +15,8 @@
+ #include "build/build_config.h"
+ #include "components/optimization_guide/core/optimization_guide_switches.h"
+ #include "components/optimization_guide/proto/models.pb.h"
++#include "url/gurl.h"
++#include "url/url_constants.h"
+ 
+ namespace optimization_guide {
+ 
+@@ -321,4 +323,8 @@ std::optional<proto::ModelInfo> ParseModelInfoFromFile(
+   return model_info;
+ }
+ 
++bool IsValidModelDownloadURL(const GURL& url) {
++  return url.is_valid() && url.SchemeIs(url::kHttpsScheme);
++}
++
+ }  // namespace optimization_guide
+diff --git a/components/optimization_guide/core/delivery/model_util.h b/components/optimization_guide/core/delivery/model_util.h
+index 31022ffd46..ca3f17a9bc 100644
+--- a/components/optimization_guide/core/delivery/model_util.h
++++ b/components/optimization_guide/core/delivery/model_util.h
+@@ -17,6 +17,8 @@
+ #include "components/optimization_guide/core/delivery/model_enums.h"
+ #include "components/optimization_guide/proto/models.pb.h"
+ 
++class GURL;
++
+ namespace optimization_guide {
+ 
+ // Returns the string than can be used to record histograms for the optimization
+@@ -79,6 +81,9 @@ bool IsPredictionModelVersionInKillSwitch(
+ std::optional<proto::ModelInfo> ParseModelInfoFromFile(
+     const base::FilePath& model_info_path);
+ 
++// Returns whether `url` is a valid URL for downloading a prediction model.
++bool IsValidModelDownloadURL(const GURL& url);
++
+ }  // namespace optimization_guide
+ 
+ #endif  // COMPONENTS_OPTIMIZATION_GUIDE_CORE_DELIVERY_MODEL_UTIL_H_
+diff --git a/components/optimization_guide/core/delivery/model_util_unittest.cc b/components/optimization_guide/core/delivery/model_util_unittest.cc
+index 48db48260d..506444a221 100644
+--- a/components/optimization_guide/core/delivery/model_util_unittest.cc
++++ b/components/optimization_guide/core/delivery/model_util_unittest.cc
+@@ -12,6 +12,7 @@
+ #include "base/strings/stringprintf.h"
+ #include "components/optimization_guide/core/optimization_guide_switches.h"
+ #include "testing/gtest/include/gtest/gtest.h"
++#include "url/gurl.h"
+ 
+ namespace optimization_guide {
+ 
+@@ -65,4 +66,18 @@ TEST(ModelUtilTest, PredictionModelVersionInKillSwitch) {
+       1));
+ }
+ 
++TEST(ModelUtilTest, IsValidModelDownloadURL) {
++  EXPECT_TRUE(IsValidModelDownloadURL(GURL("https://example.com/model.crx3")));
++  EXPECT_FALSE(IsValidModelDownloadURL(GURL("http://example.com/model.crx3")));
++  EXPECT_FALSE(IsValidModelDownloadURL(GURL("file:///tmp/model.crx3")));
++  EXPECT_FALSE(IsValidModelDownloadURL(GURL("data:text/plain,model")));
++  EXPECT_FALSE(
++      IsValidModelDownloadURL(GURL("blob:https://example.com/model-id")));
++  EXPECT_FALSE(IsValidModelDownloadURL(
++      GURL("filesystem:https://example.com/temporary/model.crx3")));
++  EXPECT_FALSE(IsValidModelDownloadURL(GURL("wss://example.com/model.crx3")));
++  EXPECT_FALSE(IsValidModelDownloadURL(GURL("https://")));
++  EXPECT_FALSE(IsValidModelDownloadURL(GURL()));
++}
++
+ }  // namespace optimization_guide
+diff --git a/components/optimization_guide/core/delivery/prediction_manager.cc b/components/optimization_guide/core/delivery/prediction_manager.cc
+index 508f4e8b69..ae4f29b529 100644
+--- a/components/optimization_guide/core/delivery/prediction_manager.cc
++++ b/components/optimization_guide/core/delivery/prediction_manager.cc
+@@ -52,6 +52,7 @@
+ #include "components/services/unzip/public/cpp/unzip.h"
+ #include "mojo/public/cpp/bindings/remote.h"
+ #include "services/network/public/cpp/shared_url_loader_factory.h"
++#include "url/gurl.h"
+ 
+ namespace optimization_guide {
+ 
+@@ -385,7 +386,8 @@ void PredictionManager::StartModelDownload(
+               "target",
+               GetStringNameForOptimizationTarget(optimization_target));
+ 
+-  if (download_url.is_valid()) {
++  const bool is_valid_download_url = IsValidModelDownloadURL(download_url);
++  if (is_valid_download_url) {
+     std::optional<download::SchedulingParams> scheduling_params;
+     auto it = custom_scheduling_params_.find(optimization_target);
+     if (it != custom_scheduling_params_.end()) {
+@@ -402,7 +404,7 @@ void PredictionManager::StartModelDownload(
+     }
+   }
+   ModelProviderRegistry::RecordLifecycleState(
+-      optimization_target, download_url.is_valid()
++      optimization_target, is_valid_download_url
+                                ? ModelDeliveryEvent::kDownloadServiceRequest
+                                : ModelDeliveryEvent::kDownloadURLInvalid);
+ }
+diff --git a/components/optimization_guide/core/delivery/prediction_manager.h b/components/optimization_guide/core/delivery/prediction_manager.h
+index 4cce1a137f..bda5dbcc64 100644
+--- a/components/optimization_guide/core/delivery/prediction_manager.h
++++ b/components/optimization_guide/core/delivery/prediction_manager.h
+@@ -32,7 +32,6 @@
+ #include "components/optimization_guide/core/optimization_guide_enums.h"
+ #include "components/optimization_guide/optimization_guide_internals/webui/optimization_guide_internals.mojom.h"
+ #include "components/optimization_guide/proto/models.pb.h"
+-#include "url/origin.h"
+ 
+ namespace network {
+ class SharedURLLoaderFactory;
+@@ -48,6 +47,7 @@ using UnzipperFactory =
+     base::RepeatingCallback<mojo::PendingRemote<mojom::Unzipper>()>;
+ }  // namespace unzip
+ 
++class GURL;
+ class OptimizationGuideLogger;
+ class PrefService;
+ 
+@@ -235,7 +235,8 @@ class PredictionManager : public PredictionModelDownloadObserver,
+   // version already exists in the model store.
+   bool ShouldDownloadNewModel(const proto::PredictionModel& model) const;
+ 
+-  // Starts the model download for |optimization_target| from |download_url|.
++  // Starts the model download for `optimization_target` from `download_url`,
++  // provided `download_url` is a valid HTTPS URL.
+   void StartModelDownload(proto::OptimizationTarget optimization_target,
+                           const GURL& download_url);
+ 
+diff --git a/components/optimization_guide/core/delivery/prediction_manager_unittest.cc b/components/optimization_guide/core/delivery/prediction_manager_unittest.cc
+index 8917b3dcdb..6063f5e09a 100644
+--- a/components/optimization_guide/core/delivery/prediction_manager_unittest.cc
++++ b/components/optimization_guide/core/delivery/prediction_manager_unittest.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <map>
+ #include <memory>
++#include <optional>
+ #include <string>
+ #include <utility>
+ 
+@@ -32,9 +33,9 @@
+ #include "components/optimization_guide/core/delivery/model_util.h"
+ #include "components/optimization_guide/core/delivery/optimization_target_model_observer.h"
+ #include "components/optimization_guide/core/delivery/prediction_model_download_manager.h"
+-#include "components/optimization_guide/core/delivery/prediction_model_override.h"
+ #include "components/optimization_guide/core/delivery/prediction_model_fetcher.h"
+ #include "components/optimization_guide/core/delivery/prediction_model_fetcher_impl.h"
++#include "components/optimization_guide/core/delivery/prediction_model_override.h"
+ #include "components/optimization_guide/core/delivery/prediction_model_store.h"
+ #include "components/optimization_guide/core/optimization_guide_features.h"
+ #include "components/optimization_guide/core/optimization_guide_logger.h"
+@@ -51,6 +52,7 @@
+ #include "services/network/test/test_network_connection_tracker.h"
+ #include "services/network/test/test_url_loader_factory.h"
+ #include "testing/gtest/include/gtest/gtest.h"
++#include "url/gurl.h"
+ 
+ namespace {
+ 
+@@ -169,11 +171,19 @@ class FakePredictionModelDownloadManager
+                      proto::OptimizationTarget optimization_target,
+                      const std::optional<download::SchedulingParams>&
+                          scheduling_params) override {
++    download_requested_ = true;
+     last_requested_download_ = url;
+     last_requested_optimization_target_ = optimization_target;
+     last_requested_scheduling_params_ = scheduling_params;
+   }
+ 
++  bool download_requested() const { return download_requested_; }
++
++  void ResetDownloadRequested() {
++    download_requested_ = false;
++    last_requested_download_ = GURL();
++  }
++
+   GURL last_requested_download() const { return last_requested_download_; }
+ 
+   proto::OptimizationTarget last_requested_optimization_target() const {
+@@ -194,6 +204,7 @@ class FakePredictionModelDownloadManager
+   }
+ 
+  private:
++  bool download_requested_ = false;
+   GURL last_requested_download_;
+   proto::OptimizationTarget last_requested_optimization_target_;
+   std::optional<download::SchedulingParams> last_requested_scheduling_params_;
+@@ -242,10 +253,18 @@ class TestPredictionModelFetcher : public PredictionModelFetcherImpl {
+       case PredictionModelFetcherEndState::kFetchFailedWithBadRequest:
+         result = base::unexpected(PredictionModelFetchError::kNotRetryable);
+         break;
+-      case PredictionModelFetcherEndState::kFetchSuccessWithModels:
++      case PredictionModelFetcherEndState::kFetchSuccessWithModels: {
+         models_fetched_ = true;
+-        result = BuildGetModelsResponse(success_fetch_optimization_targets_);
++        proto::GetModelsResponse response =
++            BuildGetModelsResponse(success_fetch_optimization_targets_);
++        if (custom_download_url_) {
++          for (auto& model : *response.mutable_models()) {
++            model.mutable_model()->set_download_url(*custom_download_url_);
++          }
++        }
++        result = std::move(response);
+         break;
++      }
+       case PredictionModelFetcherEndState::kFetchSuccessWithEmptyResponse:
+         models_fetched_ = true;
+         result = proto::GetModelsResponse();
+@@ -321,9 +340,14 @@ class TestPredictionModelFetcher : public PredictionModelFetcherImpl {
+     success_fetch_optimization_targets_.emplace(optimization_target);
+   }
+ 
++  void SetDownloadUrl(std::optional<std::string> download_url) {
++    custom_download_url_ = std::move(download_url);
++  }
++
+   void Reset() {
+     models_fetched_ = false;
+     success_fetch_optimization_targets_.clear();
++    custom_download_url_.reset();
+   }
+ 
+   bool models_fetched() const { return models_fetched_; }
+@@ -335,6 +359,7 @@ class TestPredictionModelFetcher : public PredictionModelFetcherImpl {
+   bool check_expected_version_ = false;
+   std::string locale_requested_;
+   PredictionModelFetcherEndState fetch_state_;
++  std::optional<std::string> custom_download_url_;
+ 
+   // Optimization targets for which models should be returned, in case of a
+   // successful fetch.
+@@ -1029,6 +1054,7 @@ TEST_F(PredictionManagerTest, UpdateModelWithDownloadUrl) {
+       "DownloadServiceAvailabilityBlockedFetch",
+       false, 1);
+ 
++  EXPECT_TRUE(prediction_model_download_manager()->download_requested());
+   EXPECT_EQ(prediction_model_download_manager()->last_requested_download(),
+             GURL("https://example.com/model"));
+   EXPECT_EQ(
+@@ -1039,6 +1065,151 @@ TEST_F(PredictionManagerTest, UpdateModelWithDownloadUrl) {
+                    .has_value());
+ }
+ 
++TEST_F(PredictionManagerTest, UpdateModelWithNonHttpsOrInvalidDownloadUrl) {
++  CreatePredictionManager();
++  prediction_manager()->SetPredictionModelFetcherForTesting(
++      BuildTestPredictionModelFetcher(
++          PredictionModelFetcherEndState::kFetchSuccessWithEmptyResponse));
++
++  FakeOptimizationTargetModelObserver observer;
++  prediction_manager()->AddObserverForOptimizationTargetModel(
++      proto::OPTIMIZATION_TARGET_PAINFUL_PAGE_LOAD, std::nullopt, task_runner(),
++      &observer);
++  SetStoreInitialized();
++  ASSERT_TRUE(prediction_model_fetcher()->models_fetched());
++  ASSERT_FALSE(prediction_model_download_manager()->download_requested());
++
++  const std::string kRejectedUrls[] = {
++      "file:///tmp/sample_model.crx3",
++      "http://example.com/model",
++      "data:application/octet-stream,sample_data",
++      "blob:https://example.com/model",
++      "filesystem:https://example.com/temporary/model.crx3",
++      "wss://example.com/model",
++      "https://",
++  };
++  for (const std::string& rejected_url : kRejectedUrls) {
++    SCOPED_TRACE(rejected_url);
++    base::HistogramTester histogram_tester;
++    prediction_model_download_manager()->ResetDownloadRequested();
++
++    auto fetcher = BuildTestPredictionModelFetcher(
++        PredictionModelFetcherEndState::kFetchSuccessWithModels);
++    fetcher->SetDownloadUrl(rejected_url);
++    prediction_manager()->SetPredictionModelFetcherForTesting(
++        std::move(fetcher));
++
++    MoveClockForwardBy(base::Seconds(kUpdateFetchModelAndFeaturesTimeSecs));
++    ASSERT_TRUE(prediction_model_fetcher()->models_fetched());
++
++    EXPECT_FALSE(prediction_model_download_manager()->download_requested());
++    EXPECT_TRUE(prediction_model_download_manager()
++                    ->last_requested_download()
++                    .is_empty());
++    histogram_tester.ExpectBucketCount(
++        "OptimizationGuide.PredictionManager.ModelDeliveryEvents."
++        "PainfulPageLoad",
++        ModelDeliveryEvent::kDownloadURLInvalid, 1);
++    histogram_tester.ExpectBucketCount(
++        "OptimizationGuide.PredictionManager.ModelDeliveryEvents."
++        "PainfulPageLoad",
++        ModelDeliveryEvent::kDownloadServiceRequest, 0);
++  }
++
++  // Verify that a subsequent valid HTTPS download URL is still accepted.
++  base::HistogramTester histogram_tester;
++  prediction_model_download_manager()->ResetDownloadRequested();
++  prediction_manager()->SetPredictionModelFetcherForTesting(
++      BuildTestPredictionModelFetcher(
++          PredictionModelFetcherEndState::kFetchSuccessWithModels));
++  MoveClockForwardBy(base::Seconds(kUpdateFetchModelAndFeaturesTimeSecs));
++  ASSERT_TRUE(prediction_model_fetcher()->models_fetched());
++
++  EXPECT_TRUE(prediction_model_download_manager()->download_requested());
++  EXPECT_EQ(prediction_model_download_manager()->last_requested_download(),
++            GURL("https://example.com/model"));
++  histogram_tester.ExpectBucketCount(
++      "OptimizationGuide.PredictionManager.ModelDeliveryEvents.PainfulPageLoad",
++      ModelDeliveryEvent::kDownloadServiceRequest, 1);
++  histogram_tester.ExpectBucketCount(
++      "OptimizationGuide.PredictionManager.ModelDeliveryEvents.PainfulPageLoad",
++      ModelDeliveryEvent::kDownloadURLInvalid, 0);
++}
++
++TEST_F(PredictionManagerTest,
++       ReloadFailedModelWithNonHttpsDownloadUrlRejected) {
++  CreatePredictionManager();
++  prediction_manager()->SetPredictionModelFetcherForTesting(
++      BuildTestPredictionModelFetcher(
++          PredictionModelFetcherEndState::kFetchSuccessWithEmptyResponse));
++
++  FakeOptimizationTargetModelObserver observer;
++  prediction_manager()->AddObserverForOptimizationTargetModel(
++      proto::OPTIMIZATION_TARGET_PAINFUL_PAGE_LOAD, std::nullopt, task_runner(),
++      &observer);
++  SetStoreInitialized();
++  ASSERT_TRUE(prediction_model_fetcher()->models_fetched());
++
++  const base::FilePath base_model_dir =
++      GetBaseModelDir(proto::OPTIMIZATION_TARGET_PAINFUL_PAGE_LOAD);
++  prediction_manager()->OnModelReady(
++      base_model_dir, CreatePredictionModelForModelStore(
++                          proto::OPTIMIZATION_TARGET_PAINFUL_PAGE_LOAD));
++  RunUntilIdle();
++  ASSERT_TRUE(prediction_model_store()->HasModelWithVersion(
++      proto::OPTIMIZATION_TARGET_PAINFUL_PAGE_LOAD, GetTestModelCacheKey(), 1));
++
++  // Remove the underlying model file on disk so loading from the store fails
++  // while store metadata still reports version 1 as present.
++  ASSERT_TRUE(
++      base::DeleteFile(base_model_dir.Append(GetBaseFileNameForModels())));
++
++  {
++    base::HistogramTester histogram_tester;
++    auto fetcher = BuildTestPredictionModelFetcher(
++        PredictionModelFetcherEndState::kFetchSuccessWithModels);
++    fetcher->SetDownloadUrl("file:///tmp/sample_model.crx3");
++    prediction_manager()->SetPredictionModelFetcherForTesting(
++        std::move(fetcher));
++
++    MoveClockForwardBy(base::Seconds(kUpdateFetchModelAndFeaturesTimeSecs));
++    ASSERT_TRUE(prediction_model_fetcher()->models_fetched());
++
++    EXPECT_FALSE(prediction_model_download_manager()->download_requested());
++    histogram_tester.ExpectBucketCount(
++        "OptimizationGuide.PredictionManager.ModelDeliveryEvents."
++        "PainfulPageLoad",
++        ModelDeliveryEvent::kModelLoadFailed, 1);
++    histogram_tester.ExpectBucketCount(
++        "OptimizationGuide.PredictionManager.ModelDeliveryEvents."
++        "PainfulPageLoad",
++        ModelDeliveryEvent::kDownloadURLInvalid, 1);
++    histogram_tester.ExpectBucketCount(
++        "OptimizationGuide.PredictionManager.ModelDeliveryEvents."
++        "PainfulPageLoad",
++        ModelDeliveryEvent::kDownloadServiceRequest, 0);
++  }
++
++  // Verify that a subsequent valid HTTPS download URL succeeds on redownload.
++  base::HistogramTester histogram_tester;
++  prediction_model_download_manager()->ResetDownloadRequested();
++  prediction_manager()->SetPredictionModelFetcherForTesting(
++      BuildTestPredictionModelFetcher(
++          PredictionModelFetcherEndState::kFetchSuccessWithModels));
++  MoveClockForwardBy(base::Seconds(kUpdateFetchModelAndFeaturesTimeSecs));
++  ASSERT_TRUE(prediction_model_fetcher()->models_fetched());
++
++  EXPECT_TRUE(prediction_model_download_manager()->download_requested());
++  EXPECT_EQ(prediction_model_download_manager()->last_requested_download(),
++            GURL("https://example.com/model"));
++  histogram_tester.ExpectBucketCount(
++      "OptimizationGuide.PredictionManager.ModelDeliveryEvents.PainfulPageLoad",
++      ModelDeliveryEvent::kDownloadServiceRequest, 1);
++  histogram_tester.ExpectBucketCount(
++      "OptimizationGuide.PredictionManager.ModelDeliveryEvents.PainfulPageLoad",
++      ModelDeliveryEvent::kDownloadURLInvalid, 0);
++}
++
+ TEST_F(PredictionManagerTest, ModelDownloadWithCustomSchedulingParams) {
+   CreatePredictionManager();
+   prediction_manager()->SetPredictionModelFetcherForTesting(
+-- 
+2.43.0
+
