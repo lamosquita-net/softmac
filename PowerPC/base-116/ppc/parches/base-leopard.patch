@@ -189,7 +189,15 @@
    ChromeMallocZone* default_malloc_zone =
 --- a/base/apple/backup_util.mm
 +++ b/base/apple/backup_util.mm
-@@ -18,7 +18,25 @@
+@@ -5,6 +5,7 @@
+ #include "base/apple/backup_util.h"
+ 
+ #import <Foundation/Foundation.h>
++#include <sys/xattr.h>
+ 
+ #include "base/files/file_path.h"
+ #include "base/logging.h"
+@@ -18,7 +19,39 @@
  
  namespace base::apple {
  
@@ -203,11 +211,25 @@
 +
 +namespace {
 +bool SetBackupState(const FilePath& file_path, bool excluded) {
-+  OSStatus status = CSBackupSetItemExcluded(
-+      (__bridge CFURLRef)mac::FilePathToNSURL(file_path), excluded,
-+      /*excludeByPath=*/false);
-+  LOG_IF(WARNING, status != noErr) << "CSBackupSetItemExcluded: " << status;
-+  return status == noErr;
++  // CSBackupSetItemExcluded() fails with permErr (-54) for a regular user on
++  // 10.5, so write what it would: CSBackupIsItemExcluded() does honor it.
++  constexpr char kName[] = "com.apple.metadata:com_apple_backup_excludeItem";
++  const char* path = file_path.value().c_str();
++  int result;
++  if (excluded) {
++    NSData* value = [NSPropertyListSerialization
++        dataFromPropertyList:@"com.apple.backupd"
++                      format:NSPropertyListBinaryFormat_v1_0
++            errorDescription:nil];
++    result = setxattr(path, kName, value.bytes, value.length, 0, 0);
++  } else {
++    result = removexattr(path, kName, 0);
++    if (result != 0 && errno == ENOATTR) {
++      result = 0;
++    }
++  }
++  PLOG_IF(WARNING, result != 0) << "backup exclusion";
++  return result == 0;
 +}
 +}  // namespace
 +#else
@@ -215,7 +237,7 @@
    base::ScopedBlockingCall scoped_blocking_call(FROM_HERE,
                                                  base::BlockingType::MAY_BLOCK);
  
-@@ -56,6 +74,7 @@
+@@ -56,6 +89,7 @@
  }
  
  }  // namespace

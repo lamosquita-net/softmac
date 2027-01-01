@@ -79,7 +79,7 @@ Después se repasó por texto el resto de `crypto` y `ssl` (`memcpy`, punteros c
 | `CallWithEHFrame` | Las excepciones de Objective-C de 32 bits no usan marcos | Se recogen y se termina, como en Intel |
 | `EnterpriseUtilMac` | 10.5 no tiene perfiles de gestión | Responde que no hay |
 | `ScopedSendingEvent`, `IsOSEllipsis`, `SharedMemoryMapping`, `DoubleToString`, `BucketRanges` | La prueba suponía otra versión del sistema o little-endian | Corregida la prueba |
-| `BackupUtil` | `CSBackupSetItemExcluded` da -54, permiso denegado. **Sin localizar** | Pedida una consulta a codeG5 |
+| `BackupUtil` | En 10.5, `CSBackupSetItemExcluded` da -54 a un usuario normal, en cualquier carpeta | `backup_util.mm` escribe el atributo, que `CSBackupIsItemExcluded` sí reconoce. Por repetir |
 | `SetProcessBackgrounded` | Los lotes corren con `nice`, y el núcleo no cambia el papel de un proceso rebajado. Sin `nice` pasa | No es un fallo |
 
 **Mojo.** Un PowerPC de 32 bits no tiene atómicos de 64, y el cerrojo que los imita no vale entre dos procesos. Solo dos datos de ipcz en memoria compartida los usaban
@@ -144,8 +144,14 @@ Application Enhancer (APE, de Unsanity) es una utilidad de Leopard que mete mód
 
 - **Qué pasa:** cuando el programa se registra en el sistema de ventanas (`+[NSApplication sharedApplication]`), se ejecuta código inyectado que hace `cmpwi cr2,r12,0` sin guardar `cr`.
   Las funciones tienen que conservar `cr2`–`cr4`, y los compiladores guardan ahí condiciones mientras llaman a otras. Al volver, un `if` toma la rama equivocada, sin aviso y en cualquier sitio.
-- **Cómo se vio:** en el G5, con gdb (codeG5). En las pruebas de hilos UI, `TaskEnvironment` se saltaba la creación de su hilo por defecto. Devolviendo `cr2`–`cr4` a su valor tras esa llamada,
-  pasan las tres que se probaron. Que el código sea de APE se deduce de que carga su `ApplicationEnhancer.framework`. **Falta la prueba de control**, el mismo programa con APE y sin él.
+- **Cómo se vio** (codeG5, con gdb, en un PowerMac11,2 con 10.5 y Darwin 9.8.0; `base_unittests` de `g5b3g-3-base`, SHA-1 `efb0aee2df9246abc140228177f4e7799136a524`):
+  - En `message_pump_mac::Create`, la llamada a `+[NSApplication sharedApplication]` (0x127c738) cambia `cr` de `0x24044224` a `0x24844224`: solo `cr2`, de 0 a 8. Igual en las tres pruebas.
+  - Después, en 0x1472848, `TaskEnvironment` hace `blt- cr2`, salta y se deja fuera `SetDefaultTaskRunner` y `CompleteInitialization`. De ahí las 17 caídas de hilos UI.
+  - Lo cambia un código sin símbolos, que corre dentro de `mach_msg` desde `_CGSCheckInApplication` y carga `ApplicationEnhancer.framework`.
+- **Contraprueba:** devolviendo `cr2`–`cr4` a su valor tras esa llamada, pasan `TimerTestWithThreadType.OneShotTimers/2`, `WaitableEventWatcherTest.BasicCancel/2` y
+  `MemoryPressureListenerTest.NotifyMemoryPressure`. Sin devolverlos caen las tres, en dos vueltas y con APE cargado en las seis ejecuciones.
+- **Límites:** que ese código sea de APE se deduce de que carga su framework. No hay prueba sin APE: obligaba a tocar su configuración general, y COORDINACIÓN decidió no hacerla.
+  Se cierra cuando pasen las 17 con APE puesto y la compilación que no usa `cr2`–`cr4`.
 - **Qué se hace:** nada de lo compilado usa `cr2`, `cr3` ni `cr4`; así da igual cuándo los pise. En GCC, `-ffixed-cr2 -ffixed-cr3 -ffixed-cr4` en `herramientas/clang`; en clang, `libstdc++` y `libarc`,
   lo hace la cadena (en preparación). El código que genera V8 no los usa. Queda el de Rust, que trae su propio LLVM: no hace falta en el bloque 3, sí en la FlyWeb completa.
 - **Lo que no se hace:** quitar, parar o configurar APE. El arreglo es de FlyWeb.
