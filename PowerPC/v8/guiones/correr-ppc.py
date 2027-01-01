@@ -29,7 +29,9 @@ def traducir():
                 g5 += [args[i], "salida/" + b]; sal.append((b, args[i + 1])); i += 2
             else:
                 g5.append(args[i]); i += 1
-        return g5, sal, []
+        # En FlyWeb los datos de ICU van en un fichero, que mksnapshot busca a su lado. El d8 suelto los lleva dentro.
+        icu = os.path.join(os.path.dirname(prog), "icudtb.dat")
+        return g5, sal, [(icu, "icudtb.dat")] if os.path.exists(icu) else []
     b = os.path.basename(args[0])
     return ["salida/" + b], [(b, args[0])], []
 

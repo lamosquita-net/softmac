@@ -12,7 +12,7 @@ TEMAS = [("skia-leopard", ["third_party/skia", "skia"]), ("codecs-big-endian", [
          ("boringssl-big-endian", ["third_party/boringssl/src"]), ("perfetto-big-endian", ["third_party/perfetto"]),
          ("quic-big-endian", ["net/third_party/quiche"]), ("net-leopard", ["net", "brave/net"]),
          ("mojo-leopard", ["mojo", "ipc", "crypto", "third_party/ipcz"]), ("base-leopard", ["base", "third_party/modp_b64", "chrome/browser/ui/webui/version"]),
-         ("otros", ["third_party/googletest", "third_party/protobuf", "third_party/zlib", "third_party/libevent", "url", "testing", "services", "components"])]
+         ("otros", ["third_party/googletest", "third_party/highway", "third_party/distributed_point_functions", "third_party/tflite", "third_party/protobuf", "third_party/zlib", "third_party/libevent", "url", "testing", "services", "components"])]
 # v8 y abseil los pone montar.sh, y su propio README comprueba las huellas; lo demás no es código.
 AJENOS = {"out", "v8", "third_party/abseil-cpp", "tools/clang/crashreports"}
 def sobra(f): return f.endswith((".orig", ".rej", ".pyc")) or f == ".DS_Store"

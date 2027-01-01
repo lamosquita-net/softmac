@@ -1,6 +1,6 @@
 # FlyWeb 1.15.2 para PowerPC: dibujo, sonido y ventanas (bloques 4 y 5)
 
-**Estado (1-1-2027): esto compila, pero nada se ha ejecutado en el G5.** `content_shell` no se ha compilado entero ni enlazado: espera a la V8 buena. Lo de la base y la red está en [README.md](README.md).
+**Estado (1-1-2027): esto compila, pero nada se ha ejecutado en el G5.** `content_shell` está compilado, con la V8 `66ce2053…`, hasta donde se puede sin la instantánea de V8, que tiene que salir de `mksnapshot` en el G5. No se ha enlazado. Lo de la base y la red está en [README.md](README.md).
 
 `content_shell` solo abrirá páginas locales hasta que se decida la tabla «Protecciones que faltan» del README y llegue el repaso de SEGURIDAD-PORTES.
 
@@ -17,6 +17,9 @@
 | FFmpeg, libaom, libvpx y dav1d | C genérico en big-endian, sin AltiVec | El vídeo irá lento. AltiVec es la mejora evidente |
 | Vídeo y sonido del sistema | 10.5 no tiene VideoToolbox, AVFoundation, CoreMedia ni los decodificadores nuevos de AudioToolbox | Sin cámara, sin vídeo por hardware y sin USAC ni AC-3 |
 | Bluetooth, llaves de acceso con Touch ID o iCloud, teclas de medios, detección de caras y códigos, posición por wifi y captura de pantalla | Fuera: todos usan marcos posteriores a 10.5 | La web recibe «no disponible», como en un equipo que no lo tiene |
+| WebUSB, WebHID y Web Serial | Fuera: 10.5 no da un identificador a cada aparato (`IORegistryEntryGetRegistryEntryID`, 10.6). La función de la capa falla siempre | No ven ningún aparato. Por lo mismo no se cuenta con las llaves de seguridad USB |
+| Aviso de falta de memoria | 10.5 no lo da. El nivel se queda siempre en «normal» | FlyWeb no suelta memoria cuando al Mac le falta. Medirlo en el G5 antes de publicar |
+| Memoria de cada proceso | Se da la residente (`TASK_BASIC_INFO`), que cuenta también la compartida | Sale algo mayor que la real |
 | AppKit | `NS_BUILD_32_LIKE_64`, y los nombres de 10.12 en `leopard/appkit.h` y `appkit.m` | Abajo |
 | Zona protegida | 10.5 solo da `sandbox_init`, con otro lenguaje de perfiles. Lo que falta está en `leopard/zona.c` y **falla siempre** | Un proceso hijo no arranca con la zona puesta. Las páginas locales van con `--no-sandbox`. **Escribir los perfiles para 10.5 es obligatorio antes de abrir webs de fuera** |
 

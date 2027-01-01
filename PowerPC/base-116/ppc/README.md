@@ -1,7 +1,7 @@
 # FlyWeb 1.15.2 para PowerPC: base, Mojo y red (bloque 3)
 
 **`base_unittests`, `mojo_unittests`, `net_unittests` y las dos pruebas de BoringSSL compilan y enlazan para PowerPC de 32 bits y Leopard (31-12-2026).** Que enlacen no dice que
-funcionen: lo que ha pasado en el G5 está en «Resultados en el G5». `content_shell` es el bloque 5 y no se ha compilado.
+funcionen: lo que ha pasado en el G5 está en «Resultados en el G5». `content_shell` (bloque 5) está compilado salvo `mksnapshot`, que va al G5, y no se ha enlazado: [PANTALLA.md](PANTALLA.md).
 
 ## Qué hay
 
@@ -199,7 +199,8 @@ Compilado el 31-12-2026 en una salida aparte del árbol con los parches (`out/In
   Las diferencias que quedan son las de Chromium: ICU en fichero y sin los ganchos de promesas de Node.
 
 **Un solo programa de PowerPC se ejecuta a mitad de la compilación: `mksnapshot`.** Va por `run_ppc.py`, que llama al programa de `CORRER_PPC` (`PowerPC/v8/guiones/correr-ppc.py`).
-La primera pasada de `content_shell` se parará ahí hasta que codeG5 lo ejecute. `base_unittests` no lo necesita.
+`content_shell` se para ahí hasta que codeG5 lo ejecute. Antes de compilar: `G5V8=<carpeta que contiene lotes/>`, `G5=<cadena>` y `CORRER_PPC=<ruta de correr-ppc.py>`. El lote queda en
+`lotes/mksnapshot-…`, con `icudtb.dat`; con su `salida/` devuelta a esa carpeta, se repite la misma orden. `base_unittests` no lo necesita.
 
 ## Application Enhancer: FlyWeb tiene que aguantarlo
 

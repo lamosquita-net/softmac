@@ -280,6 +280,9 @@ cambia("v8/src/common/globals.h", [('static_assert((kTaggedSize == 8) == TAGGED_
 // FlyWeb: torque and the other generators for 32-bit PowerPC are 64-bit programs.
 static_assert((kTaggedSize == 8) == TAGGED_SIZE_8_BYTES);
 #endif''')])
+# V8 13.6 dentro de Chromium: la ruta llega como «//v8//…» y sale así en los #include.
+cambia("v8/third_party/inspector_protocol/code_generator.py", [
+    ("    inspector_protocol_dir = arg_options.inspector_protocol_dir\n", "    inspector_protocol_dir = arg_options.inspector_protocol_dir.lstrip('/')\n")])
 open(S + "v8/tools/run_ppc.py", "w").write('''#!/usr/bin/env python3
 """FlyWeb: runs mksnapshot for PowerPC through the program named in CORRER_PPC,
 which takes it to a real PowerPC Mac and brings the results back."""

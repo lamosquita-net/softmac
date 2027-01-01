@@ -211,6 +211,28 @@
    if (kr != KERN_SUCCESS)
      return OPEN_FAILED;
  
+--- a/device/gamepad/xbox_data_fetcher_mac.cc
++++ b/device/gamepad/xbox_data_fetcher_mac.cc
+@@ -144,7 +144,7 @@
+ // static
+ void XboxDataFetcher::InterestCallback(void* context,
+                                        io_service_t service,
+-                                       IOMessage message_type,
++                                       uint32_t message_type,
+                                        void* message_argument) {
+   if (message_type == kIOMessageServiceWasClosed) {
+     PendingController* pending = static_cast<PendingController*>(context);
+--- a/device/gamepad/xbox_data_fetcher_mac.h
++++ b/device/gamepad/xbox_data_fetcher_mac.h
+@@ -66,7 +66,7 @@
+   static void DeviceRemoved(void* context, io_iterator_t iterator);
+   static void InterestCallback(void* context,
+                                io_service_t service,
+-                               IOMessage message_type,
++                               uint32_t message_type,
+                                void* message_argument);
+ 
+   bool TryOpenDevice(io_service_t iterator);
 --- a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.h
 +++ b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.h
 @@ -60,7 +60,9 @@
@@ -525,6 +547,56 @@
      }
      if (is_chromeos_lacros) {
        sources += [
+--- a/content/browser/file_system_access/file_system_access_file_handle_impl.cc
++++ b/content/browser/file_system_access/file_system_access_file_handle_impl.cc
+@@ -46,7 +46,9 @@
+ #endif
+ 
+ #if BUILDFLAG(IS_MAC)
++#if !defined(FLYWEB_LEOPARD)
+ #include <sys/clonefile.h>
++#endif
+ 
+ #include "base/files/file.h"
+ #endif
+@@ -98,11 +100,16 @@
+ // already exists. Must be called on a sequence which allows blocking.
+ base::File::Error CreateCowSwapFile(const storage::FileSystemURL& source_url,
+                                     const storage::FileSystemURL& swap_url) {
++#if defined(FLYWEB_LEOPARD)
++  // HFS+ cannot clone files: the caller falls back to copying.
++  return base::File::FILE_ERROR_FAILED;
++#else
+   return clonefile(source_url.path().value().c_str(),
+                    swap_url.path().value().c_str(),
+                    /*flags=*/0) == 0
+              ? base::File::Error::FILE_OK
+              : base::File::GetLastFileError();
++#endif
+ }
+ #endif  // BUILDFLAG(IS_MAC)
+ 
+--- a/content/browser/memory/swap_metrics_driver_impl_mac.cc
++++ b/content/browser/memory/swap_metrics_driver_impl_mac.cc
+@@ -32,6 +32,10 @@
+ 
+ SwapMetricsDriver::SwapMetricsUpdateResult
+ SwapMetricsDriverImplMac::UpdateMetricsInternal(base::TimeDelta interval) {
++#if defined(FLYWEB_LEOPARD)
++  // 10.5 does not count swapped or compressed pages.
++  return SwapMetricsDriver::SwapMetricsUpdateResult::kSwapMetricsUpdateFailed;
++#else
+   vm_statistics64_data_t statistics;
+   mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+   kern_return_t result =
+@@ -62,6 +66,7 @@
+   delegate_->OnCompressedPageCount(compressions, interval);
+ 
+   return SwapMetricsDriver::SwapMetricsUpdateResult::kSwapMetricsUpdateSuccess;
++#endif
+ }
+ 
+ }  // namespace content
 --- a/content/browser/renderer_host/media/in_process_video_capture_device_launcher.cc
 +++ b/content/browser/renderer_host/media/in_process_video_capture_device_launcher.cc
 @@ -45,8 +45,10 @@
@@ -599,6 +671,27 @@
  }
  
  #elif BUILDFLAG(IS_WIN)
+--- a/content/gpu/gpu_main.cc
++++ b/content/gpu/gpu_main.cc
+@@ -100,7 +100,9 @@
+ #include "base/message_loop/message_pump_mac.h"
+ #include "components/metal_util/device_removal.h"
+ #include "gpu/ipc/service/built_in_shader_cache_loader.h"
++#if !defined(FLYWEB_LEOPARD)
+ #include "media/gpu/mac/vt_video_decode_accelerator_mac.h"
++#endif
+ #include "sandbox/mac/seatbelt.h"
+ #endif
+ 
+@@ -162,7 +164,7 @@
+     media::PreSandboxMediaFoundationInitialization();
+ #endif
+ 
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+     {
+       TRACE_EVENT0("gpu", "Initialize VideoToolbox");
+       media::InitializeVideoToolbox();
 --- a/content/shell/browser/shell_javascript_dialog_mac.mm
 +++ b/content/shell/browser/shell_javascript_dialog_mac.mm
 @@ -55,10 +55,10 @@
@@ -614,6 +707,48 @@
  
    _textField = textField;
    return textField;
+--- a/content/utility/services.cc
++++ b/content/utility/services.cc
+@@ -216,6 +216,7 @@
+   MACH_LOG_IF(ERROR, result != KERN_SUCCESS, result)
+       << "task_policy_set TASK_CATEGORY_POLICY";
+ 
++#if !defined(FLYWEB_LEOPARD)  // 10.9.
+   task_qos_policy qos;
+   qos.task_latency_qos_tier = LATENCY_QOS_TIER_0;
+   qos.task_throughput_qos_tier = THROUGHPUT_QOS_TIER_0;
+@@ -225,6 +226,7 @@
+ 
+   MACH_LOG_IF(ERROR, result != KERN_SUCCESS, result)
+       << "task_policy_set TASK_QOS_POLICY";
++#endif  // FLYWEB_LEOPARD
+ #endif
+ 
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
+--- a/sandbox/mac/BUILD.gn
++++ b/sandbox/mac/BUILD.gn
+@@ -30,7 +30,9 @@
+     "seatbelt_exec.cc",
+     "seatbelt_exec.h",
+   ]
+-  libs = [ "sandbox" ]
++  if (current_cpu != "ppc") {  # FlyWeb: 10.5 has it in libSystem.
++    libs = [ "sandbox" ]
++  }
+   deps = [
+     ":seatbelt_export",
+     ":seatbelt_proto",
+@@ -47,7 +49,9 @@
+     "seatbelt_extension_token.h",
+   ]
+   deps = [ ":seatbelt_export" ]
+-  libs = [ "sandbox" ]
++  if (current_cpu != "ppc") {  # FlyWeb: 10.5 has it in libSystem.
++    libs = [ "sandbox" ]
++  }
+   public_deps = [ "//base" ]
+   defines = [ "SEATBELT_IMPLEMENTATION" ]
+ }
 --- a/sandbox/mac/sandbox_logging.cc
 +++ b/sandbox/mac/sandbox_logging.cc
 @@ -30,6 +30,8 @@
@@ -639,6 +774,37 @@
  extern "C" {
  #include <sandbox.h>
  
+--- a/services/device/battery/battery_status_manager_mac.cc
++++ b/services/device/battery/battery_status_manager_mac.cc
+@@ -5,6 +5,7 @@
+ #include "services/device/battery/battery_status_manager.h"
+ 
+ #include <CoreFoundation/CoreFoundation.h>
++#include <IOKit/IOKitLib.h>
+ #include <IOKit/ps/IOPSKeys.h>
+ #include <IOKit/ps/IOPowerSources.h>
+ 
+--- a/services/device/generic_sensor/platform_sensor_ambient_light_mac.cc
++++ b/services/device/generic_sensor/platform_sensor_ambient_light_mac.cc
+@@ -92,6 +92,10 @@
+ 
+ bool PlatformSensorAmbientLightMac::StartSensor(
+     const PlatformSensorConfiguration& configuration) {
++#if defined(FLYWEB_LEOPARD)
++  // 10.5 cannot deliver IOKit notifications to a dispatch queue.
++  return false;
++#else
+   // Tested and verified by riju that the following call works on
+   // MacBookPro9,1 : Macbook Pro 15" (Mid 2012 model)
+   // MacBookPro10,1 : Macbook Pro 15" (Retina Display, Early 2013 model).
+@@ -141,6 +145,7 @@
+     StopSensor();
+ 
+   return success;
++#endif  // FLYWEB_LEOPARD
+ }
+ 
+ void PlatformSensorAmbientLightMac::StopSensor() {
 --- a/services/device/geolocation/BUILD.gn
 +++ b/services/device/geolocation/BUILD.gn
 @@ -120,7 +120,7 @@
@@ -714,6 +880,65 @@
  @end
 +
 +#endif  // defined(FLYWEB_LEOPARD)
+--- a/services/device/usb/usb_device_handle_mac.cc
++++ b/services/device/usb/usb_device_handle_mac.cc
+@@ -223,7 +223,7 @@
+   while (usb_interface.reset(IOIteratorNext(interface_iterator)),
+          usb_interface) {
+     base::mac::ScopedIOPluginInterface<IOCFPlugInInterface> plugin_interface;
+-    int32_t score;
++    SInt32 score;
+     kr = IOCreatePlugInInterfaceForService(
+         usb_interface, kIOUSBInterfaceUserClientTypeID, kIOCFPlugInInterfaceID,
+         plugin_interface.InitializeInto(), &score);
+--- a/services/device/usb/usb_device_mac.cc
++++ b/services/device/usb/usb_device_mac.cc
+@@ -48,7 +48,7 @@
+   }
+ 
+   base::mac::ScopedIOPluginInterface<IOCFPlugInInterface> plugin_interface;
+-  int32_t score;
++  SInt32 score;
+   IOReturn kr = IOCreatePlugInInterfaceForService(
+       usb_device, kIOUSBDeviceUserClientTypeID, kIOCFPlugInInterfaceID,
+       plugin_interface.InitializeInto(), &score);
+--- a/services/device/usb/usb_service_mac.cc
++++ b/services/device/usb/usb_service_mac.cc
+@@ -93,7 +93,7 @@
+ 
+ void UsbServiceMac::AddDevice(io_service_t device) {
+   base::mac::ScopedIOPluginInterface<IOCFPlugInInterface> plugin_interface;
+-  int32_t score;
++  SInt32 score;
+ 
+   // This call fails sometimes due to a resource shortage.
+   // TODO(richardmachado): Figure out what is causing this failure.
+@@ -161,7 +161,7 @@
+     return;
+   }
+ 
+-  uint32_t location_id;
++  UInt32 location_id;
+   if ((*device_interface)->GetLocationID(device_interface, &location_id) !=
+       kIOReturnSuccess) {
+     return;
+--- a/services/device/wake_lock/power_save_blocker/power_save_blocker_mac.cc
++++ b/services/device/wake_lock/power_save_blocker/power_save_blocker_mac.cc
+@@ -84,8 +84,14 @@
+   if (level) {
+     base::ScopedCFTypeRef<CFStringRef> cf_description(
+         base::SysUTF8ToCFStringRef(description_));
++#if defined(FLYWEB_LEOPARD)
++    // 10.5 takes no description.
++    IOReturn result =
++        IOPMAssertionCreate(level, kIOPMAssertionLevelOn, &assertion_);
++#else
+     IOReturn result = IOPMAssertionCreateWithName(level, kIOPMAssertionLevelOn,
+                                                   cf_description, &assertion_);
++#endif
+     LOG_IF(ERROR, result != kIOReturnSuccess)
+         << "IOPMAssertionCreate: " << result;
+   }
 --- a/services/shape_detection/BUILD.gn
 +++ b/services/shape_detection/BUILD.gn
 @@ -22,7 +22,7 @@
@@ -783,6 +1008,20 @@
      sources = [
        "mac/now_playing_info_center_delegate.h",
        "mac/now_playing_info_center_delegate.mm",
+--- a/printing/print_settings.cc
++++ b/printing/print_settings.cc
+@@ -15,7 +15,11 @@
+ #if BUILDFLAG(USE_CUPS)
+ #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_CHROMEOS)
+ #include <cups/cups.h>
++#if !defined(CUPS_PRINT_COLOR_MODE_COLOR)  // CUPS 1.3, in 10.5.
++#define CUPS_PRINT_COLOR_MODE_COLOR "color"
++#define CUPS_PRINT_COLOR_MODE_MONOCHROME "monochrome"
+ #endif
++#endif
+ 
+ #include "printing/print_job_constants_cups.h"
+ #endif  // BUILDFLAG(USE_CUPS)
 --- a/printing/printing_context_mac.mm
 +++ b/printing/printing_context_mac.mm
 @@ -143,7 +143,11 @@

@@ -9,6 +9,136 @@
  }
  
  scoped_refptr<SerializedScriptValue> SerializedScriptValue::Create(
+--- a/third_party/blink/renderer/controller/memory_usage_monitor_mac.cc
++++ b/third_party/blink/renderer/controller/memory_usage_monitor_mac.cc
+@@ -33,6 +33,7 @@
+ // it that 10.14 and earlier can handle by limiting the length we request. The
+ // rest of the fields just get ignored, but we don't use them anyway.
+ 
++#if !defined(FLYWEB_LEOPARD)
+ constexpr mach_msg_type_number_t ChromeTaskVMInfoCount =
+     TASK_VM_INFO_REV2_COUNT;
+ 
+@@ -43,6 +44,7 @@
+     52 / (sizeof(natural_t) / sizeof(integer_t));
+ static_assert(ChromeTaskVMInfoCount <= MAX_MIG_SIZE_FOR_1014,
+               "task_vm_info must be small enough for 10.14 MIG interfaces");
++#endif
+ 
+ static MemoryUsageMonitor* g_instance_for_testing = nullptr;
+ 
+@@ -61,6 +63,18 @@
+ 
+ bool MemoryUsageMonitorMac::CalculateProcessMemoryFootprint(
+     uint64_t* private_footprint) {
++#if defined(FLYWEB_LEOPARD)
++  // 10.5 has no footprint count. The resident size is the closest figure; it
++  // also counts shared pages.
++  task_basic_info_data_t info;
++  mach_msg_type_number_t count = TASK_BASIC_INFO_COUNT;
++  if (task_info(mach_task_self(), TASK_BASIC_INFO,
++                reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS) {
++    return false;
++  }
++  *private_footprint = info.resident_size;
++  return true;
++#else
+   // The following code is copied from OSMetrics::FillOSMemoryDump defined in
+   // //services/resource_coordinator/public/cpp/memory_instrumentation/os_metrics_mac.cc
+   task_vm_info info;
+@@ -78,6 +92,7 @@
+   }
+ 
+   return true;
++#endif
+ }
+ 
+ void MemoryUsageMonitorMac::GetProcessMemoryUsage(MemoryUsage& usage) {
+--- a/third_party/blink/renderer/core/editing/substring_util.mm
++++ b/third_party/blink/renderer/core/editing/substring_util.mm
+@@ -123,9 +123,12 @@
+ 
+     NSFont* font = nil;
+     if (original_font) {
++#if !defined(FLYWEB_LEOPARD)
+       if (@available(macos 10.15, *)) {
+         font = [original_font fontWithSize:desired_size];
+-      } else {
++      } else
++#endif
++      {
+         font = [NSFontManager.sharedFontManager convertFont:original_font
+                                                      toSize:desired_size];
+       }
+--- a/third_party/blink/renderer/core/paint/object_paint_properties_sparse.h
++++ b/third_party/blink/renderer/core/paint/object_paint_properties_sparse.h
+@@ -8,6 +8,7 @@
+ #include <array>
+ #include <memory>
+ #include <utility>
++#include <variant>
+ 
+ #include "base/dcheck_is_on.h"
+ #include "base/memory/ptr_util.h"
+--- a/third_party/blink/renderer/platform/BUILD.gn
++++ b/third_party/blink/renderer/platform/BUILD.gn
+@@ -1939,6 +1939,9 @@
+       "testing/fuzzed_data_provider.cc",
+       "testing/fuzzed_data_provider.h",
+     ]
++    if (target_cpu == "ppc") {  # FlyWeb: our clang comes without compiler-rt.
++      include_dirs = [ "//third_party/llvm/compiler-rt/include" ]
++    }
+   }
+ 
+   configs += [
+--- a/third_party/blink/renderer/platform/audio/mac/vector_math_mac.h
++++ b/third_party/blink/renderer/platform/audio/mac/vector_math_mac.h
+@@ -80,8 +80,11 @@
+                                 float* dest_p,
+                                 int dest_stride,
+                                 uint32_t frames_to_process) {
+-  vDSP_vclip(source_p, source_stride, low_threshold_p, high_threshold_p, dest_p,
+-             dest_stride, frames_to_process);
++  // The 10.5 headers leave out const.
++  vDSP_vclip(const_cast<float*>(source_p), source_stride,
++             const_cast<float*>(low_threshold_p),
++             const_cast<float*>(high_threshold_p), dest_p, dest_stride,
++             frames_to_process);
+ }
+ 
+ ALWAYS_INLINE static void Vmaxmgv(const float* source_p,
+@@ -142,7 +145,8 @@
+   ::vsadd(source_p, source_stride, addend, dest_p, dest_stride,
+           frames_to_process);
+ #else
+-  vDSP_vsadd(source_p, source_stride, addend, dest_p, dest_stride,
++  vDSP_vsadd(const_cast<float*>(source_p), source_stride,
++             const_cast<float*>(addend), dest_p, dest_stride,
+              frames_to_process);
+ #endif
+ }
+@@ -157,8 +161,8 @@
+   ::vsadd(source_p, source_stride, &addend, dest_p, dest_stride,
+           frames_to_process);
+ #else
+-  vDSP_vsadd(source_p, source_stride, &addend, dest_p, dest_stride,
+-             frames_to_process);
++  vDSP_vsadd(const_cast<float*>(source_p), source_stride, &addend, dest_p,
++             dest_stride, frames_to_process);
+ #endif
+ }
+ 
+@@ -166,7 +170,8 @@
+                                  int source_stride,
+                                  float* sum_p,
+                                  uint32_t frames_to_process) {
+-  vDSP_svesq(source_p, source_stride, sum_p, frames_to_process);
++  vDSP_svesq(const_cast<float*>(source_p), source_stride, sum_p,
++             frames_to_process);
+ }
+ 
+ ALWAYS_INLINE static void Zvmul(const float* real1p,
 --- a/third_party/blink/renderer/platform/graphics/gpu/webgl_image_conversion.cc
 +++ b/third_party/blink/renderer/platform/graphics/gpu/webgl_image_conversion.cc
 @@ -910,8 +910,8 @@

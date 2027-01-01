@@ -1,3 +1,101 @@
+--- a/third_party/highway/BUILD.gn
++++ b/third_party/highway/BUILD.gn
+@@ -23,5 +23,10 @@
+     "src/hwy/targets.cc",
+   ]
+ 
++  if (target_cpu == "ppc") {
++    # FlyWeb: Highway's PowerPC code needs VSX (POWER7); the G5 has AltiVec.
++    defines = [ "HWY_COMPILE_ONLY_STATIC" ]
++  }
++
+   public_configs = [ ":libhwy_external_config" ]
+ }
+--- a/third_party/distributed_point_functions/BUILD.gn
++++ b/third_party/distributed_point_functions/BUILD.gn
+@@ -62,6 +62,10 @@
+   configs += [ "//build/config/compiler:no_chromium_code" ]
+ 
+   public_configs = [ ":distributed_point_functions_includes" ]
++  if (target_cpu == "ppc") {
++    # FlyWeb: no vector code without VSX. It falls back to BoringSSL's AES.
++    defines = [ "HWY_COMPILE_ONLY_SCALAR" ]
++  }
+ }
+ 
+ fuzzer_test("dpf_fuzzer") {
+--- a/third_party/tflite/src/tensorflow/lite/core/model_builder.cc
++++ b/third_party/tflite/src/tensorflow/lite/core/model_builder.cc
+@@ -152,7 +152,7 @@
+ }
+ 
+ void FlatBufferModel::ByteSwapTFLiteModel(const tflite::Model* tfl_model) {
+-  bool buffer_swapped[tfl_model->buffers()->size()] = {};
++  std::vector<bool> buffer_swapped(tfl_model->buffers()->size());
+   for (size_t subgraph_idx = 0; subgraph_idx < tfl_model->subgraphs()->size();
+        subgraph_idx++) {
+     const tflite::SubGraph* subgraph =
+@@ -202,7 +202,7 @@
+ 
+ void FlatBufferModel::ByteSwapTFLiteModelT(tflite::ModelT* tfl_modelt) {
+   size_t bytes_per_elem = 0;
+-  bool buffer_swapped[tfl_modelt->buffers.size()] = {};
++  std::vector<bool> buffer_swapped(tfl_modelt->buffers.size());
+   for (size_t subgraph_idx = 0; subgraph_idx < tfl_modelt->subgraphs.size();
+        subgraph_idx++) {
+     tflite::SubGraphT* subgraph = tfl_modelt->subgraphs.at(subgraph_idx).get();
+--- a/third_party/tflite/src/tensorflow/lite/profiling/memory_info.cc
++++ b/third_party/tflite/src/tensorflow/lite/profiling/memory_info.cc
+@@ -56,6 +56,15 @@
+   result.in_use_allocated_bytes = mem.uordblks;
+ #endif  // defined(__NO_MALLINFO__)
+ #elif defined(__APPLE__)
++#if defined(FLYWEB_LEOPARD)
++  task_basic_info_data_t basic_info;
++  mach_msg_type_number_t count = TASK_BASIC_INFO_COUNT;
++  if (task_info(mach_task_self(), TASK_BASIC_INFO,
++                reinterpret_cast<task_info_t>(&basic_info),
++                &count) == KERN_SUCCESS) {
++    result.mem_footprint_kb = basic_info.resident_size / 1024;
++  }
++#else
+   struct task_vm_info vm_info;
+   mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+   auto status = task_info(mach_task_self(), TASK_VM_INFO,
+@@ -64,6 +73,7 @@
+     result.mem_footprint_kb =
+         static_cast<int64_t>(vm_info.phys_footprint / 1024.0);
+   }
++#endif
+   struct mstats stats = mstats();
+   result.total_allocated_bytes = stats.bytes_total;
+   result.in_use_allocated_bytes = stats.bytes_used;
+--- a/third_party/tflite/src/tensorflow/lite/profiling/time.cc
++++ b/third_party/tflite/src/tensorflow/lite/profiling/time.cc
+@@ -18,6 +18,9 @@
+ #include <chrono>  // NOLINT(build/c++11)
+ #include <thread>  // NOLINT(build/c++11)
+ #else
++#if defined(FLYWEB_LEOPARD)
++#include <mach/mach_time.h>
++#endif
+ #include <sys/time.h>
+ #include <time.h>
+ #endif
+@@ -42,7 +45,12 @@
+ #else
+ 
+ uint64_t NowMicros() {
+-#if defined(__APPLE__)
++#if defined(FLYWEB_LEOPARD)
++  mach_timebase_info_data_t base;
++  mach_timebase_info(&base);
++  return static_cast<uint64_t>(static_cast<double>(mach_absolute_time()) *
++                               base.numer / base.denom / 1e3);
++#elif defined(__APPLE__)
+   // Prefer using CLOCK_MONOTONIC_RAW for measuring duration and latency on
+   // macOS.
+   return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1e3;
 --- a/url/url_canon_host.cc
 +++ b/url/url_canon_host.cc
 @@ -136,8 +136,10 @@
@@ -21,6 +119,121 @@
      }
  
      if (source < 0x80) {
+--- a/services/resource_coordinator/public/cpp/memory_instrumentation/os_metrics_mac.cc
++++ b/services/resource_coordinator/public/cpp/memory_instrumentation/os_metrics_mac.cc
+@@ -45,6 +45,7 @@
+ // it that 10.14 and earlier can handle by limiting the length we request. The
+ // rest of the fields just get ignored, but we don't use them anyway.
+ 
++#if !defined(FLYWEB_LEOPARD)
+ constexpr mach_msg_type_number_t ChromeTaskVMInfoCount =
+     TASK_VM_INFO_REV2_COUNT;
+ 
+@@ -55,6 +56,7 @@
+     52 / (sizeof(natural_t) / sizeof(integer_t));
+ static_assert(ChromeTaskVMInfoCount <= MAX_MIG_SIZE_FOR_1014,
+               "task_vm_info must be small enough for 10.14 MIG interfaces");
++#endif
+ 
+ using VMRegion = mojom::VmRegion;
+ 
+@@ -62,6 +64,9 @@
+ #if BUILDFLAG(IS_IOS)
+   return address >= SHARED_REGION_BASE_ARM64 &&
+          address < (SHARED_REGION_BASE_ARM64 + SHARED_REGION_SIZE_ARM64);
++#elif defined(FLYWEB_LEOPARD)
++  return address >= SHARED_REGION_BASE_PPC &&
++         address < (SHARED_REGION_BASE_PPC + SHARED_REGION_SIZE_PPC);
+ #else
+   // TODO: Need to fix this for ARM64 Mac.
+   return address >= SHARED_REGION_BASE_X86_64 &&
+@@ -88,6 +93,10 @@
+ // Creates VMRegions for all dyld images. Returns whether the operation
+ // succeeded.
+ bool GetDyldRegions(std::vector<VMRegion>* regions) {
++#if defined(FLYWEB_LEOPARD)
++  // Only detailed memory traces use it. 10.5 has no TASK_DYLD_INFO.
++  return false;
++#else
+   task_dyld_info_data_t dyld_info;
+   mach_msg_type_number_t count = TASK_DYLD_INFO_COUNT;
+   kern_return_t kr =
+@@ -182,6 +191,7 @@
+     }
+   }
+   return true;
++#endif
+ }
+ 
+ // Creates VMRegions using mach vm syscalls. Returns whether the operation
+@@ -252,6 +262,19 @@
+ // static
+ bool OSMetrics::FillOSMemoryDump(base::ProcessId pid,
+                                  mojom::RawOSMemDump* dump) {
++#if defined(FLYWEB_LEOPARD)
++  // 10.5 has no footprint count. The resident size is the closest figure; it
++  // also counts shared pages.
++  task_basic_info_data_t info;
++  mach_msg_type_number_t count = TASK_BASIC_INFO_COUNT;
++  if (task_info(mach_task_self(), TASK_BASIC_INFO,
++                reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS) {
++    return false;
++  }
++  dump->platform_private_footprint->phys_footprint_bytes = info.resident_size;
++  dump->resident_set_kb = info.resident_size / 1024;
++  return true;
++#else
+   task_vm_info info;
+   mach_msg_type_number_t count = ChromeTaskVMInfoCount;
+   kern_return_t result =
+@@ -272,6 +295,7 @@
+   }
+ 
+   return true;
++#endif
+ }
+ 
+ // static
+--- a/components/memory_pressure/system_memory_pressure_evaluator_mac.cc
++++ b/components/memory_pressure/system_memory_pressure_evaluator_mac.cc
+@@ -18,6 +18,13 @@
+ #include "base/memory/memory_pressure_monitor.h"
+ #include "base/task/sequenced_task_runner.h"
+ 
++#if defined(FLYWEB_LEOPARD)
++// 10.5 does not notify memory pressure: the level always stays at NORMAL.
++#define DISPATCH_MEMORYPRESSURE_NORMAL 0x01
++#define DISPATCH_MEMORYPRESSURE_WARN 0x02
++#define DISPATCH_MEMORYPRESSURE_CRITICAL 0x04
++#endif
++
+ namespace memory_pressure::mac {
+ 
+ base::MemoryPressureListener::MemoryPressureLevel
+@@ -37,12 +44,14 @@
+ SystemMemoryPressureEvaluator::SystemMemoryPressureEvaluator(
+     std::unique_ptr<MemoryPressureVoter> voter)
+     : memory_pressure::SystemMemoryPressureEvaluator(std::move(voter)),
++#if !defined(FLYWEB_LEOPARD)
+       memory_level_event_source_(dispatch_source_create(
+           DISPATCH_SOURCE_TYPE_MEMORYPRESSURE,
+           0,
+           DISPATCH_MEMORYPRESSURE_WARN | DISPATCH_MEMORYPRESSURE_CRITICAL |
+               DISPATCH_MEMORYPRESSURE_NORMAL,
+           dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0))),
++#endif
+       renotify_current_vote_timer_(
+           FROM_HERE,
+           kRenotifyVotePeriod,
+@@ -82,7 +91,7 @@
+ int SystemMemoryPressureEvaluator::GetMacMemoryPressureLevel() {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+   // Get the raw memory pressure level from macOS.
+-  int mac_memory_pressure_level;
++  int mac_memory_pressure_level = DISPATCH_MEMORYPRESSURE_NORMAL;
+   size_t length = sizeof(int);
+   sysctlbyname("kern.memorystatus_vm_pressure_level",
+                &mac_memory_pressure_level, &length, nullptr, 0);
 --- a/components/power_metrics/mach_time_mac.mm
 +++ b/components/power_metrics/mach_time_mac.mm
 @@ -18,8 +18,12 @@
