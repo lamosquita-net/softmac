@@ -284,6 +284,20 @@
    }
  
    if (IsAXUIElement()) {
+--- a/ui/base/BUILD.gn
++++ b/ui/base/BUILD.gn
+@@ -1137,6 +1137,11 @@
+       "l10n/l10n_util_mac_unittest.mm",
+       "test/view_tree_validator_unittest.mm",
+     ]
++
++    # FlyWeb: they need macOS 10.12.
++    if (current_cpu == "ppc") {
++      sources -= [ "cocoa/menu_controller_unittest.mm" ]
++    }
+     deps += [ ":ui_base_unittests_arc" ]
+   }
+ 
 --- a/ui/base/clipboard/clipboard_format_type_mac.mm
 +++ b/ui/base/clipboard/clipboard_format_type_mac.mm
 @@ -136,10 +136,13 @@
@@ -317,6 +331,17 @@
      if (!url_string)
        url->clear();
      else
+--- a/ui/base/clipboard/clipboard_mac_unittest.mm
++++ b/ui/base/clipboard/clipboard_mac_unittest.mm
+@@ -169,7 +169,7 @@
+   NSData* data = [v dataWithPDFInsideRect:frame];
+ 
+   scoped_refptr<UniquePasteboard> pasteboard = new UniquePasteboard;
+-  [pasteboard->get() setData:data forType:NSPasteboardTypePDF];
++  [pasteboard->get() setData:data forType:NSPDFPboardType];
+ 
+   Clipboard* clipboard = Clipboard::GetForCurrentThread();
+   ClipboardMac* clipboard_mac = static_cast<ClipboardMac*>(clipboard);
 --- a/ui/base/clipboard/clipboard_util_mac.mm
 +++ b/ui/base/clipboard/clipboard_util_mac.mm
 @@ -153,12 +153,14 @@
@@ -398,6 +423,21 @@
  
      // Despite the second value being the "display name", it must be the full
      // filename because deep in Blink it's used to determine the file's type.
+--- a/ui/base/clipboard/clipboard_util_mac_unittest.mm
++++ b/ui/base/clipboard/clipboard_util_mac_unittest.mm
+@@ -102,8 +102,10 @@
+   NSURL* tempdir_url = [NSURL fileURLWithPath:NSTemporaryDirectory()
+                                   isDirectory:YES];
+   ASSERT_TRUE(tempdir_url);
+-  NSURL* file_url = [tempdir_url URLByAppendingPathComponent:@"a:b.txt"
+-                                                 isDirectory:NO];
++  NSURL* file_url = [NSURL
++      fileURLWithPath:[tempdir_url.path
++                          stringByAppendingPathComponent:@"a:b.txt"]
++          isDirectory:NO];
+   ASSERT_TRUE(tempdir_url);
+   NSString* url_string = file_url.absoluteString;
+ 
 --- a/ui/base/cocoa/base_view.h
 +++ b/ui/base/cocoa/base_view.h
 @@ -19,6 +19,15 @@
@@ -883,6 +923,23 @@
          cinfo->out_color_space = JCS_EXT_BGRX;
          cinfo->output_components = 4;
        } else {
+--- a/ui/gfx/image/image_unittest.cc
++++ b/ui/gfx/image/image_unittest.cc
+@@ -41,10 +41,14 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+ bool IsSystemColorSpaceSRGB() {
++#if defined(FLYWEB_LEOPARD)
++  return false;  // No CGColorSpaceCopyName().
++#else
+   CGColorSpaceRef color_space = base::mac::GetSystemColorSpace();
+   base::ScopedCFTypeRef<CFStringRef> name(CGColorSpaceCopyName(color_space));
+   return name &&
+          CFStringCompare(name, kCGColorSpaceSRGB, 0) == kCFCompareEqualTo;
++#endif  // defined(FLYWEB_LEOPARD)
+ }
+ #endif  // BUILDFLAG(IS_MAC)
+ 
 --- a/ui/gfx/mac/coordinate_conversion.mm
 +++ b/ui/gfx/mac/coordinate_conversion.mm
 @@ -20,7 +20,7 @@
@@ -894,6 +951,26 @@
  }
  
  }  // namespace
+--- a/ui/gfx/mac/coordinate_conversion_unittest.mm
++++ b/ui/gfx/mac/coordinate_conversion_unittest.mm
+@@ -54,7 +54,7 @@
+ void MacCoordinateConversionTest::SetUp() {
+   // Before swizzling, do a sanity check that the primary screen's origin is
+   // (0, 0). This should always be true.
+-  NSRect primary_screen_frame = NSScreen.screens.firstObject.frame;
++  NSRect primary_screen_frame = ((NSScreen*)NSScreen.screens.firstObject).frame;
+   EXPECT_EQ(0, primary_screen_frame.origin.x);
+   EXPECT_EQ(0, primary_screen_frame.origin.y);
+ 
+@@ -62,7 +62,7 @@
+       [NSScreen class], [MacCoordinateConversionTestScreenDonor class],
+       @selector(frame));
+ 
+-  primary_screen_frame = NSScreen.screens.firstObject.frame;
++  primary_screen_frame = ((NSScreen*)NSScreen.screens.firstObject).frame;
+   EXPECT_EQ(kTestWidth, primary_screen_frame.size.width);
+   EXPECT_EQ(kTestHeight, primary_screen_frame.size.height);
+ }
 --- a/ui/gfx/mac/display_icc_profiles.cc
 +++ b/ui/gfx/mac/display_icc_profiles.cc
 @@ -8,6 +8,10 @@

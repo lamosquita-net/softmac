@@ -6,7 +6,7 @@
 #define kAudioObjectPropertyScopeInput kAudioDevicePropertyScopeInput
 #define kAudioObjectPropertyScopeOutput kAudioDevicePropertyScopeOutput
 typedef UInt32 AudioFormatFlags, AudioFormatID, AudioChannelFlags;
-enum { kAudioDeviceTransportTypeUnknown = 0, kAudioDeviceTransportTypeBuiltIn = 'bltn', kAudioDeviceTransportTypeVirtual = 'virt',
+enum FlyWebTransporte { kAudioDeviceTransportTypeUnknown = 0, kAudioDeviceTransportTypeBuiltIn = 'bltn', kAudioDeviceTransportTypeVirtual = 'virt',
        kAudioDeviceTransportTypePCI = 'pci ', kAudioDeviceTransportTypeUSB = 'usb ', kAudioDeviceTransportTypeFireWire = '1394',
        kAudioDeviceTransportTypeBluetooth = 'blue', kAudioDeviceTransportTypeBluetoothLE = 'blea', kAudioDeviceTransportTypeHDMI = 'hdmi',
        kAudioDeviceTransportTypeDisplayPort = 'dprt', kAudioDeviceTransportTypeAirPlay = 'airp', kAudioDeviceTransportTypeAVB = 'eavb',

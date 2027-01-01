@@ -827,6 +827,31 @@
      extension_dropdown_handler_.reset([[ExtensionDropdownHandler alloc]
          initWithDialog:dialog
           fileTypeLists:file_type_lists]);
+--- a/components/safe_browsing/core/browser/db/BUILD.gn
++++ b/components/safe_browsing/core/browser/db/BUILD.gn
+@@ -2,6 +2,7 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//testing/test.gni")
+ import("//testing/libfuzzer/fuzzer_test.gni")
+ import("//third_party/protobuf/proto_library.gni")
+ 
+@@ -399,5 +400,14 @@
+     ":v4_store",
+     ":v4_test_util",
+     "//base/test:test_support",
++  ]
++}
++
++# FlyWeb: components_unittests without everything else, to run on PowerPC.
++test("flyweb_safe_browsing_unittests") {
++  deps = [
++    ":unit_tests_shared",
++    ":unit_tests_local_db",
++    "//base/test:run_all_unittests",
+   ]
+ }
 --- a/components/safe_browsing/core/browser/db/v4_rice.cc
 +++ b/components/safe_browsing/core/browser/db/v4_rice.cc
 @@ -9,6 +9,7 @@
@@ -853,7 +878,7 @@
  
    base::CheckedNumeric<uint32_t> last_value(first_value);
 -  out->push_back(htonl(last_value.ValueOrDie()));
-+  out->push_back(base::ByteSwap(last_value.ValueOrDie()));
++  out->push_back(base::ByteSwap(uint32_t{last_value.ValueOrDie()}));
  
    if (num_entries > 0) {
      V4RiceDecoder decoder(rice_parameter, num_entries, encoded_data);
@@ -862,7 +887,7 @@
        // This flipping is done so that the decoded uint32 is interpreted
        // correcly as a string of 4 bytes.
 -      out->push_back(htonl(last_value.ValueOrDie()));
-+      out->push_back(base::ByteSwap(last_value.ValueOrDie()));
++      out->push_back(base::ByteSwap(uint32_t{last_value.ValueOrDie()}));
      }
    }
  
@@ -875,6 +900,35 @@
    }
  
    return DECODE_SUCCESS;
+--- a/components/safe_browsing/core/browser/db/v4_rice_unittest.cc
++++ b/components/safe_browsing/core/browser/db/v4_rice_unittest.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "components/safe_browsing/core/browser/db/v4_rice.h"
+ #include "base/logging.h"
++#include "base/sys_byteorder.h"
+ #include "testing/platform_test.h"
+ 
+ using ::google::protobuf::int32;
+@@ -247,7 +248,8 @@
+   EXPECT_EQ(DECODE_SUCCESS,
+             V4RiceDecoder::DecodePrefixes(0x69F67F51u, 2, 0, "", &out));
+   EXPECT_EQ(1u, out.size());
+-  EXPECT_EQ(0x69F67F51u, out[0]);
++  // FLYWEB: the bytes in memory are what counts; they go in little-endian.
++  EXPECT_EQ(0x69F67F51u, base::ByteSwapToLE32(out[0]));
+ }
+ 
+ TEST_F(V4RiceTest, TestDecoderPrefixesWithMultipleValues) {
+@@ -259,7 +261,7 @@
+   std::vector<uint32_t> expected = {5, 0xad934c0cu, 0x6ff67f56u, 0x81316fceu};
+   EXPECT_EQ(expected.size(), out.size());
+   for (unsigned i = 0; i < expected.size(); i++) {
+-    EXPECT_EQ(expected[i], out[i]);
++    EXPECT_EQ(expected[i], base::ByteSwapToLE32(out[i]));
+   }
+ }
+ 
 --- a/components/variations/service/variations_field_trial_creator.cc
 +++ b/components/variations/service/variations_field_trial_creator.cc
 @@ -126,7 +126,9 @@

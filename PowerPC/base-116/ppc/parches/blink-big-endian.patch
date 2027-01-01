@@ -603,6 +603,34 @@
    }
  
    configs += [
+@@ -2271,6 +2274,15 @@
+ 
+   sources += [ "testing/run_all_tests.cc" ]
+ 
++  # FlyWeb: they need macOS 10.6 or later, or do not build with this tree.
++  if (current_cpu == "ppc") {
++    sources -= [ "fonts/font_test.cc" ]
++    sources -= [ "fonts/shaping/shape_result_bloberizer_test.cc" ]
++    sources -= [ "geometry/length_test.cc" ]
++    sources -= [ "graphics/gpu/webgl_image_conversion_test.cc" ]
++    sources -= [ "graphics/gpu/drawing_buffer_test.cc" ]
++  }
++
+   configs += [
+     ":blink_platform_pch",
+     "//third_party/blink/renderer/platform/wtf:wtf_config",
+@@ -2351,6 +2363,11 @@
+     "peerconnection/ice_proposal_test.cc",
+     "peerconnection/webrtc_connection_matchers.h",
+   ]
++
++  # FlyWeb: they need macOS 10.6 or later, or do not build with this tree.
++  if (current_cpu == "ppc") {
++    sources -= [ "peerconnection/bridge_ice_controller_test.cc" ]
++  }
+ 
+   deps = [
+     ":test_support",
 --- a/third_party/blink/renderer/platform/audio/mac/vector_math_mac.h
 +++ b/third_party/blink/renderer/platform/audio/mac/vector_math_mac.h
 @@ -80,8 +80,11 @@
@@ -650,6 +678,41 @@
  }
  
  ALWAYS_INLINE static void Zvmul(const float* real1p,
+--- a/third_party/blink/renderer/platform/fonts/mac/font_matcher_mac_test.mm
++++ b/third_party/blink/renderer/platform/fonts/mac/font_matcher_mac_test.mm
+@@ -19,7 +19,7 @@
+                                   NSString* substring) {
+   NSFont* font =
+       MatchNSFontFamily(font_family_names::kSystemUi, 0, desired_weight, 11);
+-  EXPECT_TRUE([font.description containsString:substring]);
++  EXPECT_TRUE([font.description rangeOfString:substring].length > 0);
+ }
+ 
+ TEST(FontMatcherMacTest, NoUniqueFontMatchOnUnavailableFont) {
+--- a/third_party/blink/renderer/platform/fonts/opentype/open_type_caps_support_test.mm
++++ b/third_party/blink/renderer/platform/fonts/opentype/open_type_caps_support_test.mm
+@@ -36,8 +36,8 @@
+   // ".SF NS Text" or ".SF NS", depending on the system version. So if we try to
+   // instantiate a magical system font, at least ensure that the resulting font
+   // is magical as well.
+-  if (font_family_name[0] == '.')
+-    ASSERT_TRUE(font_platform_data.FontFamilyName()[0] == '.');
++  if (font_family_name[0u] == '.')
++    ASSERT_TRUE(font_platform_data.FontFamilyName()[0u] == '.');
+   else
+     ASSERT_EQ(font_platform_data.FontFamilyName(), font_family_name);
+ 
+--- a/third_party/blink/renderer/platform/geometry/length_functions_test.cc
++++ b/third_party/blink/renderer/platform/geometry/length_functions_test.cc
+@@ -11,7 +11,7 @@
+ TEST(LengthFunctionsTest, OutOfRangePercentage) {
+   Length max = Length::Percent(std::numeric_limits<float>::max());
+   float value = FloatValueForLength(max, 800);
+-  EXPECT_TRUE(isfinite(value));
++  EXPECT_TRUE(std::isfinite(value));
+ }
+ 
+ }  // namespace blink
 --- a/third_party/blink/renderer/platform/graphics/gpu/webgl_image_conversion.cc
 +++ b/third_party/blink/renderer/platform/graphics/gpu/webgl_image_conversion.cc
 @@ -910,8 +910,8 @@

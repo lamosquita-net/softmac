@@ -1,0 +1,5 @@
+_InitializeCdmModule_4
+_DeinitializeCdmModule
+_CreateCdmInstance
+_GetCdmVersion
+_VerifyCdmHost_0

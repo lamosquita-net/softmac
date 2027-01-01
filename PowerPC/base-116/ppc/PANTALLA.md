@@ -48,8 +48,8 @@ Código que leía números tal cual de memoria. Todo esto compila, pero **hay qu
 
 | Dónde | Qué pasaba | Prueba |
 |---|---|---|
-| **Safe Browsing**, `v4_rice.cc` | La lista de webs peligrosas se descomprimía mal: **no habría protegido** | `v4_rice_unittest` |
-| `.pak`, `data_pack.cc` | Índices al revés | `data_pack_unittest` |
+| **Safe Browsing**, `v4_rice.cc` | La lista de webs peligrosas se descomprimía mal: **no habría protegido** | `flyweb_safe_browsing_unittests` (nuestro: `components_unittests` no se puede generar aquí) |
+| `.pak`, `data_pack.cc` | Índices al revés | `ui_base_unittests` |
 | Skia | Colores cambiados | Las de Skia y una imagen conocida |
 | `media`: MP4, WebP, WAV, FFmpeg | Tamaños y muestras al revés | `media_unittests` |
 | Blink: WebGL, `serialized_script_value` y decodificadores | Los *typed arrays* van en little-endian en el G5 | Las de Blink |
@@ -59,7 +59,17 @@ Código que leía números tal cual de memoria. Todo esto compila, pero **hay qu
 
 `hyphenator_aosp.cc` no entra en la compilación de Mac. 10.5 tampoco parte palabras: `hyphens: auto` no hace nada.
 
+## Pruebas de unidades
+
+Objetivos: `flyweb_safe_browsing_unittests`, `ui_base_unittests`, `gfx_unittests`, `skia_unittests`, `media_unittests`, `blink_platform_unittests` y `blink_common_unittests`. Se empaquetan con `lote.sh`.
+El código de la 116 no trae los ficheros de prueba de `media` ni de `web_tests`; `DATOS=` los toma de otro Chromium (aquí, de la 156), y alguna diferencia puede venir de ahí.
+
+Fuera de la compilación en PowerPC, cada una con su `sources -=`: las de VideoToolbox, CoreVideo y AudioToolbox, y las de menús (piden 10.6 a 10.12); `cdm_paths` (no hay CDM para PowerPC); y seis de Blink que no compilan con este
+árbol: letras (`font_test`, `shape_result_bloberizer_test`), medidas (`length_test`), WebGL (dos) y `bridge_ice_controller_test`. **Lo que prueban esas no está comprobado.**
+
 ## Trampas ya evitadas
+
+- **`v4_rice.cc` no compilaba y nadie lo había visto:** `content_shell` no lleva Safe Browsing. Que `content_shell` enlace no dice nada de lo que solo usa FlyWeb.
 
 - **Un cambio a mano en un fichero de `aplicar.py` se quedaba fuera de los parches.** `saca` ahora lo rehace y compara. Cazó uno: Crashpad en `content/shell/BUILD.gn`.
 - **`-rpath @executable_path/`:** el envoltorio tomaba todo lo que empieza por `@` como fichero de argumentos.

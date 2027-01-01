@@ -1,3 +1,15 @@
+--- a/media/audio/audio_encoders_unittest.cc
++++ b/media/audio/audio_encoders_unittest.cc
+@@ -39,7 +39,8 @@
+ 
+ #endif  // IS_WIN
+ 
+-#if BUILDFLAG(IS_MAC) && BUILDFLAG(USE_PROPRIETARY_CODECS)
++#if BUILDFLAG(IS_MAC) && BUILDFLAG(USE_PROPRIETARY_CODECS) && \
++    !defined(FLYWEB_LEOPARD)
+ #include "media/filters/mac/audio_toolbox_audio_encoder.h"
+ #define HAS_AAC_ENCODER 1
+ #endif
 --- a/media/audio/wav_audio_handler.cc
 +++ b/media/audio/wav_audio_handler.cc
 @@ -83,7 +83,12 @@
@@ -69,6 +81,19 @@
      frameworks = [
        "AudioToolbox.framework",
        "AVFoundation.framework",
+@@ -54,6 +62,12 @@
+     "channel_layout_util_mac_unittests.cc",
+     "video_frame_mac_unittests.cc",
+   ]
++
++  # FlyWeb: they need macOS 10.6 or later, or do not build with this tree.
++  if (current_cpu == "ppc") {
++    sources -= [ "channel_layout_util_mac_unittests.cc" ]
++    sources -= [ "video_frame_mac_unittests.cc" ]
++  }
+   frameworks = [
+     "AudioToolbox.framework",
+     "CoreVideo.framework",
 --- a/media/capture/BUILD.gn
 +++ b/media/capture/BUILD.gn
 @@ -165,7 +165,7 @@
@@ -152,6 +177,20 @@
      sources += [
        "encoding/h264_vt_encoder.cc",
        "encoding/h264_vt_encoder.h",
+--- a/media/cdm/BUILD.gn
++++ b/media/cdm/BUILD.gn
+@@ -237,6 +237,11 @@
+       "simple_cdm_buffer.h",
+     ]
+ 
++    # FlyWeb: they need macOS 10.6 or later, or do not build with this tree.
++    if (current_cpu == "ppc") {
++      sources -= [ "cdm_paths_unittest.cc" ]
++    }
++
+     data_deps += [ "//media/cdm/library_cdm/clear_key_cdm" ]
+ 
+     deps += [
 --- a/media/device_monitors/BUILD.gn
 +++ b/media/device_monitors/BUILD.gn
 @@ -34,6 +34,10 @@
@@ -265,6 +304,26 @@
      sources += [
        "mac/audio_toolbox_audio_decoder.cc",
        "mac/audio_toolbox_audio_decoder.h",
+--- a/media/filters/audio_decoder_unittest.cc
++++ b/media/filters/audio_decoder_unittest.cc
+@@ -141,7 +141,7 @@
+         decoder_ = std::make_unique<MediaCodecAudioDecoder>(
+             task_environment_.GetMainThreadTaskRunner());
+         break;
+-#elif BUILDFLAG(IS_MAC)
++#elif BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+       case AudioDecoderType::kAudioToolbox:
+         decoder_ =
+             std::make_unique<AudioToolboxAudioDecoder>(media_log_.Clone());
+@@ -732,7 +732,7 @@
+ #endif
+ 
+ #if BUILDFLAG(USE_PROPRIETARY_CODECS)
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+ INSTANTIATE_TEST_SUITE_P(AudioToolbox,
+                          AudioDecoderTest,
+                          Combine(Values(AudioDecoderType::kAudioToolbox),
 --- a/media/formats/mp4/box_definitions.cc
 +++ b/media/formats/mp4/box_definitions.cc
 @@ -12,6 +12,7 @@
@@ -380,6 +439,21 @@
    vea_factory_functions.push_back(base::BindRepeating(&CreateVTVEA));
  #endif
  #if BUILDFLAG(IS_WIN)
+--- a/media/gpu/mac/BUILD.gn
++++ b/media/gpu/mac/BUILD.gn
+@@ -85,4 +85,12 @@
+     "vp9_super_frame_bitstream_filter_unittest.cc",
+     "vt_config_util_unittest.cc",
+   ]
++
++  # FlyWeb: they need macOS 10.6 or later, or do not build with this tree.
++  if (current_cpu == "ppc") {
++    sources -= [ "video_toolbox_decompression_interface_unittest.cc" ]
++    sources -= [ "video_toolbox_h264_accelerator_unittest.cc" ]
++    sources -= [ "vp9_super_frame_bitstream_filter_unittest.cc" ]
++    sources -= [ "vt_config_util_unittest.cc" ]
++  }
+ }
 --- a/media/mojo/services/BUILD.gn
 +++ b/media/mojo/services/BUILD.gn
 @@ -115,7 +115,7 @@
@@ -473,6 +547,19 @@
        }
        continue;
      }
+--- a/media/test/pipeline_integration_test.cc
++++ b/media/test/pipeline_integration_test.cc
+@@ -2078,7 +2078,9 @@
+ std::unique_ptr<AudioDecoder> CreateXheAacDecoder(
+     scoped_refptr<base::SequencedTaskRunner> task_runner,
+     MediaLog& media_log) {
+-#if BUILDFLAG(IS_MAC)
++#if defined(FLYWEB_LEOPARD)
++  return nullptr;
++#elif BUILDFLAG(IS_MAC)
+   return std::make_unique<AudioToolboxAudioDecoder>(media_log.Clone());
+ #elif BUILDFLAG(IS_ANDROID)
+   return std::make_unique<MediaCodecAudioDecoder>(task_runner);
 --- a/third_party/webrtc/common_audio/wav_file.cc
 +++ b/third_party/webrtc/common_audio/wav_file.cc
 @@ -63,6 +63,18 @@
