@@ -717,6 +717,20 @@
      {
        TRACE_EVENT0("gpu", "Initialize VideoToolbox");
        media::InitializeVideoToolbox();
+--- a/content/renderer/render_process_impl.cc
++++ b/content/renderer/render_process_impl.cc
+@@ -178,9 +178,11 @@
+   SetV8FlagIfOverridden(features::kWebAssemblyDynamicTiering,
+                         "--wasm-dynamic-tiering", "--no-wasm-dynamic-tiering");
+ 
++#if !defined(FLYWEB_LEOPARD)  // V8 13.6 no longer has this flag.
+   constexpr char kImportAssertionsFlag[] = "--harmony-import-assertions";
+   v8::V8::SetFlagsFromString(kImportAssertionsFlag,
+                              sizeof(kImportAssertionsFlag));
++#endif
+ 
+   bool enable_shared_array_buffer_unconditionally =
+       base::FeatureList::IsEnabled(features::kSharedArrayBuffer);
 --- a/content/shell/browser/shell_javascript_dialog_mac.mm
 +++ b/content/shell/browser/shell_javascript_dialog_mac.mm
 @@ -55,10 +55,10 @@

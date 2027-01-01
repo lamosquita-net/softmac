@@ -64,6 +64,7 @@ Código que leía números tal cual de memoria. Todo esto compila, pero **hay qu
 - **Comprobar sin compilar:** con `-fsyntax-only` hay que dejar también `-c`, o `redirect_cc` no pone los cambios de Brave.
 - **Los colores de AppKit se leen con `getComponents:`.** En 10.5, `redComponent` y `getRed:…` lanzan una excepción si el espacio de color no es RGB calibrado o de dispositivo. Tiró el primer arranque en el G5.
 - **`CHECK()` acaba en `SIGTRAP` en PowerPC.** El volcado de pila de Chromium no lo recogía; ahora sí, con el desplazamiento dentro de cada biblioteca.
+- **Orden de bytes fijado a mano en la compilación.** `crc32c`, `snappy`, `flac` y `libsrtp` dependen de una definición (`BYTE_ORDER_BIG_ENDIAN`, `WORDS_BIGENDIAN`…) que Chromium fija para Intel o no pone. Compilan sin avisar. Con `crc32c` mal, LevelDB daba por dañado lo que acababa de escribir, y fallaba IndexedDB. `libwebp`, `farmhash` y `simdutf` lo detectan solas.
 - **Un método que 10.5 no tiene solo da un aviso al compilar**, y falla al ejecutarse. Se buscaron con `-Wobjc-method-access` en los 311 ficheros de Cocoa de `content_shell`: había 42. Hay que repetirlo
   con los de Brave en el bloque 6.
 - **Los nombres de comportamiento de ventana posteriores a 10.5 valen cero** en la capa: así ni se le pasan a AppKit ni se dan por puestos.

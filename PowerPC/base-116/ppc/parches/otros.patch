@@ -96,6 +96,65 @@
    // Prefer using CLOCK_MONOTONIC_RAW for measuring duration and latency on
    // macOS.
    return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1e3;
+--- a/third_party/crc32c/BUILD.gn
++++ b/third_party/crc32c/BUILD.gn
+@@ -15,12 +15,14 @@
+   ]
+ 
+   defines = [
+-    "BYTE_ORDER_BIG_ENDIAN=0",
+     "CRC32C_TESTS_BUILT_WITH_GLOG=0",
+   ]
+ 
+-  # If we ever support big-endian builds, add logic to conditionally enable
+-  # BYTE_ORDER_BIG_ENDIAN.
++  if (current_cpu == "ppc") {
++    defines += [ "BYTE_ORDER_BIG_ENDIAN=1" ]
++  } else {
++    defines += [ "BYTE_ORDER_BIG_ENDIAN=0" ]
++  }
+ 
+   if (current_cpu == "x86" || current_cpu == "x64") {
+     defines += [
+--- a/third_party/flac/BUILD.gn
++++ b/third_party/flac/BUILD.gn
+@@ -122,6 +122,12 @@
+     "PACKAGE_VERSION=\"1.4.2\"",
+     "HAVE_LROUND",
+   ]
++  if (current_cpu == "ppc") {
++    defines += [
++      "CPU_IS_BIG_ENDIAN=1",
++      "WORDS_BIGENDIAN=1",
++    ]
++  }
+ 
+   if (is_win) {
+     sources += [
+--- a/third_party/libsrtp/BUILD.gn
++++ b/third_party/libsrtp/BUILD.gn
+@@ -34,6 +34,9 @@
+     "HAVE_UINT64_T",
+     "HAVE_UINT8_T",
+   ]
++  if (current_cpu == "ppc") {
++    defines += [ "WORDS_BIGENDIAN=1" ]
++  }
+ 
+   if (is_posix || is_fuchsia) {
+     defines += [
+--- a/third_party/snappy/mac/config.h
++++ b/third_party/snappy/mac/config.h
+@@ -54,6 +54,8 @@
+ 
+ /* Define to 1 if your processor stores words with the most significant byte
+    first (like Motorola and SPARC, unlike Intel and VAX). */
+-/* #undef SNAPPY_IS_BIG_ENDIAN */
++#if defined(__BIG_ENDIAN__)
++#define SNAPPY_IS_BIG_ENDIAN 1
++#endif
+ 
+ #endif  // THIRD_PARTY_SNAPPY_OPENSOURCE_CMAKE_CONFIG_H_
 --- a/url/url_canon_host.cc
 +++ b/url/url_canon_host.cc
 @@ -136,8 +136,10 @@
