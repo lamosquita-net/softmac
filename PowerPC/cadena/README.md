@@ -108,6 +108,7 @@ contrasta con el `.s`):
   ([PR 236355](https://github.com/llvm/llvm-project/pull/236355)), pero no en la 23.1.8. No hemos visto código malo sin aborto, pero por la causa
   no se puede descartar. Con un clang sin el arreglo: `-mllvm -ppc-reduce-cr-logicals=false`. `montar.sh` lo comprueba al acabar clang
   (`pruebas/acarreo/mira-llc.sh`), y `pruebas/acarreo/compilar.sh` hace el lote que compara en el G5 las dos soluciones.
+  En el G5, 600 funciones con el arreglo, con la opción y con `-O0`: las mismas cuentas que en Intel ([`acarreo-g5.txt`](resultados/acarreo-g5.txt)).
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - Las herramientas de PowerPC no pueden ir en el PATH sin prefijo: tapan `ar` y `ranlib` del Mac y rompen GCC.
 
@@ -147,6 +148,15 @@ SHA-256 de los objetos de cada biblioteca, sacados con `ar x` y puestos en fila 
 | `libarc.a` | `7124d15002568079cb1a9393be50213be89637b519363e5c6cec2eb6632440bf` |
 
 El fichero `.a` y los compiladores sí cambian de una vez a otra (fechas y rutas). Lote ejecutado en el G5: MD5 `76cc338d515ef6b30d2a6eb99231decd`.
+
+**clang instalado en la 7,1** desde el 01-01-2027, con el arreglo del acarreo. Los dos dicen 23.1.8: se distinguen por la suma o con
+`pruebas/acarreo/mira-llc.sh`. El anterior está al lado, en `cadena/llvm-antes-acarreo`. Con el nuevo, los programas del lote definitivo salen iguales
+que los que pasaron en el G5, salvo el UUID.
+
+| Programa | SHA-256 del instalado | SHA-256 del anterior |
+|---|---|---|
+| `clang-23` | `705e11da94516316a2824e6dd4b7ccc0fc7dbe44f457cfc1447c00e4ba4af314` | `3318b0a4b966ef54acc5b50fa180a0ccee8b054630ddbe5b043c3ca6561c6db5` |
+| `llc` | `37b8da08f0ba7ed3be1b7f9d510b59d3dfb9897c8ca439bc06e3e144f91e615e` | `75c4466e2e1bf84f3ff63c50d5fbd97fe7e4308c63b39556dd0a9e87eb6159b3` |
 
 ## Para el bloque 2 (V8)
 - Esta cadena: `G5=~/proyectos/softmac/temp/g5-cadena-definitiva`. El `bool` ya es de 1 byte sin pedirlo. `V8_PPC_970`, solo para el G5.
