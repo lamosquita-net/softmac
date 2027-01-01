@@ -106,3 +106,32 @@ cambia("gcc/config/rs6000/rs6000-logue.cc","IN_RANGE (reg, CR2_REGNO, CR4_REGNO)
 }
 
 /* Return the first fixed-point""",1)])
+
+# 6. Sin excepciones (como Chromium), shrink_to_fit() de vector, deque y string no devolvía memoria: la rama sin «try» no hacía nada.
+#    Hace lo mismo que la otra; quedarse sin memoria sin excepciones ya termina el programa. Lo encontró G5-BASE.
+cambia("libstdc++-v3/include/bits/alloc_traits.h","no try needed",[(
+"	catch(...)\n	  { return false; }\n#else\n	return false;\n#endif\n",
+"""	catch(...)
+	  { return false; }
+#else // no try needed
+	_Tp(__make_move_if_noexcept_iterator(__c.begin()),
+	    __make_move_if_noexcept_iterator(__c.end()),
+	    __c.get_allocator()).swap(__c);
+	return true;
+#endif
+""",1)])
+cambia("libstdc++-v3/include/bits/basic_string.tcc","no try needed",[(
+"	catch (...)\n	  { /* swallow the exception */ }\n#endif\n",
+"""	catch (...)
+	  { /* swallow the exception */ }
+#else // no try needed
+      else if (__length < __capacity)
+	{
+	  pointer __tmp = _S_allocate(_M_get_allocator(), __length + 1);
+	  this->_S_copy(__tmp, _M_data(), __length + 1);
+	  _M_dispose();
+	  _M_data(__tmp);
+	  _M_capacity(__length);
+	}
+#endif
+""",1)])
