@@ -3059,6 +3059,56 @@
  #define CONFIG_CODEC_SRCS 0
  #define CONFIG_DEBUG_LIBS 0
  #define CONFIG_DEQUANT_TOKENS 0
+--- a/third_party/libvpx/source/libvpx/vp9/decoder/vp9_detokenize.c
++++ b/third_party/libvpx/source/libvpx/vp9/decoder/vp9_detokenize.c
+@@ -259,6 +259,14 @@
+   r->count = count;
+   return c;
+ }
++
++// Clears the contexts that lie outside the frame: the last bytes in memory,
++// which are the low ones of the integer on big-endian machines.
++#if CONFIG_BIG_ENDIAN
++#define CTX_SHIFT(v, n) ((v) << (n))
++#else
++#define CTX_SHIFT(v, n) ((v) >> (n))
++#endif
+ 
+ static void get_ctx_shift(MACROBLOCKD *xd, int *ctx_shift_a, int *ctx_shift_l,
+                           int x, int y, unsigned int tx_size_in_blocks) {
+@@ -299,8 +307,8 @@
+       ctx += !!*(const uint16_t *)l;
+       eob = decode_coefs(xd, get_plane_type(plane), pd->dqcoeff, tx_size,
+                          dequant, ctx, sc->scan, sc->neighbors, r);
+-      *(uint16_t *)a = ((eob > 0) * 0x0101) >> ctx_shift_a;
+-      *(uint16_t *)l = ((eob > 0) * 0x0101) >> ctx_shift_l;
++      *(uint16_t *)a = (uint16_t)CTX_SHIFT((eob > 0) * 0x0101u, ctx_shift_a);
++      *(uint16_t *)l = (uint16_t)CTX_SHIFT((eob > 0) * 0x0101u, ctx_shift_l);
+       break;
+     case TX_16X16:
+       get_ctx_shift(xd, &ctx_shift_a, &ctx_shift_l, x, y, 1 << TX_16X16);
+@@ -308,8 +316,8 @@
+       ctx += !!*(const uint32_t *)l;
+       eob = decode_coefs(xd, get_plane_type(plane), pd->dqcoeff, tx_size,
+                          dequant, ctx, sc->scan, sc->neighbors, r);
+-      *(uint32_t *)a = ((eob > 0) * 0x01010101) >> ctx_shift_a;
+-      *(uint32_t *)l = ((eob > 0) * 0x01010101) >> ctx_shift_l;
++      *(uint32_t *)a = (uint32_t)CTX_SHIFT((eob > 0) * 0x01010101u, ctx_shift_a);
++      *(uint32_t *)l = (uint32_t)CTX_SHIFT((eob > 0) * 0x01010101u, ctx_shift_l);
+       break;
+     case TX_32X32:
+       get_ctx_shift(xd, &ctx_shift_a, &ctx_shift_l, x, y, 1 << TX_32X32);
+@@ -320,8 +328,8 @@
+       ctx += !!*(const uint64_t *)l;
+       eob = decode_coefs(xd, get_plane_type(plane), pd->dqcoeff, tx_size,
+                          dequant, ctx, sc->scan, sc->neighbors, r);
+-      *(uint64_t *)a = ((eob > 0) * 0x0101010101010101ULL) >> ctx_shift_a;
+-      *(uint64_t *)l = ((eob > 0) * 0x0101010101010101ULL) >> ctx_shift_l;
++      *(uint64_t *)a = (uint64_t)CTX_SHIFT((eob > 0) * 0x0101010101010101ULL, ctx_shift_a);
++      *(uint64_t *)l = (uint64_t)CTX_SHIFT((eob > 0) * 0x0101010101010101ULL, ctx_shift_l);
+       break;
+     default:
+       assert(0 && "Invalid transform size.");
 --- a/third_party/dav1d/BUILD.gn
 +++ b/third_party/dav1d/BUILD.gn
 @@ -19,7 +19,7 @@

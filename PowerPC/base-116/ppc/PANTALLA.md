@@ -66,15 +66,15 @@ El código de la 116 no trae los ficheros de prueba de `media` ni de `web_tests`
 
 | Programa | En el G5 | Detalle |
 |---|---|---|
-| `flyweb_safe_browsing_unittests` | **185 de 185** (`g5b5-8`) | En `g5b5-6b`, 15 no llegaron a probar nada: el programa, que es nuestro, no arrancaba Mojo |
-| `ui_base_unittests` | **869 de 869** (`g5b5-9`) | En `g5b5-6b`, 8 fallaban, 4 caían y 19 no corrieron por esas caídas |
-| `gfx_unittests` | 5267 de 5295 (`g5b5-13` más `g5b5-15`) | 28 fallan, 19 de ellas por letras que 10.5 no trae. Ninguna cae |
-| `skia_unittests` | 55 de 56 (`g5b5-13` más `g5b5-15`) | Falla `NSImageRepToSkBitmap`: 10.5 no deja dibujar en una imagen creada desde otra. Deducido |
-| `blink_common_unittests` | 2236 de 2277 (`g5b5-6b`, `g5b5-10`) | 41 fallan: `PageState`, `Identifiable*` y `ClientHints*`, explicadas abajo |
-| `blink_platform_unittests` | 6802 de 6851 (`g5b5-6b` más `g5b5-10`) | 46 fallan, 3 caen |
-| `media_unittests` | 6508 de 6554 (`g5b5-6b` más `g5b5-10`) | 46 fallan |
+| `flyweb_safe_browsing_unittests` | **185 de 185** (`g5b5-17`) | En `g5b5-6b`, 15 no llegaron a probar nada: el programa, que es nuestro, no arrancaba Mojo |
+| `ui_base_unittests` | **869 de 869** (`g5b5-17`) | En `g5b5-6b`, 8 fallaban, 4 caían y 19 no corrieron por esas caídas |
+| `gfx_unittests` | 5267 de 5295 (`g5b5-17`) | 28 fallan, 19 de ellas por letras que 10.5 no trae. Ninguna cae |
+| `skia_unittests` | 55 de 56 (`g5b5-17`) | Falla `NSImageRepToSkBitmap`: 10.5 no deja dibujar en una imagen creada desde otra. Deducido |
+| `blink_common_unittests` | 2236 de 2277 (`g5b5-17`) | 41 fallan: `PageState`, `Identifiable*` y `ClientHints*`, explicadas abajo |
+| `blink_platform_unittests` | 6802 de 6851 (`g5b5-17`) | 46 fallan, 3 caen. En grupo caen 4 y arrastran a otras: la cuenta es con las que no corrieron, repetidas aparte |
+| `media_unittests` | 6509 de 6554 (`g5b5-17` más `g5b5-18`) | 45 fallan |
 
-Donde dice «más», el segundo lote repite solo lo que fallaba, y la cuenta supone que lo demás sigue pasando. `g5b5-17-completo` lo pasa todo con el código final; **falta su resultado**.
+`g5b5-17-completo` pasa los siete programas enteros con `--enable-features=FlyWebSoftwareVp9Av1`: 21.921 de 22.087 bien. `g5b5-18-vp9` repite solo las 181 pruebas de VP9 y VPx, con el arreglo de abajo: pasan 177, dos más que en el 17, y no empeora ninguna. La cuenta de `media` supone que lo demás sigue igual.
 
 Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada prueba en su proceso, para que una caída no se lleve a las demás.
 
@@ -114,6 +114,8 @@ Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada p
 |---|---|
 | Un perfil ICC con la curva en tabla daba colores absurdos | `eval_curve` de `skcms.cc` invertía siempre los bytes |
 | AppKit leía al revés los colores de las imágenes que le pasamos (parece que 10.5 no mira el orden de bytes al leer un color) | `skia_utils_mac.mm` se las da en R, G, B, A |
+
+**Vídeo VP9, confirmado en `g5b5-18-vp9`.** `HD_VP9_WebM` (1280×720) y `bear-vp9-i422.webm` daban `PIPELINE_ERROR_DECODE`. Cuando un bloque se sale de la imagen, libvpx pone a cero los contextos de fuera desplazando un entero de varios bytes. En *big-endian* borraba los de dentro: `vp9_detokenize.c`. En el lote 6b `HD_VP9_WebM` pasaba sin descodificar el vídeo, porque VP9 estaba oculto.
 
 **Lo que no es del navegador:**
 
