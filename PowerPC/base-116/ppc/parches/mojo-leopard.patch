@@ -1,3 +1,94 @@
+--- a/third_party/ipcz/src/api.cc
++++ b/third_party/ipcz/src/api.cc
+@@ -60,10 +60,17 @@
+   // in case, as CreateNode() is a common API which will in practice always be
+   // called before ipcz would do any work that might rely on such atomics.
+   std::atomic<uint32_t> atomic32;
++  if (!atomic32.is_lock_free()) {
++    return IPCZ_RESULT_UNIMPLEMENTED;
++  }
++#if !defined(__ppc__)
++  // 32-bit PowerPC has no 64-bit atomics. There, everything ipcz keeps in
++  // shared memory uses 32-bit ones: see node_name.cc and node_link_memory.cc.
+   std::atomic<uint64_t> atomic64;
+-  if (!atomic32.is_lock_free() || !atomic64.is_lock_free()) {
++  if (!atomic64.is_lock_free()) {
+     return IPCZ_RESULT_UNIMPLEMENTED;
+   }
++#endif
+ 
+   auto node_ptr = ipcz::MakeRefCounted<ipcz::Node>(
+       (flags & IPCZ_CREATE_NODE_AS_BROKER) != 0 ? ipcz::Node::Type::kBroker
+--- a/third_party/ipcz/src/ipcz/node_link_memory.cc
++++ b/third_party/ipcz/src/ipcz/node_link_memory.cc
+@@ -71,17 +71,25 @@
+     std::array<RouterLinkState, NodeLinkMemory::kMaxInitialPortals>;
+ static_assert(sizeof(InitialRouterLinkStateArray) == 768,
+               "Invalid InitialRouterLinkStateArray size");
++
++#if defined(__ppc__)
++// 32-bit PowerPC has no 64-bit atomics, and the lock used instead is private to
++// each process. 32 bits are enough for the ids of one NodeLink.
++using SharedIdGenerator = std::atomic<uint32_t>;
++#else
++using SharedIdGenerator = std::atomic<uint64_t>;
++#endif
+ 
+ struct IPCZ_ALIGN(8) PrimaryBufferHeader {
+   // Atomic generator for new unique BufferIds to use across the associated
+   // NodeLink. This allows each side of a NodeLink to generate new BufferIds
+   // spontaneously without synchronization or risk of collisions.
+-  std::atomic<uint64_t> next_buffer_id;
++  alignas(8) SharedIdGenerator next_buffer_id;
+ 
+   // Atomic generator for new unique SublinkIds to use across the associated
+   // NodeLink. This allows each side of a NodeLink to generate new SublinkIds
+   // spontaneously without synchronization or risk of collisions.
+-  std::atomic<uint64_t> next_sublink_id;
++  alignas(8) SharedIdGenerator next_sublink_id;
+ };
+ 
+ static_assert(sizeof(PrimaryBufferHeader) < kPrimaryBufferReservedHeaderSize);
+--- a/third_party/ipcz/src/ipcz/node_name.cc
++++ b/third_party/ipcz/src/ipcz/node_name.cc
+@@ -20,7 +20,30 @@
+                       absl::Hex(low_, absl::kZeroPad16));
+ }
+ 
++#if defined(__ppc__)
++// 64-bit atomics would take a lock that other processes can't see. As with the
++// two halves below, callers don't rely on the whole name being atomic.
+ void NodeName::StoreRelease(const NodeName& name) {
++  auto* to = reinterpret_cast<std::atomic<uint32_t>*>(this);
++  const auto* from = reinterpret_cast<const uint32_t*>(&name);
++  to[0].store(from[0], std::memory_order_relaxed);
++  to[1].store(from[1], std::memory_order_relaxed);
++  to[2].store(from[2], std::memory_order_relaxed);
++  to[3].store(from[3], std::memory_order_release);
++}
++
++NodeName NodeName::LoadAcquire() {
++  NodeName name;
++  auto* from = reinterpret_cast<std::atomic<uint32_t>*>(this);
++  auto* to = reinterpret_cast<uint32_t*>(&name);
++  to[0] = from[0].load(std::memory_order_acquire);
++  to[1] = from[1].load(std::memory_order_acquire);
++  to[2] = from[2].load(std::memory_order_relaxed);
++  to[3] = from[3].load(std::memory_order_relaxed);
++  return name;
++}
++#else
++void NodeName::StoreRelease(const NodeName& name) {
+   reinterpret_cast<std::atomic<uint64_t>*>(&high_)->store(
+       name.high_, std::memory_order_relaxed);
+   reinterpret_cast<std::atomic<uint64_t>*>(&low_)->store(
+@@ -35,5 +58,6 @@
+       std::memory_order_relaxed);
+   return name;
+ }
++#endif  // defined(__ppc__)
+ 
+ }  // namespace ipcz
 --- a/third_party/ipcz/src/reference_drivers/single_process_reference_driver_base.cc
 +++ b/third_party/ipcz/src/reference_drivers/single_process_reference_driver_base.cc
 @@ -4,6 +4,7 @@

@@ -50,7 +50,8 @@ Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/`
 | BoringSSL `ssl` (`g5b3h-2`) | 339 de 339 | 0 | |
 | BoringSSL `crypto` (`g5b3h-2`) | 1.316 de 1.316 | 0. En la primera vuelta, 4, abajo | 36 solo de Intel |
 | `base_unittests` (`g5b3g-3`, primera vuelta) | El resto | 62, y 75 caídas. Abajo; por repetir | 443, detrás de una caída |
-| `mojo_unittests`, `net_unittests` | | | Todo |
+| `mojo_unittests` (`g5b3g-4`, primera vuelta) | 0 | 135 caídas, todas por lo mismo: ipcz exige atómicos de 64 bits sin cerrojo | 1.186 |
+| `net_unittests` | | | Todo |
 
 **Los cuatro fallos de `crypto`:**
 
@@ -66,7 +67,7 @@ Después se repasó por texto el resto de `crypto` y `ssl` (`memcpy`, punteros c
 | Fallo | Causa | Arreglo |
 |---|---|---|
 | Unas 50 caídas de `PartitionAlloc` | En big-endian el final de la lista de libres se guarda como `~0`, y el código solo reconocía 0 | `partition_freelist_entry.h` acepta los dos |
-| 17 caídas en hilos de tipo UI (`Timer`, `WaitableEventWatcher`, `MemoryPressureListener`) | **Sin localizar.** `current_default_handle` se guarda y luego se lee nulo | Pendiente de una medida con gdb |
+| 17 caídas en hilos de tipo UI (`Timer`, `WaitableEventWatcher`, `MemoryPressureListener`) | Application Enhancer (APE), instalado en ese G5, se mete en los programas con ventanas y pisa `cr2` sin guardarlo. Al volver, un `if` nuestro sale torcido (codeG5, con gdb) | Compilar sin usar `cr2`–`cr4`: en GCC, el envoltorio; en clang, pedido a G5-CADENA |
 | `MachPortRendezvousServer`, `FieldTrialList` | 10.5 solo deja recoger los nombres de arranque que declaró `launchd` | `servers/bootstrap.h` registra los demás; vale también para Mojo y Crashpad |
 | `ThreadTest.StartWithOptions_StackSize` | Sin un *pool*, Foundation escribe un aviso por objeto y desborda la pila mínima | *Pool* al preparar el hilo |
 | `Pickle`, `TraceEventArgument`, `TraceArguments` | Un `bool` escrito como entero, o un puntero escrito como número de 64 bits, se leía por el extremo equivocado | `pickle.cc`, `trace_arguments.h` |
@@ -79,7 +80,11 @@ Después se repasó por texto el resto de `crypto` y `ssl` (`memcpy`, punteros c
 | `EnterpriseUtilMac` | 10.5 no tiene perfiles de gestión | Responde que no hay |
 | `ScopedSendingEvent`, `IsOSEllipsis`, `SharedMemoryMapping`, `DoubleToString`, `BucketRanges` | La prueba suponía otra versión del sistema o little-endian | Corregida la prueba |
 | `BackupUtil` | **Sin localizar** | Ahora escribe el código de error |
-| `SetProcessBackgrounded` | Los lotes corren con `nice`, y el núcleo no cambia el papel de un proceso rebajado. Por confirmar sin `nice` | |
+| `SetProcessBackgrounded` | Los lotes corren con `nice`, y el núcleo no cambia el papel de un proceso rebajado. Sin `nice` pasa | No es un fallo |
+
+**Mojo.** Un PowerPC de 32 bits no tiene atómicos de 64, y el cerrojo que los imita no vale entre dos procesos. Solo dos datos de ipcz en memoria compartida los usaban
+(los generadores de identificadores y el nombre del nodo): ahora van con atómicos de 32 bits, que también valen en un G4. Por repetir en el G5. **En los bloques 4 y 5 hay que buscar
+otros en la memoria que comparte la GPU.**
 
 Fallos que se quedan, por no tener 10.5 el dato o ser de la compilación: `UnixDomainSocket.RecvPid*` (no da el proceso del otro extremo),
 `GetSystemMemoryInfo` (no cuenta la memoria respaldada por fichero), `StackContainer.CustomAllocator` (libstdc++ sin excepciones no encoge vectores),

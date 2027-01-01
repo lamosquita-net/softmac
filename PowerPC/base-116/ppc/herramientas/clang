@@ -21,6 +21,9 @@ cxx = os.path.basename(sys.argv[0]).endswith("++")
 # -MMD calla las cabeceras de sistema, y la capa de Leopard entra como tal: sin -MD, ninja no recompila al cambiarla.
 args = ["-MD" if x == "-MMD" else x for x in sys.argv[1:]]
 
+# Application Enhancer (APE), frecuente en Leopard, se mete en los programas con ventanas y pisa cr2 sin guardarlo: los nuestros no usan
+# los campos de condición que una llamada debería conservar. En clang lo hace la propia cadena.
+SIN_CR = ["-ffixed-cr2", "-ffixed-cr3", "-ffixed-cr4"]
 CON_VALOR = {"-Xclang", "-mllvm", "-arch", "-isysroot", "-target", "-B"}   # se quitan con su valor
 def limpia(args, quita, con_valor=CON_VALOR):
     r, i = [], 0
@@ -66,7 +69,7 @@ elif "-DFLYWEB_PPC_GCC" in args:
                       "-fansi-escape-codes", "-fno-aligned-new", "-fno-sized-deallocation", "-fexperimental"))
     a = [{"-O3": "-O2", "-std=c++20": "-std=gnu++20"}.get(x, x) for x in a]   # como el d8 probado
     prog = BIN + ("g++" if cxx else "gcc")
-    a = [prog, "-mmacosx-version-min=10.5", "-ffp-contract=off", "-fno-strict-aliasing", "-isystem", LEOPARD + "/include", "-I" + COMPAT, "-w"] + \
+    a = [prog, "-mmacosx-version-min=10.5", "-ffp-contract=off", "-fno-strict-aliasing", *SIN_CR, "-isystem", LEOPARD + "/include", "-I" + COMPAT, "-w"] + \
         (["-fpermissive", "-D_GLIBCXX_USE_C99_MATH=1"] if cxx else []) + a
 else:
     a = limpia(args, ("-mmacos-version-min", "-mmacosx-version-min"), {"-arch", "-isysroot", "-target"})

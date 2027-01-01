@@ -45,6 +45,20 @@
  
      return state;
    }();
+--- a/base/immediate_crash.h
++++ b/base/immediate_crash.h
+@@ -82,6 +82,11 @@
+ #define TRAP_SEQUENCE1_() asm volatile("brk #0")
+ #define TRAP_SEQUENCE2_() asm volatile("hlt #0")
+ 
++#elif defined(ARCH_CPU_PPC_FAMILY)
++
++#define TRAP_SEQUENCE1_() asm volatile("trap")
++#define TRAP_SEQUENCE2_() asm volatile("")
++
+ #else
+ 
+ // Crash report accuracy will not be guaranteed on other architectures, but at
 --- a/base/immediate_crash_unittest.cc
 +++ b/base/immediate_crash_unittest.cc
 @@ -45,6 +45,13 @@
