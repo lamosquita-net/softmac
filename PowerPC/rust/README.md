@@ -42,6 +42,21 @@ Los puentes de Chromium no hay que cambiarlos.
 
 `parches/cxx-0001-bool-de-4-bytes.patch` ya no se usa. Se queda hasta que `d8` pase con el `bool` de 1 byte (paso 3 del plan); después sobra.
 
+## cr2, cr3 y cr4
+Application Enhancer pisa cr2 en los programas con ventanas (está contado en el [README de la cadena](../cadena/README.md)), así que el código de Rust
+tampoco los usa: ni el nuestro ni la biblioteca estándar. `montar.sh` pone en el LLVM 22 de Rust los dos parches que ya lleva clang, los mismos ficheros: el de
+cr2-cr4 y el del acarreo, cuyo fallo también estaba en la versión 22. Al acabar mira todas las bibliotecas de Rust para el G5 con `mira-cr.sh`.
+
+- `pruebas/cr/compilar.sh` hace el lote del G5: cambia cr2 por debajo, como APE, y mira que Rust devuelva intactos los tres. Con
+  `ANTES=carpeta de un Rust sin los parches` añade el control, que tiene que fallar.
+- En el G5 pasa, y el control se rompe ordenando una lista ([`cr-rust-g5.txt`](resultados/cr-rust-g5.txt)). R1 entera también pasa: 100 de 100 con GCC y con clang.
+- Las 19 bibliotecas con código no los usan; antes, 13 sí. El código crece un 0,6 % (355.322 instrucciones → 357.488). En un programa quedan solo las cuatro
+  funciones de `libgcc_eh`, que no usan cr2.
+- Recompilar LLVM y Rust: 15 minutos con 24 hilos y unos 3,6 GB nuevos.
+- Lo compilado con el Rust anterior hay que volver a compilarlo para enlazarlo en FlyWeb.
+- **Para la base 156 (R4): pasar Rust al LLVM 23 de clang**, y mantener uno solo. Rust 1.100.1 trae de origen el 23.1.5. Cambia todo el generador de código, así
+  que hay que repetir R1.
+
 ## Otras cosas que conviene saber
 - **Uniones con un solo decimal** (`union { double d; }`) por valor: GCC las pasa en registros enteros y clang en uno de decimales. **No coinciden
   entre ellos**, así que no deben cruzar entre ficheros de GCC y de clang. Rust sigue a GCC.

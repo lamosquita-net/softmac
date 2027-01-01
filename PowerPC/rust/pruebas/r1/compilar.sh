@@ -19,20 +19,22 @@ CARGO_TARGET_DIR=$W/intel RUSTFLAGS="$RUTAS" cargo build --release --target x86_
 clang++ -std=c++20 -O2 -I"$W/gen" -I. main.cc "$W/gen/lib.rs.cc" "$W/intel/x86_64-apple-darwin/release/libr1.a" -o "$W/r1-intel"
 "$W/r1-intel" > "$S/esperado.txt" 2>/dev/null
 printf '_main\n' > "$W/exporta.txt"
-gcc_()  { "$C/bin/$TT-g++" -mmacosx-version-min=10.5 -O2 -std=c++20 -ffile-prefix-map="$W"=r1 -ffile-prefix-map="$HOME"=. "$@"; }
+FIJOS="-ffixed-cr2 -ffixed-cr3 -ffixed-cr4"   # Application Enhancer pisa cr2: GCC no debe usarlos (README de la cadena)
+gcc_()  { "$C/bin/$TT-g++" $FIJOS -mmacosx-version-min=10.5 -O2 -std=c++20 -ffile-prefix-map="$W"=r1 -ffile-prefix-map="$HOME"=. "$@"; }
 clang_(){ "$CAD/ppc-clang++" -O2 -std=c++20 -ffile-prefix-map="$W"=r1 -ffile-prefix-map="$HOME"=. "$@"; }
 for k in gcc clang; do
   echo "== ppc, C++ de $k"; mkdir -p "$W/$k"
-  if [ $k = gcc ]; then X=$C/bin/$TT-g++; else X=$CAD/ppc-clang++; fi
+  if [ $k = gcc ]; then X=$C/bin/$TT-g++; FX=$FIJOS; else X=$CAD/ppc-clang++; FX=; fi
   # cxx compila su cxx.cc con el mismo compilador de C++ que el programa.
   CARGO_TARGET_DIR=$W/ppc-$k RUSTFLAGS="$RUTAS" CXX_powerpc_apple_darwin=$X AR_powerpc_apple_darwin=$C/bin/$TT-ar RANLIB_powerpc_apple_darwin=$C/bin/$TT-ranlib \
-    CRATE_CC_NO_DEFAULTS=1 CXXFLAGS_powerpc_apple_darwin="-O2 -mmacosx-version-min=10.5 -ffile-prefix-map=$HOME=." \
+    CRATE_CC_NO_DEFAULTS=1 CXXFLAGS_powerpc_apple_darwin="$FX -O2 -mmacosx-version-min=10.5 -ffile-prefix-map=$HOME=." \
     cargo build --release --target powerpc-apple-darwin -j "$J"
   "${k}_" -maltivec -I"$W/gen" -I. -c main.cc -o "$W/$k/main.o"; "${k}_" -I"$W/gen" -I. -c "$W/gen/lib.rs.cc" -o "$W/$k/puente.o"
   "${k}_" -x c++ -c "$P/../../capa/leopard.cc" -o "$W/$k/leopard.o"
   gcc_ -o "$S/r1-$k" "$W/$k/main.o" "$W/$k/puente.o" "$W/ppc-$k/powerpc-apple-darwin/release/libr1.a" "$W/$k/leopard.o" "$C/$TT/lib/libatomic.a" \
     -nodefaultrpaths -static-libstdc++ -static-libgcc "-Wl,-exported_symbols_list,$W/exporta.txt" -Wl,-dead_strip
   "$C/bin/$TT-strip" -S "$S/r1-$k"; "$C/bin/$TT-otool" -L "$S/r1-$k"
+  "$CAD/pruebas/mira-cr.sh" -v "$S/r1-$k" || true   # solo deben salir las cuatro funciones de libgcc_eh
 done
 cat > "$S/lote.sh" <<'L'
 #!/bin/bash

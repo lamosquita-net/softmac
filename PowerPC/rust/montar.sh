@@ -21,6 +21,8 @@ paso_abrir() {
     [ -d llvm.x ] || { mkdir llvm.x; tar -xJf ../descargas/llvm-project-$LLVM.src.tar.xz --strip-components 1 -C llvm.x llvm-project-$LLVM.src/{llvm,cmake,third-party,libunwind}; }
     for p in "$G5"/fuentes/llvm-darwin-ppc-a3eee2cc/patches/llvm-22/*.patch; do   # solo la parte de llvm/: clang, flang y mlir no se usan
       ( cd llvm.x; GIT_CEILING_DIRECTORIES=$PWD/.. git apply --whitespace=nowarn --include='llvm/*' "$p" ) && echo "  $(basename "$p")"; done
+    # Los mismos arreglos que lleva clang: el del acarreo y no usar cr2-cr4 (ver «Application Enhancer» en el README de la cadena).
+    for p in llvm-23-acarreo-al-partir-bloques llvm-23-darwin-sin-cr2-cr4; do parchea "$PWD/llvm.x" "$AQUI/../cadena/parches/$p.patch"; done
     mv llvm.x llvm-$LLVM
   fi
   if [ ! -d rust-$RUST ]; then
@@ -78,6 +80,9 @@ T
   $LENTO python3 x.py build --stage 1 -j "$JOBS" library
   # rustc lo llama al enlazar las herramientas de la 7,1; es el llvm-objcopy de siempre.
   local h=$R/obra/rust/x86_64-apple-darwin/stage1/lib/rustlib/x86_64-apple-darwin/bin; mkdir -p "$h"; ln -sfn "$R/llvm/bin/llvm-objcopy" "$h/rust-objcopy"
+  local f; for f in "$R"/obra/rust/x86_64-apple-darwin/stage1/lib/rustlib/powerpc-apple-darwin/lib/*.rlib; do
+    LC_ALL=C grep -q . <<<"$("$G5/cadena/bin/powerpc-apple-darwin9-nm" "$f" 2>/dev/null | grep ' [Tt] ')" || continue   # sin código: solo datos de Rust
+    "$AQUI/../cadena/pruebas/mira-cr.sh" "$f"; done
 }
 if [ $# -eq 0 ]; then set -- bajar abrir llvm rust; fi
 for paso; do echo "== $paso $(date '+%H:%M:%S')"; set +e; ( set -e; "paso_$paso" ); r=$?; set -e

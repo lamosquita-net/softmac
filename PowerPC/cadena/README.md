@@ -113,6 +113,7 @@ contrasta con el `.s`):
   lugar de las demás. Lo encontró G5-BASE. clang junta los textos UTF-16 de un fichero en un solo símbolo (`_MergedGlobals`), y ld comparaba el principio del
   símbolo sin sumar dónde empieza cada texto. `parches/ld64-retoques.py`. Basta con volver a enlazar; no cambia ninguna opción. Lo vigila
   `pruebas/acentos/compilar.sh`. En el G5 pasa, y con el ld de antes salen mal 14 de 19 ([`acentos-g5.txt`](resultados/acentos-g5.txt)).
+  Con él pasa también en el G5 `URLConversionTest`, la prueba de Chromium donde se vio (lote `g5b3k-5-net` de G5-BASE).
 - **GCC no sirve para `CFSTR` con acentos**: los guarda como si fueran ASCII y solo avisa («non-ASCII character in CFString literal»). Con clang.
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - **Sin excepciones, `shrink_to_fit()` de `vector`, `deque` y `string` no devolvía memoria** (`-fno-exceptions`, como Chromium). Lo encontró G5-BASE.
@@ -143,8 +144,7 @@ codeG5 y G5-BASE: un «if» con la condición guardada en cr2 salía torcido des
   línea, y eso se los rompía a quien llamaba; lo corrige `gcc-retoques.py`. No sirven con un GCC sin ese retoque.
 - **`libstdc++`, `libatomic` y `libarc`** van hechas así. `libgcc` y `libgcc_eh`, no: son las que guardan y devuelven los registros de otros al
   saltar una excepción. Quedan con esos registros cuatro funciones de `libgcc_eh` y `__powitf2` de `libgcc`.
-- **Pendiente, antes de la FlyWeb completa: Rust.** `rustc` lleva su propio LLVM y sigue usándolos (81 funciones en la prueba R1).
-
+- **Rust**, igual: su LLVM lleva los mismos parches ([`PowerPC/rust`](../rust/README.md)).
 - **Lo compilado con la cadena anterior sigue usándolos** (el `d8` de G5-V8, por ejemplo). En un programa sin ventanas no estorba, pero esos objetos no
   se pueden enlazar tal cual en FlyWeb: hay que volver a compilarlos.
 
