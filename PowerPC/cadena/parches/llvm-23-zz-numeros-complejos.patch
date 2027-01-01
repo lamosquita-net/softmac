@@ -1,0 +1,65 @@
+Números complejos en Darwin de 32 bits como GCC y el sistema: en r3-r10, palabra a palabra, y lo que no cabe, en la pila. Antes iban en
+f1-f4 y toda llamada entre clang y GCC (cabs, cexp, __muldc3...) leía basura sin avisar. Prueba: pruebas/complejos.
+--- a/clang/lib/CodeGen/Targets/PPC.cpp
++++ b/clang/lib/CodeGen/Targets/PPC.cpp
+@@ -303,13 +303,29 @@
+ /// double has that scalar's machine mode, so it is passed exactly like the
+ /// scalar (in FPRs, with GPR shadows).  A record holding only a long double
+ /// is still passed in GPRs, like any other aggregate.
++/// Another difference: GCC passes and returns every complex number in GPRs,
++/// as the 4-byte words it has in memory, never in FPRs.  When the GPRs run
++/// out, the remaining words go on the stack.  The two halves of a complex
++/// short or char share a single word.
+ class DarwinPPC32ABIInfo : public AIXABIInfo {
+ public:
+   DarwinPPC32ABIInfo(CodeGen::CodeGenTypes &CGT)
+       : AIXABIInfo(CGT, /*Is64Bit=*/false) {}
++
++  ABIArgInfo classifyDarwinComplexType(QualType Ty) const {
++    llvm::LLVMContext &Ctx = getVMContext();
++    uint64_t Bits = getContext().getTypeSize(Ty);
++    if (Bits <= 32)
++      return ABIArgInfo::getDirect(llvm::IntegerType::get(Ctx, Bits));
++    // A struct is flattened, so each word is assigned on its own.
++    SmallVector<llvm::Type *, 8> Words(Bits / 32, llvm::Type::getInt32Ty(Ctx));
++    return ABIArgInfo::getDirect(llvm::StructType::get(Ctx, Words));
++  }
+ 
+   ABIArgInfo classifyDarwinArgumentType(QualType Ty) const {
+     Ty = useFirstFieldIfTransparentUnion(Ty);
++    if (Ty->isAnyComplexType())
++      return classifyDarwinComplexType(Ty);
+     if (isAggregateTypeForABI(Ty) &&
+         !getRecordArgABI(Ty, getCXXABI())) {
+       if (const Type *Elt = isSingleElementStruct(Ty, getContext())) {
+@@ -325,11 +341,28 @@
+   }
+ 
+   void computeInfo(CGFunctionInfo &FI) const override {
+-    if (!getCXXABI().classifyReturnType(FI))
+-      FI.getReturnInfo() = classifyReturnType(FI.getReturnType());
++    if (!getCXXABI().classifyReturnType(FI)) {
++      QualType RetTy = FI.getReturnType();
++      FI.getReturnInfo() = RetTy->isAnyComplexType()
++                               ? classifyDarwinComplexType(RetTy)
++                               : classifyReturnType(RetTy);
++    }
+ 
+     for (auto &I : FI.arguments())
+       I.info = classifyDarwinArgumentType(I.type);
++  }
++
++  RValue EmitVAArg(CodeGenFunction &CGF, Address VAListAddr, QualType Ty,
++                   AggValueSlot Slot) const override {
++    if (!Ty->isAnyComplexType())
++      return AIXABIInfo::EmitVAArg(CGF, VAListAddr, Ty, Slot);
++    // The halves are packed, unlike on AIX.
++    CharUnits SlotSize = CharUnits::fromQuantity(4);
++    auto TypeInfo = getContext().getTypeInfoInChars(Ty);
++    TypeInfo.Align = SlotSize;
++    return emitVoidPtrVAArg(CGF, VAListAddr, Ty, /*Indirect=*/false, TypeInfo,
++                            SlotSize, /*AllowHigherAlign=*/false, Slot,
++                            /*ForceRightAdjust=*/true);
+   }
+ };
+ 

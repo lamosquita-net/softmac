@@ -1,0 +1,303 @@
+# Lote complejos-uptr en el G5 (codeG5, 01-01-2027, con Application Enhancer). Los antes-* son el control: clang y cabecera sin los arreglos.
+# Los dos MAL de «sistema» (cabsl y csqrtl) eran de la prueba, que los declaraba sin el sufijo $LDBL128; repetidos al final.
+Fri Jan  1 21:03:30 CET 2027
+Darwin Power-Mac-G5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+/Library/Frameworks/ApplicationEnhancer.framework
+dfccab9f469276558d30abff7b34b763 cruce
+62704cf78189ac2919a06b4ea628812b sistema
+1c86cd753acf3bdd359718bd225be080 sistema-gcc
+a4943c1379f65ab6efad94854150be29 orden-clang
+8fd890b898d14732611260ded27c9233 orden-gcc
+5185bde7b0a7cd4a7c7722bece769b49 antes-cruce
+05f8740e5b2d86bdb76c8ff9312ba7f0 antes-orden-clang
+75188d180f65524002dde93e1da816f0 antes-orden-gcc
+89cc9f5c117ff530d5cafbd3be76178b antes-sistema
+== cruce
+gcc   llama a gcc    char     bien
+gcc   llama a gcc    short    bien
+gcc   llama a gcc    int      bien
+gcc   llama a gcc    llong    bien
+gcc   llama a gcc    float    bien
+gcc   llama a gcc    double   bien
+gcc   llama a gcc    ldouble  bien
+clang llama a clang  char     bien
+clang llama a clang  short    bien
+clang llama a clang  int      bien
+clang llama a clang  llong    bien
+clang llama a clang  float    bien
+clang llama a clang  double   bien
+clang llama a clang  ldouble  bien
+gcc   llama a clang  char     bien
+gcc   llama a clang  short    bien
+gcc   llama a clang  int      bien
+gcc   llama a clang  llong    bien
+gcc   llama a clang  float    bien
+gcc   llama a clang  double   bien
+gcc   llama a clang  ldouble  bien
+clang llama a gcc    char     bien
+clang llama a gcc    short    bien
+clang llama a gcc    int      bien
+clang llama a gcc    llong    bien
+clang llama a gcc    float    bien
+clang llama a gcc    double   bien
+clang llama a gcc    ldouble  bien
+BIEN: 784 casos, 0 mal
+salida=0
+== sistema
+  cabs                       5.000000     0.000000  bien
+  carg                       0.785398     0.000000  bien
+  csqrt                      2.000000     1.000000  bien
+  cexp                      -1.131204     2.471727  bien
+  clog                       1.609438     0.927295  bien
+  cpow                      -3.000000     4.000000  bien
+  conj                       3.000000    -4.000000  bien
+  cimag                      4.000000     0.000000  bien
+  cabsf                      5.000000     0.000000  bien
+  cexpf                     -1.131204     2.471727  bien
+  cabsl                      3.000000     0.000000  MAL
+  csqrtl                     1.732051    -1.996621  MAL
+  a*b                       -5.000000    10.000000  bien
+  a/b (__divdc3)             1.000000     2.000000  bien
+  a*b float                 -5.000000    10.000000  bien
+  a/b float (__divsc3)       1.000000     2.000000  bien
+  a/b long (__divtc3)        1.000000     2.000000  bien
+  inf*b (__muldc3)                                  bien
+  std::abs                   5.000000     0.000000  bien
+  std::arg                   0.785398     0.000000  bien
+  std::sqrt                  2.000000     1.000000  bien
+  std::exp                  -1.131204     2.471727  bien
+  std::log                   1.609438     0.927295  bien
+  std::pow                  -3.000000     4.000000  bien
+  std a/b                    1.000000     2.000000  bien
+  std::abs float             5.000000     0.000000  bien
+MAL: 26 casos, 2 mal
+salida=1
+== sistema-gcc
+  cabs                       5.000000     0.000000  bien
+  carg                       0.785398     0.000000  bien
+  csqrt                      2.000000     1.000000  bien
+  cexp                      -1.131204     2.471727  bien
+  clog                       1.609438     0.927295  bien
+  cpow                      -3.000000     4.000000  bien
+  conj                       3.000000    -4.000000  bien
+  cimag                      4.000000     0.000000  bien
+  cabsf                      5.000000     0.000000  bien
+  cexpf                     -1.131204     2.471727  bien
+  cabsl                      3.000000     0.000000  MAL
+  csqrtl                     1.732051    -1.998009  MAL
+  a*b                       -5.000000    10.000000  bien
+  a/b (__divdc3)             1.000000     2.000000  bien
+  a*b float                 -5.000000    10.000000  bien
+  a/b float (__divsc3)       1.000000     2.000000  bien
+  a/b long (__divtc3)        1.000000     2.000000  bien
+  inf*b (__muldc3)                                  bien
+  std::abs                   5.000000     0.000000  bien
+  std::arg                   0.785398     0.000000  bien
+  std::sqrt                  2.000000     1.000000  bien
+  std::exp                  -1.131204     2.471727  bien
+  std::log                   1.609438     0.927295  bien
+  std::pow                  -3.000000     4.000000  bien
+  std a/b                    1.000000     2.000000  bien
+  std::abs float             5.000000     0.000000  bien
+MAL: 26 casos, 2 mal
+salida=1
+== orden-gcc
+~unique_ptr                  1:ya no está
+~unique_ptr (tabla)          1:ya no está
+unique_ptr::reset            1:ya no está
+unique_ptr = nullptr         1:ya no está
+unique_ptr = otro            1:ya no está
+~shared_ptr                  1:sigue ahí
+shared_ptr::reset            1:ya no está
+shared_ptr = otro            1:ya no está
+~optional                    1:ya no está
+optional::reset              1:ya no está
+variant = otro               1:sigue ahí
+~function                    1:sigue ahí
+function = nullptr           1:sigue ahí
+vector::clear                1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~vector                      1:quedan 3 | 2:quedan 3 | 3:quedan 3
+vector::erase                
+list::clear                  1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~list                        1:quedan 3 | 2:quedan 3 | 3:quedan 3
+list::erase                  1:quedan 2
+deque::clear                 1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~deque                       1:quedan 3 | 2:quedan 3 | 3:quedan 3
+deque::erase                 1:quedan 3
+map::clear                   3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~map                         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+map::erase                   1:quedan 3
+unordered_map::clear         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~unordered_map               3:quedan 3 | 2:quedan 3 | 1:quedan 3
+unordered_map::erase         3:quedan 3
+vector::pop_back             1:quedan 0
+list::pop_front              1:quedan 0
+deque::pop_front             1:quedan 1
+BIEN: unique_ptr
+salida=0
+== orden-clang
+~unique_ptr                  1:ya no está
+~unique_ptr (tabla)          1:ya no está
+unique_ptr::reset            1:ya no está
+unique_ptr = nullptr         1:ya no está
+unique_ptr = otro            1:ya no está
+~shared_ptr                  1:sigue ahí
+shared_ptr::reset            1:ya no está
+shared_ptr = otro            1:ya no está
+~optional                    1:ya no está
+optional::reset              1:ya no está
+variant = otro               1:sigue ahí
+~function                    1:sigue ahí
+function = nullptr           1:sigue ahí
+vector::clear                1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~vector                      1:quedan 3 | 2:quedan 3 | 3:quedan 3
+vector::erase                
+list::clear                  1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~list                        1:quedan 3 | 2:quedan 3 | 3:quedan 3
+list::erase                  1:quedan 2
+deque::clear                 1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~deque                       1:quedan 3 | 2:quedan 3 | 3:quedan 3
+deque::erase                 1:quedan 3
+map::clear                   3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~map                         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+map::erase                   1:quedan 3
+unordered_map::clear         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~unordered_map               3:quedan 3 | 2:quedan 3 | 1:quedan 3
+unordered_map::erase         3:quedan 3
+vector::pop_back             1:quedan 0
+list::pop_front              1:quedan 0
+deque::pop_front             1:quedan 1
+BIEN: unique_ptr
+salida=0
+== antes-cruce
+gcc   llama a gcc    char     bien
+gcc   llama a gcc    short    bien
+gcc   llama a gcc    int      bien
+gcc   llama a gcc    llong    bien
+gcc   llama a gcc    float    bien
+gcc   llama a gcc    double   bien
+gcc   llama a gcc    ldouble  bien
+clang llama a clang  char     bien
+clang llama a clang  short    bien
+clang llama a clang  int      bien
+clang llama a clang  llong    bien
+clang llama a clang  float    bien
+clang llama a clang  double   bien
+clang llama a clang  ldouble  bien
+gcc   llama a clang  char     MAL
+gcc   llama a clang  short    MAL
+gcc   llama a clang  int      bien
+gcc   llama a clang  llong    bien
+gcc   llama a clang  float    MAL
+gcc   llama a clang  double   MAL
+gcc   llama a clang  ldouble  MAL
+clang llama a gcc    char     MAL
+clang llama a gcc    short    MAL
+clang llama a gcc    int      bien
+clang llama a gcc    llong    bien
+clang llama a gcc    float    MAL
+clang llama a gcc    double   MAL
+clang llama a gcc    ldouble  MAL
+MAL: 784 casos, 280 mal
+salida=1
+== antes-sistema
+  cabs                       1.999085     0.000000  MAL
+  carg                       0.017855     0.000000  MAL
+  csqrt                      0.000000     0.000000  MAL
+  cexp                       1.000000     2.000000  MAL
+  clog                       0.017855          nan  MAL
+  cpow                       1.000000          nan  MAL
+  conj                       3.000000    -4.000000  bien
+  cimag                      4.000000     0.000000  bien
+  cabsf                      0.000000     0.000000  MAL
+  cexpf                      1.000000     2.000000  MAL
+  cabsl                      0.000000     0.000000  MAL
+  csqrtl                     0.000000     4.000000  MAL
+  a*b                       -5.000000    10.000000  bien
+  a/b (__divdc3)            -5.000000    10.000000  MAL
+  a*b float                 -5.000000    10.000000  bien
+  a/b float (__divsc3)      -5.000000    10.000000  MAL
+  a/b long (__divtc3)        1.000000     0.000000  MAL
+  inf*b (__muldc3)                                  bien
+  std::abs                   0.000000     0.000000  MAL
+  std::arg                   0.017855     0.000000  MAL
+  std::sqrt                  0.000000     0.000000  MAL
+  std::exp                   1.000000     2.000000  MAL
+  std::log                   0.017855          nan  MAL
+  std::pow                   1.000000          nan  MAL
+  std a/b                   -5.000000    10.000000  MAL
+  std::abs float             0.000000     0.000000  MAL
+MAL: 26 casos, 21 mal
+salida=1
+== antes-orden-gcc
+~unique_ptr                  1:sigue ahí
+~unique_ptr (tabla)          1:sigue ahí
+unique_ptr::reset            1:ya no está
+unique_ptr = nullptr         1:ya no está
+unique_ptr = otro            1:ya no está
+~shared_ptr                  1:sigue ahí
+shared_ptr::reset            1:ya no está
+shared_ptr = otro            1:ya no está
+~optional                    1:ya no está
+optional::reset              1:ya no está
+variant = otro               1:sigue ahí
+~function                    1:sigue ahí
+function = nullptr           1:sigue ahí
+vector::clear                1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~vector                      1:quedan 3 | 2:quedan 3 | 3:quedan 3
+vector::erase                
+list::clear                  1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~list                        1:quedan 3 | 2:quedan 3 | 3:quedan 3
+list::erase                  1:quedan 2
+deque::clear                 1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~deque                       1:quedan 3 | 2:quedan 3 | 3:quedan 3
+deque::erase                 1:quedan 3
+map::clear                   3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~map                         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+map::erase                   1:quedan 3
+unordered_map::clear         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~unordered_map               3:quedan 3 | 2:quedan 3 | 1:quedan 3
+unordered_map::erase         3:quedan 3
+vector::pop_back             1:quedan 0
+list::pop_front              1:quedan 0
+deque::pop_front             1:quedan 1
+MAL: unique_ptr
+salida=2
+== antes-orden-clang
+~unique_ptr                  1:sigue ahí
+~unique_ptr (tabla)          1:sigue ahí
+unique_ptr::reset            1:ya no está
+unique_ptr = nullptr         1:ya no está
+unique_ptr = otro            1:ya no está
+~shared_ptr                  1:sigue ahí
+shared_ptr::reset            1:ya no está
+shared_ptr = otro            1:ya no está
+~optional                    1:ya no está
+optional::reset              1:ya no está
+variant = otro               1:sigue ahí
+~function                    1:sigue ahí
+function = nullptr           1:sigue ahí
+vector::clear                1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~vector                      1:quedan 3 | 2:quedan 3 | 3:quedan 3
+vector::erase                
+list::clear                  1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~list                        1:quedan 3 | 2:quedan 3 | 3:quedan 3
+list::erase                  1:quedan 2
+deque::clear                 1:quedan 3 | 2:quedan 3 | 3:quedan 3
+~deque                       1:quedan 3 | 2:quedan 3 | 3:quedan 3
+deque::erase                 1:quedan 3
+map::clear                   3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~map                         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+map::erase                   1:quedan 3
+unordered_map::clear         3:quedan 3 | 2:quedan 3 | 1:quedan 3
+~unordered_map               3:quedan 3 | 2:quedan 3 | 1:quedan 3
+unordered_map::erase         3:quedan 3
+vector::pop_back             1:quedan 0
+list::pop_front              1:quedan 0
+deque::pop_front             1:quedan 1
+MAL: unique_ptr
+salida=2
+LOTE CON 2 FALLOS
+Fri Jan  1 21:03:30 CET 2027
+
+# Repetición de sistema y sistema-gcc con el sufijo puesto: pendiente.

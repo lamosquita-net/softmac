@@ -54,6 +54,9 @@ cr2-cr4 y el del acarreo, cuyo fallo también estaba en la versión 22. Al acaba
   funciones de `libgcc_eh`, que no usan cr2.
 - Recompilar LLVM y Rust: 15 minutos con 24 hilos y unos 3,6 GB nuevos.
 - Lo compilado con el Rust anterior hay que volver a compilarlo para enlazarlo en FlyWeb.
+- **Al enlazar con C++, `libgcc` delante de las bibliotecas de Rust** (`"$(powerpc-apple-darwin9-gcc -print-libgcc-file-name)"`). Rust trae sus `__muldc3`, `__divdc3`, `__mulsc3`
+  y `__divsc3`, que devuelven por memoria lo que GCC y clang esperan en r3-r6: llamadas desde C++ escriben en la dirección que haya en r3. Comprobado en el binario,
+  sin ejecutar: con Rust delante ganan las suyas. Hoy no afecta a nada: FlyWeb todavía no lleva Rust.
 - **Para la base 156 (R4): pasar Rust al LLVM 23 de clang**, y mantener uno solo. Rust 1.100.1 trae de origen el 23.1.5. Cambia todo el generador de código, así
   que hay que repetir R1.
 
