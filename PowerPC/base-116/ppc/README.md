@@ -155,7 +155,7 @@ Aparte, `PythonUtils.Python3RunTime` agota el plazo porque pide `vpython3`; en I
 
 ## `content_shell` en el G5
 
-Cinco lotes el 1-1-2027, pasados por codeG5 con `pruebas-shell/todo.sh`. Dos páginas locales: `basica.html` (21 comprobaciones) y `extensa.html` (40). Siempre con `--no-sandbox --disable-gpu`
+Seis lotes el 1-1-2027 (el `g5b5-6b` es de pruebas de unidades y va aparte), pasados por codeG5 con `pruebas-shell/todo.sh`. Dos páginas locales: `basica.html` (21 comprobaciones) y `extensa.html` (40). Siempre con `--no-sandbox --disable-gpu`
 y sin resolver nombres.
 
 | Lote | `basica` | `extensa` | Qué falló | Causa | Arreglo | Cómo quedó |
@@ -168,18 +168,19 @@ y sin resolver nombres.
 | `g5b5-4` | 21 de 21 | 37 de 40 | El análisis de sonido | Nuestro clang pasa los números complejos en otros registros que el sistema | `leopard/complejos.c` | Pasa en el lote 5 |
 | | | | La letra web | CoreText de 10.5 da rota una letra que solo está en memoria | Cargarla por ATS, en `coretext.c` | Pasa en el lote 5 |
 | | | | El paso `clases`: dos marcos de ventana | `NSThemeFrame` y `NSNextStepFrame` miden más de lo que declara Chromium | Relleno | 95 clases bien en el lote 5 |
-| | | | «Página: tamaños, avisos y eventos» | La prueba miraba un elemento antes de ponerlo en la página | Corregida la prueba; en Chrome, 0 mal | Sigue fallando en el lote 5, que lleva la prueba vieja |
-| `g5b5-5` | 21 de 21 | 39 de 40 | Solo la anterior | | | **Falta repetirla en el G5** |
+| | | | «Página: tamaños, avisos y eventos» | La prueba miraba un elemento antes de ponerlo en la página | Corregida la prueba; en Chrome, 0 mal | Pasa en el lote 7 |
+| `g5b5-5` | 21 de 21 | 39 de 40 | Solo la anterior: llevaba la prueba vieja | | | Pasa en el lote 7 |
+| `g5b5-7` | **21 de 21** | **40 de 40** | Nada | | Una sola copia de ARC, abajo | Sin caídas ni avisos de clase repetida |
 
-**Lo que pasa en el lote 5:**
-- `basica`: JavaScript, números, *typed arrays*, canvas, PNG, JPEG, GIF, BMP, SVG y WebP, texto, *workers*, WebAssembly, SHA-256, IndexedDB y animación (38,2 por segundo).
+**Lo que pasa en el lote 7:**
+- `basica`: JavaScript, números, *typed arrays*, canvas, PNG, JPEG, GIF, BMP, SVG y WebP, texto, *workers*, WebAssembly, SHA-256, IndexedDB y animación (37,3 por segundo).
 - `extensa`: guardar y volver a leer tras recargar; PNG de 16 bits, WebP y AVIF; vídeo VP8, VP9, AV1 y H.264 de 64×64; sonido WAV, FLAC, Opus y AAC; audio web; letra web; filtros y transformaciones de CSS;
   canvas en un *worker*; compresión, idiomas, criptografía, XML y XSLT.
 
 **Lo que no dicen estas pruebas:** nada sobre webs de fuera, red, zona protegida ni aceleración. Tampoco sobre la velocidad con vídeo de tamaño normal: los de prueba son diminutos.
 
-`crc32c_tests` pasa (16) y `leveldb_unittests` también (221 de 221). En el lote 2, `basica` en un solo proceso dio el mismo fallo de IndexedDB. Sin JIT dio además el de WebAssembly, que no existe en ese modo;
-ninguna de las dos variantes se ha repetido.
+`crc32c_tests` pasa (16) y `leveldb_unittests` también (221 de 221). En el lote 7, `basica` pasa entera en un solo proceso (21 de 21) y, sin JIT, 20 de 21:
+falla WebAssembly, que no existe en ese modo.
 
 ## Una sola copia de ARC por proceso
 
@@ -190,7 +191,7 @@ La capa (`leopard-objc.o` y `libarc.a`) se enlazaba en todas las imágenes, así
 - **No es inofensivo** (leído en el código, no visto fallar). `FlyWebBloque` compara con las tablas de su propia imagen: si gana la de otra, los bloques del marco no se sueltan nunca. Además, cada copia cambia
   `-[NSObject release]` por la suya: si una biblioteca se carga después, las débiles del marco pierden la protección entre hilos. Con aceleración pasaría, porque ANGLE se carga más tarde.
 - **Cómo queda:** la llevan solo el marco y los programas de pruebas. El envoltorio (`herramientas/clang`) no la mete en el lanzador, los auxiliares ni las bibliotecas, y les quita `-ObjC`, que la traía igualmente.
-  `lote.sh` no empaqueta si hay más de una, y `todo.sh` da por malo cualquier aviso de clase repetida. **Compilado en el lote `g5b5-7`; falta pasarlo en el G5.**
+  `lote.sh` no empaqueta si hay más de una, y `todo.sh` da por malo cualquier aviso de clase repetida. **Probado en el G5 (`g5b5-7`):** ningún aviso, en ninguna de las cuatro variantes.
 - **Excepción:** los dos complementos de prueba de PPAPI, que llevan `base` dentro. Nadie los carga y FlyWeb no los lleva.
 - **En el bloque 6**, mirar lo mismo en FlyWeb entera: cualquier biblioteca nueva que use ARC de verdad no puede traer su copia.
 
