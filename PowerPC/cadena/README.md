@@ -113,6 +113,7 @@ contrasta con el `.s`):
   lugar de las demás. Lo encontró G5-BASE. clang junta los textos UTF-16 de un fichero en un solo símbolo (`_MergedGlobals`), y ld comparaba el principio del
   símbolo sin sumar dónde empieza cada texto. `parches/ld64-retoques.py`. Basta con volver a enlazar; no cambia ninguna opción. Lo vigila
   `pruebas/acentos/compilar.sh`. En el G5 pasa, y con el ld de antes salen mal 14 de 19 ([`acentos-g5.txt`](resultados/acentos-g5.txt)).
+  Con él pasa también en el G5 `URLConversionTest`, la prueba de Chromium donde se vio (lote `g5b3k-5-net` de G5-BASE).
 - **GCC no sirve para `CFSTR` con acentos**: los guarda como si fueran ASCII y solo avisa («non-ASCII character in CFString literal»). Con clang.
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - **Sin excepciones, `shrink_to_fit()` de `vector`, `deque` y `string` no devolvía memoria** (`-fno-exceptions`, como Chromium). Lo encontró G5-BASE.
