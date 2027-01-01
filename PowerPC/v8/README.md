@@ -150,6 +150,10 @@ Con la cadena montada, `G5V8` en una carpeta vacía y `$G5V8/guiones` como enlac
 4. `v8.sh d8`: se para una vez, en `mksnapshot`, que tiene que ejecutarse en el G5. `correr-ppc.py` deja el lote preparado en `lotes/`.
 5. `empaquetar.sh loteN lotes/mksnapshot-…`, `bash todo.sh` en el G5, `recoger.sh loteN` y otra vez `v8.sh d8`.
 
+**Ni cr2, ni cr3, ni cr4.** Application Enhancer pisa cr2 en los programas con ventanas de Leopard ([`PowerPC/cadena`](../cadena/README.md)). `entorno.sh`
+lleva las tres opciones `-ffixed-cr…` y `g5-gcc.cmake` no configura sin ellas. Al acabar, `icu.sh` y `v8.sh` miran todos los objetos con
+`mira-cr-obra.sh` y **fallan si alguno los usa**.
+
 Unos 17 minutos en total, con `-j 24` y prioridad baja. **Repetido desde una carpeta vacía, el `d8` sale idéntico byte a byte**; esa vez se
 aprovecharon las salidas que `torque` y `mksnapshot` ya habían dado en el G5. `PROPIOS=no preparar.sh` deja la V8 pública sin nuestro parche.
 

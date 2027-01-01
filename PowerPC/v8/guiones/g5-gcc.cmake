@@ -18,7 +18,10 @@ set(CMAKE_OSX_SYSROOT "" CACHE STRING "" FORCE)      # GCC ya lleva dentro la ru
 set(CMAKE_OSX_ARCHITECTURES "" CACHE STRING "" FORCE)
 set(CMAKE_OSX_DEPLOYMENT_TARGET 10.5 CACHE STRING "" FORCE)
 # Ninguna ruta de esta máquina dentro de los objetos; precisión exacta como pide el Portfile.
-set(_c "-ffp-contract=off -ffile-prefix-map=$ENV{G5V8}=. -I$ENV{G5V8}/guiones/compat")
+if(NOT "$ENV{G5_FIJOS}" MATCHES "-ffixed-cr2 -ffixed-cr3 -ffixed-cr4")
+  message(FATAL_ERROR "Falta G5_FIJOS: carga guiones/entorno.sh")
+endif()
+set(_c "$ENV{G5_FIJOS} -ffp-contract=off -ffile-prefix-map=$ENV{G5V8}=. -I$ENV{G5V8}/guiones/compat")
 set(CMAKE_C_FLAGS_INIT "${_c}")
 # V8 lee el mismo dato con tipos distintos y cuenta con esta opción (Chromium y Node la ponen; el CMake del port, no). Sin ella GCC
 # rompe, según expanda o no una función, casos como String::SlowAsIntegerIndex: "4294967294" salía 4.

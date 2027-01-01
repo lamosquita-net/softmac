@@ -23,9 +23,9 @@ si un parche no entra o si no toca nada. En `registro.txt` quedan los desplazami
 
 | | SHA-256 |
 |---|---|
-| `v8` | `95e2d2df3c8fb8e204a3dfe58fa8c77afdd849a7017d65151541f5467f1612c5` |
+| `v8` | `d7d310728c85167d5cdd4984e55d10dd74b6870028b19b358faaf58088b989a2` |
 | `third_party/abseil-cpp` | `f3c2a10f589274309c78f4a99c91d1900fea1037140b062c42b4856359a7040b` |
-| `v8` con `D8=1` | `a991aa66add7e6b89eb2e67fa667b429b6ceef1a72ebf6ed99404a874483b395` |
+| `v8` con `D8=1` | `49752d2cd078e2dcdec32a8a27576d6cd38ef8c30d9f3aa489e9d3b2a3a3615d` |
 
 La rama de brave-core no está subida: G5-BASE la guarda en un *bundle* (`PowerPC/base-116/README.md`, «Repetirlo»). Esos 258 parches ya llevan dentro
 los de `base-116/parches/v8-union-136.patch`; no hay que aplicarlo aparte.
@@ -37,7 +37,7 @@ los de `base-116/parches/v8-union-136.patch`; no hay que aplicarlo aparte.
 | `ppc-0001-calling-pc-…` | **No compilaría.** FlyWeb usa `kCallingPCOffset` en código común y solo la define para Intel y ARM |
 | `ppc-0002-tabla-de-saltos-…` | **Compilaría y fallaría callado en WebAssembly.** El port se hizo sobre la V8 de Node, que trae dos correcciones de las tablas de saltos de PowerPC. La 13.6.233.10 no las tiene |
 | `json-0001-claves-con-escapes` | Corrige las claves con escapes de `JSON.parse`, igual que V8 oficial. Vale para todas las arquitecturas. Prueba para `d8`: `pruebas/json-claves.js` |
-| `ppc-0003-vigila-g4` | Solo para pruebas y apagado: con `V8_PPC_VIGILA_G4`, `d8` se para si el JIT genera una instrucción que un G4 no tiene |
+| `ppc-0003-vigila-jit` | Solo para pruebas y apagado. Con `V8_PPC_VIGILA_G4`, `d8` se para si el JIT genera una instrucción que un G4 no tiene; con `V8_PPC_VIGILA_CR`, si genera una que usa cr2, cr3 o cr4 |
 | `seguridad-0001` y `-0002` | Los tres arreglos oficiales que sí afectan al G5, adaptados. Abajo |
 | `abseil-116-0003-…` | El 0003 del port no entra en el abseil de Chromium 116, por una condición escrita de otra forma. La mitad ya estaba en ese abseil |
 
@@ -118,6 +118,43 @@ Opciones: las de `guiones/v8.sh`, `-DV8_PPC_970=ON` y `-DV8_USE_SIPHASH=OFF`, pa
 La variante para G4, medida en el G5, pierde donde ya se sabía: conversiones entre `double` y entero (unas tres veces más lentas), escribir `double` y
 `float` en arrays (de dos a tres veces) y leer `Float32Array` (casi el doble). En lo demás va igual.
 
+## La cadena sin cr2, cr3 ni cr4
+
+La tabla de arriba es de la primera compilación. Después se recompiló todo (ICU, Abseil y V8) con la [cadena que no usa cr2-cr4](../../cadena/README.md), porque
+Application Enhancer pisa cr2 en los programas con ventanas. **Los resultados en el G5 son los mismos, prueba a prueba**
+([`resultados/cr-pruebas.txt`](resultados/cr-pruebas.txt)).
+
+**No los usa nada nuestro:**
+
+- **Lo compilado:** 0 de los 1.613 objetos de cada variante; con la cadena anterior eran 294. En el `d8` enlazado solo salen en cuatro funciones de
+  `libgcc_eh` (23 usos), la excepción prevista.
+- **El código interno de V8** (`embedded.S`): ninguno en 724.488 instrucciones. Sale idéntico byte a byte al de antes.
+- **Lo que V8 genera al vuelo:** `d8` con `V8_PPC_VIGILA_CR` no se paró en `mksnapshot`, las pruebas propias, `mjsunit` ni WebAssembly oficial. **El detector
+  sí salta cuando debe:** una copia que busca cr0-cr2 (`pruebas/control-vigila.sh`) se para en la primera comparación. Ese control solo prueba las
+  comparaciones; los saltos, `mcrf`, `mtcrf` y las operaciones entre bits se probaron en la 7,1 con instrucciones escritas a mano.
+
+| Prueba | 970 | G4 | Con vigilancia |
+|---|---|---|---|
+| `mjsunit` (7.285) | 6.989 bien | 6.989 bien | 6.989 bien |
+| WebAssembly oficial (345) | 259 bien | 259 bien | 259 bien |
+| Propias y perfilador | Todo bien, menos `d8-smoke --jitless` | Igual | Igual |
+
+- La única que cambia es `atomics64-stress` en el 970, que es inestable: esta vez pasó.
+- **`d8-smoke --jitless` da 93 de 98, y ya daba eso antes.** Sin JIT no existe WebAssembly, y las cinco que lo usan fallan con `WebAssembly is not defined`:
+  `wasm-i32`, `wasm-i64-pairs`, `wasm-i64-memory`, `wasm-simd-reject` y `wasm-memory64`.
+- Sin repetir: `test262`, memoria, `largo` y `d8-comp`.
+- Enlazado con el `ld` anterior al arreglo de los acentos. No afecta: `d8` no lleva cadenas CFSTR.
+
+**Rapidez** ([`resultados/cr-tiempos.txt`](resultados/cr-tiempos.txt), frente al `d8-970` de la primera compilación): igual, menos al escribir floats, que salió
+hasta tres veces más lento. **No es la cadena:** depende de dónde caiga la pila, y al `d8` de antes le pasa lo mismo
+([`resultados/posicion.txt`](resultados/posicion.txt)).
+
+- Con `V8_PPC_970`, escribir un `Float32Array` o un `Float64Array` cuesta unos 13 ns por elemento en siete de cada ocho posiciones de la pila, y de 37 a 40
+  en la otra. Dónde caiga el código no influye.
+- Causa probable, **sin comprobar**: `ConvertIntToDoubleNoFPU64` pasa el entero por un hueco de 8 bytes en una pila alineada solo a 4. Una posición de
+  cada ocho cruza una frontera de 32 bytes.
+- **Sin arreglar.** Habría que alinear ese hueco a 8. En la variante para G4 esa posición es la más rápida (22 ns frente a 28): ahí, medir antes.
+
 ## Para el G4
 
 **No se ha ejecutado en ningún G4: no hay.** Lo comprobado:
@@ -135,7 +172,7 @@ D8=1 union-116/montar.sh $G5V8/src
 ```
 
 Después, `icu.sh`, `gemelos.sh` y `V8_EXTRA="-DV8_PPC_970=ON -DV8_USE_SIPHASH=OFF" O=obra/v8-970 v8.sh d8`, con una parada por `mksnapshot` como siempre. El
-lote de pruebas lo lleva `pruebas/orden-union.sh`; el medidor de la carrera, `pruebas/orden-debil.sh`.
+lote de pruebas lo lleva `pruebas/orden-union.sh`; el medidor de la carrera, `pruebas/orden-debil.sh`; la copia de control del detector, `pruebas/control-vigila.sh`.
 
 - Brave mete código en V8 desde `chromium_src` (`builtins`, `compiler`, `isolate`, `api`). **El `d8` no lo lleva**: `montar.sh` deja vacía la única macro que
   hace falta. Se probará con FlyWeb.
