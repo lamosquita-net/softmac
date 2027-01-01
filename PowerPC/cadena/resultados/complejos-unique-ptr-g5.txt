@@ -300,4 +300,66 @@ salida=2
 LOTE CON 2 FALLOS
 Fri Jan  1 21:03:30 CET 2027
 
-# Repetición de sistema y sistema-gcc con el sufijo puesto: pendiente.
+# Repetición de sistema y sistema-gcc con el sufijo puesto
+Fri Jan  1 21:05:40 CET 2027
+e8899561229aad812e5138fa07efe76e sistema
+3f4f778376185023beac929b485bff05 sistema-gcc
+== sistema
+  cabs                       5.000000     0.000000  bien
+  carg                       0.785398     0.000000  bien
+  csqrt                      2.000000     1.000000  bien
+  cexp                      -1.131204     2.471727  bien
+  clog                       1.609438     0.927295  bien
+  cpow                      -3.000000     4.000000  bien
+  conj                       3.000000    -4.000000  bien
+  cimag                      4.000000     0.000000  bien
+  cabsf                      5.000000     0.000000  bien
+  cexpf                     -1.131204     2.471727  bien
+  cabsl                      5.000000     0.000000  bien
+  csqrtl                     2.000000     1.000000  bien
+  a*b                       -5.000000    10.000000  bien
+  a/b (__divdc3)             1.000000     2.000000  bien
+  a*b float                 -5.000000    10.000000  bien
+  a/b float (__divsc3)       1.000000     2.000000  bien
+  a/b long (__divtc3)        1.000000     2.000000  bien
+  inf*b (__muldc3)                                  bien
+  std::abs                   5.000000     0.000000  bien
+  std::arg                   0.785398     0.000000  bien
+  std::sqrt                  2.000000     1.000000  bien
+  std::exp                  -1.131204     2.471727  bien
+  std::log                   1.609438     0.927295  bien
+  std::pow                  -3.000000     4.000000  bien
+  std a/b                    1.000000     2.000000  bien
+  std::abs float             5.000000     0.000000  bien
+BIEN: 26 casos, 0 mal
+salida=0
+== sistema-gcc
+  cabs                       5.000000     0.000000  bien
+  carg                       0.785398     0.000000  bien
+  csqrt                      2.000000     1.000000  bien
+  cexp                      -1.131204     2.471727  bien
+  clog                       1.609438     0.927295  bien
+  cpow                      -3.000000     4.000000  bien
+  conj                       3.000000    -4.000000  bien
+  cimag                      4.000000     0.000000  bien
+  cabsf                      5.000000     0.000000  bien
+  cexpf                     -1.131204     2.471727  bien
+  cabsl                      5.000000     0.000000  bien
+  csqrtl                     2.000000     1.000000  bien
+  a*b                       -5.000000    10.000000  bien
+  a/b (__divdc3)             1.000000     2.000000  bien
+  a*b float                 -5.000000    10.000000  bien
+  a/b float (__divsc3)       1.000000     2.000000  bien
+  a/b long (__divtc3)        1.000000     2.000000  bien
+  inf*b (__muldc3)                                  bien
+  std::abs                   5.000000     0.000000  bien
+  std::arg                   0.785398     0.000000  bien
+  std::sqrt                  2.000000     1.000000  bien
+  std::exp                  -1.131204     2.471727  bien
+  std::log                   1.609438     0.927295  bien
+  std::pow                  -3.000000     4.000000  bien
+  std a/b                    1.000000     2.000000  bien
+  std::abs float             5.000000     0.000000  bien
+BIEN: 26 casos, 0 mal
+salida=0
+Fri Jan  1 21:05:40 CET 2027
