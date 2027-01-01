@@ -142,3 +142,27 @@ cambia("libstdc++-v3/include/bits/basic_string.tcc","no try needed",[(
 def orden(arg): return ("\tauto& __ptr = _M_t._M_ptr();\n\tif (__ptr != nullptr)\n\t  get_deleter()(%s);\n\t__ptr = pointer();\n" % arg,
     "\tpointer __ptr = std::move(_M_t._M_ptr());\n\t_M_t._M_ptr() = pointer();\n\tif (__ptr != nullptr)\n\t  get_deleter()(%s);\n" % arg, 1)
 cambia("libstdc++-v3/include/bits/unique_ptr.h","pointer __ptr = std::move(_M_t._M_ptr());",[orden("std::move(__ptr)"),orden("__ptr")])
+
+# 8. Lo mismo en list::clear, ~list y function = nullptr: primero se quita de quien lo guarda y después se destruye, como libc++.
+#    En la lista, el último nodo sigue apuntando a la cabecera, así que el recorrido acaba igual. clear() ya no la vacía al final: lo que
+#    un destructor meta en la lista se queda, también como libc++. Prueba: pruebas/unique_ptr.
+cambia("libstdc++-v3/include/bits/list.tcc","_M_init(); // antes",[("""      typename _Node_base::_Base_ptr __cur = _M_impl._M_node._M_next;
+      while (__cur != _M_impl._M_node._M_base())
+""","""      typename _Node_base::_Base_ptr __cur = _M_impl._M_node._M_next;
+      _M_init(); // antes de destruir, para que nadie vea nodos borrados
+      while (__cur != _M_impl._M_node._M_base())
+""",1)])
+cambia("libstdc++-v3/include/bits/stl_list.h","{ _Base::_M_clear(); }",[("""      {
+	_Base::_M_clear();
+	_Base::_M_init();
+      }
+""","""      { _Base::_M_clear(); }
+""",1)])
+cambia("libstdc++-v3/include/bits/std_function.h","_Manager_type __manager = _M_manager;",[("""	    _M_manager(_M_functor, _M_functor, __destroy_functor);
+	    _M_manager = nullptr;
+	    _M_invoker = nullptr;
+""","""	    _Manager_type __manager = _M_manager;
+	    _M_manager = nullptr;
+	    _M_invoker = nullptr;
+	    __manager(_M_functor, _M_functor, __destroy_functor);
+""",1)])

@@ -120,11 +120,17 @@ contrasta con el `.s`):
   f1-f4. `parches/llvm-23-zz-numeros-complejos.patch`. `pruebas/complejos/sitios.py` sigue cada byte en el ensamblador de los dos, en 896 funciones (siete
   tipos, sueltos y dentro de una estructura, con hasta 14 argumentos delante, paso por pila y argumentos variables): antes, 254 distintas; ahora, ninguna.
   `std::complex` por valor ya iba bien. `pruebas/complejos/compilar.sh` hace el lote del G5, que cruza los dos compiladores y llama al sistema.
-- **`~unique_ptr` borraba el objeto antes de poner el puntero a cero**; libc++, la única biblioteca con la que se prueba Chromium, lo hace al revés. Si el objeto,
-  al destruirse, mira a quien lo guarda, se veía a sí mismo a medio destruir. Lo encontró G5-BASE. `gcc-retoques.py`; lo vigila
-  `pruebas/unique_ptr/compilar.sh`. Las demás diferencias de orden con libc++, sin tocar, en [`pruebas/unique_ptr/`](pruebas/unique_ptr/README.md).
-- **Sin arreglar: clang y `long double` en `<cmath>`.** `std::log`, `std::pow` y otras piden la variante de 64 bits del sistema, sin el sufijo `$LDBL128`. Punto C21 de
-  la [guía](../docs/leopard-guia.md). Lo vio codeG5.
+- **`~unique_ptr`, `list::clear`, `~list` y `function = nullptr` destruían el objeto antes de quitarlo de quien lo guarda**; libc++, la única biblioteca con la
+  que se prueba Chromium, lo hace al revés. Si el objeto, al destruirse, miraba allí, se veía a sí mismo a medio destruir o recorría nodos ya borrados. Lo encontró
+  G5-BASE en `~unique_ptr`. `gcc-retoques.py`; lo vigila `pruebas/unique_ptr/compilar.sh`. Las demás diferencias, sin tocar, en
+  [`pruebas/unique_ptr/`](pruebas/unique_ptr/README.md).
+- **clang llamaba a la variante de 64 bits de las funciones con `long double`** (`std::log`, `std::pow`, `std::uniform_real_distribution`…) y salían números
+  equivocados. Leopard tiene dos de cada una, y la de 128 lleva el sufijo `$LDBL128`. Las cabeceras lo ponen, pero no los `__builtin` de `<cmath>` ni las llamadas que
+  añade el propio compilador. `parches/llvm-23-zz-sufijo-long-double.patch`. `pruebas/long_double/compilar.sh` saca del sistema la lista de las que tienen dos
+  variantes, mira que clang no pida ninguna sin sufijo y deja el programa del G5, que compara con GCC bit a bit. Lo vio codeG5.
+- **`libarc.a` podía destruir un objeto en uso.** Un hilo suelta la última referencia, otro lo recupera por una `__weak` y un tercero quita esa `__weak`, todo antes de que el
+  primero cierre la tabla: ya no veía la débil y no volvía a mirar la cuenta. Muy raro: salió una vez en `hilos-O2`, que ya había pasado dos. Ahora la mira siempre.
+  `pruebas/arc/carrera.mm` fuerza ese orden: en el G5, 20 de 20 bien, y con la de antes, 20 destruidos. Que fuera eso lo que cerró `hilos-O2` es lo más probable; no hay pila.
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - **Sin excepciones, `shrink_to_fit()` de `vector`, `deque` y `string` no devolvía memoria** (`-fno-exceptions`, como Chromium). Lo encontró G5-BASE.
   `gcc-retoques.py`; lo vigila `pruebas/5-encoger.cc`.
@@ -197,12 +203,18 @@ por orden de nombre (`cat $(ls | sort)`):
 | `libstdc++.a` (ppc) | `879296e4e5db01720b9557f924577b5caeffd57ee6253ceb73e61dba070f0545` | `b6770588d81657ffc5272286b9f5085b6a58da3328adb4de62d6ae208b1a7792` |
 | `libarc.a` | `e1e72c101b03b5091abaa16c270f144560e6d048d5f22b75faabd0596aabd229` | `7124d15002568079cb1a9393be50213be89637b519363e5c6cec2eb6632440bf` |
 
-**Por instalar** (números complejos y `~unique_ptr`): compilado aparte, sin tocar la cadena en uso. Solo cambian dos ficheros; `llc`, GCC y las bibliotecas, no.
+**Por instalar** (números complejos, `long double`, el orden de `unique_ptr`, `list` y `function`, y la carrera de las `__weak`): compilado aparte, sin tocar la cadena
+en uso. Cambian estos siete ficheros; GCC, `ld` y las demás bibliotecas, no. Las cabeceras están en `powerpc-apple-darwin9/include/c++/15.3.0/bits`.
 
-| Fichero | SHA-256 |
+| Fichero | SHA-256 nuevo |
 |---|---|
-| `llvm/bin/clang-23` | `ee1bcdf34ab009737b43a2e6f4e371380112377bd7549fb508df262f97cef8ed` |
-| `powerpc-apple-darwin9/include/c++/15.3.0/bits/unique_ptr.h` | `e4f0bde94f0398528d4812d93c0fdf2975c9bb705e15242e858d21972c9e1c7e` |
+| `llvm/bin/clang-23` | `6779983991a63b9db6a81aaabe1da49fc06f53d84a18cbad0cb57ce78ea9adc9` |
+| `llvm/bin/llc` | `01f6eac717e17879fd76106cda1b04bff9ed4b4c59995bede23647b4326cc379` |
+| `unique_ptr.h` | `e4f0bde94f0398528d4812d93c0fdf2975c9bb705e15242e858d21972c9e1c7e` |
+| `list.tcc` | `dba8b549cac2a5c25e66bc3f6a9e383f92d3b73f5c847075691ddb348e52db84` |
+| `stl_list.h` | `15c9eaf833965bbf6007904563b94bc1d5e3f451f2a14357421dcacf99a630d2` |
+| `std_function.h` | `4d89ba800aa405ccfa23cebe9b28b26d46cd792a527c101fadc34bec1cc1bb04` |
+| `flyweb/libarc.a` | `a3404114116ab0a98412b23afd36eca4c5d98467977c3edc56bde1c4d900a60d` |
 
 ## Para el bloque 2 (V8)
 - Esta cadena: `G5=~/proyectos/softmac/temp/g5-cadena-definitiva`. El `bool` ya es de 1 byte sin pedirlo. `V8_PPC_970`, solo para el G5.
