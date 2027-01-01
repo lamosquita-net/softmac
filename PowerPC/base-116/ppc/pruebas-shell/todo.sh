@@ -1,6 +1,6 @@
 #!/bin/bash
 # content_shell en el G5: abre una página local y recoge consola, foto de su ventana y fallos. No usa la red, no borra nada y no para nada ajeno.
-# Uso: bash todo.sh [paso...]   Pasos: clases unidades vacia basica extensa unproceso sinjit
+# Uso: bash todo.sh [paso...]   Pasos: clases unidades vacia basica extensa unproceso sinjit letras
 cd "$(dirname "$0")" || exit 1
 # Por ssh, 10.5 no da la lista de ventanas y no saldrían las fotos: el guion se vuelve a lanzar desde la sesión gráfica, con «open».
 if [ -z "$DENTRO" ]; then
@@ -51,6 +51,9 @@ for q in ${*:-clases basica extensa unidades}; do case $q in
   vacia) abre vacia 40 about:blank ;;
   basica) abre basica 300 "file://$R/basica.html" ;;
   extensa) abre extensa 600 "file://$R/extensa.html" --enable-features=FlyWebSoftwareVp9Av1 ;;   # FlyWeb esconde VP9 y AV1 a las webs; aquí se prueban
+  letras) abre letras 300 "file://$R/letras.html"; abre letras-foto 120 "file://$R/letras-foto.html"
+    # La memoria del proceso de la página, en suelta-*.procesos: se compara con el control (c, sin letras) y con la caché de Skia ya renovada (1v y 120v deben dar lo mismo). 1hM: lo que cuesta cada tamaño de la letra del sistema.
+    for n in 10 60 120 240 10c 120c 1v 120v 1h1000 1h2000 1h4500; do abre suelta-$n 400 "file://$R/letras-suelta.html#$n" --js-flags=--expose-gc; done ;;
   *.html) abre "$(basename "$q" .html)" 120 "file://$R/$q" ;;   # cualquier otra página de la carpeta
   unproceso) abre unproceso 300 "file://$R/basica.html" --single-process ;;
   sinjit) abre sinjit 300 "file://$R/basica.html" --js-flags=--jitless ;;

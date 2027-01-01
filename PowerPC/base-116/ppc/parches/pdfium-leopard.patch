@@ -1,0 +1,37 @@
+--- a/third_party/pdfium/core/fpdfapi/font/cpdf_type1font.cpp
++++ b/third_party/pdfium/core/fpdfapi/font/cpdf_type1font.cpp
+@@ -326,6 +326,12 @@
+ 
+ #if BUILDFLAG(IS_APPLE)
+ void CPDF_Type1Font::SetExtGID(const char* name, uint32_t charcode) {
++#if defined(FLYWEB_LEOPARD)
++  if (!m_Font.GetPlatformFont()) {
++    m_ExtGID[charcode] = m_GlyphIndex[charcode];
++    return;
++  }
++#endif
+   CFStringRef name_ct = CFStringCreateWithCStringNoCopy(
+       kCFAllocatorDefault, name, kCFStringEncodingASCII, kCFAllocatorNull);
+   m_ExtGID[charcode] =
+--- a/third_party/pdfium/core/fxge/apple/fx_quartz_device.cpp
++++ b/third_party/pdfium/core/fxge/apple/fx_quartz_device.cpp
+@@ -45,6 +45,11 @@
+ }
+ 
+ void* CQuartz2D::CreateFont(pdfium::span<const uint8_t> pFontData) {
++#if defined(FLYWEB_LEOPARD)
++  // The fonts inside a PDF do not go through OTS, and the font parser of 10.5
++  // has had no fixes since 2011. Without a platform font, FreeType draws them.
++  return nullptr;
++#else
+   CGDataProviderRef pDataProvider = CGDataProviderCreateWithData(
+       nullptr, pFontData.data(), pFontData.size(), nullptr);
+   if (!pDataProvider)
+@@ -53,6 +58,7 @@
+   CGFontRef pCGFont = CGFontCreateWithDataProvider(pDataProvider);
+   CGDataProviderRelease(pDataProvider);
+   return pCGFont;
++#endif
+ }
+ 
+ void CQuartz2D::DestroyFont(void* pFont) {

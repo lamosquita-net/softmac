@@ -71,10 +71,12 @@ El código de la 116 no trae los ficheros de prueba de `media` ni de `web_tests`
 | `gfx_unittests` | 5267 de 5295 (`g5b5-17`) | 28 fallan, 19 de ellas por letras que 10.5 no trae. Ninguna cae |
 | `skia_unittests` | 55 de 56 (`g5b5-17`) | Falla `NSImageRepToSkBitmap`: 10.5 no deja dibujar en una imagen creada desde otra. Deducido |
 | `blink_common_unittests` | 2236 de 2277 (`g5b5-17`) | 41 fallan: `PageState`, `Identifiable*` y `ClientHints*`, explicadas abajo |
-| `blink_platform_unittests` | 6802 de 6851 (`g5b5-17`) | 46 fallan, 3 caen. En grupo caen 4 y arrastran a otras: la cuenta es con las que no corrieron, repetidas aparte |
+| `blink_platform_unittests` | 6806 de 6851 (`g5b5-20`) | 43 fallan, 2 caen: `HarfBuzzShaperTest.EmojiPercentage` e `HyphenationTest.NonLetters`. Con FreeType pasan cuatro de letras matemáticas que en `g5b5-17` fallaban o caían. Las que no corrieron por una caída se repiten aparte |
 | `media_unittests` | 6509 de 6554 (`g5b5-17` más `g5b5-18`) | 45 fallan |
 
 `g5b5-17-completo` pasa los siete programas enteros con `--enable-features=FlyWebSoftwareVp9Av1`: 21.921 de 22.087 bien. `g5b5-18-vp9` repite solo las 181 pruebas de VP9 y VPx, con el arreglo de abajo: pasan 177, dos más que en el 17, y no empeora ninguna. La cuenta de `media` supone que lo demás sigue igual.
+
+`g5b5-20` repite `blink_platform`, `gfx` y `skia` con las letras web por FreeType: frente al 17, cuatro más bien y ninguna peor.
 
 Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada prueba en su proceso, para que una caída no se lleve a las demás.
 
@@ -149,8 +151,16 @@ Fuera de la compilación en PowerPC, cada una con su `sources -=`: las de VideoT
   **Repetirlo con las de Brave en el bloque 6.** Dos más solo se ven en el G5: `NSThemeFrame` y `NSNextStepFrame`, que Chromium declara sin su tamaño. Llevan relleno.
 - **Los números complejos van en registros distintos.** Nuestro clang los pasa en los de coma flotante; el sistema y libgcc, en los enteros. `std::abs` de un complejo daba siempre lo mismo. Lo arregla `leopard/complejos.c`,
   que **tiene que salir el día que se corrija clang**. Si aparece otra función (`cexp`, `clog`, `cpow`…), hay que añadirla: se buscan con `nm -u` en los `.o`.
-- **Las letras web se cargan por ATS.** `CTFontCreateWithGraphicsFont` con una letra que solo está en memoria la da rota, o da Lucida Grande. Con ATS salen bien, con dos pegas: se quedan activas hasta que
-  acaba el proceso, y una letra web que se llame como una del sistema puede taparla dentro de ese proceso. **Lo segundo está por mirar.**
+- **Las letras web van por FreeType, nunca por ATS.** Todo lo que le llega a Skia en memoria pasa por `SkTypeface_Mac::MakeFromStream`, que en Leopard llama a FreeType: cubre las páginas y las imágenes de Skia que
+  llegan de otro proceso. Si FreeType rechaza una letra, se usa la de respaldo. Antes iban por ATS, el código de letras de 10.5, sin parches desde 2011. OTS pasa antes, pero no mira `GPOS`, `GSUB`, `sbix` y otras tablas.
+  - Van sin ajuste a la rejilla y, si el sistema no suaviza por subpíxeles, en grises y sin corrección de gamma (`SkFontHost_FreeType.cpp`). Sin eso salían con bordes de color, finas en negro y gruesas en blanco.
+  - Una letra de FreeType no tiene `CTFont`. Para buscar la de respaldo, `font_cache_mac.mm` le da a AppKit la del sistema.
+  - **PDF:** pdfium daba a CoreGraphics, sin OTS, las letras de dentro del documento, por dos caminos (`fx_apple_impl.cpp` y `cpdf_type1font.cpp`). `CQuartz2D::CreateFont` ya no las crea y dibuja su FreeType. **Solo está compilado: probarlo en el bloque 6.**
+  - ATS queda solo para dos letras fijas que Skia lleva dentro (`SkCTFont.cpp`).
+  - **Memoria (`g5b5-20`, `letras-suelta.html`): las letras se sueltan al cerrar la página.** Con 240 letras distintas el proceso ocupa lo mismo que con 120 (127 MB residentes, unos 44 más que sin letras), y al renovar la caché de Skia, 120 acaban
+    como 1 (114 y 115 MB).
+- **Cada tamaño distinto de una letra del sistema cuesta unos 250 KB que no vuelven** mientras viva la página: 336 MB con 1.000 tamaños de Helvetica, 588 con 2.000 y 1.203 con 4.500. La caché de Skia tiene tope (2.048), así que no es ella.
+  Una web normal usa pocos tamaños; con texto animado se notaría. **Sin arreglar y sin causa todavía.**
 - **`CTFontCopyLocalizedName` no toca el idioma si la letra no tiene nombre** (letras web). Skia leía un puntero sin iniciar.
 - **FlyWeb esconde VP9 y AV1 a las webs en todos los Mac** (`FlyWebSoftwareVp9Av1`, apagada). No es un fallo del porte; la prueba los enciende.
 - **Un método que 10.5 no tiene solo da un aviso al compilar**, y falla al ejecutarse. Se buscaron con `-Wobjc-method-access` en los 311 ficheros de Cocoa de `content_shell`: había 42. Hay que repetirlo

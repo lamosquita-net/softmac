@@ -166,14 +166,15 @@ y sin resolver nombres.
 | | | | Cuatro de sonido: tonos falsos y `NaN` | Blink leía los `Float32Array` como números del procesador | `typed_array_byte_order.h` | Pasan desde el lote 4 |
 | | | | Vídeo VP9 y AV1 | No es un fallo: FlyWeb los esconde a las webs | La prueba los enciende | Pasan desde el lote 4 |
 | `g5b5-4` | 21 de 21 | 37 de 40 | El análisis de sonido | Nuestro clang pasa los números complejos en otros registros que el sistema | `leopard/complejos.c` | Pasa en el lote 5 |
-| | | | La letra web | CoreText de 10.5 da rota una letra que solo está en memoria | Cargarla por ATS, en `coretext.c` | Pasa en el lote 5 |
+| | | | La letra web | CoreText de 10.5 da rota una letra que solo está en memoria | Cargarla por ATS, en `coretext.c`. Desde el lote 20, por FreeType | Pasa en el lote 5 |
 | | | | El paso `clases`: dos marcos de ventana | `NSThemeFrame` y `NSNextStepFrame` miden más de lo que declara Chromium | Relleno | 95 clases bien en el lote 5 |
 | | | | «Página: tamaños, avisos y eventos» | La prueba miraba un elemento antes de ponerlo en la página | Corregida la prueba; en Chrome, 0 mal | Pasa en el lote 7 |
 | `g5b5-5` | 21 de 21 | 39 de 40 | Solo la anterior: llevaba la prueba vieja | | | Pasa en el lote 7 |
 | `g5b5-7` | **21 de 21** | **40 de 40** | Nada | | Una sola copia de ARC, abajo | Sin caídas ni avisos de clase repetida |
 | `g5b5-11` | 20 de 21 | 42 de 42 | Un WebP con calidad 1 volvía con otro color | Skia escribía mal la curva del perfil ICC | `SkICC.cpp` | Pasa desde el lote 14 |
 | `g5b5-14` | 21 de 21 | 42 de 42 | Nada | | | |
-| `g5b5-16` | **21 de 21** | **42 de 42** | Nada | | Perfiles ICC con curva en tabla e imágenes para AppKit | **Es el binario del código final** |
+| `g5b5-16` | **21 de 21** | **42 de 42** | Nada | | Perfiles ICC con curva en tabla e imágenes para AppKit | Sin caídas |
+| `g5b5-20` | **21 de 21** | **42 de 42** | Nada | | Letras web por FreeType y vídeo VP9. `letras.html`: 17 de 17 | Sin caídas |
 
 **Lo que pasa en el lote 7:**
 - `basica`: JavaScript, números, *typed arrays*, canvas, PNG, JPEG, GIF, BMP, SVG y WebP, texto, *workers*, WebAssembly, SHA-256, IndexedDB y animación (37,3 por segundo).
@@ -311,6 +312,8 @@ Valen para las pruebas del bloque 3. **Hay que decidirlas antes de abrir webs de
 | Parar cuando `malloc` detecta el montón dañado | macOS termina el proceso solo si es de 64 bits | En 10.5 `malloc` avisa y sigue. Tiene la variable `MallocErrorAbort`; sin probar |
 | **La zona protegida de los procesos hijos** (`sandbox`) | Un proceso comprometido no puede tocar ficheros ni abrir programas | Escribir los perfiles en el lenguaje de 10.5. Hoy falla cerrado: con ella puesta, el hijo no arranca |
 | `_FORTIFY_SOURCE=2` | Comprueba tamaños en `memcpy`, `strcpy`… | GN la quita en `ppc`. Falta ver si las cabeceras de 10.5 la admiten |
+| Arreglos de FreeType, OTS y HarfBuzz | Los lleva la versión que se publica | Aquí son de 2023: FreeType 2.13.1, OTS `46bea987` y HarfBuzz 7.3.0-419. **SEGURIDAD-PORTES tiene que repasar cuáles faltan**: leen las letras de cualquier web |
+| Datos de la web en código de Apple | macOS se actualiza; 10.5 no recibe parches desde 2011 | Las letras ya no llegan (`PANTALLA.md`). Por repasar: el PDF al imprimir (`printing/pdf_metafile_cg_mac.cc`, con CGPDFDocument), las imágenes PNG que se dan a AppKit (`ui/gfx/image/image_mac.mm`) y el sonido por AudioToolbox (`gpu_mojo_media_client_mac.cc`, sin confirmar que se use) |
 
 **Límites de `vector` comprobados: sí los lleva lo que compila clang**, con `-D_GLIBCXX_ASSERTIONS` (en Intel, `_LIBCPP_ENABLE_ASSERTIONS`). V8 va con GCC y no los lleva:
 falta decidirlo y medir lo que cuesta. Esas comprobaciones guardan la ruta de las cabeceras: el envoltorio la recorta desde el 31-12-2026 por la noche. `out/G5c` ya no lleva ninguna; `out/G5b` es anterior y

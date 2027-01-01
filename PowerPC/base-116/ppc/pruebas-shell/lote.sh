@@ -4,6 +4,7 @@ set -eu
 A=$(cd "$(dirname "$0")" && pwd); S=$(cd "$1" && pwd); O=$2; L=$3; N=$4; D=$L/$N; export G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}
 [ ! -e "$D" ] || { echo "ya existe $D"; exit 1; }
 mkdir -p "$D"; cp -Rc "$S/out/$O/Content Shell.app" "$D/"; cp "$A"/{todo.sh,basica.html,extensa.html} "$D/"
+[ -z "${DATOS:-}" ] || python3 "$A/letras.py" "$DATOS" "$D"   # DATOS=<src con third_party/test_fonts>: páginas del paso «letras»
 M="$D/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Versions/C"
 python3 "$A/../../../cadena/arc/revisa-clases.py" "$M/Content Shell Framework"   # ninguna clase puede escribir encima de su madre
 ! nm -u "$M/Content Shell Framework" | grep -E '^ *_(c(abs|arg|a?cos|a?sin|a?tan|exp|log|pow|sqrt|proj|real|imag)[fl]?|ca?(cos|sin|tan)h[fl]?|conj[fl]?|__(mul|div)[sdxt]c3)$' || { echo "falta en leopard/complejos.c: el sistema la espera en otros registros"; exit 1; }
