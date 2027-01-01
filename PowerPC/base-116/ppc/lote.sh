@@ -21,7 +21,7 @@ for t in "$@"; do
     copia leopard/prueba; copia prueba-cxx; copia Libraries/libtest_trace_processor.dylib; PRUEBAS="$PRUEBAS leopard/prueba prueba-cxx"; continue
   fi
   p=${t##*:}; PRUEBAS="$PRUEBAS $p"
-  gn desc . "$t" runtime_deps | grep -vE '\.py$|/testing/|/build/util/|\.vpython|^bin/|goldctl' | while read -r f; do copia "$f"; done
+  gn desc . "$t" runtime_deps | grep -vE '\.py$|^(\.\./)+testing/|/build/util/|\.vpython|^bin/|goldctl' | while read -r f; do copia "$f"; done
 done
 [ -z "${EJECUTABLE:-}" ] || { [ $# = 1 ]; cp "$EJECUTABLE" "$D/src/out/$O/$p"; }
 [ -z "${LISTA:-}" ] || cp "$LISTA" "$D/lista.txt"

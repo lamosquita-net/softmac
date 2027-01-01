@@ -593,7 +593,17 @@
  void AudioData::Trace(Visitor* visitor) const {
 --- a/third_party/blink/renderer/platform/BUILD.gn
 +++ b/third_party/blink/renderer/platform/BUILD.gn
-@@ -1939,6 +1939,9 @@
+@@ -120,6 +120,9 @@
+   tool = ":character_data_generator"
+   outputs = [ "$blink_platform_output_dir/character_property_data.cc" ]
+   args = rebase_path(outputs, root_build_dir)
++  if (current_cpu == "ppc") {
++    args += [ "--swap-bytes" ]
++  }
+ }
+ 
+ executable("character_data_generator") {
+@@ -1939,6 +1942,9 @@
        "testing/fuzzed_data_provider.cc",
        "testing/fuzzed_data_provider.h",
      ]
@@ -603,10 +613,11 @@
    }
  
    configs += [
-@@ -2271,6 +2274,15 @@
+@@ -2270,6 +2276,15 @@
+   }
  
    sources += [ "testing/run_all_tests.cc" ]
- 
++
 +  # FlyWeb: they need macOS 10.6 or later, or do not build with this tree.
 +  if (current_cpu == "ppc") {
 +    sources -= [ "fonts/font_test.cc" ]
@@ -615,22 +626,21 @@
 +    sources -= [ "graphics/gpu/webgl_image_conversion_test.cc" ]
 +    sources -= [ "graphics/gpu/drawing_buffer_test.cc" ]
 +  }
-+
+ 
    configs += [
      ":blink_platform_pch",
-     "//third_party/blink/renderer/platform/wtf:wtf_config",
-@@ -2351,6 +2363,11 @@
-     "peerconnection/ice_proposal_test.cc",
+@@ -2352,6 +2367,11 @@
      "peerconnection/webrtc_connection_matchers.h",
    ]
-+
+ 
 +  # FlyWeb: they need macOS 10.6 or later, or do not build with this tree.
 +  if (current_cpu == "ppc") {
 +    sources -= [ "peerconnection/bridge_ice_controller_test.cc" ]
 +  }
- 
++
    deps = [
      ":test_support",
+     "//components/webrtc:thread_wrapper",
 --- a/third_party/blink/renderer/platform/audio/mac/vector_math_mac.h
 +++ b/third_party/blink/renderer/platform/audio/mac/vector_math_mac.h
 @@ -80,8 +80,11 @@
@@ -842,6 +852,58 @@
    DCHECK(cg_context_);
  
    SkMatrix matrix = canvas_->getLocalToDevice().asM33();
+--- a/third_party/blink/renderer/platform/text/character_property_data_generator.cc
++++ b/third_party/blink/renderer/platform/text/character_property_data_generator.cc
+@@ -8,6 +8,7 @@
+ #include <cassert>
+ #include <cstring>
+ #include <memory>
++#include <utility>
+ #include <unicode/ucptrie.h>
+ #include <unicode/umutablecptrie.h>
+ 
+@@ -63,7 +64,17 @@
+           "} // namespace blink\n");
+ }
+ 
+-static void GenerateCharacterPropertyData(FILE* fp) {
++// FLYWEB: this program runs in the build machine.  The target reads the trie as
++// it is, so it needs its byte order: a uint32_t signature, and then uint16_t.
++static void SwapTrie(uint8_t* data, int32_t size) {
++  CHECK(size > 16 && size % 2 == 0);
++  std::swap(data[0], data[3]);
++  std::swap(data[1], data[2]);
++  for (int32_t i = 4; i < size; i += 2)
++    std::swap(data[i], data[i + 1]);
++}
++
++static void GenerateCharacterPropertyData(FILE* fp, bool swap) {
+   // Create a value array of all possible code points.
+   const UChar32 kSize = kMaxCodepoint + 1;
+   std::unique_ptr<CharacterProperty[]> values(new CharacterProperty[kSize]);
+@@ -122,6 +133,8 @@
+                                      serialized_size, &error);
+   assert(error == U_ZERO_ERROR);
+ 
++  if (swap)
++    SwapTrie(serialized.get(), serialized_size);
+   GenerateUTrieSerialized(fp, serialized_size, serialized.get());
+ }
+ 
+@@ -131,10 +144,11 @@
+ int main(int argc, char** argv) {
+   // Write the serialized array to the source file.
+   if (argc <= 1) {
+-    blink::GenerateCharacterPropertyData(stdout);
++    blink::GenerateCharacterPropertyData(stdout, false);
+   } else {
+     FILE* fp = fopen(argv[1], "wb");
+-    blink::GenerateCharacterPropertyData(fp);
++    blink::GenerateCharacterPropertyData(
++        fp, argc > 2 && !strcmp(argv[2], "--swap-bytes"));
+     fclose(fp);
+   }
+ 
 --- a/third_party/blink/renderer/platform/text/locale_mac.mm
 +++ b/third_party/blink/renderer/platform/text/locale_mac.mm
 @@ -42,6 +42,10 @@

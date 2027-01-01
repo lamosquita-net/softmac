@@ -238,16 +238,6 @@ static void falla_url(NSError* __autoreleasing* e, OSStatus s) {
 }
 @end
 
-// Lo usa base/mac/call_with_eh_frame.cc: una excepción de Objective-C no sale de aquí hacia el bucle de Cocoa.
-void FlyWebCallNoExceptions(void (^b)(void)) {
-  @try {
-    b();
-  } @catch (NSException* e) {
-    fprintf(stderr, "Excepcion sin recoger: %s: %s\n", [[e name] UTF8String], [[e reason] UTF8String]);
-    abort();
-  }
-}
-
 // En 10.5, parar un diálogo modal desde un temporizador o una tarea no lo cierra hasta que llega otro evento: se le manda uno vacío.
 // Las clases se buscan al arrancar para no obligar a enlazar AppKit a quien no lo usa.
 static void (*para_modal)(id, SEL, NSInteger);

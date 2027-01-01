@@ -896,6 +896,36 @@
    screen_point.y = primary_screen_height - screen_point.y;
    return NSPointToCGPoint(screen_point);
  }
+--- a/ui/gfx/color_analysis.cc
++++ b/ui/gfx/color_analysis.cc
+@@ -20,6 +20,7 @@
+ #include "base/functional/callback.h"
+ #include "base/memory/raw_ptr_exclusion.h"
+ #include "base/notreached.h"
++#include "base/sys_byteorder.h"
+ #include "third_party/skia/include/core/SkBitmap.h"
+ #include "third_party/skia/include/core/SkUnPreMultiply.h"
+ #include "ui/gfx/codec/png_codec.h"
+@@ -654,7 +655,7 @@
+   uint32_t* in = static_cast<uint32_t*>(bitmap.getPixels());
+   uint32_t* out = image.get();
+   for (int i = 0; i < pixel_count; ++i)
+-    *out++ = SkUnPreMultiply::PMColorToColor(*in++);
++    *out++ = base::ByteSwapToLE32(SkUnPreMultiply::PMColorToColor(*in++));
+ 
+   GridSampler sampler;
+   return CalculateKMeanColorOfBuffer(reinterpret_cast<uint8_t*>(image.get()),
+--- a/ui/gfx/color_analysis_unittest.cc
++++ b/ui/gfx/color_analysis_unittest.cc
+@@ -271,7 +271,7 @@
+   // Write a black pixel into the image. A dark grey input pixel should match
+   // the black one in the image.
+   uint32_t* pixel = bitmap.getAddr32(0, 0);
+-  *pixel = SK_ColorBLACK;
++  *pixel = SkPreMultiplyColor(SK_ColorBLACK);
+   color = FindClosestColor(static_cast<uint8_t*>(bitmap.getPixels()),
+                            bitmap.width(),
+                            bitmap.height(),
 --- a/ui/gfx/hdr_metadata_mac.mm
 +++ b/ui/gfx/hdr_metadata_mac.mm
 @@ -7,6 +7,8 @@
@@ -953,6 +983,17 @@
  
    return base::ScopedCFTypeRef<CFDataRef>(
        CFDataCreate(nullptr, reinterpret_cast<const UInt8*>(&sei), 24));
+--- a/ui/gfx/skbitmap_operations_unittest.cc
++++ b/ui/gfx/skbitmap_operations_unittest.cc
+@@ -238,7 +238,7 @@
+ 
+   for (int y = 0, i = 0; y < src_h; y++) {
+     for (int x = 0; x < src_w; x++) {
+-      *src.getAddr32(x, y) = SkColorSetARGB(255, 0, 0, i % 255);
++      *src.getAddr32(x, y) = SkPackARGB32(255, 0, 0, i % 255);
+       i++;
+     }
+   }
 --- a/ui/gfx/codec/jpeg_codec.cc
 +++ b/ui/gfx/codec/jpeg_codec.cc
 @@ -213,11 +213,13 @@
@@ -971,6 +1012,17 @@
          cinfo->out_color_space = JCS_EXT_BGRX;
          cinfo->output_components = 4;
        } else {
+--- a/ui/gfx/codec/png_codec_unittest.cc
++++ b/ui/gfx/codec/png_codec_unittest.cc
+@@ -853,7 +853,7 @@
+   for (int x = 0; x < w; x++) {
+     for (int y = 0; y < h; y++) {
+       uint8_t original_pixel = *original_bitmap.getAddr8(x, y);
+-      uint32_t decoded_pixel = *decoded_bitmap.getAddr32(x, y);
++      uint32_t decoded_pixel = decoded_bitmap.getColor(x, y);
+       EXPECT_TRUE(BGRAGrayEqualsA8Gray(decoded_pixel, original_pixel));
+     }
+   }
 --- a/ui/gfx/image/image_unittest.cc
 +++ b/ui/gfx/image/image_unittest.cc
 @@ -41,10 +41,14 @@
@@ -988,6 +1040,19 @@
  }
  #endif  // BUILDFLAG(IS_MAC)
  
+--- a/ui/gfx/image/image_unittest_util_apple.mm
++++ b/ui/gfx/image/image_unittest_util_apple.mm
+@@ -44,8 +44,9 @@
+   // Draw that pixel into a 1x1 bitmap context.
+   base::ScopedCFTypeRef<CGColorSpaceRef> color_space(
+       CGColorSpaceCreateDeviceRGB());
++  SkColor pixel = 0;  // 10.5 does not allocate it.
+   base::ScopedCFTypeRef<CGContextRef> bitmap_context(CGBitmapContextCreate(
+-      /*data=*/nullptr,
++      /*data=*/&pixel,
+       /*width=*/1,
+       /*height=*/1,
+       /*bitsPerComponent=*/8,
 --- a/ui/gfx/mac/coordinate_conversion.mm
 +++ b/ui/gfx/mac/coordinate_conversion.mm
 @@ -20,7 +20,7 @@

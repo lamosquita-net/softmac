@@ -12,7 +12,15 @@
  #endif
 --- a/media/audio/wav_audio_handler.cc
 +++ b/media/audio/wav_audio_handler.cc
-@@ -83,7 +83,12 @@
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ #include <cstring>
++#include <vector>
+ 
+ #include "base/big_endian.h"
+ #include "base/check.h"
+@@ -83,7 +84,12 @@
    T result;
    memcpy(&result, data.data() + offset, sizeof(T));
  #if !defined(ARCH_CPU_LITTLE_ENDIAN)
@@ -26,6 +34,23 @@
  #endif
    return result;
  }
+@@ -261,6 +267,16 @@
+   const int remaining_frames = (audio_data_.size() - cursor_) / bytes_per_frame;
+   const int frames = std::min(bus->frames(), remaining_frames);
+   const auto* source = audio_data_.data() + cursor_;
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  // The samples are little-endian.
++  const size_t sample_size = bits_per_sample_ / 8;
++  std::vector<char> swapped(source, source + frames * bytes_per_frame);
++  for (size_t i = 0; sample_size > 1 && i + sample_size <= swapped.size();
++       i += sample_size) {
++    std::reverse(swapped.begin() + i, swapped.begin() + i + sample_size);
++  }
++  source = swapped.data();
++#endif
+ 
+   switch (audio_format_) {
+     case AudioFormat::kAudioFormatPCM:
 --- a/media/audio/mac/audio_low_latency_input_mac.cc
 +++ b/media/audio/mac/audio_low_latency_input_mac.cc
 @@ -40,10 +40,12 @@
@@ -41,6 +66,19 @@
  }
  
  }  // namespace
+--- a/media/audio/mac/audio_manager_mac.cc
++++ b/media/audio/mac/audio_manager_mac.cc
+@@ -377,6 +377,10 @@
+   if (result != noErr) {
+     OSSTATUS_DLOG(ERROR, result)
+         << "Failed to get property info for AudioUnit channel layout.";
++#if defined(FLYWEB_LEOPARD)
++    // 10.5 has no layout for many devices, and |size| is not set then.
++    return GetAudioUnitStreamFormatChannelCount(audio_unit, element, channels);
++#endif
+   }
+ 
+   std::unique_ptr<uint8_t[]> layout_storage(new uint8_t[size]);
 --- a/media/audio/mac/coreaudio_dispatch_override.cc
 +++ b/media/audio/mac/coreaudio_dispatch_override.cc
 @@ -150,6 +150,10 @@
@@ -547,6 +585,26 @@
        }
        continue;
      }
+--- a/media/renderers/paint_canvas_video_renderer_unittest.cc
++++ b/media/renderers/paint_canvas_video_renderer_unittest.cc
+@@ -450,12 +450,12 @@
+   const uint32_t* rgb_pixels = reinterpret_cast<uint32_t*>(memory.get());
+ 
+   // Check the corners; this is sufficient to reveal https://crbug.com/1027442.
+-  EXPECT_EQ(SK_ColorBLACK, rgb_pixels[0]);
+-  EXPECT_EQ(MaybeConvertABGRToARGB(SK_ColorRED),
+-            rgb_pixels[visible_size.width() - 1]);
+-  EXPECT_EQ(SK_ColorGREEN,
++  EXPECT_EQ(base::ByteSwapToLE32(SK_ColorBLACK), rgb_pixels[0]);
++  EXPECT_EQ(base::ByteSwapToLE32(SK_ColorRED),
++            rgb_pixels[visible_size.width() - 1]);
++  EXPECT_EQ(base::ByteSwapToLE32(SK_ColorGREEN),
+             rgb_pixels[visible_size.width() * (visible_size.height() - 1)]);
+-  EXPECT_EQ(MaybeConvertABGRToARGB(SK_ColorBLUE),
++  EXPECT_EQ(base::ByteSwapToLE32(SK_ColorBLUE),
+             rgb_pixels[(visible_size.width() - 1) * visible_size.height()]);
+ }
+ 
 --- a/media/test/pipeline_integration_test.cc
 +++ b/media/test/pipeline_integration_test.cc
 @@ -2078,7 +2078,9 @@

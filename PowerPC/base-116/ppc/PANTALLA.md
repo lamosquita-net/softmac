@@ -68,6 +68,11 @@ El código de la 116 no trae los ficheros de prueba de `media` ni de `web_tests`
 |---|---|---|
 | `flyweb_safe_browsing_unittests` | **185 de 185** (`g5b5-8`) | En `g5b5-6b`, 15 no llegaron a probar nada: el programa, que es nuestro, no arrancaba Mojo |
 | `ui_base_unittests` | 838 de 869 (`g5b5-6b`) | `DataPack` y `ResourceBundle`, bien. 8 fallan, 4 caen y 19 no corrieron por esas caídas. Arreglado en `g5b5-9`, **que falta pasar** |
+| `gfx_unittests` | 5220 de 5295 (`g5b5-6b`) | 48 fallan, 4 caen, 23 arrastradas |
+| `skia_unittests` | 49 de 56 (`g5b5-6b`) | 7 fallan |
+| `blink_common_unittests` | 2236 de 2277 (`g5b5-6b`) | 41 fallan |
+| `blink_platform_unittests` | 6560 de 6851 (`g5b5-6b`) | 67 fallan, 34 caen, 190 arrastradas |
+| `media_unittests` | 6431 de 6554 (`g5b5-6b`) | 65 fallan, 10 caen, 48 arrastradas |
 
 Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada prueba en su proceso, para que una caída no se lleve a las demás.
 
@@ -80,6 +85,29 @@ Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada p
 | `InteractionSequenceSubsequenceTest.FirstSucceedsSecondFails/kAll`, se cae | `unique_ptr`, abajo | Solo en los avisos que enseñan la interfaz | `interaction_sequence.cc` |
 | `BubbleCloserTest` (3) | La ventana sigue en el *autorelease pool* al acabar la prueba. Por confirmar con el lote 9 | No, que se sepa | En la prueba |
 | `AnimationTest.PlayLinearAnimation` | La prueba leía los píxeles como números del procesador | No | En la prueba |
+
+**Fallos del navegador que sacó el `g5b5-6b`.** Arreglados en el código; **falta confirmarlos en el G5**:
+
+| Qué pasaba en FlyWeb | Causa | Arreglo |
+|---|---|---|
+| Un emoji, un ideograma o ciertos símbolos tiraban la página | La tabla de propiedades de los caracteres se genera en el Intel y sale en su orden de bytes; ICU la rechaza y queda un puntero nulo | El generador la da la vuelta para `ppc` (`character_property_data_generator.cc`) |
+| Sin sonido: el programa se cerraba al abrir la salida | 10.5 no da la distribución de canales y Chromium reservaba memoria con un tamaño sin inicializar | Se usan los canales del formato (`audio_manager_mac.cc`) |
+| Rellenar un rectángulo con un color opaco, sustituyendo lo que hay, lo dejaba transparente | Skia guarda el píxel en 64 bits y leía la otra mitad | `SkRasterPipelineBlitter.cpp` |
+| Los perfiles de color de imágenes y pantallas se rechazaban | `skcms` invertía siempre los bytes | `skcms.cc` |
+| Los WAV sonaban a ruido al leerlos con `WavAudioHandler` | Muestras de Intel leídas tal cual | `wav_audio_handler.cc` |
+| Color dominante de un icono equivocado | `color_analysis.cc` da por hecho Intel | `color_analysis.cc` |
+
+Se comprueba con `g5b5-10-repetir` (las 537 pruebas que fallaron, cayeron o quedaron arrastradas) y `g5b5-11-shell` (`content_shell`, con dos comprobaciones nuevas en la página extensa). **Faltan por pasar.**
+
+**Lo que no es del navegador:**
+
+- **Faltaban datos en el lote.** `lote.sh` quitaba toda ruta con `/testing/` y se llevó `third_party/blink/renderer/platform/testing/data`. De ahí salen casi todos los fallos de imágenes, letras y recursos de Blink. Arreglado.
+- **VP9 y AV1** los oculta FlyWeb a propósito (`brave/chromium_src/media/base/supported_types.cc`). Esas pruebas se pasan con `--enable-features=FlyWebSoftwareVp9Av1`.
+- **Datos de otra versión:** los de `media` son de Chromium 156 (`H264ParserTest`, 2733 frente a 2734 ms).
+- **Pruebas que dan por hecho Intel:** `PageStateSerializationTest` y los resúmenes de `Identifiable*`. Las de píxeles están corregidas.
+- **De FlyWeb o Brave, igual que en Intel:** `ClientHints*`. `CullRectTest` y `ParseHTTPRefresh` fallan porque la prueba espera apagadas dos opciones de Blink que están encendidas. Deducido del código.
+- **De 10.5:** letras de respaldo (`GetFallbackFont`), nombres de meses, grosores de letra y guiones.
+- **Sin arreglar:** codificar AV1 (`Av1*`), solo con esa opción encendida, y las pruebas de vídeo con GL, que piden IOSurface.
 
 Fuera de la compilación en PowerPC, cada una con su `sources -=`: las de VideoToolbox, CoreVideo y AudioToolbox, y las de menús (piden 10.6 a 10.12); `cdm_paths` (no hay CDM para PowerPC); y seis de Blink que no compilan con este
 árbol: letras (`font_test`, `shape_result_bloberizer_test`), medidas (`length_test`), WebGL (dos) y `bridge_ice_controller_test`. **Lo que prueban esas no está comprobado.**

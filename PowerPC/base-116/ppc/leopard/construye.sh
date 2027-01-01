@@ -9,4 +9,5 @@ done
 for f in leopard-objc appkit; do
   "$H/clang" -c -O2 -Wall -fobjc-arc -Wno-deprecated-declarations "$A/$f.m" -o "$O/$f.o"
 done
-"$H/libtool" -static -o "$O/libleopard.a" "$O"/{leopard,puertos,kevent64,dispatch,seguridad,fileport,registro,coretext,iosurface,zona,complejos,compat}.o
+"$H/clang" -c -O2 -Wall "$A/excepciones.m" -o "$O/excepciones.o"
+"$H/libtool" -static -o "$O/libleopard.a" "$O"/{leopard,puertos,kevent64,dispatch,seguridad,fileport,registro,coretext,iosurface,zona,complejos,compat,excepciones}.o
