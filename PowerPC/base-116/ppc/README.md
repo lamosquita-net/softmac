@@ -51,7 +51,7 @@ Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/`
 | BoringSSL `crypto` (`g5b3h-2`) | 1.316 de 1.316 | 0. En la primera vuelta, 4, abajo | 36 solo de Intel |
 | `base_unittests` (`g5b3i-3`, segunda vuelta) | El resto | 17, y 17 caídas de hilos UI. En la primera, 62 y 75 | 86, detrás de una caída (antes 443) |
 | `mojo_unittests` (`g5b3g-4`, primera vuelta) | 0 | 135 caídas, todas por lo mismo: ipcz exige atómicos de 64 bits sin cerrojo | 1.186 |
-| `net_unittests` | | | Todo |
+| `net_unittests` (`g5b3i-5`) | | No arranca: la compilación llevaba fecha de 2023 | Todo |
 
 **Los cuatro fallos de `crypto`:**
 
@@ -164,6 +164,11 @@ Application Enhancer (APE, de Unsanity) es una utilidad de Leopard que mete mód
 - **Cambiar una cabecera de la capa no recompilaba nada.** Chromium pide las dependencias sin las de sistema (`-MMD`), y la capa entra como tal. El envoltorio lo cambia por `-MD`;
   lo compilado antes del 1-1-2027 sigue sin saberlo hasta la próxima compilación completa.
 - **Una función de la capa que sustituye a otra de C va con macro, no sobrecargada:** si quien llama pasa un `char*`, C++ elige la original.
+- **La fecha de compilación era de septiembre de 2023**, la del último commit de Chromium en el árbol. `net_unittests` no arranca con más de 70 días, y el navegador sería peor: pasado ese plazo
+  deja de aplicar sin aviso las listas de HSTS y de claves fijadas que lleva dentro (`TransportSecurityState::IsBuildTimely`). `gn.sh` pone ahora la de hoy con `herramientas/fecha.py`.
+  Como caduca a las diez semanas, hay que volver a pasar `gn.sh` antes de cada versión.
+- **Un diálogo modal parado desde un temporizador o una tarea no se cerraba** hasta que llegaba otro evento (codeG5, con gdb en `ScopedPumpMessagesAttemptWithModalDialog`, también sin el efecto de APE).
+  La capa manda un evento vacío después de `stopModalWithCode:`, para las pruebas y para FlyWeb. Sin probar todavía.
 
 ## Ganchos de Brave y arreglos por procesador
 

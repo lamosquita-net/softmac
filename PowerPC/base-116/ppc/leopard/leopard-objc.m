@@ -1,5 +1,7 @@
 // Métodos de Foundation posteriores a 10.5. Se enlaza como fichero suelto: una categoría dentro de una .a no se carga sola.
+#import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
+#import <objc/runtime.h>
 
 @implementation NSProcessInfo (FlyWebLeopard)
 - (NSOperatingSystemVersion)operatingSystemVersion {
@@ -29,6 +31,20 @@ void FlyWebCallNoExceptions(void (^b)(void)) {
     fprintf(stderr, "Excepcion sin recoger: %s: %s\n", [[e name] UTF8String], [[e reason] UTF8String]);
     abort();
   }
+}
+
+// En 10.5, parar un diálogo modal desde un temporizador o una tarea no lo cierra hasta que llega otro evento: se le manda uno vacío.
+// Las clases se buscan al arrancar para no obligar a enlazar AppKit a quien no lo usa.
+static void (*para_modal)(id, SEL, NSInteger);
+static void para_modal_y_despierta(NSApplication* self, SEL s, NSInteger codigo) {
+  para_modal(self, s, codigo);
+  NSEvent* e = [NSClassFromString(@"NSEvent") otherEventWithType:NSApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0
+                                                     windowNumber:0 context:nil subtype:0 data1:0 data2:0];
+  [self postEvent:e atStart:NO];
+}
+__attribute__((constructor)) static void prepara_modal(void) {
+  Method m = class_getInstanceMethod(objc_getClass("NSApplication"), @selector(stopModalWithCode:));
+  if (m) para_modal = (void (*)(id, SEL, NSInteger))method_setImplementation(m, (IMP)para_modal_y_despierta);
 }
 
 @implementation NSThread (FlyWebLeopard)
