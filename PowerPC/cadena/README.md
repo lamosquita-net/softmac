@@ -109,6 +109,11 @@ contrasta con el `.s`):
   no se puede descartar. Con un clang sin el arreglo: `-mllvm -ppc-reduce-cr-logicals=false`. `montar.sh` lo comprueba al acabar clang
   (`pruebas/acarreo/mira-llc.sh`), y `pruebas/acarreo/compilar.sh` hace el lote que compara en el G5 las dos soluciones.
   En el G5, 600 funciones con el arreglo, con la opción y con `-O0`: las mismas cuentas que en Intel ([`acarreo-g5.txt`](resultados/acarreo-g5.txt)).
+- **ld confundía las cadenas `@"…"` y `CFSTR` con acentos**: de cada fichero compilado con clang quedaba solo la primera, y el programa leía esa en
+  lugar de las demás. Lo encontró G5-BASE. clang junta los textos UTF-16 de un fichero en un solo símbolo (`_MergedGlobals`), y ld comparaba el principio del
+  símbolo sin sumar dónde empieza cada texto. `parches/ld64-retoques.py`. Basta con volver a enlazar; no cambia ninguna opción. Lo vigila
+  `pruebas/acentos/compilar.sh`.
+- **GCC no sirve para `CFSTR` con acentos**: los guarda como si fueran ASCII y solo avisa («non-ASCII character in CFString literal»). Con clang.
 - `<cmath>` de GCC 15 usa `__builtin_isnanf` y `__builtin_isnanl`, que clang no tiene; los define `ppc-clang++`.
 - **Sin excepciones, `shrink_to_fit()` de `vector`, `deque` y `string` no devolvía memoria** (`-fno-exceptions`, como Chromium). Lo encontró G5-BASE.
   `gcc-retoques.py`; lo vigila `pruebas/5-encoger.cc`.
