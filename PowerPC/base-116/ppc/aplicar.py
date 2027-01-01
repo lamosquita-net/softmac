@@ -203,6 +203,19 @@ cambia("content/shell/BUILD.gn", [('''      sources += [ "$root_out_dir/icudtl.d
         sources += [ "$root_out_dir/icudtl.dat" ]
       }''')])
 
+# Crashpad se queda fuera: no hay proceso auxiliar que llevar.
+cambia("content/shell/BUILD.gn", [('''    sources = [ "$root_out_dir/chrome_crashpad_handler" ]
+    outputs = [ "{{bundle_contents_dir}}/Helpers/{{source_file_part}}" ]
+    public_deps = [ "//components/crash/core/app:chrome_crashpad_handler" ]
+''', '''    sources = []
+    public_deps = []
+    if (current_cpu != "ppc") {
+      sources += [ "$root_out_dir/chrome_crashpad_handler" ]
+      public_deps += [ "//components/crash/core/app:chrome_crashpad_handler" ]
+    }
+    outputs = [ "{{bundle_contents_dir}}/Helpers/{{source_file_part}}" ]
+''')])
+
 cambia("chrome/BUILD.gn", [('''      sources += [ "$root_out_dir/icudtl.dat" ]''', '''      if (current_cpu == "ppc") {
         sources += [ "$root_out_dir/icudtb.dat" ]
       } else {

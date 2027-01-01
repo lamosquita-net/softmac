@@ -60,3 +60,7 @@ dawn_use_swiftshader = false
 angle_enable_swiftshader = false
 angle_enable_vulkan = false
 angle_enable_metal = false
+angle_enable_gl = false
+# El traductor de shaders lo pide gpu/ aunque no se dibuje con OpenGL.
+angle_enable_glsl = true
+angle_enable_essl = true

@@ -1,0 +1,885 @@
+--- a/ui/accelerated_widget_mac/ca_layer_tree_coordinator.mm
++++ b/ui/accelerated_widget_mac/ca_layer_tree_coordinator.mm
+@@ -4,7 +4,7 @@
+ 
+ #include "ui/accelerated_widget_mac/ca_layer_tree_coordinator.h"
+ 
+-#import <AVFoundation/AVFoundation.h>
++#import <QuartzCore/QuartzCore.h>
+ 
+ #include "base/logging.h"
+ #include "base/mac/mac_util.h"
+@@ -27,8 +27,10 @@
+     // macOS uses has its origin at the lower left of the drawing area. Thus, we
+     // don't need to flip the coordinate system on iOS as it's already set the
+     // way we want it to be.
++#if !defined(FLYWEB_LEOPARD)  // Only used with GPU compositing.
+     [root_ca_layer_ setGeometryFlipped:YES];
+ #endif
++#endif
+     [root_ca_layer_ setOpaque:YES];
+   }
+ }
+--- a/ui/accelerated_widget_mac/ca_renderer_layer_tree.h
++++ b/ui/accelerated_widget_mac/ca_renderer_layer_tree.h
+@@ -30,6 +30,7 @@
+ #include "ui/gfx/video_types.h"
+ 
+ @class AVSampleBufferDisplayLayer;
++@protocol MTLDevice;
+ 
+ namespace ui {
+ 
+@@ -269,7 +270,7 @@
+     gfx::ColorSpace io_surface_color_space_;
+     // Note that the CoreAnimation edge antialiasing mask is not the same as
+     // the edge antialiasing mask passed to the constructor.
+-    CAEdgeAntialiasingMask ca_edge_aa_mask_ = 0;
++    unsigned int ca_edge_aa_mask_ = 0;
+     float opacity_ = 1;
+     NSString* const ca_filter_ = nil;
+ 
+--- a/ui/accelerated_widget_mac/ca_renderer_layer_tree.mm
++++ b/ui/accelerated_widget_mac/ca_renderer_layer_tree.mm
+@@ -4,8 +4,10 @@
+ 
+ #include "ui/accelerated_widget_mac/ca_renderer_layer_tree.h"
+ 
++#if !defined(FLYWEB_LEOPARD)
+ #import <AVFoundation/AVFoundation.h>
+ #include <CoreMedia/CoreMedia.h>
++#endif
+ #include <CoreVideo/CoreVideo.h>
+ #include <GLES2/gl2extchromium.h>
+ 
+@@ -26,6 +28,14 @@
+ #include "ui/gfx/hdr_metadata_mac.h"
+ #include "ui/gl/ca_renderer_layer_params.h"
+ 
++#if defined(FLYWEB_LEOPARD)
++// 10.5 has no video layer: video is drawn like any other quad.
++@interface AVSampleBufferDisplayLayer : CALayer
++@end
++@implementation AVSampleBufferDisplayLayer
++@end
++#endif
++
+ namespace ui {
+ 
+ // Transitioning between AVSampleBufferDisplayLayer and CALayer with IOSurface
+@@ -78,6 +88,21 @@
+   }
+ }
+ 
++#if defined(FLYWEB_LEOPARD)
++bool AVSampleBufferDisplayLayerEnqueueCVPixelBuffer(
++    AVSampleBufferDisplayLayer* av_layer,
++    CVPixelBufferRef cv_pixel_buffer) {
++  return false;
++}
++
++bool AVSampleBufferDisplayLayerEnqueueIOSurface(
++    AVSampleBufferDisplayLayer* av_layer,
++    IOSurfaceRef io_surface,
++    const gfx::ColorSpace& io_surface_color_space,
++    absl::optional<gfx::HDRMetadata> hdr_metadata) {
++  return false;
++}
++#else
+ // This will enqueue |io_surface| to be drawn by |av_layer|. This will
+ // retain |cv_pixel_buffer| until it is no longer being displayed.
+ bool AVSampleBufferDisplayLayerEnqueueCVPixelBuffer(
+@@ -214,6 +239,7 @@
+   return AVSampleBufferDisplayLayerEnqueueCVPixelBuffer(av_layer,
+                                                         cv_pixel_buffer);
+ }
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ CATransform3D ToCATransform3D(const gfx::Transform& t) {
+   CATransform3D result;
+@@ -1083,7 +1109,13 @@
+     std::swap(ca_layer_, old_layer_->ca_layer_);
+     update_transform = old_layer_->transform_ != transform_;
+   } else {
++#if defined(FLYWEB_LEOPARD)
++    // 10.5 has no CATransformLayer. A plain layer flattens its children, which
++    // only matters to 3D sorting contexts.
++    ca_layer_.reset([[CALayer alloc] init]);
++#else
+     ca_layer_.reset([[CATransformLayer alloc] init]);
++#endif
+   }
+ 
+   if ([ca_layer_ superlayer] != superlayer) {
+@@ -1153,12 +1185,14 @@
+       case CALayerType::kVideo:
+         av_layer_.reset([[AVSampleBufferDisplayLayer alloc] init]);
+         ca_layer_.reset([av_layer_ retain]);
++#if !defined(FLYWEB_LEOPARD)
+         [av_layer_ setVideoGravity:AVLayerVideoGravityResize];
+         if (protected_video_type_ != gfx::ProtectedVideoType::kClear) {
+           if (@available(macOS 11, *)) {
+             [av_layer_ setPreventsCapture:true];
+           }
+         }
++#endif
+         break;
+       case CALayerType::kDefault:
+         ca_layer_.reset([[CALayer alloc] init]);
+@@ -1219,7 +1253,13 @@
+     case CALayerType::kDefault:
+       if (update_contents) {
+         if (io_surface_) {
++#if defined(FLYWEB_LEOPARD)
++          base::ScopedCFTypeRef<CGImageRef> image(
++              FlyWebIOSurfaceCreateImage(io_surface_));
++          [ca_layer_ setContents:static_cast<id>(image.get())];
++#else
+           [ca_layer_ setContents:static_cast<id>(io_surface_.get())];
++#endif
+           // Used for UMA
+           tree()->changed_io_surfaces_during_commit_++;
+           tree()->total_updated_io_surface_size_during_commit_ +=
+@@ -1229,7 +1269,9 @@
+         } else {
+           [ca_layer_ setContents:nil];
+         }
++#if !defined(FLYWEB_LEOPARD)  // 10.5 has one scale.
+         [ca_layer_ setContentsScale:tree()->scale_factor_];
++#endif
+       } else {
+         // Used for UMA
+         if (io_surface_)
+@@ -1256,7 +1298,7 @@
+         background_color_.fA,
+     };
+     base::ScopedCFTypeRef<CGColorRef> srgb_background_color(
+-        CGColorCreate(CGColorSpaceCreateWithName(kCGColorSpaceExtendedSRGB),
++        CGColorCreate(CGColorSpaceCreateWithName(kCGColorSpaceSRGB),
+                       rgba_color_components));
+     [ca_layer_ setBackgroundColor:srgb_background_color];
+   }
+--- a/ui/accelerated_widget_mac/display_ca_layer_tree.mm
++++ b/ui/accelerated_widget_mac/display_ca_layer_tree.mm
+@@ -40,7 +40,9 @@
+   // origin. Note that flipping is only applicable to macOS.
+   maybe_flipped_layer_.reset([[CALayer alloc] init]);
+ #if BUILDFLAG(IS_MAC)
++#if !defined(FLYWEB_LEOPARD)
+   [maybe_flipped_layer_ setGeometryFlipped:YES];
++#endif
+   [maybe_flipped_layer_
+       setAutoresizingMask:kCALayerWidthSizable | kCALayerHeightSizable];
+ #endif
+@@ -119,6 +121,10 @@
+ }
+ 
+ void DisplayCALayerTree::GotCALayerFrame(uint32_t ca_context_id) {
++#if defined(FLYWEB_LEOPARD)
++  // There are no remote layers in 10.5.
++  NOTREACHED();
++#else
+   // Early-out if the remote layer has not changed.
+   if ([remote_layer_ contextId] == ca_context_id)
+     return;
+@@ -149,6 +155,7 @@
+     [io_surface_layer_ removeFromSuperlayer];
+     io_surface_layer_.reset();
+   }
++#endif  // defined(FLYWEB_LEOPARD)
+ }
+ 
+ void DisplayCALayerTree::GotIOSurfaceFrame(
+@@ -166,6 +173,19 @@
+     [io_surface_layer_ setAnchorPoint:CGPointZero];
+     [maybe_flipped_layer_ addSublayer:io_surface_layer_];
+   }
++#if defined(FLYWEB_LEOPARD)
++  // Layers show images, not IOSurfaces, and their origin is at the bottom left.
++  base::ScopedCFTypeRef<CGImageRef> image(
++      FlyWebIOSurfaceCreateImage(io_surface));
++  [io_surface_layer_ setContents:static_cast<id>(image.get())];
++  [io_surface_layer_
++      setBounds:CGRectMake(0, 0, dip_size.width(), dip_size.height())];
++  [maybe_flipped_layer_ setFrame:[root_layer_ bounds]];
++  [io_surface_layer_ setAutoresizingMask:kCALayerMinYMargin];
++  [io_surface_layer_
++      setPosition:CGPointMake(0, [root_layer_ bounds].size.height -
++                                     dip_size.height())];
++#else
+   id new_contents = static_cast<id>(io_surface.get());
+   if (new_contents && new_contents == [io_surface_layer_ contents])
+     [io_surface_layer_ setContentsChanged];
+@@ -177,6 +197,7 @@
+   if ([io_surface_layer_ contentsScale] != scale_factor) {
+     [io_surface_layer_ setContentsScale:scale_factor];
+   }
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+   // Ensure that the remote layer be removed.
+   if (remote_layer_) {
+--- a/ui/accessibility/platform/inspect/ax_element_wrapper_mac.mm
++++ b/ui/accessibility/platform/inspect/ax_element_wrapper_mac.mm
+@@ -104,7 +104,7 @@
+ 
+ NSSize AXElementWrapper::Size() const {
+   if (IsNSAccessibilityElement()) {
+-    return [node_ accessibilityFrame].size;
++    return [(NSAccessibilityElement*)node_ accessibilityFrame].size;
+   }
+ 
+   if (!IsAXUIElement()) {
+@@ -128,7 +128,7 @@
+ 
+ NSPoint AXElementWrapper::Position() const {
+   if (IsNSAccessibilityElement()) {
+-    return [node_ accessibilityFrame].origin;
++    return [(NSAccessibilityElement*)node_ accessibilityFrame].origin;
+   }
+ 
+   if (IsAXUIElement()) {
+--- a/ui/base/clipboard/clipboard_format_type_mac.mm
++++ b/ui/base/clipboard/clipboard_format_type_mac.mm
+@@ -136,10 +136,13 @@
+ }
+ 
+ const ClipboardFormatType& ClipboardFormatType::SvgType() {
++#if !defined(FLYWEB_LEOPARD)
+   if (@available(macOS 11, *)) {
+     static base::NoDestructor<ClipboardFormatType> type(UTTypeSVG.identifier);
+     return *type;
+-  } else {
++  } else
++#endif
++  {
+     static base::NoDestructor<ClipboardFormatType> type(
+         base::apple::CFToNSPtrCast(kUTTypeScalableVectorGraphics));
+     return *type;
+--- a/ui/base/clipboard/clipboard_mac.mm
++++ b/ui/base/clipboard/clipboard_mac.mm
+@@ -389,7 +389,13 @@
+   }
+ 
+   if (url) {
++#if defined(FLYWEB_LEOPARD)
++    // On 10.5 the pasteboard holds an NSURL, not a string.
++    NSString* url_string = [(NSPasteboardItem*)pb.pasteboardItems.firstObject
++        stringForType:NSPasteboardTypeURL];
++#else
+     NSString* url_string = [pb stringForType:NSPasteboardTypeURL];
++#endif
+     if (!url_string)
+       url->clear();
+     else
+--- a/ui/base/clipboard/clipboard_util_mac.mm
++++ b/ui/base/clipboard/clipboard_util_mac.mm
+@@ -153,12 +153,14 @@
+     // the title.
+     NSString* file = [item stringForType:NSPasteboardTypeFileURL];
+     if (file) {
+-      NSURL* file_url = [NSURL URLWithString:file].filePathURL;
++      NSURL* file_url =
++      ((NSURL*)[NSURL URLWithString:file]).filePathURL;
+ 
+       // The UTType for .webloc files is com.apple.web-internet-location, but
+       // there is no official constant for that. However, that type does conform
+       // to the generic "internet location" type (aka .inetloc), so check for
+       // that.
++#if !defined(FLYWEB_LEOPARD)
+       if (@available(macOS 11, *)) {
+         UTType* type;
+         if (![file_url getResourceValue:&type
+@@ -169,7 +171,9 @@
+         if (![type conformsToType:UTTypeInternetLocation]) {
+           return nil;
+         }
+-      } else {
++      } else
++#endif
++      {
+         NSString* type;
+         if (![file_url getResourceValue:&type
+                                  forKey:NSURLTypeIdentifierKey
+@@ -189,7 +193,7 @@
+ 
+   if (!title) {
+     // If still no title, use the hostname as the last resort.
+-    title = [NSURL URLWithString:url].host;
++    title = ((NSURL*)[NSURL URLWithString:url]).host;
+   }
+ 
+   return [URLAndTitle URLAndTitleWithURL:url title:title];
+@@ -202,8 +206,10 @@
+   if (!file) {
+     return nil;
+   }
+-  NSURL* file_url = [NSURL URLWithString:file].filePathURL;
++  NSURL* file_url =
++      ((NSURL*)[NSURL URLWithString:file]).filePathURL;
+ 
++#if !defined(FLYWEB_LEOPARD)
+   if (@available(macOS 11, *)) {
+     NSDictionary* resource_values;
+     resource_values = [file_url
+@@ -223,7 +229,9 @@
+     if (![type conformsToType:UTTypeInternetShortcut]) {
+       return nil;
+     }
+-  } else {
++  } else
++#endif
++  {
+     NSDictionary* resource_values;
+     resource_values = [file_url
+         resourceValuesForKeys:@[ NSURLFileSizeKey, NSURLTypeIdentifierKey ]
+@@ -305,7 +313,8 @@
+   if (!file) {
+     return nil;
+   }
+-  NSURL* file_url = [NSURL URLWithString:file].filePathURL;
++  NSURL* file_url =
++      ((NSURL*)[NSURL URLWithString:file]).filePathURL;
+ 
+   NSString* filename =
+       DeriveTitleFromFilename(file_url, /*strip_extension=*/false);
+@@ -427,7 +436,8 @@
+     if (!file_url_string) {
+       continue;
+     }
+-    NSURL* file_url = [NSURL URLWithString:file_url_string].filePathURL;
++    NSURL* file_url =
++      ((NSURL*)[NSURL URLWithString:file_url_string]).filePathURL;
+ 
+     // Despite the second value being the "display name", it must be the full
+     // filename because deep in Blink it's used to determine the file's type.
+--- a/ui/base/cocoa/permissions_utils.mm
++++ b/ui/base/cocoa/permissions_utils.mm
+@@ -11,7 +11,9 @@
+ #include "base/mac/foundation_util.h"
+ #include "base/mac/mac_util.h"
+ #include "base/mac/scoped_cftyperef.h"
++#if !defined(FLYWEB_LEOPARD)
+ #include "base/mac/wrap_cg_display.h"
++#endif
+ #include "base/task/thread_pool.h"
+ 
+ #if !defined(__has_feature) || !__has_feature(objc_arc)
+@@ -68,6 +70,7 @@
+ bool TryPromptUserForScreenCapture() {
+   if (@available(macOS 11.0, *)) {
+     return CGRequestScreenCaptureAccess();
++#if !defined(FLYWEB_LEOPARD)
+   } else if (@available(macOS 10.15, *)) {
+     // On 10.15+, macOS will show the permissions prompt for Screen Recording
+     // if we request to create a display stream and our application is not
+@@ -80,6 +83,7 @@
+           IOSurfaceRef frameSurface, CGDisplayStreamUpdateRef updateRef){
+         }));
+     return stream != nullptr;
++#endif
+   } else {
+     // Screen capture is always allowed in older macOS versions.
+     return true;
+--- a/ui/base/resource/data_pack.cc
++++ b/ui/base/resource/data_pack.cc
+@@ -33,6 +33,14 @@
+ // http://dev.chromium.org/developers/design-documents/linuxresourcesandlocalizedstrings
+ 
+ namespace {
++
++// .pak files are little-endian.
++uint16_t ToLE(uint16_t value) {
++  return base::ByteSwapToLE16(value);
++}
++uint32_t ToLE(uint32_t value) {
++  return base::ByteSwapToLE32(value);
++}
+ 
+ static const uint32_t kFileFormatV4 = 4;
+ static const uint32_t kFileFormatV5 = 5;
+@@ -297,7 +305,7 @@
+   // Parse the version and check for truncated header.
+   uint32_t version = 0;
+   if (data_length > sizeof(version))
+-    version = reinterpret_cast<const uint32_t*>(data)[0];
++    version = ToLE(reinterpret_cast<const uint32_t*>(data)[0]);
+   size_t header_length =
+       version == kFileFormatV4 ? kHeaderLengthV4 : kHeaderLengthV5;
+   if (version == 0 || data_length < header_length) {
+@@ -307,14 +315,14 @@
+ 
+   // Parse the header of the file.
+   if (version == kFileFormatV4) {
+-    resource_count_ = reinterpret_cast<const uint32_t*>(data)[1];
++    resource_count_ = ToLE(reinterpret_cast<const uint32_t*>(data)[1]);
+     alias_count_ = 0;
+     text_encoding_type_ = static_cast<TextEncodingType>(data[8]);
+   } else if (version == kFileFormatV5) {
+     // Version 5 added the alias table and changed the header format.
+     text_encoding_type_ = static_cast<TextEncodingType>(data[4]);
+-    resource_count_ = reinterpret_cast<const uint16_t*>(data)[4];
+-    alias_count_ = reinterpret_cast<const uint16_t*>(data)[5];
++    resource_count_ = ToLE(reinterpret_cast<const uint16_t*>(data)[4]);
++    alias_count_ = ToLE(reinterpret_cast<const uint16_t*>(data)[5]);
+   } else {
+     LOG(ERROR) << "Bad data pack version: got " << version << ", expected "
+                << kFileFormatV4 << " or " << kFileFormatV5;
+@@ -369,12 +377,6 @@
+ 
+ bool DataPack::GetStringPiece(uint16_t resource_id,
+                               base::StringPiece* data) const {
+-  // It won't be hard to make this endian-agnostic, but it's not worth
+-  // bothering to do right now.
+-#if !defined(ARCH_CPU_LITTLE_ENDIAN)
+-#error "datapack assumes little endian"
+-#endif
+-
+   const Entry* target = LookupEntryById(resource_id);
+   if (!target)
+     return false;
+@@ -440,9 +442,6 @@
+ bool DataPack::WritePack(const base::FilePath& path,
+                          const std::map<uint16_t, base::StringPiece>& resources,
+                          TextEncodingType text_encoding_type) {
+-#if !defined(ARCH_CPU_LITTLE_ENDIAN)
+-#error "datapack assumes little endian"
+-#endif
+   if (text_encoding_type != UTF8 && text_encoding_type != UTF16 &&
+       text_encoding_type != BINARY) {
+     LOG(ERROR) << "Invalid text encoding type, got " << text_encoding_type
+@@ -492,10 +491,14 @@
+   DCHECK_EQ(static_cast<size_t>(entry_count) + static_cast<size_t>(alias_count),
+             resources_count);
+ 
+-  file.Write(&kFileFormatV5, sizeof(kFileFormatV5));
+-  file.Write(&encoding, sizeof(uint32_t));
+-  file.Write(&entry_count, sizeof(entry_count));
+-  file.Write(&alias_count, sizeof(alias_count));
++  auto write_number = [&file](auto value) {
++    value = ToLE(value);
++    file.Write(&value, sizeof(value));
++  };
++  write_number(kFileFormatV5);
++  write_number(encoding);
++  write_number(entry_count);
++  write_number(alias_count);
+ 
+   // Each entry is a uint16_t + a uint32_t. We have an extra entry after the
+   // last item so we can compute the size of the list item.
+@@ -503,21 +506,22 @@
+   const uint32_t alias_table_length = alias_count * sizeof(Alias);
+   uint32_t data_offset = kHeaderLengthV5 + index_length + alias_table_length;
+   for (const uint16_t resource_id : resource_ids) {
+-    file.Write(&resource_id, sizeof(resource_id));
+-    file.Write(&data_offset, sizeof(data_offset));
++    write_number(resource_id);
++    write_number(data_offset);
+     data_offset += resources.find(resource_id)->second.length();
+   }
+ 
+   // We place an extra entry after the last item that allows us to read the
+   // size of the last item.
+   const uint16_t extra_resource_id = 0;
+-  file.Write(&extra_resource_id, sizeof(extra_resource_id));
+-  file.Write(&data_offset, sizeof(data_offset));
++  write_number(extra_resource_id);
++  write_number(data_offset);
+ 
+   // Write the aliases table, if any. Note: |aliases| is an std::map,
+   // ensuring values are written in increasing order.
+   for (const std::pair<const uint16_t, uint16_t>& alias : aliases) {
+-    file.Write(&alias, sizeof(alias));
++    write_number(alias.first);
++    write_number(alias.second);
+   }
+ 
+   for (const auto& resource_id : resource_ids) {
+--- a/ui/base/resource/data_pack.h
++++ b/ui/base/resource/data_pack.h
+@@ -21,6 +21,8 @@
+ #include "base/files/memory_mapped_file.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/strings/string_piece.h"
++#include "base/sys_byteorder.h"
++#include "build/build_config.h"
+ #include "build/chromeos_buildflags.h"
+ #include "ui/base/resource/resource_handle.h"
+ 
+@@ -41,23 +43,35 @@
+ 
+   ~DataPack() override;
+ 
++// .pak files are little-endian.
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  template <typename T>
++  struct FileNumber {
++    T raw;
++    operator T() const { return base::ByteSwap(raw); }
++  };
++#else
++  template <typename T>
++  using FileNumber = T;
++#endif
++
+ #pragma pack(push, 2)
+   struct Entry {
+     static int CompareById(const void* void_key, const void* void_entry);
+ 
+     // ID corresponding with each resources.
+-    uint16_t resource_id;
++    FileNumber<uint16_t> resource_id;
+     // The offset of the resource in .pak file.
+-    uint32_t file_offset;
++    FileNumber<uint32_t> file_offset;
+   };
+   struct Alias {
+     static int CompareById(const void* void_key, const void* void_entry);
+ 
+     // ID corresponding with each resources.
+-    uint16_t resource_id;
++    FileNumber<uint16_t> resource_id;
+     // The index of the entry which has the same resource to `resource_id`'s
+     // resource.
+-    uint16_t entry_index;
++    FileNumber<uint16_t> entry_index;
+   };
+ #pragma pack(pop)
+ 
+--- a/ui/base/resource/resource_bundle.cc
++++ b/ui/base/resource/resource_bundle.cc
+@@ -26,6 +26,7 @@
+ #include "base/strings/string_piece.h"
+ #include "base/strings/string_util.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "base/sys_byteorder.h"
+ #include "base/synchronization/lock.h"
+ #include "base/trace_event/base_tracing.h"
+ #include "build/build_config.h"
+@@ -1213,6 +1214,11 @@
+   if (encoding == ResourceHandle::UTF16) {
+     msg = std::u16string(reinterpret_cast<const char16_t*>(data.data()),
+                          data.length() / 2);
++#if defined(ARCH_CPU_BIG_ENDIAN)
++    // .pak files are little-endian.
++    for (char16_t& c : msg)
++      c = base::ByteSwap(static_cast<uint16_t>(c));
++#endif
+   } else if (encoding == ResourceHandle::UTF8) {
+     msg = base::UTF8ToUTF16(data);
+   }
+--- a/ui/color/mac/native_color_mixers_mac.mm
++++ b/ui/color/mac/native_color_mixers_mac.mm
+@@ -86,9 +86,12 @@
+         skia::NSSystemColorToSkColor(NSColor.selectedTextBackgroundColor)};
+   };
+ 
++#if !defined(FLYWEB_LEOPARD)
+   if (@available(macOS 11, *)) {
+     [AppearanceForKey(key) performAsCurrentDrawingAppearance:load_colors];
+-  } else if (@available(macOS 10.14, *)) {
++  } else
++#endif
++  if (@available(macOS 10.14, *)) {
+     NSAppearance* saved_appearance = NSAppearance.currentAppearance;
+     NSAppearance.currentAppearance = AppearanceForKey(key);
+     load_colors();
+@@ -144,9 +147,12 @@
+                                                                : SK_ColorWHITE};
+   };
+ 
++#if !defined(FLYWEB_LEOPARD)
+   if (@available(macOS 11, *)) {
+     [AppearanceForKey(key) performAsCurrentDrawingAppearance:load_colors];
+-  } else if (@available(macOS 10.14, *)) {
++  } else
++#endif
++  if (@available(macOS 10.14, *)) {
+     NSAppearance* saved_appearance = NSAppearance.currentAppearance;
+     NSAppearance.currentAppearance = AppearanceForKey(key);
+     load_colors();
+--- a/ui/display/BUILD.gn
++++ b/ui/display/BUILD.gn
+@@ -203,6 +203,13 @@
+       "mac/test/virtual_display_mac_util.h",
+       "mac/test/virtual_display_mac_util.mm",
+     ]
++    if (current_cpu == "ppc") {
++      # CGVirtualDisplay is 10.14.
++      sources -= [
++        "mac/test/virtual_display_mac_util.h",
++        "mac/test/virtual_display_mac_util.mm",
++      ]
++    }
+     configs += [ "//build/config/compiler:enable_arc" ]
+   }
+ 
+--- a/ui/display/mac/screen_mac.mm
++++ b/ui/display/mac/screen_mac.mm
+@@ -229,7 +229,7 @@
+     CGColorSpaceRef cg_color_space = screen.colorSpace.CGColorSpace;
+     if (cg_color_space) {
+       base::ScopedCFTypeRef<CFDataRef> cf_icc_profile(
+-          CGColorSpaceCopyICCData(cg_color_space));
++          CGColorSpaceCopyICCProfile(cg_color_space));
+       if (cf_icc_profile) {
+         icc_profile = gfx::ICCProfile::FromData(
+             CFDataGetBytePtr(cf_icc_profile), CFDataGetLength(cf_icc_profile));
+--- a/ui/events/cocoa/cocoa_event_utils.mm
++++ b/ui/events/cocoa/cocoa_event_utils.mm
+@@ -4,6 +4,10 @@
+ 
+ #import "ui/events/cocoa/cocoa_event_utils.h"
+ 
++#if defined(FLYWEB_LEOPARD)
++#define kVK_RightCommand 0x36
++#endif
++
+ #include <Carbon/Carbon.h>  // for <HIToolbox/Events.h>
+ #include <IOKit/hidsystem/IOLLEvent.h>  // for NX_ constants
+ 
+--- a/ui/events/cocoa/events_mac.mm
++++ b/ui/events/cocoa/events_mac.mm
+@@ -103,7 +103,7 @@
+   NSPoint location = event.locationInWindow;
+   // If there's no window, the event is in screen coordinates.
+   NSRect frame = window ? [window contentRectForFrameRect:window.frame]
+-                        : NSScreen.screens.firstObject.frame;
++                        : ((NSScreen*)NSScreen.screens.firstObject).frame;
+   // In Cocoa, the y coordinate anchors to the bottom, so we need to flip it.
+   return gfx::PointF(location.x, NSHeight(frame) - location.y);
+ }
+--- a/ui/events/test/cocoa_test_event_utils.mm
++++ b/ui/events/test/cocoa_test_event_utils.mm
+@@ -23,7 +23,7 @@
+   NSPoint screen_point = window
+                              ? [window convertRectToScreen:window_rect].origin
+                              : window_rect.origin;
+-  CGFloat primary_screen_height = NSHeight(NSScreen.screens.firstObject.frame);
++  CGFloat primary_screen_height = NSHeight(((NSScreen*)NSScreen.screens.firstObject).frame);
+   screen_point.y = primary_screen_height - screen_point.y;
+   return NSPointToCGPoint(screen_point);
+ }
+--- a/ui/gfx/hdr_metadata_mac.mm
++++ b/ui/gfx/hdr_metadata_mac.mm
+@@ -7,6 +7,8 @@
+ 
+ #include <simd/simd.h>
+ 
++#include "base/sys_byteorder.h"
++
+ #if !defined(__has_feature) || !__has_feature(objc_arc)
+ #error "This file requires ARC support."
+ #endif
+@@ -31,9 +33,9 @@
+   // Values are stored in big-endian...
+   ContentLightLevelInfoSEI sei;
+   sei.max_content_light_level =
+-      __builtin_bswap16(hdr_metadata->cta_861_3->max_content_light_level);
++      base::HostToNet16(hdr_metadata->cta_861_3->max_content_light_level);
+   sei.max_frame_average_light_level =
+-      __builtin_bswap16(hdr_metadata->cta_861_3->max_frame_average_light_level);
++      base::HostToNet16(hdr_metadata->cta_861_3->max_frame_average_light_level);
+ 
+   return base::ScopedCFTypeRef<CFDataRef>(
+       CFDataCreate(nullptr, reinterpret_cast<const UInt8*>(&sei), 4));
+@@ -64,23 +66,23 @@
+   MasteringDisplayColorVolumeSEI sei;
+   const auto& primaries = md->primaries;
+   sei.primaries[0].x =
+-      __builtin_bswap16(primaries.fGX * kColorCoordinateUpperBound + 0.5f);
++      base::HostToNet16(primaries.fGX * kColorCoordinateUpperBound + 0.5f);
+   sei.primaries[0].y =
+-      __builtin_bswap16(primaries.fGY * kColorCoordinateUpperBound + 0.5f);
++      base::HostToNet16(primaries.fGY * kColorCoordinateUpperBound + 0.5f);
+   sei.primaries[1].x =
+-      __builtin_bswap16(primaries.fBX * kColorCoordinateUpperBound + 0.5f);
++      base::HostToNet16(primaries.fBX * kColorCoordinateUpperBound + 0.5f);
+   sei.primaries[1].y =
+-      __builtin_bswap16(primaries.fBY * kColorCoordinateUpperBound + 0.5f);
++      base::HostToNet16(primaries.fBY * kColorCoordinateUpperBound + 0.5f);
+   sei.primaries[2].x =
+-      __builtin_bswap16(primaries.fRX * kColorCoordinateUpperBound + 0.5f);
++      base::HostToNet16(primaries.fRX * kColorCoordinateUpperBound + 0.5f);
+   sei.primaries[2].y =
+-      __builtin_bswap16(primaries.fRY * kColorCoordinateUpperBound + 0.5f);
++      base::HostToNet16(primaries.fRY * kColorCoordinateUpperBound + 0.5f);
+   sei.white_point.x =
+-      __builtin_bswap16(primaries.fWX * kColorCoordinateUpperBound + 0.5f);
++      base::HostToNet16(primaries.fWX * kColorCoordinateUpperBound + 0.5f);
+   sei.white_point.y =
+-      __builtin_bswap16(primaries.fWY * kColorCoordinateUpperBound + 0.5f);
+-  sei.luminance_max = __builtin_bswap32(md->luminance_max + 0.5f);
+-  sei.luminance_min = __builtin_bswap32(md->luminance_min + 0.5f);
++      base::HostToNet16(primaries.fWY * kColorCoordinateUpperBound + 0.5f);
++  sei.luminance_max = base::HostToNet32(md->luminance_max + 0.5f);
++  sei.luminance_min = base::HostToNet32(md->luminance_min + 0.5f);
+ 
+   return base::ScopedCFTypeRef<CFDataRef>(
+       CFDataCreate(nullptr, reinterpret_cast<const UInt8*>(&sei), 24));
+--- a/ui/gfx/codec/jpeg_codec.cc
++++ b/ui/gfx/codec/jpeg_codec.cc
+@@ -213,11 +213,13 @@
+       // used by Chromium (i.e. RGBA and BGRA) and we just map the input
+       // parameters to a colorspace.
+       if (format == FORMAT_RGBA ||
+-          (format == FORMAT_SkBitmap && SK_R32_SHIFT == 0)) {
++          (format == FORMAT_SkBitmap &&
++           SK_PMCOLOR_BYTE_ORDER(R, G, B, A))) {
+         cinfo->out_color_space = JCS_EXT_RGBX;
+         cinfo->output_components = 4;
+       } else if (format == FORMAT_BGRA ||
+-                 (format == FORMAT_SkBitmap && SK_B32_SHIFT == 0)) {
++                 (format == FORMAT_SkBitmap &&
++                  SK_PMCOLOR_BYTE_ORDER(B, G, R, A))) {
+         cinfo->out_color_space = JCS_EXT_BGRX;
+         cinfo->output_components = 4;
+       } else {
+--- a/ui/gfx/mac/coordinate_conversion.mm
++++ b/ui/gfx/mac/coordinate_conversion.mm
+@@ -20,7 +20,7 @@
+ // The height of the primary display, which macOS defines as the monitor with
+ // the menubar. This is always at index 0.
+ CGFloat PrimaryDisplayHeight() {
+-  return NSMaxY(NSScreen.screens.firstObject.frame);
++  return NSMaxY(((NSScreen*)NSScreen.screens.firstObject).frame);
+ }
+ 
+ }  // namespace
+--- a/ui/gfx/mac/display_icc_profiles.cc
++++ b/ui/gfx/mac/display_icc_profiles.cc
+@@ -8,6 +8,10 @@
+ #include "base/notreached.h"
+ #include "ui/gfx/icc_profile.h"
+ 
++#if defined(FLYWEB_LEOPARD)
++#define CGColorSpaceCopyICCData CGColorSpaceCopyICCProfile  // Its old name.
++#endif
++
+ namespace gfx {
+ 
+ DisplayICCProfiles* DisplayICCProfiles::GetInstance() {
+--- a/ui/gfx/mac/io_surface.cc
++++ b/ui/gfx/mac/io_surface.cc
+@@ -156,12 +156,14 @@
+       (base::FeatureList::IsEnabled(kIOSurfaceUseNamedSRGBForREC709) &&
+        color_space == ColorSpace::CreateREC709())) {
+     color_space_name = kCGColorSpaceSRGB;
++#if !defined(FLYWEB_LEOPARD)  // 10.5 only names sRGB.
+   } else if (color_space == ColorSpace::CreateDisplayP3D65()) {
+     color_space_name = kCGColorSpaceDisplayP3;
+   } else if (color_space == ColorSpace::CreateExtendedSRGB()) {
+     color_space_name = kCGColorSpaceExtendedSRGB;
+   } else if (color_space == ColorSpace::CreateSRGBLinear()) {
+     color_space_name = kCGColorSpaceExtendedLinearSRGB;
++#endif
+   }
+ 
+   // The symbols kCGColorSpaceITUR_2020_PQ_EOTF and kCGColorSpaceITUR_2020_HLG
+@@ -172,6 +174,7 @@
+   // also not available in some SDK versions.
+   // https://crbug.com/1101041: Introduces the HDR copier.
+   // https://crbug.com/1061723: Discussion of issues related to HLG.
++#if !defined(FLYWEB_LEOPARD)
+   if (__builtin_available(macos 10.15, *)) {
+     if (color_space == ColorSpace(ColorSpace::PrimaryID::BT2020,
+                                   ColorSpace::TransferID::PQ,
+@@ -193,6 +196,7 @@
+       }
+     }
+   }
++#endif  // !defined(FLYWEB_LEOPARD)
+   if (color_space_name) {
+     if (io_surface) {
+       IOSurfaceSetValue(io_surface, CFSTR("IOSurfaceColorSpace"),
+--- a/ui/gfx/mac/nswindow_frame_controls.mm
++++ b/ui/gfx/mac/nswindow_frame_controls.mm
+@@ -23,7 +23,13 @@
+     style_mask |= NSWindowStyleMaskResizable;
+   else
+     style_mask &= ~NSWindowStyleMaskResizable;
++#if defined(FLYWEB_LEOPARD)
++  // The style mask is fixed at creation on 10.5; the size limits set by the
++  // caller are what keeps the window from being resized.
++  (void)style_mask;
++#else
+   window.styleMask = style_mask;
++#endif
+ }
+ 
+ }  // namespace
+--- a/ui/gl/gl_display_egl.mm
++++ b/ui/gl/gl_display_egl.mm
+@@ -6,7 +6,9 @@
+ 
+ #include "ui/gl/gl_bindings.h"
+ 
++#if !defined(FLYWEB_LEOPARD)
+ #import <Metal/Metal.h>
++#endif
+ 
+ // From ANGLE's egl/eglext_angle.h.
+ #ifndef EGL_ANGLE_metal_shared_event_sync
+--- a/ui/native_theme/caption_style_mac.mm
++++ b/ui/native_theme/caption_style_mac.mm
+@@ -2,6 +2,19 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#if defined(FLYWEB_LEOPARD)
++
++// 10.5 has no system-wide caption settings.
++#include "ui/native_theme/caption_style.h"
++
++namespace ui {
++absl::optional<CaptionStyle> CaptionStyle::FromSystemSettings() {
++  return absl::nullopt;
++}
++}  // namespace ui
++
++#else
++
+ #include <AppKit/AppKit.h>
+ #include <MediaAccessibility/MediaAccessibility.h>
+ 
+@@ -192,3 +205,5 @@
+ }
+ 
+ }  // namespace ui
++
++#endif  // defined(FLYWEB_LEOPARD)
+--- a/ui/native_theme/native_theme_mac.mm
++++ b/ui/native_theme/native_theme_mac.mm
+@@ -5,7 +5,13 @@
+ #include "ui/native_theme/native_theme_mac.h"
+ 
+ #import <Cocoa/Cocoa.h>
++#if defined(FLYWEB_LEOPARD)
++// Never posted on 10.5.
++#define kMACaptionAppearanceSettingsChangedNotification \
++  CFSTR("MACaptionAppearanceSettingsChanged")
++#else
+ #include <MediaAccessibility/MediaAccessibility.h>
++#endif
+ #include <stddef.h>
+ 
+ #include <vector>
+--- a/ui/snapshot/snapshot_mac.mm
++++ b/ui/snapshot/snapshot_mac.mm
+@@ -61,7 +61,7 @@
+   // Make sure to grab the "window frame" view so we get current tab +
+   // tabstrip.
+   NSWindow* window = native_window.GetNativeNSWindow();
+-  return GrabViewSnapshot(window.contentView.superview, snapshot_bounds, image);
++  return GrabViewSnapshot(((NSView*)window.contentView).superview, snapshot_bounds, image);
+ }
+ 
+ void GrabWindowSnapshotAndScaleAsync(
+@@ -82,7 +82,7 @@
+                              const gfx::Rect& source_rect,
+                              GrabWindowSnapshotAsyncCallback callback) {
+   NSWindow* window = native_window.GetNativeNSWindow();
+-  return GrabViewSnapshotAsync(window.contentView.superview, source_rect,
++  return GrabViewSnapshotAsync(((NSView*)window.contentView).superview, source_rect,
+                                std::move(callback));
+ }
+ 

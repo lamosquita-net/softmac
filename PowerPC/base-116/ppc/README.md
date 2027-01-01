@@ -262,6 +262,7 @@ Valen para las pruebas del bloque 3. **Hay que decidirlas antes de abrir webs de
 | PartitionAlloc como `malloc` (`use_partition_alloc_as_malloc`, `use_allocator_shim`) | Separa la memoria y dificulta aprovechar un fallo | Sin estudiar para 32 bits y Leopard |
 | BackupRefPtr (`enable_backup_ref_ptr_support`) | Protege los punteros `raw_ptr` a memoria ya liberada | Depende de lo anterior |
 | Parar cuando `malloc` detecta el montón dañado | macOS termina el proceso solo si es de 64 bits | En 10.5 `malloc` avisa y sigue. Tiene la variable `MallocErrorAbort`; sin probar |
+| **La zona protegida de los procesos hijos** (`sandbox`) | Un proceso comprometido no puede tocar ficheros ni abrir programas | Escribir los perfiles en el lenguaje de 10.5. Hoy falla cerrado: con ella puesta, el hijo no arranca |
 | `_FORTIFY_SOURCE=2` | Comprueba tamaños en `memcpy`, `strcpy`… | GN la quita en `ppc`. Falta ver si las cabeceras de 10.5 la admiten |
 
 **Límites de `vector` comprobados: sí los lleva lo que compila clang**, con `-D_GLIBCXX_ASSERTIONS` (en Intel, `_LIBCPP_ENABLE_ASSERTIONS`). V8 va con GCC y no los lleva:
@@ -271,34 +272,16 @@ lleva la ruta de la 7,1 dentro: **no publicar esos binarios**.
 **`-ftrivial-auto-var-init` en V8 no es una diferencia:** `v8/gni/v8.gni` la quita en toda compilación que no sea de depuración, también en Intel. `base` sí la lleva en los dos.
 El envoltorio ya no la descarta: si algún día llega, GCC 15.3 la admite.
 
-## Lo que va a parar al compilar los bloques 4 y 5
+## Bloques 4 y 5: dibujo, sonido y ventanas
 
-Paradas `#error` por procesador u orden de bytes, buscadas por texto. Algunas pueden quedar dentro de una condición que no se cumpla.
-
-| Dónde | Bloque |
-|---|---|
-| `ui/base/resource/data_pack.cc`, `variations_murmur_hash.cc` | 4 o 5 |
-| Crashpad: `simulate_crash_mac.cc` y las fotos de hilos y excepciones | 5 o quitarlo |
-| Skia: `SkLoadUserConfig.h` | 4 |
-| Blink: decodificadores de JPEG, WebP y AVIF | 5 |
-| `media/`: `ffmpeg_common.cc`, `box_definitions.cc`, `webp_parser.cc`; WebRTC: `arch.h`, `wav_file.cc`, `wav_header.cc` | 5 |
-
-**Para el bloque 5, sin comprobar: los booleanos de Mojo en JavaScript.** El C++ los guarda como campos de un bit, y en PowerPC el primero ocupa el bit alto. El JavaScript de
-las páginas internas probablemente espera el bajo. Entre C++ y C++ no afecta.
-
-**Al compilar Skia y WebRTC ya se vio** (vuelta 16, parada a medias): `SkRasterPipeline_opts.h` pide `musttail`, imposible aquí; faltan nombres de CoreText posteriores a 10.5;
-`libpng` busca `fp.h` del Mac clásico; `pffft` toma la ruta de AltiVec sin activarla; WebRTC pide `pthread_spis.h`, y Crashpad llama a `mig` con una arquitectura que no conoce.
-
-**Crashpad no puede arrancar su proceso auxiliar tal como está.** `util/mach/child_port_handshake.cc` espera un puerto con `kevent` y `EVFILT_MACHPORT`, que 10.5 rechaza siempre, y su `PCHECK`
-aborta el programa. Hay que pasarlo a `kevent64` y llamar a `flyweb_kevent64_forget` antes de cerrar, o dejar Crashpad fuera.
+En [PANTALLA.md](PANTALLA.md): qué se ha decidido, qué queda fuera y qué hay que probar. Crashpad va fuera.
 
 **`fileport` con procesos hijos, antes de abrir webs de fuera:**
 
 - Quien envía manda el descriptor al socket cuya ruta elige quien recibe. Un proceso hijo comprometido podría hacer que el navegador escribiera en otro socket Unix.
 - El hijo tiene que poder crear sockets en la carpeta temporal con la zona protegida puesta.
 
-**Lo peligroso es lo que no para:** código que lee números tal cual de memoria. Mojo, IPC y la caché de red hablan solo con el mismo equipo. Faltan los `.pak`, IndexedDB, `serialized_script_value.cc`
-y el C++ de Blink que lee *typed arrays* (WebGL, audio, canvas), que en el G5 van en little-endian.
+**Lo peligroso es lo que no para:** código que lee números tal cual de memoria. Lo encontrado está en PANTALLA.md. IndexedDB y la caché de red hablan solo con el mismo equipo.
 
 **Memoria que se pierde en los hilos:** Leopard no crea un `NSAutoreleasePool` en los hilos que no lo tienen; los sistemas modernos, sí. En el G5 se ve un aviso o dos por
 proceso («just leaking»). En las pruebas da igual; en `content_shell` hay que mirar cuánto crece.

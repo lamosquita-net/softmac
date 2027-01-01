@@ -1,0 +1,64 @@
+# FlyWeb 1.15.2 para PowerPC: dibujo, sonido y ventanas (bloques 4 y 5)
+
+**Estado (1-1-2027): esto compila, pero nada se ha ejecutado en el G5.** `content_shell` no se ha compilado entero ni enlazado: espera a la V8 buena. Lo de la base y la red está en [README.md](README.md).
+
+`content_shell` solo abrirá páginas locales hasta que se decida la tabla «Protecciones que faltan» del README y llegue el repaso de SEGURIDAD-PORTES.
+
+## Decisiones
+
+| Qué | Cómo queda | Consecuencia |
+|---|---|---|
+| Píxeles de Skia | El nombre del formato dice el orden **en memoria**: `kBGRA_8888` son los bytes B, G, R, A, como en Intel. `SkColor` sigue siendo el número `0xAARRGGBB`; los de 16 bits y F16, nativos | Lo que comparte memoria con otro (IOSurface, PNG, canvas) no cambia. El G5 tiene que dar la vuelta a los bytes para pintar: medirlo |
+| Tubería de Skia | Con un bucle que llama a las etapas (`JUMPER_LOOP_STAGES`), sin `musttail` | Más lenta que en Intel, una llamada más por etapa |
+| `skcms` | Un píxel por vuelta | Sin AltiVec |
+| IOSurface | No existe en 10.5. `leopard/iosurface.c` da la misma API con memoria compartida de Mach | Cuesta un `vm_map` cada vez que llega una a otro proceso |
+| Dibujo | Por software (`--disable-gpu`). ANGLE se compila solo con el traductor de shaders, sin OpenGL | No hay WebGL. ANGLE con OpenGL 2.0 queda para después |
+| Crashpad | Fuera: `crashpad_leopard.cc`, vacío | No hay informes de fallos. Su proceso auxiliar usa `EVFILT_MACHPORT`, que 10.5 rechaza |
+| FFmpeg, libaom, libvpx y dav1d | C genérico en big-endian, sin AltiVec | El vídeo irá lento. AltiVec es la mejora evidente |
+| Vídeo y sonido del sistema | 10.5 no tiene VideoToolbox, AVFoundation, CoreMedia ni los decodificadores nuevos de AudioToolbox | Sin cámara, sin vídeo por hardware y sin USAC ni AC-3 |
+| Bluetooth, llaves de acceso con Touch ID o iCloud, teclas de medios, detección de caras y códigos, posición por wifi y captura de pantalla | Fuera: todos usan marcos posteriores a 10.5 | La web recibe «no disponible», como en un equipo que no lo tiene |
+| AppKit | `NS_BUILD_32_LIKE_64`, y los nombres de 10.12 en `leopard/appkit.h` y `appkit.m` | Abajo |
+| Zona protegida | 10.5 solo da `sandbox_init`, con otro lenguaje de perfiles. Lo que falta está en `leopard/zona.c` y **falla siempre** | Un proceso hijo no arranca con la zona puesta. Las páginas locales van con `--no-sandbox`. **Escribir los perfiles para 10.5 es obligatorio antes de abrir webs de fuera** |
+
+## La capa de Cocoa
+
+`appkit.h` entra en todo lo que es Objective-C. `appkit.o` solo se enlaza si el programa lleva AppKit o Cocoa.
+
+- **10.5 no da** fases de la rueda, aspecto oscuro ni pantallas Retina. La capa contesta «no hay».
+- **Portapapeles:** en 10.5 hay un solo elemento. `NSPasteboardItem` es nuestro y convierte ficheros y direcciones a los tipos viejos.
+- **Arrastrar:** `beginDraggingSessionWithItems:` va sobre `dragImage:at:…`, que no vuelve hasta que se suelta. Empieza en la siguiente vuelta del bucle.
+- **Vigilantes de eventos:** se intercepta `-[NSApplication sendEvent:]`.
+- **Menús:** `popUpMenuPositioningItem:` va sobre `NSPopUpButtonCell` o `popUpContextMenu:`. El tamaño de un menú es aproximado.
+- **Abrir y guardar:** el panel de 10.5 quiere la carpeta y el nombre al abrirse; la capa los guarda hasta entonces.
+- **Ventanas tapadas:** 10.5 no avisa. Solo se da por oculta la que está en el Dock; las tapadas siguen dibujando y gastan procesador.
+- **Objetos asociados** (`objc_setAssociatedObject`) son de 10.6. Los nuestros interceptan `-[NSObject dealloc]` desde el primer uso.
+- **Contraseñas:** Chromium evita que un método de entrada enseñe lo que se teclea devolviendo `nil` en `inputContext`. En 10.5 ese método no está documentado: **comprobar en el G5 que AppKit lo llama**.
+- **Fuera:** barra táctil, compartir, sustituciones automáticas de texto, restaurar ventanas al arrancar y `GameController`. Los mandos siguen por HID, sin vibración.
+- **Sin hacer:** pantalla completa (`toggleFullScreen:` no hace nada) y VoiceOver. Chromium da la página a VoiceOver con los métodos de 10.10, que 10.5 no llama; faltaría un puente.
+- **OpenGL:** `OpenGL/gl.h` da solo los tipos, porque choca con las cabeceras de GLES. Quien llame al del sistema define `FLYWEB_OPENGL_DEL_SISTEMA`.
+
+## Lo que habría fallado sin avisar
+
+Código que leía números tal cual de memoria. Todo esto compila, pero **hay que probarlo en el G5**:
+
+| Dónde | Qué pasaba | Prueba |
+|---|---|---|
+| **Safe Browsing**, `v4_rice.cc` | La lista de webs peligrosas se descomprimía mal: **no habría protegido** | `v4_rice_unittest` |
+| `.pak`, `data_pack.cc` | Índices al revés | `data_pack_unittest` |
+| Skia | Colores cambiados | Las de Skia y una imagen conocida |
+| `media`: MP4, WebP, WAV, FFmpeg | Tamaños y muestras al revés | `media_unittests` |
+| Blink: WebGL, `serialized_script_value` y decodificadores | Los *typed arrays* van en little-endian en el G5 | Las de Blink |
+| **Mojo en JavaScript**, páginas internas | Los booleanos que van como campos de un bit salían cambiados de sitio: en C++ de PowerPC el primero ocupa el bit alto. Las listas de booleanos no cambian | Las de `mojo/public/js`, con un mensaje de varios booleanos |
+| IOSurface entre procesos | Es nuestro | Prueba propia: dos procesos, un dibujo |
+
+`hyphenator_aosp.cc` no entra en la compilación de Mac. 10.5 tampoco parte palabras: `hyphens: auto` no hace nada.
+
+## Trampas ya evitadas
+
+- **Un cambio a mano en un fichero de `aplicar.py` se quedaba fuera de los parches.** `saca` ahora lo rehace y compara. Cazó uno: Crashpad en `content/shell/BUILD.gn`.
+- **`-rpath @executable_path/`:** el envoltorio tomaba todo lo que empieza por `@` como fichero de argumentos.
+- **Comprobar sin compilar:** con `-fsyntax-only` hay que dejar también `-c`, o `redirect_cc` no pone los cambios de Brave.
+- **Un método que 10.5 no tiene solo da un aviso al compilar**, y falla al ejecutarse. Se buscaron con `-Wobjc-method-access` en los 311 ficheros de Cocoa de `content_shell`: había 42. Hay que repetirlo
+  con los de Brave en el bloque 6.
+- **Los nombres de comportamiento de ventana posteriores a 10.5 valen cero** en la capa: así ni se le pasan a AppKit ni se dan por puestos.
+- **Cada biblioteca necesita su lista en `herramientas/exporta/`.** Hechas las de ANGLE y el marco de `content_shell`.

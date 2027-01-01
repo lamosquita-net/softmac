@@ -51,6 +51,163 @@
    {
      // Test empty input.
      std::string input;
+--- a/mojo/public/js/BUILD.gn
++++ b/mojo/public/js/BUILD.gn
+@@ -10,6 +10,11 @@
+ import("//tools/grit/grit_rule.gni")
+ import("//ui/webui/webui_features.gni")
+ 
++big_endian_host_part = []
++if (current_cpu == "ppc") {
++  big_endian_host_part = [ "big_endian_host.js.part" ]
++}
++
+ interfaces_bindings_gen_dir = "$root_gen_dir/mojo/public/interfaces/bindings"
+ 
+ action("bindings") {
+@@ -17,7 +22,9 @@
+     # This must be the first file in the list, because it initializes global
+     # variable |mojo| that the others need to refer to.
+     "base.js",
+-
++  ]
++  bindings_js_files += big_endian_host_part
++  bindings_js_files += [
+     "bindings.js",
+     "interface_types.js",
+     "lib/buffer.js",
+@@ -86,10 +93,8 @@
+ }
+ 
+ concatenate_files("generate_mojo_internal_js") {
+-  inputs = [
+-    "mojo_internal_preamble.js.part",
+-    "bindings_lite.js",
+-  ]
++  inputs = [ "mojo_internal_preamble.js.part" ] + big_endian_host_part +
++           [ "bindings_lite.js" ]
+   output = "mojo_internal.js"
+ }
+ 
+@@ -121,8 +126,8 @@
+ # uncompiled source is simply a concatenation of the various pieces listed
+ # below.
+ concatenate_files("bindings_uncompiled_module") {
+-  inputs = [
+-    "bindings_uncompiled_module_preamble.js.part",
++  inputs = [ "bindings_uncompiled_module_preamble.js.part" ] +
++           big_endian_host_part + [
+     "bindings_lite.js",
+     "$root_gen_dir/mojo/public/interfaces/bindings/interface_control_messages.mojom-lite.js",
+     "$root_gen_dir/mojo/public/interfaces/bindings/pipe_control_messages.mojom-lite.js",
+--- /dev/null
++++ b/mojo/public/js/big_endian_host.js.part
+@@ -0,0 +1,4 @@
++
++// Typed arrays are little-endian on every target in FlyWeb's V8, so they do not
++// tell the byte order that the C++ side of Mojo uses.
++mojo.internal.kBigEndianHost = true;
+--- a/mojo/public/js/bindings_lite.js
++++ b/mojo/public/js/bindings_lite.js
+@@ -40,11 +40,23 @@
+ 
+ /** @const {boolean} */
+ mojo.internal.kHostLittleEndian = (function() {
++  if (mojo.internal.kBigEndianHost)
++    return false;
+   const wordBytes = new Uint8Array(new Uint16Array([1]).buffer);
+   return !!wordBytes[0];
+ })();
+ 
+ /**
++ * C++ keeps booleans in bit-fields, and a big-endian target allocates them from
++ * the high bit. Arrays of booleans do not use this.
++ * @param {number} bit
++ * @return {number}
++ */
++mojo.internal.fieldBit = function(bit) {
++  return mojo.internal.kHostLittleEndian ? bit : 7 - bit;
++};
++
++/**
+  * @param {*} x
+  * @return {boolean}
+  */
+@@ -1198,10 +1210,11 @@
+ mojo.internal.Bool = {
+   $: {
+     encode: function(value, encoder, byteOffset, bitOffset, nullable) {
+-      encoder.encodeBool(byteOffset, bitOffset, value);
++      encoder.encodeBool(
++          byteOffset, mojo.internal.fieldBit(bitOffset), value);
+     },
+     decode: function(decoder, byteOffset, bitOffset, nullable) {
+-      return decoder.decodeBool(byteOffset, bitOffset);
++      return decoder.decodeBool(byteOffset, mojo.internal.fieldBit(bitOffset));
+     },
+     isValidObjectKeyType: true,
+   },
+--- a/mojo/public/js/lib/buffer.js
++++ b/mojo/public/js/lib/buffer.js
+@@ -6,6 +6,8 @@
+   var internal = mojo.internal;
+ 
+   var kHostIsLittleEndian = (function () {
++    if (internal.kBigEndianHost)
++      return false;
+     var endianArrayBuffer = new ArrayBuffer(2);
+     var endianUint8Array = new Uint8Array(endianArrayBuffer);
+     var endianUint16Array = new Uint16Array(endianArrayBuffer);
+@@ -15,6 +17,12 @@
+ 
+   var kHighWordMultiplier = 0x100000000;
+ 
++  // C++ keeps booleans in bit-fields, and a big-endian target allocates them
++  // from the high bit. Arrays of booleans do not use this.
++  function fieldBit(bit) {
++    return kHostIsLittleEndian ? bit : 7 - bit;
++  }
++
+   function Buffer(sizeOrArrayBuffer) {
+     if (sizeOrArrayBuffer instanceof ArrayBuffer)
+       this.arrayBuffer = sizeOrArrayBuffer;
+@@ -152,4 +160,5 @@
+   }
+ 
+   internal.Buffer = Buffer;
++  internal.fieldBit = fieldBit;
+ })();
+--- a/mojo/public/tools/bindings/generators/js_templates/struct_definition.tmpl
++++ b/mojo/public/tools/bindings/generators/js_templates/struct_definition.tmpl
+@@ -136,7 +136,7 @@
+          byte.packed_fields[0].field.kind|is_bool_kind %}
+     packed = decoder.readUint8();
+ {%-     for packed_field in byte.packed_fields %}
+-    val.{{packed_field.field.name}} = (packed >> {{packed_field.bit}}) & 1 ? true : false;
++    val.{{packed_field.field.name}} = (packed >> codec.fieldBit({{packed_field.bit}})) & 1 ? true : false;
+ {%-     endfor %}
+ {%-   else %}
+ {%-     for packed_field in byte.packed_fields %}
+@@ -170,7 +170,7 @@
+          byte.packed_fields[0].field.kind|is_bool_kind %}
+     packed = 0;
+ {%-     for packed_field in byte.packed_fields %}
+-    packed |= (val.{{packed_field.field.name}} & 1) << {{packed_field.bit}}
++    packed |= (val.{{packed_field.field.name}} & 1) << codec.fieldBit({{packed_field.bit}})
+ {%-     endfor %}
+     encoder.writeUint8(packed);
+ {%-   else %}
+--- a/mojo/public/tools/bindings/generators/js_templates/union_definition.tmpl
++++ b/mojo/public/tools/bindings/generators/js_templates/union_definition.tmpl
+@@ -150,7 +150,7 @@
+ {%-   for field in union.fields %}
+     case {{union.name}}.Tags.{{field.name}}:
+ {%-     if field.kind|is_bool_kind %}
+-      encoder.writeUint8(val.{{field.name}} ? 1 : 0);
++      encoder.writeUint8(val.{{field.name}} ? 1 << codec.fieldBit(0) : 0);
+ {%-     else %}
+       encoder.{{field.kind|union_encode_snippet}}val.{{field.name}});
+ {%-     endif %}
 --- a/third_party/ipcz/src/api.cc
 +++ b/third_party/ipcz/src/api.cc
 @@ -60,10 +60,17 @@

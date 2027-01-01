@@ -181,6 +181,31 @@ dispatch_time_t dispatch_time(dispatch_time_t w, int64_t d) {
   if (w == DISPATCH_TIME_FOREVER) return w;
   return (w ? w : ahora()) + (uint64_t)d;
 }
+// Un hilo que duerme por cada aplazado: se usan pocos y cortos.
+struct aplazado { dispatch_time_t t; dispatch_queue_t q; dispatch_block_t b; };
+static void* espera_y_mete(void* v) {
+  struct aplazado* a = v;
+  for (uint64_t n; (n = ahora()) < a->t;) {
+    struct timespec d = {(time_t)((a->t - n) / 1000000000ull), (long)((a->t - n) % 1000000000ull)};
+    nanosleep(&d, 0);
+  }
+  mete(a->q, bloque_y_suelta, (void*)a->b, 0);
+  dispatch_release(a->q);
+  free(a);
+  return 0;
+}
+void dispatch_after(dispatch_time_t t, dispatch_queue_t q, dispatch_block_t b) {
+  if (t == DISPATCH_TIME_FOREVER) return;
+  struct aplazado* a = malloc(sizeof *a);
+  a->t = t ? t : ahora(); a->q = q; a->b = Block_copy(b);
+  dispatch_retain(q);
+  pthread_attr_t x;
+  pthread_attr_init(&x);
+  pthread_attr_setdetachstate(&x, PTHREAD_CREATE_DETACHED);
+  pthread_t h;
+  if (pthread_create(&h, &x, espera_y_mete, a)) espera_y_mete(a);
+  pthread_attr_destroy(&x);
+}
 dispatch_semaphore_t dispatch_semaphore_create(long v) { dispatch_semaphore_t s = nuevo(SEMAFORO); s->valor = v; return s; }
 long dispatch_semaphore_signal(dispatch_semaphore_t s) {
   // Una referencia mientras dura: quien espera puede soltar el semáforo en cuanto despierta.

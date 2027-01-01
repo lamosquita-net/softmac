@@ -1,0 +1,1445 @@
+--- a/third_party/skia/include/core/SkColorPriv.h
++++ b/third_party/skia/include/core/SkColorPriv.h
+@@ -59,6 +59,17 @@
+  *  Here we enforce this constraint.
+  */
+ 
++#ifdef SK_CPU_BENDIAN
++#define SK_RGBA_R32_SHIFT   24
++#define SK_RGBA_G32_SHIFT   16
++#define SK_RGBA_B32_SHIFT   8
++#define SK_RGBA_A32_SHIFT   0
++
++#define SK_BGRA_B32_SHIFT   24
++#define SK_BGRA_G32_SHIFT   16
++#define SK_BGRA_R32_SHIFT   8
++#define SK_BGRA_A32_SHIFT   0
++#else
+ #define SK_RGBA_R32_SHIFT   0
+ #define SK_RGBA_G32_SHIFT   8
+ #define SK_RGBA_B32_SHIFT   16
+@@ -68,6 +79,7 @@
+ #define SK_BGRA_G32_SHIFT   8
+ #define SK_BGRA_R32_SHIFT   16
+ #define SK_BGRA_A32_SHIFT   24
++#endif
+ 
+ #if defined(SK_PMCOLOR_IS_RGBA) || defined(SK_PMCOLOR_IS_BGRA)
+     #error "Configure PMCOLOR by setting SK_R32_SHIFT."
+@@ -157,6 +169,15 @@
+     rb += (src &  mask);
+     ag += (src & ~mask);
+ 
++#ifdef SK_CPU_BENDIAN
++    // Here alpha is the lowest lane, and the top one is a color that can carry out of 32 bits.
++    uint32_t top = (ag >> 24) < (src >> 24) ? 0xFF000000U : (ag & 0xFF000000);
++    return                 (rb & 0x000000FF)               |
++           std::min(ag & 0x0001FF00, 0x0000FF00U) |
++           std::min(rb & 0x01FF0000, 0x00FF0000U) |
++           top;
++#endif
++
+     // Color channels (but not alpha) can overflow, so we have to saturate to 0xFF in each lane.
+     return std::min(rb & 0x000001FF, 0x000000FFU) |
+            std::min(ag & 0x0001FF00, 0x0000FF00U) |
+--- a/third_party/skia/include/core/SkTypes.h
++++ b/third_party/skia/include/core/SkTypes.h
+@@ -40,6 +40,19 @@
+ 
+ // If SK_R32_SHIFT is set, we'll use that to choose RGBA or BGRA.
+ // If not, we'll default to RGBA everywhere except BGRA on Windows.
++#if defined(SK_CPU_BENDIAN)
++    // The same byte orders in memory, read as big-endian numbers.
++    #if !defined(SK_R32_SHIFT)
++        #define SK_R32_SHIFT 24
++    #endif
++    static_assert(SK_R32_SHIFT == 24 || SK_R32_SHIFT == 8, "");
++    #if !defined(SK_B32_SHIFT)
++        #define SK_B32_SHIFT (32-SK_R32_SHIFT)
++    #endif
++    static_assert(SK_B32_SHIFT == (32-SK_R32_SHIFT), "");
++    #define SK_G32_SHIFT 16
++    #define SK_A32_SHIFT 0
++#else
+ #if defined(SK_R32_SHIFT)
+     static_assert(SK_R32_SHIFT == 0 || SK_R32_SHIFT == 16, "");
+ #elif defined(SK_BUILD_FOR_WIN)
+@@ -56,6 +69,7 @@
+ 
+ #define SK_G32_SHIFT 8
+ #define SK_A32_SHIFT 24
++#endif  // SK_CPU_BENDIAN
+ 
+ /**
+  * SK_PMCOLOR_BYTE_ORDER can be used to query the byte order of SkPMColor at compile time.
+--- a/third_party/skia/modules/skcms/skcms.cc
++++ b/third_party/skia/modules/skcms/skcms.cc
+@@ -2390,7 +2390,8 @@
+ // First, instantiate our default exec_ops() implementation using the default compiliation target.
+ 
+ namespace baseline {
+-#if defined(SKCMS_PORTABLE) || !(defined(__clang__) || defined(__GNUC__)) \
++#if defined(SKCMS_PORTABLE) || defined(__BIG_ENDIAN__) \
++                            || !(defined(__clang__) || defined(__GNUC__)) \
+                             || (defined(__EMSCRIPTEN_major__) && !defined(__wasm_simd128__))
+     #define N 1
+     template <typename T> using V = T;
+--- a/third_party/skia/modules/skcms/src/Transform_inl.h
++++ b/third_party/skia/modules/skcms/src/Transform_inl.h
+@@ -411,7 +411,23 @@
+     p[48] = v[12]; p[52] = v[13]; p[56] = v[14]; p[60] = v[15];
+ #endif
+ }
++
+ 
++// Byte pixels are in memory order, and the 16-bit formats say which order they use.
++#if defined(__BIG_ENDIAN__)
++    #define SKCMS_BIG_ENDIAN 1
++    #if N != 1
++        #error "Big-endian is only supported by the portable code."
++    #endif
++    SI U32 le_32(U32 v) { return __builtin_bswap32(v); }
++    SI U32 le_16(U32 v) { return (v & 0x00ff) << 8 | (v & 0xff00) >> 8; }
++    SI U32 be_16(U32 v) { return v & 0xffff; }
++#else
++    #define SKCMS_BIG_ENDIAN 0
++    SI U32 le_32(U32 v) { return v; }
++    SI U32 le_16(U32 v) { return v; }
++    SI U32 be_16(U32 v) { return (v & 0x00ff) << 8 | (v & 0xff00) >> 8; }
++#endif
+ 
+ SI U8 gather_8(const uint8_t* p, I32 ix) {
+ #if N == 1
+@@ -579,6 +595,9 @@
+ }
+ 
+ SI F F_from_U16_BE(U16 v) {
++#if SKCMS_BIG_ENDIAN
++    return cast<F>(v) * (1/65535.0f);
++#endif
+     // All 16-bit ICC values are big-endian, so we byte swap before converting to float.
+     // MSVC catches the "loss" of data here in the portable path, so we also make sure to mask.
+     U16 lo = (v >> 8),
+@@ -620,6 +639,12 @@
+ }
+ 
+ SI void sample_clut_8(const uint8_t* grid_8, I32 ix, F* r, F* g, F* b) {
++#if SKCMS_BIG_ENDIAN
++    *r = F_from_U8(gather_8(grid_8, 3*ix+0));
++    *g = F_from_U8(gather_8(grid_8, 3*ix+1));
++    *b = F_from_U8(gather_8(grid_8, 3*ix+2));
++    return;
++#endif
+     U32 rgb = gather_24(grid_8, ix);
+ 
+     *r = cast<F>((rgb >>  0) & 0xff) * (1/255.0f);
+@@ -629,7 +654,7 @@
+ 
+ SI void sample_clut_8(const uint8_t* grid_8, I32 ix, F* r, F* g, F* b, F* a) {
+     // TODO: don't forget to optimize gather_32().
+-    U32 rgba = gather_32(grid_8, ix);
++    U32 rgba = le_32(gather_32(grid_8, ix));
+ 
+     *r = cast<F>((rgba >>  0) & 0xff) * (1/255.0f);
+     *g = cast<F>((rgba >>  8) & 0xff) * (1/255.0f);
+@@ -638,7 +663,7 @@
+ }
+ 
+ SI void sample_clut_16(const uint8_t* grid_16, I32 ix, F* r, F* g, F* b) {
+-#if defined(__arm__)
++#if defined(__arm__) || SKCMS_BIG_ENDIAN
+     // This is up to 2x faster on 32-bit ARM than the #else-case fast path.
+     *r = F_from_U16_BE(gather_16(grid_16, 3*ix+0));
+     *g = F_from_U16_BE(gather_16(grid_16, 3*ix+1));
+@@ -811,7 +836,7 @@
+             } break;
+ 
+             case Op_load_8888:{
+-                U32 rgba = load<U32>(src + 4*i);
++                U32 rgba = le_32(load<U32>(src + 4*i));
+ 
+                 r = cast<F>((rgba >>  0) & 0xff) * (1/255.0f);
+                 g = cast<F>((rgba >>  8) & 0xff) * (1/255.0f);
+@@ -822,7 +847,7 @@
+             case Op_load_8888_palette8:{
+                 const uint8_t* palette = (const uint8_t*) *args++;
+                 I32 ix = cast<I32>(load<U8>(src + 1*i));
+-                U32 rgba = gather_32(palette, ix);
++                U32 rgba = le_32(gather_32(palette, ix));
+ 
+                 r = cast<F>((rgba >>  0) & 0xff) * (1/255.0f);
+                 g = cast<F>((rgba >>  8) & 0xff) * (1/255.0f);
+@@ -859,9 +884,9 @@
+                 g = cast<F>((U16)v.val[1]) * (1/65535.0f);
+                 b = cast<F>((U16)v.val[2]) * (1/65535.0f);
+             #else
+-                r = cast<F>(load_3<U32>(rgb+0)) * (1/65535.0f);
+-                g = cast<F>(load_3<U32>(rgb+1)) * (1/65535.0f);
+-                b = cast<F>(load_3<U32>(rgb+2)) * (1/65535.0f);
++                r = cast<F>(le_16(load_3<U32>(rgb+0))) * (1/65535.0f);
++                g = cast<F>(le_16(load_3<U32>(rgb+1))) * (1/65535.0f);
++                b = cast<F>(le_16(load_3<U32>(rgb+2))) * (1/65535.0f);
+             #endif
+             } break;
+ 
+@@ -875,6 +900,11 @@
+                 g = cast<F>((U16)v.val[1]) * (1/65535.0f);
+                 b = cast<F>((U16)v.val[2]) * (1/65535.0f);
+                 a = cast<F>((U16)v.val[3]) * (1/65535.0f);
++            #elif SKCMS_BIG_ENDIAN
++                r = cast<F>(le_16(rgba[0])) * (1/65535.0f);
++                g = cast<F>(le_16(rgba[1])) * (1/65535.0f);
++                b = cast<F>(le_16(rgba[2])) * (1/65535.0f);
++                a = cast<F>(le_16(rgba[3])) * (1/65535.0f);
+             #else
+                 U64 px = load<U64>(rgba);
+ 
+@@ -899,9 +929,9 @@
+                     G = load_3<U32>(rgb+1),
+                     B = load_3<U32>(rgb+2);
+                 // R,G,B are big-endian 16-bit, so byte swap them before converting to float.
+-                r = cast<F>((R & 0x00ff)<<8 | (R & 0xff00)>>8) * (1/65535.0f);
+-                g = cast<F>((G & 0x00ff)<<8 | (G & 0xff00)>>8) * (1/65535.0f);
+-                b = cast<F>((B & 0x00ff)<<8 | (B & 0xff00)>>8) * (1/65535.0f);
++                r = cast<F>(be_16(R)) * (1/65535.0f);
++                g = cast<F>(be_16(G)) * (1/65535.0f);
++                b = cast<F>(be_16(B)) * (1/65535.0f);
+             #endif
+             } break;
+ 
+@@ -915,6 +945,11 @@
+                 g = cast<F>(swap_endian_16((U16)v.val[1])) * (1/65535.0f);
+                 b = cast<F>(swap_endian_16((U16)v.val[2])) * (1/65535.0f);
+                 a = cast<F>(swap_endian_16((U16)v.val[3])) * (1/65535.0f);
++            #elif SKCMS_BIG_ENDIAN
++                r = cast<F>(be_16(rgba[0])) * (1/65535.0f);
++                g = cast<F>(be_16(rgba[1])) * (1/65535.0f);
++                b = cast<F>(be_16(rgba[2])) * (1/65535.0f);
++                a = cast<F>(be_16(rgba[3])) * (1/65535.0f);
+             #else
+                 U64 px = swap_endian_16x4(load<U64>(rgba));
+ 
+@@ -954,6 +989,11 @@
+                     G = (U16)v.val[1],
+                     B = (U16)v.val[2],
+                     A = (U16)v.val[3];
++            #elif SKCMS_BIG_ENDIAN
++                U16 R = rgba[0],
++                    G = rgba[1],
++                    B = rgba[2],
++                    A = rgba[3];
+             #else
+                 U64 px = load<U64>(rgba);
+                 U16 R = cast<U16>((px >>  0) & 0xffff),
+@@ -1191,10 +1231,10 @@
+             } return;
+ 
+             case Op_store_8888: {
+-                store(dst + 4*i, cast<U32>(to_fixed(r * 255)) <<  0
++                store(dst + 4*i, le_32(cast<U32>(to_fixed(r * 255)) <<  0
+                                | cast<U32>(to_fixed(g * 255)) <<  8
+                                | cast<U32>(to_fixed(b * 255)) << 16
+-                               | cast<U32>(to_fixed(a * 255)) << 24);
++                               | cast<U32>(to_fixed(a * 255)) << 24));
+             } return;
+ 
+             case Op_store_101010x_XR: {
+@@ -1225,9 +1265,9 @@
+                 }};
+                 vst3_u16(rgb, v);
+             #else
+-                store_3(rgb+0, U16_from_F(r));
+-                store_3(rgb+1, U16_from_F(g));
+-                store_3(rgb+2, U16_from_F(b));
++                store_3(rgb+0, cast<U16>(le_16(U16_from_F(r))));
++                store_3(rgb+1, cast<U16>(le_16(U16_from_F(g))));
++                store_3(rgb+2, cast<U16>(le_16(U16_from_F(b))));
+             #endif
+ 
+             } return;
+@@ -1244,6 +1284,11 @@
+                     (uint16x4_t)U16_from_F(a),
+                 }};
+                 vst4_u16(rgba, v);
++            #elif SKCMS_BIG_ENDIAN
++                rgba[0] = cast<U16>(le_16(to_fixed(r * 65535)));
++                rgba[1] = cast<U16>(le_16(to_fixed(g * 65535)));
++                rgba[2] = cast<U16>(le_16(to_fixed(b * 65535)));
++                rgba[3] = cast<U16>(le_16(to_fixed(a * 65535)));
+             #else
+                 U64 px = cast<U64>(to_fixed(r * 65535)) <<  0
+                        | cast<U64>(to_fixed(g * 65535)) << 16
+@@ -1268,9 +1313,9 @@
+                 U32 R = to_fixed(r * 65535),
+                     G = to_fixed(g * 65535),
+                     B = to_fixed(b * 65535);
+-                store_3(rgb+0, cast<U16>((R & 0x00ff) << 8 | (R & 0xff00) >> 8) );
+-                store_3(rgb+1, cast<U16>((G & 0x00ff) << 8 | (G & 0xff00) >> 8) );
+-                store_3(rgb+2, cast<U16>((B & 0x00ff) << 8 | (B & 0xff00) >> 8) );
++                store_3(rgb+0, cast<U16>(be_16(R)) );
++                store_3(rgb+1, cast<U16>(be_16(G)) );
++                store_3(rgb+2, cast<U16>(be_16(B)) );
+             #endif
+ 
+             } return;
+@@ -1287,6 +1332,11 @@
+                     (uint16x4_t)swap_endian_16(cast<U16>(U16_from_F(a))),
+                 }};
+                 vst4_u16(rgba, v);
++            #elif SKCMS_BIG_ENDIAN
++                rgba[0] = cast<U16>(be_16(to_fixed(r * 65535)));
++                rgba[1] = cast<U16>(be_16(to_fixed(g * 65535)));
++                rgba[2] = cast<U16>(be_16(to_fixed(b * 65535)));
++                rgba[3] = cast<U16>(be_16(to_fixed(a * 65535)));
+             #else
+                 U64 px = cast<U64>(to_fixed(r * 65535)) <<  0
+                        | cast<U64>(to_fixed(g * 65535)) << 16
+@@ -1335,6 +1385,11 @@
+                     (uint16x4_t)A,
+                 }};
+                 vst4_u16(rgba, v);
++            #elif SKCMS_BIG_ENDIAN
++                rgba[0] = R;
++                rgba[1] = G;
++                rgba[2] = B;
++                rgba[3] = A;
+             #else
+                 store(rgba, cast<U64>(R) <<  0
+                           | cast<U64>(G) << 16
+--- a/third_party/skia/src/codec/SkCodecPriv.h
++++ b/third_party/skia/src/codec/SkCodecPriv.h
+@@ -12,6 +12,7 @@
+ #include "include/core/SkImageInfo.h"
+ #include "include/core/SkTypes.h"
+ #include "include/private/SkColorData.h"
++#include "src/base/SkEndian.h"
+ #include "include/private/SkEncodedInfo.h"
+ #include "src/codec/SkColorPalette.h"
+ 
+--- a/third_party/skia/src/codec/SkMaskSwizzler.cpp
++++ b/third_party/skia/src/codec/SkMaskSwizzler.cpp
+@@ -13,6 +13,7 @@
+ #include "include/core/SkImageInfo.h"
+ #include "include/core/SkRect.h"
+ #include "include/private/SkColorData.h"
++#include "src/base/SkEndian.h"
+ #include "src/codec/SkCodecPriv.h"
+ #include "src/codec/SkMasks.h"
+ 
+@@ -24,7 +25,7 @@
+     uint16_t* srcPtr = ((uint16_t*) srcRow) + startX;
+     SkPMColor* dstPtr = (SkPMColor*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint16_t p = srcPtr[0];
++        uint16_t p = SkEndian_SwapLE16(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -41,7 +42,7 @@
+     uint16_t* srcPtr = ((uint16_t*) srcRow) + startX;
+     SkPMColor* dstPtr = (SkPMColor*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint16_t p = srcPtr[0];
++        uint16_t p = SkEndian_SwapLE16(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -58,7 +59,7 @@
+     uint16_t* srcPtr = ((uint16_t*) srcRow) + startX;
+     SkPMColor* dstPtr = (SkPMColor*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint16_t p = srcPtr[0];
++        uint16_t p = SkEndian_SwapLE16(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -76,7 +77,7 @@
+     uint16_t* srcPtr = ((uint16_t*) srcRow) + startX;
+     SkPMColor* dstPtr = (SkPMColor*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint16_t p = srcPtr[0];
++        uint16_t p = SkEndian_SwapLE16(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -94,7 +95,7 @@
+     uint16_t* srcPtr = ((uint16_t*) srcRow) + startX;
+     SkPMColor* dstPtr = (SkPMColor*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint16_t p = srcPtr[0];
++        uint16_t p = SkEndian_SwapLE16(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -112,7 +113,7 @@
+     uint16_t* srcPtr = ((uint16_t*) srcRow) + startX;
+     SkPMColor* dstPtr = (SkPMColor*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint16_t p = srcPtr[0];
++        uint16_t p = SkEndian_SwapLE16(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -132,7 +133,7 @@
+     uint16_t* srcPtr = ((uint16_t*) srcRow) + startX;
+     uint16_t* dstPtr = (uint16_t*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint16_t p = srcPtr[0];
++        uint16_t p = SkEndian_SwapLE16(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -272,7 +273,7 @@
+     uint32_t* srcPtr = ((uint32_t*) srcRow) + startX;
+     SkPMColor* dstPtr = (SkPMColor*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint32_t p = srcPtr[0];
++        uint32_t p = SkEndian_SwapLE32(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -289,7 +290,7 @@
+     uint32_t* srcPtr = ((uint32_t*) srcRow) + startX;
+     SkPMColor* dstPtr = (SkPMColor*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint32_t p = srcPtr[0];
++        uint32_t p = SkEndian_SwapLE32(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -306,7 +307,7 @@
+     uint32_t* srcPtr = ((uint32_t*) srcRow) + startX;
+     SkPMColor* dstPtr = (SkPMColor*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint32_t p = srcPtr[0];
++        uint32_t p = SkEndian_SwapLE32(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -324,7 +325,7 @@
+     uint32_t* srcPtr = ((uint32_t*) srcRow) + startX;
+     SkPMColor* dstPtr = (SkPMColor*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint32_t p = srcPtr[0];
++        uint32_t p = SkEndian_SwapLE32(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -342,7 +343,7 @@
+     uint32_t* srcPtr = ((uint32_t*) srcRow) + startX;
+     SkPMColor* dstPtr = (SkPMColor*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint32_t p = srcPtr[0];
++        uint32_t p = SkEndian_SwapLE32(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -360,7 +361,7 @@
+     uint32_t* srcPtr = ((uint32_t*) srcRow) + startX;
+     SkPMColor* dstPtr = (SkPMColor*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint32_t p = srcPtr[0];
++        uint32_t p = SkEndian_SwapLE32(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+@@ -377,7 +378,7 @@
+     uint32_t* srcPtr = ((uint32_t*) srcRow) + startX;
+     uint16_t* dstPtr = (uint16_t*) dstRow;
+     for (int i = 0; i < width; i++) {
+-        uint32_t p = srcPtr[0];
++        uint32_t p = SkEndian_SwapLE32(srcPtr[0]);
+         uint8_t red = masks->getRed(p);
+         uint8_t green = masks->getGreen(p);
+         uint8_t blue = masks->getBlue(p);
+--- a/third_party/skia/src/codec/SkSwizzler.cpp
++++ b/third_party/skia/src/codec/SkSwizzler.cpp
+@@ -18,6 +18,7 @@
+ #include "include/private/base/SkCPUTypes.h"
+ #include "include/private/base/SkMath.h"
+ #include "include/private/base/SkTemplates.h"
++#include "src/base/SkEndian.h"
+ #include "src/base/SkHalf.h"
+ #include "src/codec/SkCodecPriv.h"
+ #include "src/core/SkOpts.h"
+@@ -535,7 +536,7 @@
+         void* dst, const uint8_t* src, int width, int bpp, int deltaSrc, int offset,
+         const SkPMColor ctable[]) {
+     auto strip16to8 = [](const uint8_t* ptr) {
+-        return 0xFF000000 | (ptr[4] << 16) | (ptr[2] << 8) | ptr[0];
++        return SkEndian_SwapLE32((uint32_t)(0xFF000000 | (ptr[4] << 16) | (ptr[2] << 8) | ptr[0]));
+     };
+ 
+     src += offset;
+@@ -550,7 +551,7 @@
+         void* dst, const uint8_t* src, int width, int bpp, int deltaSrc, int offset,
+         const SkPMColor ctable[]) {
+     auto strip16to8 = [](const uint8_t* ptr) {
+-        return 0xFF000000 | (ptr[0] << 16) | (ptr[2] << 8) | ptr[4];
++        return SkEndian_SwapLE32((uint32_t)(0xFF000000 | (ptr[0] << 16) | (ptr[2] << 8) | ptr[4]));
+     };
+ 
+     src += offset;
+@@ -580,7 +581,7 @@
+         void* dst, const uint8_t* src, int width, int bpp, int deltaSrc, int offset,
+         const SkPMColor ctable[]) {
+     auto strip16to8 = [](const uint8_t* ptr) {
+-        return (ptr[6] << 24) | (ptr[4] << 16) | (ptr[2] << 8) | ptr[0];
++        return SkEndian_SwapLE32((uint32_t)((ptr[6] << 24) | (ptr[4] << 16) | (ptr[2] << 8) | ptr[0]));
+     };
+ 
+     src += offset;
+@@ -610,7 +611,7 @@
+         void* dst, const uint8_t* src, int width, int bpp, int deltaSrc, int offset,
+         const SkPMColor ctable[]) {
+     auto strip16to8 = [](const uint8_t* ptr) {
+-        return (ptr[6] << 24) | (ptr[0] << 16) | (ptr[2] << 8) | ptr[4];
++        return SkEndian_SwapLE32((uint32_t)((ptr[6] << 24) | (ptr[0] << 16) | (ptr[2] << 8) | ptr[4]));
+     };
+ 
+     src += offset;
+--- a/third_party/skia/src/core/Sk4px.h
++++ b/third_party/skia/src/core/Sk4px.h
+@@ -27,7 +27,8 @@
+ 
+     // RGBA rgba XYZW xyzw -> AAAA aaaa WWWW wwww
+     Sk4px alphas() const {
+-        static_assert(SK_A32_SHIFT == 24, "This method assumes little-endian.");
++        // Alpha is the last byte in memory on both endians.
++        static_assert(SK_PMCOLOR_BYTE_ORDER(B,G,R,A) || SK_PMCOLOR_BYTE_ORDER(R,G,B,A), "");
+         return Sk4px(skvx::shuffle<3,3,3,3, 7,7,7,7, 11,11,11,11, 15,15,15,15>(fV));
+     }
+     Sk4px inv() const { return Sk4px(skvx::byte16(255) - fV); }
+--- a/third_party/skia/src/core/SkColor.cpp
++++ b/third_party/skia/src/core/SkColor.cpp
+@@ -9,6 +9,7 @@
+ #include "include/core/SkColorPriv.h"
+ #include "include/private/SkColorData.h"
+ #include "include/private/base/SkTPin.h"
++#include "src/base/SkEndian.h"
+ #include "src/base/SkVx.h"
+ #include "src/core/SkSwizzlePriv.h"
+ 
+@@ -113,13 +114,14 @@
+ template <>
+ SkColor4f SkColor4f::FromColor(SkColor bgra) {
+     SkColor4f rgba;
+-    swizzle_rb(Sk4f_fromL32(bgra)).store(rgba.vec());
++    swizzle_rb(Sk4f_fromL32(SkEndian_SwapLE32(bgra))).store(rgba.vec());
+     return rgba;
+ }
+ 
+ template <>
+ SkColor SkColor4f::toSkColor() const {
+-    return Sk4f_toL32(swizzle_rb(skvx::float4::Load(this->vec())));
++    const uint32_t bgra = Sk4f_toL32(swizzle_rb(skvx::float4::Load(this->vec())));
++    return SkEndian_SwapLE32(bgra);
+ }
+ 
+ template <>
+--- a/third_party/skia/src/core/SkConvertPixels.cpp
++++ b/third_party/skia/src/core/SkConvertPixels.cpp
+@@ -12,6 +12,7 @@
+ #include "include/private/SkColorData.h"
+ #include "include/private/base/SkAssert.h"
+ #include "include/private/base/SkTemplates.h"
++#include "src/base/SkEndian.h"
+ #include "src/base/SkHalf.h"
+ #include "src/base/SkRectMemcpy.h"
+ #include "src/core/SkColorSpaceXformSteps.h"
+@@ -141,7 +142,7 @@
+             auto src32 = (const uint32_t*) src;
+             for (int y = 0; y < srcInfo.height(); y++) {
+                 for (int x = 0; x < srcInfo.width(); x++) {
+-                    dst[x] = src32[x] >> 24;
++                    dst[x] = SkEndian_SwapLE32(src32[x]) >> 24;
+                 }
+                 dst = SkTAddOffset<uint8_t>(dst, dstRB);
+                 src32 = SkTAddOffset<const uint32_t>(src32, srcRB);
+@@ -165,9 +166,11 @@
+         case kRGBA_F16Norm_SkColorType:
+         case kRGBA_F16_SkColorType: {
+             auto src64 = (const uint64_t*) src;
++            // The fourth 16-bit component in memory is alpha.
++            auto alpha16 = [](const uint64_t& px) { return ((const uint16_t*)&px)[3]; };
+             for (int y = 0; y < srcInfo.height(); y++) {
+                 for (int x = 0; x < srcInfo.width(); x++) {
+-                    dst[x] = (uint8_t) (255.0f * SkHalfToFloat(src64[x] >> 48));
++                    dst[x] = (uint8_t) (255.0f * SkHalfToFloat(alpha16(src64[x])));
+                 }
+                 dst = SkTAddOffset<uint8_t>(dst, dstRB);
+                 src64 = SkTAddOffset<const uint64_t>(src64, srcRB);
+@@ -201,9 +204,11 @@
+ 
+         case kR16G16B16A16_unorm_SkColorType: {
+             auto src64 = (const uint64_t*) src;
++            // The fourth 16-bit component in memory is alpha.
++            auto alpha16 = [](const uint64_t& px) { return ((const uint16_t*)&px)[3]; };
+             for (int y = 0; y < srcInfo.height(); y++) {
+                 for (int x = 0; x < srcInfo.width(); x++) {
+-                    dst[x] = (src64[x] >> 48) >> 8;
++                    dst[x] = alpha16(src64[x]) >> 8;
+                 }
+                 dst = SkTAddOffset<uint8_t>(dst, dstRB);
+                 src64 = SkTAddOffset<const uint64_t>(src64, srcRB);
+--- a/third_party/skia/src/core/SkMipmap.cpp
++++ b/third_party/skia/src/core/SkMipmap.cpp
+@@ -17,6 +17,7 @@
+ #include "src/core/SkImageInfoPriv.h"
+ #include "src/core/SkMipmapBuilder.h"
+ 
++#include <cstring>
+ #include <new>
+ 
+ //
+@@ -71,13 +72,16 @@
+ struct ColorTypeFilter_Alpha_F16 {
+     typedef uint16_t Type;
+     static skvx::float4 Expand(uint16_t x) {
+-        return SkHalfToFloat_finite_ftz((uint64_t) x); // expand out to four lanes
++        uint16_t lanes[4] = {x, 0, 0, 0};
++        uint64_t r;
++        memcpy(&r, lanes, sizeof(r));
++        return SkHalfToFloat_finite_ftz(r); // expand out to four lanes
+ 
+     }
+     static uint16_t Compact(const skvx::float4& x) {
+-        uint64_t r;
+-        SkFloatToHalf_finite_ftz(x).store(&r);
+-        return r & 0xFFFF;  // but ignore the extra 3 here
++        uint16_t r[4];
++        SkFloatToHalf_finite_ftz(x).store(r);
++        return r[0];  // but ignore the extra 3 here
+     }
+ };
+ 
+@@ -116,12 +120,15 @@
+ struct ColorTypeFilter_F16F16 {
+     typedef uint32_t Type;
+     static skvx::float4 Expand(uint32_t x) {
+-        return SkHalfToFloat_finite_ftz((uint64_t) x); // expand out to four lanes
++        uint32_t lanes[2] = {x, 0};
++        uint64_t r;
++        memcpy(&r, lanes, sizeof(r));
++        return SkHalfToFloat_finite_ftz(r); // expand out to four lanes
+     }
+     static uint32_t Compact(const skvx::float4& x) {
+-        uint64_t r;
+-        SkFloatToHalf_finite_ftz(x).store(&r);
+-        return (uint32_t) (r & 0xFFFFFFFF);  // but ignore the extra 2 here
++        uint32_t r[2];
++        SkFloatToHalf_finite_ftz(x).store(r);
++        return r[0];  // but ignore the extra 2 here
+     }
+ };
+ 
+--- a/third_party/skia/src/core/SkPixmap.cpp
++++ b/third_party/skia/src/core/SkPixmap.cpp
+@@ -14,6 +14,7 @@
+ #include "include/private/SkColorData.h"
+ #include "include/private/base/SkFloatingPoint.h"
+ #include "include/private/base/SkTPin.h"
++#include "src/base/SkEndian.h"
+ #include "src/base/SkHalf.h"
+ #include "src/base/SkVx.h"
+ #include "src/core/SkConvertPixels.h"
+@@ -174,6 +175,27 @@
+                            this->rowBytes());
+ }
+ 
++// Pixels made of several bytes or shorts are laid out in memory order.  These give the number a
++// little-endian machine would have read, with the first component in the low bits.
++#ifdef SK_CPU_BENDIAN
++static inline uint32_t pixel_88(uint16_t v) { return SkEndianSwap16(v); }
++static inline uint32_t pixel_8888(uint32_t v) { return SkEndianSwap32(v); }
++static inline uint32_t pixel_1616(uint32_t v) { return (v << 16) | (v >> 16); }
++static inline uint64_t pixel_16161616(uint64_t v) {
++    return ((uint64_t)pixel_1616((uint32_t)v) << 32) | pixel_1616((uint32_t)(v >> 32));
++}
++#else
++static inline uint32_t pixel_88(uint16_t v) { return v; }
++static inline uint32_t pixel_8888(uint32_t v) { return v; }
++static inline uint32_t pixel_1616(uint32_t v) { return v; }
++static inline uint64_t pixel_16161616(uint64_t v) { return v; }
++#endif
++// (SkPMColor in memory order) -> SkColor, which is always the number 0xAARRGGBB.
++static inline SkColor pmcolor_as_color(SkPMColor c) {
++    return SkColorSetARGB(SkGetPackedA32(c), SkGetPackedR32(c), SkGetPackedG32(c),
++                          SkGetPackedB32(c));
++}
++
+ SkColor SkPixmap::getColor(int x, int y) const {
+     SkASSERT(this->addr());
+     SkASSERT((unsigned)x < (unsigned)this->width());
+@@ -182,7 +204,7 @@
+     const bool needsUnpremul = (kPremul_SkAlphaType == fInfo.alphaType());
+     auto toColor = [needsUnpremul](uint32_t maybePremulColor) {
+         return needsUnpremul ? SkUnPreMultiply::PMColorToColor(maybePremulColor)
+-                             : SkSwizzle_BGRA_to_PMColor(maybePremulColor);
++                             : pmcolor_as_color(maybePremulColor);
+     };
+ 
+     switch (this->colorType()) {
+@@ -214,26 +236,26 @@
+             return toColor(c);
+         }
+         case kR8G8_unorm_SkColorType: {
+-            uint16_t value = *this->addr16(x, y);
++            uint16_t value = pixel_88(*this->addr16(x, y));
+             return (uint32_t)( ((value >>  0) & 0xff) ) << 16
+                  | (uint32_t)( ((value >>  8) & 0xff) ) <<  8
+                  | 0xff000000;
+         }
+         case kR16G16_unorm_SkColorType: {
+-            uint32_t value = *this->addr32(x, y);
++            uint32_t value = pixel_1616(*this->addr32(x, y));
+             return (uint32_t)( ((value >>  0) & 0xffff) * (255/65535.0f) ) << 16
+                  | (uint32_t)( ((value >> 16) & 0xffff) * (255/65535.0f) ) <<  8
+                  | 0xff000000;
+         }
+         case kR16G16_float_SkColorType: {
+-            uint32_t value = *this->addr32(x, y);
++            uint32_t value = pixel_1616(*this->addr32(x, y));
+             uint32_t r = 255 * SkHalfToFloat((value >>  0) & 0xffff);
+             uint32_t g = 255 * SkHalfToFloat((value >> 16) & 0xffff);
+             return (r << 16) | (g << 8) | 0xff000000;
+         }
+         case kRGB_888x_SkColorType: {
+-            uint32_t value = *this->addr32(x, y);
+-            return SkSwizzle_RB(value | 0xff000000);
++            uint32_t value = pixel_8888(*this->addr32(x, y));
++            return SkColorSetRGB(value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff);
+         }
+         case kBGRA_8888_SkColorType: {
+             uint32_t value = *this->addr32(x, y);
+@@ -251,7 +273,7 @@
+                                        : sk_float_pow(x * (1 / 1.055f) + (0.055f / 1.055f), 2.4f);
+             };
+ 
+-            uint32_t value = *this->addr32(x, y);
++            uint32_t value = pixel_8888(*this->addr32(x, y));
+             float r = ((value >>  0) & 0xff) * (1/255.0f),
+                   g = ((value >>  8) & 0xff) * (1/255.0f),
+                   b = ((value >> 16) & 0xff) * (1/255.0f),
+@@ -311,7 +333,7 @@
+                  | (uint32_t)( a * 255.0f ) << 24;
+         }
+         case kR16G16B16A16_unorm_SkColorType: {
+-            uint64_t value = *this->addr64(x, y);
++            uint64_t value = pixel_16161616(*this->addr64(x, y));
+ 
+             float r = ((value      ) & 0xffff) * (1/65535.0f),
+                   g = ((value >> 16) & 0xffff) * (1/65535.0f),
+@@ -337,7 +359,7 @@
+                 p4 = p4 * skvx::float4(inva, inva, inva, 1);
+             }
+             // p4 is RGBA, but we want BGRA, so we need to swap next
+-            return Sk4f_toL32(swizzle_rb(p4));
++            return SkEndian_SwapLE32(Sk4f_toL32(swizzle_rb(p4)));
+         }
+         case kRGBA_F32_SkColorType: {
+             const float* rgba =
+@@ -349,7 +371,7 @@
+                 p4 = p4 * skvx::float4(inva, inva, inva, 1);
+             }
+             // p4 is RGBA, but we want BGRA, so we need to swap next
+-            return Sk4f_toL32(swizzle_rb(p4));
++            return SkEndian_SwapLE32(Sk4f_toL32(swizzle_rb(p4)));
+         }
+         case kUnknown_SkColorType:
+             break;
+@@ -368,7 +390,7 @@
+     const bool needsUnpremul = (kPremul_SkAlphaType == fInfo.alphaType());
+     auto toColor = [needsUnpremul](uint32_t maybePremulColor) {
+         return needsUnpremul ? SkUnPreMultiply::PMColorToColor(maybePremulColor)
+-                             : SkSwizzle_BGRA_to_PMColor(maybePremulColor);
++                             : pmcolor_as_color(maybePremulColor);
+     };
+ 
+     switch (this->colorType()) {
+@@ -402,26 +424,26 @@
+             return SkColor4f::FromColor(toColor(c));
+         }
+         case kR8G8_unorm_SkColorType: {
+-            uint16_t value = *this->addr16(x, y);
++            uint16_t value = pixel_88(*this->addr16(x, y));
+             SkColor c = (uint32_t)(((value >> 0) & 0xff)) << 16 |
+                         (uint32_t)(((value >> 8) & 0xff)) << 8 | 0xff000000;
+             return SkColor4f::FromColor(c);
+         }
+         case kR16G16_unorm_SkColorType: {
+-            uint32_t value = *this->addr32(x, y);
++            uint32_t value = pixel_1616(*this->addr32(x, y));
+             SkColor c = (uint32_t)(((value >> 0) & 0xffff) * (255 / 65535.0f)) << 16 |
+                         (uint32_t)(((value >> 16) & 0xffff) * (255 / 65535.0f)) << 8 | 0xff000000;
+             return SkColor4f::FromColor(c);
+         }
+         case kR16G16_float_SkColorType: {
+-            uint32_t value = *this->addr32(x, y);
++            uint32_t value = pixel_1616(*this->addr32(x, y));
+             float r = SkHalfToFloat((value >> 0) & 0xffff);
+             float g = SkHalfToFloat((value >> 16) & 0xffff);
+             return SkColor4f{r, g, 0.0, 1.0};
+         }
+         case kRGB_888x_SkColorType: {
+-            uint32_t value = *this->addr32(x, y);
+-            SkColor c = SkSwizzle_RB(value | 0xff000000);
++            uint32_t value = pixel_8888(*this->addr32(x, y));
++            SkColor c = SkColorSetRGB(value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff);
+             return SkColor4f::FromColor(c);
+         }
+         case kBGRA_8888_SkColorType: {
+@@ -440,7 +462,7 @@
+                                        : sk_float_pow(x * (1 / 1.055f) + (0.055f / 1.055f), 2.4f);
+             };
+ 
+-            uint32_t value = *this->addr32(x, y);
++            uint32_t value = pixel_8888(*this->addr32(x, y));
+             float r = ((value >> 0) & 0xff) * (1 / 255.0f),
+                   g = ((value >> 8) & 0xff) * (1 / 255.0f),
+                   b = ((value >> 16) & 0xff) * (1 / 255.0f),
+@@ -496,7 +518,7 @@
+             return SkColor4f{r, g, b, a};
+         }
+         case kR16G16B16A16_unorm_SkColorType: {
+-            uint64_t value = *this->addr64(x, y);
++            uint64_t value = pixel_16161616(*this->addr64(x, y));
+ 
+             float r = ((value)&0xffff) * (1 / 65535.0f),
+                   g = ((value >> 16) & 0xffff) * (1 / 65535.0f),
+--- a/third_party/skia/src/gpu/graphite/DrawPass.cpp
++++ b/third_party/skia/src/gpu/graphite/DrawPass.cpp
+@@ -455,8 +455,10 @@
+     //    indirection and does not work as well with SkTBlockList.
+     // In pseudo tests, manipulating the pointer or having to mask out indices was about 15% slower
+     // than an 8 byte key and unmodified pointer.
+-    static_assert(sizeof(DrawPass::SortKey) ==
+-                  SkAlignTo(16 + sizeof(void*), alignof(DrawPass::SortKey)));
++    // On 32-bit PowerPC the alignment of uint64_t depends on its position, so only 64-bit CPUs check.
++    static_assert(sizeof(void*) < 8 ||
++                  sizeof(DrawPass::SortKey) ==
++                          SkAlignTo(16 + sizeof(void*), alignof(DrawPass::SortKey)));
+ 
+     // The DrawList is converted directly into the DrawPass' data structures, but once the DrawPass
+     // is returned from Make(), it is considered immutable.
+--- a/third_party/skia/src/opts/SkRasterPipeline_opts.h
++++ b/third_party/skia/src/opts/SkRasterPipeline_opts.h
+@@ -1031,7 +1031,11 @@
+     return sk_bit_cast<V>(if_then_else(c, sk_bit_cast<F>(t), sk_bit_cast<F>(e)));
+ }
+ 
++// Native 16-bit number to big-endian.
+ SI U16 bswap(U16 x) {
++#ifdef SK_CPU_BENDIAN
++    return x;
++#endif
+ #if defined(JUMPER_IS_SSE2) || defined(JUMPER_IS_SSE41)
+     // Somewhat inexplicably Clang decides to do (x<<8) | (x>>8) in 32-bit lanes
+     // when generating code for SSE2 and SSE4.1.  We'll do it manually...
+@@ -1159,7 +1163,31 @@
+     #define JUMPER_NARROW_STAGES 1
+ #endif
+ 
+-#if JUMPER_NARROW_STAGES
++// PowerPC has no tail calls through a pointer, so chained stages would pile up on the stack until
++// the whole program (possibly a long SkSL loop) ends.  There, a stage leaves its colors in Params
++// and returns the next stage, and run_stages() calls it.
++#if defined(__ppc__) || defined(__powerpc__)
++    #define JUMPER_LOOP_STAGES 1
++#else
++    #define JUMPER_LOOP_STAGES 0
++#endif
++
++#if JUMPER_LOOP_STAGES
++    struct Params {
++        size_t dx, dy, tail;
++        std::byte* base;
++        F dr,dg,db,da;
++        F r,g,b,a;
++    };
++    using Stage = SkRasterPipelineStage*(ABI*)(Params*, SkRasterPipelineStage* program);
++
++    SI void run_stages(Params* params, SkRasterPipelineStage* program) {
++        params->r = params->g = params->b = params->a = 0;
++        while (program) {
++            program = ((Stage)program->fn)(params, program);
++        }
++    }
++#elif JUMPER_NARROW_STAGES
+     struct Params {
+         size_t dx, dy, tail;
+         std::byte* base;
+@@ -1174,11 +1202,23 @@
+ static void start_pipeline(size_t dx, size_t dy,
+                            size_t xlimit, size_t ylimit,
+                            SkRasterPipelineStage* program) {
++#if !JUMPER_LOOP_STAGES
+     auto start = (Stage)program->fn;
++#endif
+     const size_t x0 = dx;
+     std::byte* const base = nullptr;
+     for (; dy < ylimit; dy++) {
+-    #if JUMPER_NARROW_STAGES
++    #if JUMPER_LOOP_STAGES
++        Params params = { x0,dy,0,base, 0,0,0,0, 0,0,0,0 };
++        while (params.dx + N <= xlimit) {
++            run_stages(&params, program);
++            params.dx += N;
++        }
++        if (size_t tail = xlimit - params.dx) {
++            params.tail = tail;
++            run_stages(&params, program);
++        }
++    #elif JUMPER_NARROW_STAGES
+         Params params = { x0,dy,0,base, 0,0,0,0 };
+         while (params.dx + N <= xlimit) {
+             start(&params,program, 0,0,0,0);
+@@ -1201,16 +1241,31 @@
+     }
+ }
+ 
+-#if SK_HAS_MUSTTAIL
++#if SK_HAS_MUSTTAIL && !JUMPER_LOOP_STAGES
+     #define JUMPER_MUSTTAIL [[clang::musttail]]
+ #else
+     #define JUMPER_MUSTTAIL
+ #endif
+ 
+-#if JUMPER_NARROW_STAGES
++#if JUMPER_LOOP_STAGES
+     #define DECLARE_STAGE(name, ARG, STAGE_RET, INC, OFFSET, MUSTTAIL)                     \
+         SI STAGE_RET name##_k(ARG, size_t dx, size_t dy, size_t tail, std::byte*& base,    \
+                               F& r, F& g, F& b, F& a, F& dr, F& dg, F& db, F& da);         \
++        static SkRasterPipelineStage* ABI name(Params* params,                             \
++                                               SkRasterPipelineStage* program) {           \
++            F r = params->r, g = params->g, b = params->b, a = params->a;                  \
++            OFFSET name##_k(Ctx{program}, params->dx,params->dy,params->tail,params->base, \
++                            r,g,b,a, params->dr, params->dg, params->db, params->da);      \
++            INC;                                                                           \
++            params->r = r; params->g = g; params->b = b; params->a = a;                    \
++            return program;                                                                \
++        }                                                                                  \
++        SI STAGE_RET name##_k(ARG, size_t dx, size_t dy, size_t tail, std::byte*& base,    \
++                              F& r, F& g, F& b, F& a, F& dr, F& dg, F& db, F& da)
++#elif JUMPER_NARROW_STAGES
++    #define DECLARE_STAGE(name, ARG, STAGE_RET, INC, OFFSET, MUSTTAIL)                     \
++        SI STAGE_RET name##_k(ARG, size_t dx, size_t dy, size_t tail, std::byte*& base,    \
++                              F& r, F& g, F& b, F& a, F& dr, F& dg, F& db, F& da);         \
+         static void ABI name(Params* params, SkRasterPipelineStage* program,               \
+                              F r, F g, F b, F a) {                                         \
+             OFFSET name##_k(Ctx{program}, params->dx,params->dy,params->tail,params->base, \
+@@ -1253,7 +1308,11 @@
+ 
+ // just_return() is a simple no-op stage that only exists to end the chain,
+ // returning back up to start_pipeline(), and from there to the caller.
+-#if JUMPER_NARROW_STAGES
++#if JUMPER_LOOP_STAGES
++    static SkRasterPipelineStage* ABI just_return(Params*, SkRasterPipelineStage*) {
++        return nullptr;
++    }
++#elif JUMPER_NARROW_STAGES
+     static void ABI just_return(Params*, SkRasterPipelineStage*, F,F,F,F) {}
+ #else
+     static void ABI just_return(size_t, SkRasterPipelineStage*, size_t,size_t, std::byte*,
+@@ -1285,7 +1344,15 @@
+ // stack_checkpoint. That grabs the values that would have been passed to the next stage (from the
+ // context), and continues the linear execution of stages, but has reclaimed all of the stack frames
+ // pushed before the stack_rewind before doing so.
+-#if JUMPER_NARROW_STAGES
++#if JUMPER_LOOP_STAGES
++    // The stack never grows, so there is nothing to rewind.
++    static SkRasterPipelineStage* ABI stack_checkpoint(Params*, SkRasterPipelineStage* program) {
++        return program + 1;
++    }
++    static SkRasterPipelineStage* ABI stack_rewind(Params*, SkRasterPipelineStage* program) {
++        return program + 1;
++    }
++#elif JUMPER_NARROW_STAGES
+     static void ABI stack_checkpoint(Params* params, SkRasterPipelineStage* program,
+                                      F r, F g, F b, F a) {
+         SkRasterPipeline_RewindCtx* ctx = Ctx{program};
+@@ -1411,6 +1478,21 @@
+ #endif
+     sk_unaligned_store(dst, v);
+ }
++
++// 8888 and 88 pixels are bytes in memory order; 16161616 and 1616 are shorts in memory order.
++// These turn what load() gives into the number a little-endian machine would have read, and back.
++#ifdef SK_CPU_BENDIAN
++    #if !defined(JUMPER_IS_SCALAR)
++        #error "Big-endian is only supported by the scalar pipeline."
++    #endif
++    SI U32 le_8888(U32 v) { return __builtin_bswap32(v); }
++    SI U16 le_88(U16 v) { return __builtin_bswap16(v); }
++    SI U32 le_1616(U32 v) { return (v << 16) | (v >> 16); }
++#else
++    SI U32 le_8888(U32 v) { return v; }
++    SI U16 le_88(U16 v) { return v; }
++    SI U32 le_1616(U32 v) { return v; }
++#endif
+ 
+ SI F from_byte(U8 b) {
+     return cast(expand(b)) * (1/255.0f);
+@@ -1432,13 +1514,14 @@
+     *a = cast(wide & (15<< 0)) * (1.0f / (15<< 0));
+ }
+ SI void from_8888(U32 _8888, F* r, F* g, F* b, F* a) {
++    _8888 = le_8888(_8888);
+     *r = cast((_8888      ) & 0xff) * (1/255.0f);
+     *g = cast((_8888 >>  8) & 0xff) * (1/255.0f);
+     *b = cast((_8888 >> 16) & 0xff) * (1/255.0f);
+     *a = cast((_8888 >> 24)       ) * (1/255.0f);
+ }
+ SI void from_88(U16 _88, F* r, F* g) {
+-    U32 wide = expand(_88);
++    U32 wide = expand(le_88(_88));
+     *r = cast((wide      ) & 0xff) * (1/255.0f);
+     *g = cast((wide >>  8) & 0xff) * (1/255.0f);
+ }
+@@ -1458,10 +1541,16 @@
+     *a = cast((rgba >> 30)        ) * (1/   3.0f);
+ }
+ SI void from_1616(U32 _1616, F* r, F* g) {
++    _1616 = le_1616(_1616);
+     *r = cast((_1616      ) & 0xffff) * (1/65535.0f);
+     *g = cast((_1616 >> 16) & 0xffff) * (1/65535.0f);
+ }
+ SI void from_16161616(U64 _16161616, F* r, F* g, F* b, F* a) {
++#ifdef SK_CPU_BENDIAN
++    from_1616((U32)(_16161616 >> 32), r, g);
++    from_1616((U32)(_16161616      ), b, a);
++    return;
++#endif
+     *r = cast64((_16161616      ) & 0xffff) * (1/65535.0f);
+     *g = cast64((_16161616 >> 16) & 0xffff) * (1/65535.0f);
+     *b = cast64((_16161616 >> 32) & 0xffff) * (1/65535.0f);
+@@ -1999,7 +2088,7 @@
+ STAGE(srcover_rgba_8888, const SkRasterPipeline_MemoryCtx* ctx) {
+     auto ptr = ptr_at_xy<uint32_t>(ctx, dx,dy);
+ 
+-    U32 dst = load<U32>(ptr, tail);
++    U32 dst = le_8888(load<U32>(ptr, tail));
+     dr = cast((dst      ) & 0xff);
+     dg = cast((dst >>  8) & 0xff);
+     db = cast((dst >> 16) & 0xff);
+@@ -2018,7 +2107,7 @@
+         | to_unorm(g, 1, 255) <<  8
+         | to_unorm(b, 1, 255) << 16
+         | to_unorm(a, 1, 255) << 24;
+-    store(ptr, dst, tail);
++    store(ptr, le_8888(dst), tail);
+ }
+ 
+ SI F clamp_01_(F v) { return min(max(0.0f, v), 1.0f); }
+@@ -2543,7 +2632,7 @@
+            | to_unorm(g, 255) <<  8
+            | to_unorm(b, 255) << 16
+            | to_unorm(a, 255) << 24;
+-    store(ptr, px, tail);
++    store(ptr, le_8888(px), tail);
+ }
+ 
+ STAGE(load_rg88, const SkRasterPipeline_MemoryCtx* ctx) {
+@@ -2568,7 +2657,7 @@
+ STAGE(store_rg88, const SkRasterPipeline_MemoryCtx* ctx) {
+     auto ptr = ptr_at_xy<uint16_t>(ctx, dx, dy);
+     U16 px = pack( to_unorm(r, 255) | to_unorm(g, 255) <<  8 );
+-    store(ptr, px, tail);
++    store(ptr, le_88(px), tail);
+ }
+ 
+ STAGE(load_a16, const SkRasterPipeline_MemoryCtx* ctx) {
+@@ -2617,7 +2706,7 @@
+ 
+     U32 px = to_unorm(r, 65535)
+            | to_unorm(g, 65535) <<  16;
+-    store(ptr, px, tail);
++    store(ptr, le_1616(px), tail);
+ }
+ 
+ STAGE(load_16161616, const SkRasterPipeline_MemoryCtx* ctx) {
+--- a/third_party/skia/src/opts/SkSwizzler_opts.h
++++ b/third_party/skia/src/opts/SkSwizzler_opts.h
+@@ -9,6 +9,7 @@
+ #define SkSwizzler_opts_DEFINED
+ 
+ #include "include/private/SkColorData.h"
++#include "src/base/SkEndian.h"
+ #include "src/base/SkVx.h"
+ #include <utility>
+ 
+@@ -22,46 +23,46 @@
+ 
+ static void RGBA_to_rgbA_portable(uint32_t* dst, const uint32_t* src, int count) {
+     for (int i = 0; i < count; i++) {
+-        uint8_t a = (src[i] >> 24) & 0xFF,
+-                b = (src[i] >> 16) & 0xFF,
+-                g = (src[i] >>  8) & 0xFF,
+-                r = (src[i] >>  0) & 0xFF;
++        uint8_t a = (SkEndian_SwapLE32(src[i]) >> 24) & 0xFF,
++                b = (SkEndian_SwapLE32(src[i]) >> 16) & 0xFF,
++                g = (SkEndian_SwapLE32(src[i]) >>  8) & 0xFF,
++                r = (SkEndian_SwapLE32(src[i]) >>  0) & 0xFF;
+         b = (b*a+127)/255;
+         g = (g*a+127)/255;
+         r = (r*a+127)/255;
+-        dst[i] = (uint32_t)a << 24
++        dst[i] = SkEndian_SwapLE32((uint32_t)a << 24
+                | (uint32_t)b << 16
+                | (uint32_t)g <<  8
+-               | (uint32_t)r <<  0;
++               | (uint32_t)r <<  0);
+     }
+ }
+ 
+ static void RGBA_to_bgrA_portable(uint32_t* dst, const uint32_t* src, int count) {
+     for (int i = 0; i < count; i++) {
+-        uint8_t a = (src[i] >> 24) & 0xFF,
+-                b = (src[i] >> 16) & 0xFF,
+-                g = (src[i] >>  8) & 0xFF,
+-                r = (src[i] >>  0) & 0xFF;
++        uint8_t a = (SkEndian_SwapLE32(src[i]) >> 24) & 0xFF,
++                b = (SkEndian_SwapLE32(src[i]) >> 16) & 0xFF,
++                g = (SkEndian_SwapLE32(src[i]) >>  8) & 0xFF,
++                r = (SkEndian_SwapLE32(src[i]) >>  0) & 0xFF;
+         b = (b*a+127)/255;
+         g = (g*a+127)/255;
+         r = (r*a+127)/255;
+-        dst[i] = (uint32_t)a << 24
++        dst[i] = SkEndian_SwapLE32((uint32_t)a << 24
+                | (uint32_t)r << 16
+                | (uint32_t)g <<  8
+-               | (uint32_t)b <<  0;
++               | (uint32_t)b <<  0);
+     }
+ }
+ 
+ static void RGBA_to_BGRA_portable(uint32_t* dst, const uint32_t* src, int count) {
+     for (int i = 0; i < count; i++) {
+-        uint8_t a = (src[i] >> 24) & 0xFF,
+-                b = (src[i] >> 16) & 0xFF,
+-                g = (src[i] >>  8) & 0xFF,
+-                r = (src[i] >>  0) & 0xFF;
+-        dst[i] = (uint32_t)a << 24
++        uint8_t a = (SkEndian_SwapLE32(src[i]) >> 24) & 0xFF,
++                b = (SkEndian_SwapLE32(src[i]) >> 16) & 0xFF,
++                g = (SkEndian_SwapLE32(src[i]) >>  8) & 0xFF,
++                r = (SkEndian_SwapLE32(src[i]) >>  0) & 0xFF;
++        dst[i] = SkEndian_SwapLE32((uint32_t)a << 24
+                | (uint32_t)r << 16
+                | (uint32_t)g <<  8
+-               | (uint32_t)b <<  0;
++               | (uint32_t)b <<  0);
+     }
+ }
+ 
+@@ -70,10 +71,10 @@
+         uint8_t g = src[0],
+                 a = src[1];
+         src += 2;
+-        dst[i] = (uint32_t)a << 24
++        dst[i] = SkEndian_SwapLE32((uint32_t)a << 24
+                | (uint32_t)g << 16
+                | (uint32_t)g <<  8
+-               | (uint32_t)g <<  0;
++               | (uint32_t)g <<  0);
+     }
+ }
+ 
+@@ -83,43 +84,43 @@
+                 a = src[1];
+         src += 2;
+         g = (g*a+127)/255;
+-        dst[i] = (uint32_t)a << 24
++        dst[i] = SkEndian_SwapLE32((uint32_t)a << 24
+                | (uint32_t)g << 16
+                | (uint32_t)g <<  8
+-               | (uint32_t)g <<  0;
++               | (uint32_t)g <<  0);
+     }
+ }
+ 
+ static void inverted_CMYK_to_RGB1_portable(uint32_t* dst, const uint32_t* src, int count) {
+     for (int i = 0; i < count; i++) {
+-        uint8_t k = (src[i] >> 24) & 0xFF,
+-                y = (src[i] >> 16) & 0xFF,
+-                m = (src[i] >>  8) & 0xFF,
+-                c = (src[i] >>  0) & 0xFF;
++        uint8_t k = (SkEndian_SwapLE32(src[i]) >> 24) & 0xFF,
++                y = (SkEndian_SwapLE32(src[i]) >> 16) & 0xFF,
++                m = (SkEndian_SwapLE32(src[i]) >>  8) & 0xFF,
++                c = (SkEndian_SwapLE32(src[i]) >>  0) & 0xFF;
+         // See comments in SkSwizzler.cpp for details on the conversion formula.
+         uint8_t b = (y*k+127)/255,
+                 g = (m*k+127)/255,
+                 r = (c*k+127)/255;
+-        dst[i] = (uint32_t)0xFF << 24
++        dst[i] = SkEndian_SwapLE32((uint32_t)0xFF << 24
+                | (uint32_t)   b << 16
+                | (uint32_t)   g <<  8
+-               | (uint32_t)   r <<  0;
++               | (uint32_t)   r <<  0);
+     }
+ }
+ 
+ static void inverted_CMYK_to_BGR1_portable(uint32_t* dst, const uint32_t* src, int count) {
+     for (int i = 0; i < count; i++) {
+-        uint8_t k = (src[i] >> 24) & 0xFF,
+-                y = (src[i] >> 16) & 0xFF,
+-                m = (src[i] >>  8) & 0xFF,
+-                c = (src[i] >>  0) & 0xFF;
++        uint8_t k = (SkEndian_SwapLE32(src[i]) >> 24) & 0xFF,
++                y = (SkEndian_SwapLE32(src[i]) >> 16) & 0xFF,
++                m = (SkEndian_SwapLE32(src[i]) >>  8) & 0xFF,
++                c = (SkEndian_SwapLE32(src[i]) >>  0) & 0xFF;
+         uint8_t b = (y*k+127)/255,
+                 g = (m*k+127)/255,
+                 r = (c*k+127)/255;
+-        dst[i] = (uint32_t)0xFF << 24
++        dst[i] = SkEndian_SwapLE32((uint32_t)0xFF << 24
+                | (uint32_t)   r << 16
+                | (uint32_t)   g <<  8
+-               | (uint32_t)   b <<  0;
++               | (uint32_t)   b <<  0);
+     }
+ }
+ 
+@@ -847,10 +848,10 @@
+ // Basically as above, but we found no benefit from AVX-512 for gray_to_RGB1.
+ static void gray_to_RGB1_portable(uint32_t dst[], const uint8_t* src, int count) {
+     for (int i = 0; i < count; i++) {
+-        dst[i] = (uint32_t)0xFF   << 24
++        dst[i] = SkEndian_SwapLE32((uint32_t)0xFF   << 24
+                | (uint32_t)src[i] << 16
+                | (uint32_t)src[i] <<  8
+-               | (uint32_t)src[i] <<  0;
++               | (uint32_t)src[i] <<  0);
+     }
+ }
+ #if defined(SK_ARM_HAS_NEON)
+@@ -976,10 +977,10 @@
+                 g = src[1],
+                 b = src[2];
+         src += 3;
+-        dst[i] = (uint32_t)0xFF << 24
++        dst[i] = SkEndian_SwapLE32((uint32_t)0xFF << 24
+                | (uint32_t)b    << 16
+                | (uint32_t)g    <<  8
+-               | (uint32_t)r    <<  0;
++               | (uint32_t)r    <<  0);
+     }
+ }
+ static void RGB_to_BGR1_portable(uint32_t dst[], const uint8_t* src, int count) {
+@@ -988,10 +989,10 @@
+                 g = src[1],
+                 b = src[2];
+         src += 3;
+-        dst[i] = (uint32_t)0xFF << 24
++        dst[i] = SkEndian_SwapLE32((uint32_t)0xFF << 24
+                | (uint32_t)r    << 16
+                | (uint32_t)g    <<  8
+-               | (uint32_t)b    <<  0;
++               | (uint32_t)b    <<  0);
+     }
+ }
+ #if defined(SK_ARM_HAS_NEON)
+--- a/third_party/skia/src/ports/SkTypeface_mac_ct.cpp
++++ b/third_party/skia/src/ports/SkTypeface_mac_ct.cpp
+@@ -1324,12 +1324,16 @@
+ 
+     SkUniqueCFRef<CFDataRef> cfData(cfdata_from_skdata(std::move(data)));
+ 
++#if defined(FLYWEB_LEOPARD)
++    return SkUniqueCFRef<CTFontRef>(FlyWebCTFontCreateFromData(cfData.get(), 0));
++#else
+     SkUniqueCFRef<CTFontDescriptorRef> desc(
+             CTFontManagerCreateFontDescriptorFromData(cfData.get()));
+     if (!desc) {
+         return nullptr;
+     }
+     return SkUniqueCFRef<CTFontRef>(CTFontCreateWithFontDescriptor(desc.get(), 0, nullptr));
++#endif
+ }
+ 
+ sk_sp<SkTypeface> SkTypeface_Mac::MakeFromStream(std::unique_ptr<SkStreamAsset> stream,
+--- a/third_party/skia/src/utils/SkJSON.cpp
++++ b/third_party/skia/src/utils/SkJSON.cpp
+@@ -185,7 +185,9 @@
+         *s64 &= (0x0000ffffffffffffULL >> ((kMaxInlineStringSize - size) * 8)) // trailing \0s
+                     << 8;                                                      // tag byte
+ #else
+-        static_assert(false, "Big-endian builds are not supported at this time.");
++        // The same bytes: [tag] [size chars] [trailing \0s].
++        *s64 &= (0x0000ffffffffffffULL << ((kMaxInlineStringSize - size) * 8)  // trailing \0s
++                 & 0x0000ffffffffffffULL) << 8;
+ #endif
+     }
+ };
+--- a/third_party/skia/src/utils/SkJSON.h
++++ b/third_party/skia/src/utils/SkJSON.h
+@@ -205,8 +205,9 @@
+     uint8_t fData8[kValueSize];
+ 
+ #if !defined(SK_CPU_LENDIAN)
+-    // The current value layout assumes LE and will take some tweaking for BE.
+-    static_assert(false, "Big-endian builds are not supported at this time.");
++    // On 64-bit, the tag shares its byte with the top of the pointer.  On 32-bit the pointer has a
++    // word of its own, so the layout is the same on both endians.
++    static_assert(sizeof(uintptr_t) == 4, "64-bit big-endian builds are not supported.");
+ #endif
+ };
+ 
+--- a/third_party/skia/src/utils/mac/SkCTFont.cpp
++++ b/third_party/skia/src/utils/mac/SkCTFont.cpp
+@@ -231,9 +231,16 @@
+         SkUniqueCFRef<CFDataRef> data(CFDataCreateWithBytesNoCopy(
+                 kCFAllocatorDefault, kSpiderSymbol_ttf, std::size(kSpiderSymbol_ttf),
+                 kCFAllocatorNull));
++#if defined(FLYWEB_LEOPARD)
++        SkUniqueCFRef<CTFontRef> ctFont(FlyWebCTFontCreateFromData(data.get(), 16));
++        if (!ctFont) {
++            return SkCTFontSmoothBehavior::none;
++        }
++#else
+         SkUniqueCFRef<CTFontDescriptorRef> desc(
+                 CTFontManagerCreateFontDescriptorFromData(data.get()));
+         SkUniqueCFRef<CTFontRef> ctFont(CTFontCreateWithFontDescriptor(desc.get(), 16, nullptr));
++#endif
+         SkASSERT(ctFont);
+ 
+         CGContextSetShouldSmoothFonts(noSmoothContext.get(), false);
+@@ -363,6 +370,9 @@
+             if (!cfData) {
+                 return;
+             }
++#if defined(FLYWEB_LEOPARD)
++            SkUniqueCFRef<CTFontRef> ctFont(FlyWebCTFontCreateFromData(cfData.get(), 9));
++#else
+             SkUniqueCFRef<CTFontDescriptorRef> desc(
+                     CTFontManagerCreateFontDescriptorFromData(cfData.get()));
+             if (!desc) {
+@@ -374,6 +384,7 @@
+             // correct traits. It is necessary to create the CTFont and then get the descriptor
+             // off of it.
+             SkUniqueCFRef<CTFontRef> ctFont(CTFontCreateWithFontDescriptor(desc.get(), 9, nullptr));
++#endif
+             if (!ctFont) {
+                 return;
+             }
+--- a/third_party/skia/src/utils/mac/SkCreateCGImageRef.cpp
++++ b/third_party/skia/src/utils/mac/SkCreateCGImageRef.cpp
+@@ -40,7 +40,7 @@
+     return info;
+ }
+ static CGBitmapInfo compute_cgalpha_info_4444(SkAlphaType at) {
+-    CGBitmapInfo info = kCGBitmapByteOrder16Little;
++    CGBitmapInfo info = kCGBitmapByteOrder16Host;  // A packed 16-bit number.
+     switch (at) {
+         case kOpaque_SkAlphaType: info |= kCGImageAlphaNoneSkipLast;      break;
+         default:                  info |= kCGImageAlphaPremultipliedLast; break;
+--- a/skia/config/SkUserConfig.h
++++ b/skia/config/SkUserConfig.h
+@@ -166,16 +166,31 @@
+                                           ...);
+ 
+ #if !defined(ANDROID)   // On Android, we use the skia default settings.
++#if defined(__BIG_ENDIAN__)
++// Same bytes in memory (B, G, R, A) as on little-endian machines.
++#define SK_A32_SHIFT    0
++#define SK_R32_SHIFT    8
++#define SK_G32_SHIFT    16
++#define SK_B32_SHIFT    24
++#else
+ #define SK_A32_SHIFT    24
+ #define SK_R32_SHIFT    16
+ #define SK_G32_SHIFT    8
+ #define SK_B32_SHIFT    0
+ #endif
++#endif
+ 
+ #if defined(SK_BUILD_FOR_MAC)
+ 
++#if defined(__BIG_ENDIAN__)
++#define SK_CPU_BENDIAN
++#undef  SK_CPU_LENDIAN
++// The places where Skia assumed little-endian pixels are fixed in this tree.
++#define I_ACKNOWLEDGE_SKIA_DOES_NOT_SUPPORT_BIG_ENDIAN
++#else
+ #define SK_CPU_LENDIAN
+ #undef  SK_CPU_BENDIAN
++#endif
+ 
+ #elif defined(SK_BUILD_FOR_UNIX) || defined(SK_BUILD_FOR_ANDROID)
+ 
+--- a/skia/ext/skia_utils_mac.mm
++++ b/skia/ext/skia_utils_mac.mm
+@@ -43,10 +43,11 @@
+ #define HAS_ARGB_SHIFTS(a, r, g, b) \
+             (SK_A32_SHIFT == (a) && SK_R32_SHIFT == (r) \
+              && SK_G32_SHIFT == (g) && SK_B32_SHIFT == (b))
+-#if defined(SK_CPU_LENDIAN) && HAS_ARGB_SHIFTS(24, 16, 8, 0)
++#if (defined(SK_CPU_LENDIAN) && HAS_ARGB_SHIFTS(24, 16, 8, 0)) || \
++    (defined(SK_CPU_BENDIAN) && HAS_ARGB_SHIFTS(0, 8, 16, 24))
+   base::ScopedCFTypeRef<CGContextRef> context(CGBitmapContextCreate(
+       data, size.width, size.height, 8, size.width * 4, color_space,
+-      uint32_t{kCGImageAlphaPremultipliedFirst} | kCGBitmapByteOrder32Host));
++      uint32_t{kCGImageAlphaPremultipliedFirst} | kCGBitmapByteOrder32Little));
+ #else
+ #error We require that Skia's and CoreGraphics's recommended \
+        image memory layout match.
+@@ -69,12 +70,17 @@
+             operation:NSCompositingOperationCopy
+              fraction:1.0];
+   } else {
++#if defined(FLYWEB_LEOPARD)
++    // The longer method is from 10.6.  The bitmap is transparent, so the operation does not matter.
++    [image_rep drawInRect:drawRect];
++#else
+     [image_rep drawInRect:drawRect
+                  fromRect:NSZeroRect
+                 operation:NSCompositingOperationCopy
+                  fraction:1.0
+            respectFlipped:NO
+                     hints:nil];
++#endif
+   }
+ 
+   [NSGraphicsContext restoreGraphicsState];
+--- a/skia/ext/test_fonts_mac.mm
++++ b/skia/ext/test_fonts_mac.mm
+@@ -5,6 +5,9 @@
+ #include "skia/ext/test_fonts.h"
+ 
+ #include <CoreText/CoreText.h>
++#if defined(FLYWEB_LEOPARD)
++#include <ApplicationServices/ApplicationServices.h>
++#endif
+ #include <Foundation/Foundation.h>
+ 
+ #include "base/apple/bridging.h"
+@@ -30,6 +33,17 @@
+     [font_urls addObject:font_url.absoluteURL];
+   }
+ 
++#if defined(FLYWEB_LEOPARD)
++  for (NSURL* url in font_urls) {
++    FSRef ref;
++    if (!CFURLGetFSRef(base::apple::NSToCFPtrCast(url), &ref) ||
++        ATSFontActivateFromFileReference(
++            &ref, kATSFontContextLocal, kATSFontFormatUnspecified, nullptr,
++            kATSOptionFlagsDefault, nullptr) != noErr) {
++      DLOG(FATAL) << "Failed to activate fonts.";
++    }
++  }
++#else
+   if (@available(macOS 10.15, *)) {
+     CTFontManagerRegisterFontURLs(
+         base::apple::NSToCFPtrCast(font_urls), kCTFontManagerScopeProcess,
+@@ -46,6 +60,7 @@
+       DLOG(FATAL) << "Failed to activate fonts.";
+     }
+   }
++#endif
+ }
+ 
+ }  // namespace skia

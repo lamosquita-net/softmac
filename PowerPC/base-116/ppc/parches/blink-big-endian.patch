@@ -1,0 +1,229 @@
+--- a/third_party/blink/renderer/bindings/core/v8/serialization/serialized_script_value.cc
++++ b/third_party/blink/renderer/bindings/core/v8/serialization/serialized_script_value.cc
+@@ -207,7 +207,7 @@
+   size_t uchars_size = buffer_size / sizeof(UChar);
+ 
+   for (size_t i = 0; i < uchars_size; ++i)
+-    uchars[i] = base::NetToHost16(uchars[i]);
++    uchars[i] = base::ByteSwap(static_cast<uint16_t>(uchars[i]));
+ }
+ 
+ scoped_refptr<SerializedScriptValue> SerializedScriptValue::Create(
+--- a/third_party/blink/renderer/platform/graphics/gpu/webgl_image_conversion.cc
++++ b/third_party/blink/renderer/platform/graphics/gpu/webgl_image_conversion.cc
+@@ -910,8 +910,8 @@
+   for (unsigned i = 0; i < pixels_per_row; ++i) {
+     uint32_t bgra = source32[i];
+ #if defined(ARCH_CPU_BIG_ENDIAN)
+-    uint32_t brMask = 0xff00ff00;
+-    uint32_t gaMask = 0x00ff00ff;
++    uint32_t br_mask = 0xff00ff00;
++    uint32_t ga_mask = 0x00ff00ff;
+ #else
+     uint32_t br_mask = 0x00ff00ff;
+     uint32_t ga_mask = 0xff00ff00;
+--- a/third_party/blink/renderer/platform/image-decoders/image_decoder.h
++++ b/third_party/blink/renderer/platform/image-decoders/image_decoder.h
+@@ -56,7 +56,7 @@
+ 
+ struct DecodedImageMetaData;
+ 
+-#if SK_B32_SHIFT
++#if SK_PMCOLOR_BYTE_ORDER(R, G, B, A)
+ inline skcms_PixelFormat XformColorFormat() {
+   return skcms_PixelFormat_RGBA_8888;
+ }
+--- a/third_party/blink/renderer/platform/image-decoders/avif/avif_image_decoder.cc
++++ b/third_party/blink/renderer/platform/image-decoders/avif/avif_image_decoder.cc
+@@ -36,10 +36,6 @@
+ #include "ui/gfx/color_transform.h"
+ #include "ui/gfx/half_float.h"
+ #include "ui/gfx/icc_profile.h"
+-
+-#if defined(ARCH_CPU_BIG_ENDIAN)
+-#error Blink assumes a little-endian target.
+-#endif
+ 
+ namespace {
+ 
+--- a/third_party/blink/renderer/platform/image-decoders/bmp/bmp_image_reader.h
++++ b/third_party/blink/renderer/platform/image-decoders/bmp/bmp_image_reader.h
+@@ -34,6 +34,7 @@
+ #include <stdint.h>
+ 
+ #include "base/notreached.h"
++#include "base/sys_byteorder.h"
+ #include "third_party/blink/renderer/platform/image-decoders/fast_shared_buffer_reader.h"
+ #include "third_party/blink/renderer/platform/image-decoders/image_decoder.h"
+ #include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
+@@ -49,11 +50,11 @@
+   // Read a value from |buffer|, converting to an int assuming little
+   // endianness
+   static inline uint16_t ReadUint16(const char* buffer) {
+-    return *reinterpret_cast<const uint16_t*>(buffer);
++    return base::ByteSwapToLE16(*reinterpret_cast<const uint16_t*>(buffer));
+   }
+ 
+   static inline uint32_t ReadUint32(const char* buffer) {
+-    return *reinterpret_cast<const uint32_t*>(buffer);
++    return base::ByteSwapToLE32(*reinterpret_cast<const uint32_t*>(buffer));
+   }
+ 
+   // |parent| is the decoder that owns us.
+@@ -246,7 +247,7 @@
+         // of the return value, the caller won't read it.
+         uint32_t pixel;
+         memcpy(&pixel, encoded_pixel, 3);
+-        return pixel;
++        return base::ByteSwapToLE32(pixel);
+       }
+ 
+       case 4:
+--- a/third_party/blink/renderer/platform/image-decoders/jpeg/jpeg_image_decoder.cc
++++ b/third_party/blink/renderer/platform/image-decoders/jpeg/jpeg_image_decoder.cc
+@@ -55,18 +55,14 @@
+ #include <stdio.h>  // jpeglib.h needs stdio FILE.
+ #include "jpeglib.h"
+ }
+-
+-#if defined(ARCH_CPU_BIG_ENDIAN)
+-#error Blink assumes a little-endian target.
+-#endif
+ 
+ #if defined(JCS_ALPHA_EXTENSIONS)
+ #define TURBO_JPEG_RGB_SWIZZLE
+-#if SK_B32_SHIFT  // Output little-endian RGBA pixels (Android).
++#if SK_PMCOLOR_BYTE_ORDER(R, G, B, A)  // Output RGBA pixels (Android).
+ inline J_COLOR_SPACE rgbOutputColorSpace() {
+   return JCS_EXT_RGBA;
+ }
+-#else  // Output little-endian BGRA pixels.
++#else  // Output BGRA pixels.
+ inline J_COLOR_SPACE rgbOutputColorSpace() {
+   return JCS_EXT_BGRA;
+ }
+--- a/third_party/blink/renderer/platform/image-decoders/webp/webp_image_decoder.cc
++++ b/third_party/blink/renderer/platform/image-decoders/webp/webp_image_decoder.cc
+@@ -39,10 +39,6 @@
+ #include "third_party/skia/include/core/SkColorSpace.h"
+ #include "third_party/skia/include/core/SkData.h"
+ 
+-#if defined(ARCH_CPU_BIG_ENDIAN)
+-#error Blink assumes a little-endian target.
+-#endif
+-
+ namespace {
+ 
+ // Returns two point ranges (<left, width> pairs) at row |canvasY| which belong
+@@ -228,9 +224,9 @@
+     return MODE_BGRA;
+   }
+   bool premultiply = (format_flags_ & ALPHA_FLAG) && premultiply_alpha_;
+-#if SK_B32_SHIFT  // Output little-endian RGBA pixels (Android)
++#if SK_PMCOLOR_BYTE_ORDER(R, G, B, A)  // Output RGBA pixels (Android)
+   return premultiply ? MODE_rgbA : MODE_RGBA;
+-#else  // Output little-endian BGRA pixels.
++#else  // Output BGRA pixels.
+   return premultiply ? MODE_bgrA : MODE_BGRA;
+ #endif
+ }
+--- a/third_party/blink/renderer/platform/mac/graphics_context_canvas.mm
++++ b/third_party/blink/renderer/platform/mac/graphics_context_canvas.mm
+@@ -68,7 +68,7 @@
+   cg_context_.reset(CGBitmapContextCreate(
+       offscreen_.getPixels(), offscreen_.width(), offscreen_.height(), 8,
+       offscreen_.rowBytes(), color_space,
+-      uint32_t{kCGBitmapByteOrder32Host} | kCGImageAlphaPremultipliedFirst));
++      uint32_t{kCGBitmapByteOrder32Little} | kCGImageAlphaPremultipliedFirst));
+   DCHECK(cg_context_);
+ 
+   SkMatrix matrix = canvas_->getLocalToDevice().asM33();
+--- a/third_party/blink/renderer/platform/text/locale_mac.mm
++++ b/third_party/blink/renderer/platform/text/locale_mac.mm
+@@ -42,6 +42,10 @@
+ #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
+ #include "ui/base/ui_base_features.h"
+ 
++#if defined(FLYWEB_LEOPARD)
++#include "third_party/icu/source/i18n/unicode/dtptngen.h"
++#endif
++
+ #if !defined(__has_feature) || !__has_feature(objc_arc)
+ #error "This file requires ARC support."
+ #endif
+@@ -105,6 +109,22 @@
+ }
+ 
+ LocaleMac::~LocaleMac() = default;
++
++#if defined(FLYWEB_LEOPARD)
++// +[NSDateFormatter dateFormatFromTemplate:options:locale:] is new in 10.6.
++static String MonthPattern(NSLocale* locale, const UChar* skeleton) {
++  UErrorCode status = U_ZERO_ERROR;
++  std::unique_ptr<icu::DateTimePatternGenerator> generator(
++      icu::DateTimePatternGenerator::createInstance(
++          icu::Locale(locale.localeIdentifier.UTF8String), status));
++  if (U_FAILURE(status))
++    return "MMMM yyyy";
++  const icu::UnicodeString pattern =
++      generator->getBestPattern(icu::UnicodeString(skeleton), status);
++  return U_FAILURE(status) ? String("MMMM yyyy")
++                           : String(pattern.getBuffer(), pattern.length());
++}
++#endif
+ 
+ std::unique_ptr<LocaleMac> LocaleMac::Create(const String& locale_identifier) {
+   NSLocale* locale = [NSLocale localeWithLocaleIdentifier:locale_identifier];
+@@ -203,18 +223,26 @@
+     return month_format_;
+   // Gets a format for "MMMM" because Windows API always provides formats for
+   // "MMMM" in some locales.
++#if defined(FLYWEB_LEOPARD)
++  month_format_ = MonthPattern(locale_, u"yyyyMMMM");
++#else
+   month_format_ = [NSDateFormatter dateFormatFromTemplate:@"yyyyMMMM"
+                                                   options:0
+                                                    locale:locale_];
++#endif
+   return month_format_;
+ }
+ 
+ String LocaleMac::ShortMonthFormat() {
+   if (!short_month_format_.IsNull())
+     return short_month_format_;
++#if defined(FLYWEB_LEOPARD)
++  short_month_format_ = MonthPattern(locale_, u"yyyyMMM");
++#else
+   short_month_format_ = [NSDateFormatter dateFormatFromTemplate:@"yyyyMMM"
+                                                         options:0
+                                                          locale:locale_];
++#endif
+   return short_month_format_;
+ }
+ 
+--- a/third_party/blink/renderer/platform/text/apple/hyphenation_apple.cc
++++ b/third_party/blink/renderer/platform/text/apple/hyphenation_apple.cc
+@@ -11,6 +11,16 @@
+ 
+ namespace blink {
+ 
++#if defined(FLYWEB_LEOPARD)
++
++// CoreFoundation hyphenates since 10.7.
++scoped_refptr<Hyphenation> Hyphenation::PlatformGetHyphenation(
++    const AtomicString&) {
++  return nullptr;
++}
++
++#else
++
+ class HyphenationCF final : public Hyphenation {
+  public:
+   HyphenationCF(base::ScopedCFTypeRef<CFLocaleRef>& locale_cf)
+@@ -92,4 +102,6 @@
+   return hyphenation;
+ }
+ 
++#endif  // defined(FLYWEB_LEOPARD)
++
+ }  // namespace blink

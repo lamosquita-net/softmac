@@ -1,0 +1,311 @@
+--- a/third_party/crashpad/crashpad/client/BUILD.gn
++++ b/third_party/crashpad/crashpad/client/BUILD.gn
+@@ -14,98 +14,120 @@
+ 
+ import("../build/crashpad_buildconfig.gni")
+ 
+-crashpad_static_library("client") {
+-  sources = [
+-    "crashpad_client.h",
+-    "prune_crash_reports.cc",
+-    "prune_crash_reports.h",
+-    "simulate_crash.h",
+-  ]
+-
+-  if (crashpad_is_mac) {
+-    sources += [
+-      "crashpad_client_mac.cc",
+-      "simulate_crash_mac.cc",
+-      "simulate_crash_mac.h",
++if (current_cpu == "ppc") {
++  # Mac OS X 10.5 lacks what the handler needs to receive crashes (kqueue with
++  # Mach ports, among others) and writes its own crash reports.  Only the
++  # annotations are built: crash keys use them everywhere.
++  static_library("client") {
++    sources = [
++      "../util/misc/clock_mac.cc",
++      "../util/misc/clock_posix.cc",
++      "annotation.cc",
++      "annotation.h",
++      "annotation_list.cc",
++      "annotation_list.h",
++      "crashpad_info.cc",
++      "crashpad_info.h",
++      "simple_address_range_bag.h",
++      "simple_string_dictionary.h",
+     ]
++    public_configs = [ "..:crashpad_config" ]
++    public_deps = [ "$mini_chromium_source_parent:base" ]
+   }
+-
+-  if (crashpad_is_ios) {
+-    sources += [
+-      "crashpad_client_ios.cc",
+-      "ios_handler/exception_processor.h",
+-      "ios_handler/exception_processor.mm",
+-      "ios_handler/in_process_handler.cc",
+-      "ios_handler/in_process_handler.h",
+-      "ios_handler/in_process_intermediate_dump_handler.cc",
+-      "ios_handler/in_process_intermediate_dump_handler.h",
+-      "ios_handler/prune_intermediate_dumps_and_crash_reports_thread.cc",
+-      "ios_handler/prune_intermediate_dumps_and_crash_reports_thread.h",
+-      "simulate_crash_ios.h",
+-      "upload_behavior_ios.h",
++} else {
++  crashpad_static_library("client") {
++    sources = [
++      "crashpad_client.h",
++      "prune_crash_reports.cc",
++      "prune_crash_reports.h",
++      "simulate_crash.h",
+     ]
+-  }
+ 
+-  if (crashpad_is_linux || crashpad_is_android) {
+-    sources += [
+-      "crashpad_client_linux.cc",
+-      "simulate_crash_linux.h",
+-    ]
+-  }
++    if (crashpad_is_mac) {
++      sources += [
++        "crashpad_client_mac.cc",
++        "simulate_crash_mac.cc",
++        "simulate_crash_mac.h",
++      ]
++    }
+ 
+-  if (crashpad_is_linux || crashpad_is_android || crashpad_is_fuchsia) {
+-    sources += [
+-      "client_argv_handling.cc",
+-      "client_argv_handling.h",
+-    ]
+-  }
++    if (crashpad_is_ios) {
++      sources += [
++        "crashpad_client_ios.cc",
++        "ios_handler/exception_processor.h",
++        "ios_handler/exception_processor.mm",
++        "ios_handler/in_process_handler.cc",
++        "ios_handler/in_process_handler.h",
++        "ios_handler/in_process_intermediate_dump_handler.cc",
++        "ios_handler/in_process_intermediate_dump_handler.h",
++        "ios_handler/prune_intermediate_dumps_and_crash_reports_thread.cc",
++        "ios_handler/prune_intermediate_dumps_and_crash_reports_thread.h",
++        "simulate_crash_ios.h",
++        "upload_behavior_ios.h",
++      ]
++    }
+ 
+-  if (crashpad_is_win) {
+-    sources += [
+-      "crashpad_client_win.cc",
+-      "simulate_crash_win.h",
+-    ]
+-  }
++    if (crashpad_is_linux || crashpad_is_android) {
++      sources += [
++        "crashpad_client_linux.cc",
++        "simulate_crash_linux.h",
++      ]
++    }
+ 
+-  if (crashpad_is_fuchsia) {
+-    sources += [ "crashpad_client_fuchsia.cc" ]
+-  }
++    if (crashpad_is_linux || crashpad_is_android || crashpad_is_fuchsia) {
++      sources += [
++        "client_argv_handling.cc",
++        "client_argv_handling.h",
++      ]
++    }
+ 
+-  public_configs = [ "..:crashpad_config" ]
++    if (crashpad_is_win) {
++      sources += [
++        "crashpad_client_win.cc",
++        "simulate_crash_win.h",
++      ]
++    }
+ 
+-  public_deps = [
+-    ":common",
+-    "$mini_chromium_source_parent:base",
+-    "../util",
+-  ]
++    if (crashpad_is_fuchsia) {
++      sources += [ "crashpad_client_fuchsia.cc" ]
++    }
+ 
+-  deps = [
+-    ":common",
+-    "$mini_chromium_source_parent:chromeos_buildflags",
+-  ]
++    public_configs = [ "..:crashpad_config" ]
+ 
+-  if (crashpad_is_win) {
+-    libs = [ "rpcrt4.lib" ]
+-    cflags = [ "/wd4201" ]  # nonstandard extension used : nameless struct/union
+-  }
++    public_deps = [
++      ":common",
++      "$mini_chromium_source_parent:base",
++      "../util",
++    ]
+ 
+-  if (crashpad_is_ios) {
+-    deps += [
+-      "../handler:common",
+-      "../minidump",
+-      "../snapshot",
++    deps = [
++      ":common",
++      "$mini_chromium_source_parent:chromeos_buildflags",
+     ]
+-  }
+ 
+-  if (crashpad_is_linux || crashpad_is_android) {
+-    deps += [ "../third_party/lss" ]
+-  }
++    if (crashpad_is_win) {
++      libs = [ "rpcrt4.lib" ]
++      cflags = [ "/wd4201" ]  # nonstandard extension used : nameless struct/union
++    }
+ 
+-  if (crashpad_is_fuchsia) {
+-    deps += [ "../third_party/fuchsia" ]
+-    if (crashpad_is_in_fuchsia) {
+-      deps += [ "//sdk/lib/fdio" ]
++    if (crashpad_is_ios) {
++      deps += [
++        "../handler:common",
++        "../minidump",
++        "../snapshot",
++      ]
+     }
++
++    if (crashpad_is_linux || crashpad_is_android) {
++      deps += [ "../third_party/lss" ]
++    }
++
++    if (crashpad_is_fuchsia) {
++      deps += [ "../third_party/fuchsia" ]
++      if (crashpad_is_in_fuchsia) {
++        deps += [ "//sdk/lib/fdio" ]
++      }
++    }
+   }
+ }
+ 
+--- a/third_party/crashpad/crashpad/util/misc/clock_mac.cc
++++ b/third_party/crashpad/crashpad/util/misc/clock_mac.cc
+@@ -39,7 +39,11 @@
+ uint64_t ClockMonotonicNanoseconds() {
+   uint64_t absolute_time = mach_absolute_time();
+   mach_timebase_info_data_t* timebase_info = Timebase();
+-  return absolute_time * timebase_info->numer / timebase_info->denom;
++  // Divide first: with a big numer (1000000000 on the Power Mac G5) the whole
++  // product does not fit in 64 bits after a few minutes.
++  return absolute_time / timebase_info->denom * timebase_info->numer +
++         absolute_time % timebase_info->denom * timebase_info->numer /
++             timebase_info->denom;
+ }
+ 
+ }  // namespace crashpad
+--- a/components/crash/core/app/BUILD.gn
++++ b/components/crash/core/app/BUILD.gn
+@@ -101,6 +101,21 @@
+     libs = [ "log" ]
+   }
+ 
++  if (current_cpu == "ppc") {
++    # See //third_party/crashpad/crashpad/client:client.
++    sources = []
++    sources = [
++      "crash_switches.cc",
++      "crash_switches.h",
++      "crashpad.h",
++      "crashpad_leopard.cc",
++    ]
++    deps -= [
++      "//third_party/crashpad/crashpad/client",
++      "//third_party/crashpad/crashpad/util",
++    ]
++  }
++
+   if (is_android || is_linux || is_chromeos) {
+     deps += [
+       "//base:base_static",
+@@ -134,7 +149,7 @@
+     configs += [ "//build/config/compiler:enable_arc" ]
+   }
+ 
+-  if (is_mac) {
++  if (is_mac && current_cpu != "ppc") {
+     sources += [ "crashpad_mac.mm" ]
+     deps += [
+       "//third_party/crashpad/crashpad/minidump",
+--- /dev/null
++++ b/components/crash/core/app/crashpad_leopard.cc
+@@ -0,0 +1,37 @@
++// Copyright 2026 The FlyWeb Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Crashpad does not run on Mac OS X 10.5, where the system itself writes crash
++// reports in ~/Library/Logs/CrashReporter.  Nothing is collected or uploaded.
++
++#include "components/crash/core/app/crashpad.h"
++
++#include "base/files/file_path.h"
++#include "base/time/time.h"
++
++namespace crash_reporter {
++
++bool InitializeCrashpad(bool initial_client, const std::string& process_type) {
++  return false;
++}
++
++void SetUploadConsent(bool consent) {}
++
++void GetReports(std::vector<Report>* reports) {
++  reports->clear();
++}
++
++void RequestSingleCrashUpload(const std::string& local_id) {}
++
++void DumpWithoutCrashing() {}
++
++absl::optional<base::FilePath> GetCrashpadDatabasePath() {
++  return absl::nullopt;
++}
++
++void ClearReportsBetween(const base::Time& begin, const base::Time& end) {}
++
++void DumpProcessWithoutCrashing(task_t task_port) {}
++
++}  // namespace crash_reporter
+--- a/components/crash/core/common/objc_zombie.mm
++++ b/components/crash/core/common/objc_zombie.mm
+@@ -130,7 +130,9 @@
+   // zombie falls off the treadmill!  But by then |isa| will be a
+   // class without C++ destructors or associative references, so it
+   // won't hurt anything.
++#if !defined(FLYWEB_LEOPARD)
+   objc_destructInstance(self);
++#endif
+   memset(self, '!', size);
+ 
+   // If the instance is big enough, make it into a fat zombie and have
+@@ -348,6 +350,11 @@
+   // simple.
+   DCHECK([NSThread isMainThread]);
+ 
++#if defined(FLYWEB_LEOPARD)
++  // Needs objc_destructInstance(), which is 10.6.
++  return false;
++#endif
++
+   if (!ZombieInit())
+     return false;
+ 

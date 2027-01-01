@@ -1,0 +1,201 @@
+--- a/third_party/angle/src/libGLESv2.gni
++++ b/third_party/angle/src/libGLESv2.gni
+@@ -122,11 +122,13 @@
+     "src/common/system_utils_posix.cpp",
+   ]
+   if (is_mac) {
+-    libangle_common_sources += [
+-      "src/common/gl/cgl/FunctionsCGL.cpp",
+-      "src/common/gl/cgl/FunctionsCGL.h",
+-      "src/common/system_utils_mac.cpp",
+-    ]
++    libangle_common_sources += [ "src/common/system_utils_mac.cpp" ]
++    if (current_cpu != "ppc") {
++      libangle_common_sources += [
++        "src/common/gl/cgl/FunctionsCGL.cpp",
++        "src/common/gl/cgl/FunctionsCGL.h",
++      ]
++    }
+   }
+   if (is_ios) {
+     libangle_common_sources += [ "src/common/system_utils_ios.cpp" ]
+--- a/third_party/angle/src/common/apple_platform_utils.mm
++++ b/third_party/angle/src/common/apple_platform_utils.mm
+@@ -6,13 +6,18 @@
+ 
+ #include "common/apple_platform_utils.h"
+ 
+-#include <Metal/Metal.h>
++#if !defined(FLYWEB_LEOPARD)
++#    include <Metal/Metal.h>
++#endif
+ 
+ namespace angle
+ {
+ 
+ bool IsMetalRendererAvailable()
+ {
++#if defined(FLYWEB_LEOPARD)
++    return false;
++#else
+     static bool queriedSystemDevice = false;
+     static bool gpuFamilySufficient = false;
+ 
+@@ -70,6 +75,7 @@
+         return gpuFamilySufficient;
+     }
+     return false;
++#endif
+ }
+ 
+ }  // namespace angle
+--- a/third_party/angle/src/common/debug.cpp
++++ b/third_party/angle/src/common/debug.cpp
+@@ -21,7 +21,7 @@
+ #    include <android/log.h>
+ #endif
+ 
+-#if defined(ANGLE_PLATFORM_APPLE)
++#if defined(ANGLE_PLATFORM_APPLE) && !defined(FLYWEB_LEOPARD)
+ #    include <os/log.h>
+ #endif
+ 
+@@ -264,7 +264,7 @@
+         // Note: we also log to stdout/stderr below.
+ #endif
+ 
+-#if defined(ANGLE_PLATFORM_APPLE)
++#if defined(ANGLE_PLATFORM_APPLE) && !defined(FLYWEB_LEOPARD)
+         if (__builtin_available(macOS 10.12, iOS 10.0, *))
+         {
+             os_log_type_t apple_log_type = OS_LOG_TYPE_DEFAULT;
+--- a/third_party/angle/src/gpu_info_util/SystemInfo_macos.mm
++++ b/third_party/angle/src/gpu_info_util/SystemInfo_macos.mm
+@@ -10,9 +10,11 @@
+ 
+ #import <Cocoa/Cocoa.h>
+ #import <IOKit/IOKitLib.h>
+-#import <Metal/Metal.h>
++#if !defined(FLYWEB_LEOPARD)
++#    import <Metal/Metal.h>
+ 
+-#include "common/gl/cgl/FunctionsCGL.h"
++#    include "common/gl/cgl/FunctionsCGL.h"
++#endif
+ 
+ #if !defined(__MAC_OS_X_VERSION_MIN_REQUIRED) || __MAC_OS_X_VERSION_MIN_REQUIRED >= 120000
+ #    define HAVE_MAIN_PORT_DEFAULT 1
+@@ -26,8 +28,10 @@
+ namespace
+ {
+ 
++#if !defined(FLYWEB_LEOPARD)
+ constexpr CGLRendererProperty kCGLRPRegistryIDLow  = static_cast<CGLRendererProperty>(140);
+ constexpr CGLRendererProperty kCGLRPRegistryIDHigh = static_cast<CGLRendererProperty>(141);
++#endif
+ 
+ std::string GetMachineModel()
+ {
+@@ -93,9 +97,16 @@
+ // Gathers the vendor and device IDs for GPUs listed in the IORegistry.
+ void GetIORegistryDevices(std::vector<GPUDeviceInfo> *devices)
+ {
++#if defined(FLYWEB_LEOPARD)
++    // The accelerator classes and the registry IDs are newer: look for the PCI devices themselves.
++    constexpr uint32_t kNumServices                         = 1;
++    const char *kServiceNames[kNumServices]                 = {"IOPCIDevice"};
++    const bool kServiceIsGraphicsAccelerator2[kNumServices] = {true};
++#else
+     constexpr uint32_t kNumServices         = 2;
+     const char *kServiceNames[kNumServices] = {"IOGraphicsAccelerator2", "AGXAccelerator"};
+     const bool kServiceIsGraphicsAccelerator2[kNumServices] = {true, false};
++#endif
+     for (uint32_t i = 0; i < kNumServices; ++i)
+     {
+         // matchDictionary will be consumed by IOServiceGetMatchingServices, no need to release it.
+@@ -122,6 +133,7 @@
+             constexpr uint32_t kClassCodeDisplayVGA = 0x30000;
+             uint32_t classCode;
+             GPUDeviceInfo info;
++#if !defined(FLYWEB_LEOPARD)
+             // The registry ID of an IOGraphicsAccelerator2 or AGXAccelerator matches the ID used
+             // for GPU selection by ANGLE_platform_angle_device_id
+             if (IORegistryEntryGetRegistryEntryID(entry, &info.systemDeviceId) != kIOReturnSuccess)
+@@ -146,6 +158,9 @@
+                 IOObjectRelease(entry);
+                 queryEntry = deviceEntry;
+             }
++#else
++            io_registry_entry_t queryEntry = entry;
++#endif
+ 
+             if (!GetEntryProperty(queryEntry, CFSTR("vendor-id"), &info.vendorId))
+             {
+@@ -188,6 +203,7 @@
+     }
+ }
+ 
++#if !defined(FLYWEB_LEOPARD)
+ void ForceGPUSwitchIndex(SystemInfo *info)
+ {
+     // Early-out if on a single-GPU system
+@@ -240,8 +256,25 @@
+     }
+ }
+ 
++#endif
++
+ }  // anonymous namespace
+ 
++#if defined(FLYWEB_LEOPARD)
++uint64_t GetGpuIDFromDisplayID(uint32_t displayID)
++{
++    return 0;
++}
++uint64_t GetGpuIDFromOpenGLDisplayMask(uint32_t displayMask)
++{
++    return 0;
++}
++VendorID GetVendorIDFromMetalDeviceRegistryID(uint64_t registryID)
++{
++    return 0;
++}
++#else
++
+ // Modified code from WebKit to get the active GPU's ID given a Core Graphics display ID.
+ // https://trac.webkit.org/browser/webkit/trunk/Source/WebCore/platform/mac/PlatformScreenMac.mm
+ // Used with permission.
+@@ -366,6 +399,8 @@
+     return 0;
+ }
+ 
++#endif  // defined(FLYWEB_LEOPARD)
++
+ bool GetSystemInfo_mac(SystemInfo *info)
+ {
+     {
+@@ -387,10 +422,12 @@
+ 
+     // Then override the activeGPUIndex field of info to reflect the current
+     // GPU instead of the non-intel GPU
++#if !defined(FLYWEB_LEOPARD)
+     if (@available(macOS 10.13, *))
+     {
+         ForceGPUSwitchIndex(info);
+     }
++#endif
+ 
+     // Figure out whether this is a dual-GPU system.
+     //
+--- a/third_party/angle/src/libANGLE/renderer/serial_utils.h
++++ b/third_party/angle/src/libANGLE/renderer/serial_utils.h
+@@ -129,7 +129,9 @@
+   private:
+     static constexpr uint64_t kInvalid = 0;
+     std::atomic<uint64_t> mValue       = kInvalid;
++#if !defined(__ppc__)  // 32-bit PowerPC goes through libatomic.
+     static_assert(decltype(mValue)::is_always_lock_free, "Must always be lock free");
++#endif
+ };
+ 
+ // Used as default/initial serial
