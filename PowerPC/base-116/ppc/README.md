@@ -153,7 +153,8 @@ Application Enhancer (APE, de Unsanity) es una utilidad de Leopard que mete mód
 - **Límites:** que ese código sea de APE se deduce de que carga su framework. No hay prueba sin APE: obligaba a tocar su configuración general, y COORDINACIÓN decidió no hacerla.
   Se cierra cuando pasen las 17 con APE puesto y la compilación que no usa `cr2`–`cr4`.
 - **Qué se hace:** nada de lo compilado usa `cr2`, `cr3` ni `cr4`; así da igual cuándo los pise. En GCC, `-ffixed-cr2 -ffixed-cr3 -ffixed-cr4` en `herramientas/clang`; en clang, `libstdc++` y `libarc`,
-  lo hace la cadena (en preparación). El código que genera V8 no los usa. Queda el de Rust, que trae su propio LLVM: no hace falta en el bloque 3, sí en la FlyWeb completa.
+  lo hace la cadena desde el 1-1-2027. En los binarios enlazados, las funciones de `base_unittests` que los escriben bajan de 2.603 a 3, todas de `libgcc_eh`, que los guarda.
+  El código que genera V8 no los usa. Queda el de Rust, que trae su propio LLVM: no hace falta en el bloque 3, sí en la FlyWeb completa.
 - **Lo que no se hace:** quitar, parar o configurar APE. El arreglo es de FlyWeb.
 
 ## Trampas ya evitadas
@@ -163,8 +164,8 @@ Application Enhancer (APE, de Unsanity) es una utilidad de Leopard que mete mód
   cada biblioteca, su API. Sin lista, una biblioteca no enlaza. **El marco de `content_shell` necesitará la suya.** `lote.sh` avisa si queda alguno, y `prueba-cxx` lo comprueba en el G5.
 - **`build_config.h` tomaba el G5 por PowerPC de 64 bits**, porque su rama de ppc64 acepta también `__PPC__`. Habría compilado con tamaños equivocados. Ahora la de 32 va delante.
 - **clang 23 se cae con `-O2`** en `str_format/float_conversion.cc` y `quic_framer.cc` («Invalid global physical register»). Es un fallo de la pasada
-  `PPCReduceCRLogicals`, localizado por G5-CADENA. El envoltorio la desactiva en todo lo que compila clang (`-mllvm -ppc-reduce-cr-logicals=false`). G5-CADENA no descarta
-  que alguna vez dé código malo sin avisar: lo compilado antes (`out/G5`, lotes `g5b3-*` y `g5b3b-*`) no sirve para dar nada por bueno. Lo bueno es `out/G5b`.
+  `PPCReduceCRLogicals`, localizado por G5-CADENA y arreglado en su clang el 1-1-2027; ya no hay rodeo en el envoltorio. G5-CADENA no descarta
+  que alguna vez dé código malo sin avisar: lo compilado antes no sirve para dar nada por bueno. Lo bueno es `out/G5c` y los lotes `g5b3j-*`.
 - **`torque` corre en la 7,1 en 64 bits.** Sin `-m32` escribe la disposición de memoria de una V8 de 64 bits, sin avisar. GN solo lo ponía para la prueba propia de V8.
 - **`/usr/bin/python3` mete el SDK de Xcode en el entorno**, y GCC lo usa. El envoltorio limpia esas variables.
 - **Cambiar una cabecera de la capa no recompilaba nada.** Chromium pide las dependencias sin las de sistema (`-MMD`), y la capa entra como tal. El envoltorio lo cambia por `-MD`;
@@ -197,7 +198,7 @@ Valen para las pruebas del bloque 3. **Hay que decidirlas antes de abrir webs de
 | `_FORTIFY_SOURCE=2` | Comprueba tamaños en `memcpy`, `strcpy`… | GN la quita en `ppc`. Falta ver si las cabeceras de 10.5 la admiten |
 
 **Límites de `vector` comprobados: sí los lleva lo que compila clang**, con `-D_GLIBCXX_ASSERTIONS` (en Intel, `_LIBCPP_ENABLE_ASSERTIONS`). V8 va con GCC y no los lleva:
-falta decidirlo y medir lo que cuesta. Esas comprobaciones guardan la ruta de las cabeceras: el envoltorio la recorta desde el 31-12-2026 por la noche. `out/G5b` es anterior y
+falta decidirlo y medir lo que cuesta. Esas comprobaciones guardan la ruta de las cabeceras: el envoltorio la recorta desde el 31-12-2026 por la noche. `out/G5c` ya no lleva ninguna; `out/G5b` es anterior y
 lleva la ruta de la 7,1 dentro: **no publicar esos binarios**.
 
 **`-ftrivial-auto-var-init` en V8 no es una diferencia:** `v8/gni/v8.gni` la quita en toda compilación que no sea de depuración, también en Intel. `base` sí la lleva en los dos.
