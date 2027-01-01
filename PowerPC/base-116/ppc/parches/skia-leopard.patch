@@ -1245,6 +1245,15 @@
  #if defined(SK_ARM_HAS_NEON)
 --- a/third_party/skia/src/ports/SkTypeface_mac_ct.cpp
 +++ b/third_party/skia/src/ports/SkTypeface_mac_ct.cpp
+@@ -854,7 +854,7 @@
+     sk_sp<SkTypeface::LocalizedStrings> nameIter =
+             SkOTUtils::LocalizedStrings_NameTable::MakeForFamilyNames(*this);
+     if (!nameIter) {
+-        CFStringRef cfLanguageRaw;
++        CFStringRef cfLanguageRaw = nullptr;
+         SkUniqueCFRef<CFStringRef> cfFamilyName(
+                 CTFontCopyLocalizedName(fFontRef.get(), kCTFontFamilyNameKey, &cfLanguageRaw));
+         SkUniqueCFRef<CFStringRef> cfLanguage(cfLanguageRaw);
 @@ -1324,12 +1324,16 @@
  
      SkUniqueCFRef<CFDataRef> cfData(cfdata_from_skdata(std::move(data)));

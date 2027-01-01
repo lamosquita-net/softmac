@@ -6,7 +6,7 @@ Los de aplicar.py (GN y cabeceras de compilación) no van aquí."""
 import os, re, subprocess, sys, tempfile, shutil
 AQUI = os.path.dirname(os.path.abspath(__file__)); DONDE = os.path.join(AQUI, "parches")
 TEMAS = [("skia-leopard", ["third_party/skia", "skia"]), ("codecs-big-endian", ["third_party/ffmpeg", "third_party/libaom", "third_party/libvpx", "third_party/dav1d", "third_party/libpng", "third_party/pffft"]),
-         ("angle-leopard", ["third_party/angle"]), ("blink-big-endian", ["third_party/blink"]), ("media-leopard", ["media", "third_party/webrtc"]),
+         ("angle-leopard", ["third_party/angle"]), ("blink-big-endian", ["third_party/blink", "brave/chromium_src/third_party/blink"]), ("media-leopard", ["media", "third_party/webrtc"]),
          ("ui-leopard", ["ui"]), ("gpu-leopard", ["gpu", "cc", "components/viz", "components/metal_util"]), ("crashpad-fuera", ["third_party/crashpad", "components/crash"]),
          ("device-content-leopard", ["device", "content", "sandbox", "services/device", "services/shape_detection", "components/system_media_controls", "printing", "components/metrics"]),
          ("boringssl-big-endian", ["third_party/boringssl/src"]), ("perfetto-big-endian", ["third_party/perfetto"]),

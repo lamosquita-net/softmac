@@ -4,8 +4,11 @@ set -eu
 A=$(cd "$(dirname "$0")" && pwd); S=$(cd "$1" && pwd); O=$2; L=$3; N=$4; D=$L/$N; export G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}
 [ ! -e "$D" ] || { echo "ya existe $D"; exit 1; }
 mkdir -p "$D"; cp -Rc "$S/out/$O/Content Shell.app" "$D/"; cp "$A"/{todo.sh,basica.html,extensa.html} "$D/"
-mkdir "$D/unidades"; shift 4; for x; do cp "$S/out/$O/$x" "$D/unidades/"; done
+M="$D/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Versions/C"
+python3 "$A/../../../cadena/arc/revisa-clases.py" "$M/Content Shell Framework"   # ninguna clase puede escribir encima de su madre
+mkdir -p "$D/unidades/Libraries"; cp "$M/Libraries/"libtest_trace_processor.dylib "$D/unidades/Libraries/"; shift 4; for x; do cp "$S/out/$O/$x" "$D/unidades/"; done
 "$G5/cadena/bin/powerpc-apple-darwin9-gcc" -std=gnu99 -O2 -isysroot "$G5/sdk/MacOSX10.5.sdk" -mmacosx-version-min=10.5 "$A/foto.c" -framework ApplicationServices -o "$D/foto"
+"$G5/cadena/bin/powerpc-apple-darwin9-gcc" -std=gnu99 -O2 -isysroot "$G5/sdk/MacOSX10.5.sdk" -mmacosx-version-min=10.5 "$A/clases.c" -lobjc -o "$D/Content Shell.app/Contents/MacOS/clases"
 find "$D" -type f -perm +111 ! -name todo.sh | while read -r x; do
   "$A/../herramientas/strip" -S "$x"
   ! strings -a "$x" | grep -q "$HOME" || { echo "lleva una ruta de esta máquina: $x"; exit 1; }

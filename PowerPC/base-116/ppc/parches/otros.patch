@@ -479,6 +479,45 @@
  }  // namespace remote_cocoa
 +
 +#endif  // defined(FLYWEB_LEOPARD)
+--- a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
++++ b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
+@@ -8,6 +8,8 @@
+ #import <Cocoa/Cocoa.h>
+ 
+ #include "base/mac/foundation_util.h"
++#include "base/mac/scoped_nsobject.h"
++#include "base/memory/raw_ptr_exclusion.h"
+ #include "components/remote_cocoa/app_shim/remote_cocoa_app_shim_export.h"
+ #import "ui/base/cocoa/command_dispatcher.h"
+ 
+@@ -38,6 +40,27 @@
+ // can only be accomplished by overriding methods.
+ REMOTE_COCOA_APP_SHIM_EXPORT
+ @interface NativeWidgetMacNSWindow : NSWindow <CommandDispatchingWindow>
++#if defined(FLYWEB_LEOPARD)
++{
++  // The 32-bit runtime fixes the offsets of subclass ivars at compile time, so
++  // subclasses have to see these.
++ @private
++  base::scoped_nsobject<CommandDispatcher> _commandDispatcher;
++  base::scoped_nsprotocol<id<UserInterfaceItemCommandHandler>> _commandHandler;
++  id<WindowTouchBarDelegate> _touchBarDelegate;  // Weak.
++  uint64_t _bridgedNativeWidgetId;
++  // This field is not a raw_ptr<> because it requires @property rewrite.
++  RAW_PTR_EXCLUSION remote_cocoa::NativeWidgetNSWindowBridge* _bridge;
++  BOOL _willUpdateRestorableState;
++  BOOL _isEnforcingNeverMadeVisible;
++  BOOL _preventKeyWindow;
++  BOOL _isTooltip;
++  BOOL _isHeadless;
++  BOOL _miniaturizationInProgress;
++  void (^_childWindowAddedHandler)(NSWindow*);
++  void (^_childWindowRemovedHandler)(NSWindow*);
++}
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ // Set a CommandDispatcherDelegate, i.e. to implement key event handling.
+ - (void)setCommandDispatcherDelegate:(id<CommandDispatcherDelegate>)delegate;
 --- a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
 +++ b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
 @@ -109,7 +109,11 @@
@@ -493,7 +532,26 @@
  - (ViewsNSWindowDelegate*)viewsNSWindowDelegate;
  - (BOOL)hasViewsMenuActive;
  - (id<NSAccessibility>)rootAccessibilityObject;
-@@ -605,6 +609,7 @@
+@@ -161,7 +165,9 @@
+ }
+ @end
+ 
+-@implementation NativeWidgetMacNSWindow {
++@implementation NativeWidgetMacNSWindow
++#if !defined(FLYWEB_LEOPARD)  // See native_widget_mac_nswindow.h.
++{
+  @private
+   base::scoped_nsobject<CommandDispatcher> _commandDispatcher;
+   base::scoped_nsprotocol<id<UserInterfaceItemCommandHandler>> _commandHandler;
+@@ -176,6 +182,7 @@
+   BOOL _isHeadless;
+   BOOL _miniaturizationInProgress;
+ }
++#endif  // !defined(FLYWEB_LEOPARD)
+ @synthesize bridgedNativeWidgetId = _bridgedNativeWidgetId;
+ @synthesize bridge = _bridge;
+ @synthesize isTooltip = _isTooltip;
+@@ -605,6 +612,7 @@
    if (![self _isConsideredOpenForPersistentState])
      return;
  
@@ -501,7 +559,7 @@
    // On macOS 12+, create restorable state archives with secure encoding. See
    // the article at
    // https://sector7.computest.nl/post/2022-08-process-injection-breaking-all-macos-security-layers-with-a-single-vulnerability/
-@@ -620,12 +625,15 @@
+@@ -620,12 +628,15 @@
    _bridge->host()->OnWindowStateRestorationDataChanged(
        std::vector<uint8_t>(bytes, bytes + restorableStateData.length));
    _willUpdateRestorableState = NO;

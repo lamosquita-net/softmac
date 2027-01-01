@@ -1,6 +1,6 @@
 #!/bin/bash
 # content_shell en el G5: abre una página local y recoge consola, foto de su ventana y fallos. No usa la red, no borra nada y no para nada ajeno.
-# Uso: bash todo.sh [paso...]   Pasos: unidades vacia basica extensa unproceso sinjit
+# Uso: bash todo.sh [paso...]   Pasos: clases unidades vacia basica extensa unproceso sinjit
 cd "$(dirname "$0")" || exit 1
 # Por ssh, 10.5 no da la lista de ventanas y no saldrían las fotos: el guion se vuelve a lanzar desde la sesión gráfica, con «open».
 if [ -z "$DENTRO" ]; then
@@ -44,14 +44,15 @@ abre() { # abre <nombre> <segundos> <url> [opciones]
   di "   $(grep -ho 'FIN [0-9]* mal' "$A/$n.txt" | head -1); MAL: $(grep -c 'MAL ' "$A/$n.txt"); informes de fallo: $(ls "$A/fallos-$n" | wc -l)"
   tar czf "$R/resultados.tgz" -C "$R" salida
 }
-for q in ${*:-basica extensa unidades}; do case $q in
-  unidades) for x in unidades/*; do n=$(basename "$x"); mkdir -p "$A/tmp"; di "== $n: $(date)"
+for q in ${*:-clases basica extensa unidades}; do case $q in
+  unidades) for x in unidades/*; do [ -f "$x" ] || continue; n=$(basename "$x"); mkdir -p "$A/tmp"; di "== $n: $(date)"
     TMPDIR="$A/tmp" perl -e 'alarm 1500; exec @ARGV' "$x" --gtest_color=no > "$A/$n.txt" 2>&1; di "   estado $?; $(grep -E 'PASSED|FAILED TEST' "$A/$n.txt" | tr -d '\n')"; grep '^\[  FAILED' "$A/$n.txt" | sort -u | head -20 | tee -a "$A/resumen.txt"; done ;;
   vacia) abre vacia 40 about:blank ;;
   basica) abre basica 300 "file://$R/basica.html" ;;
-  extensa) abre extensa 600 "file://$R/extensa.html" ;;
+  extensa) abre extensa 600 "file://$R/extensa.html" --enable-features=FlyWebSoftwareVp9Av1 ;;   # FlyWeb esconde VP9 y AV1 a las webs; aquí se prueban
   unproceso) abre unproceso 300 "file://$R/basica.html" --single-process ;;
   sinjit) abre sinjit 300 "file://$R/basica.html" --js-flags=--jitless ;;
+  clases) "$R/Content Shell.app/Contents/MacOS/clases" "$R/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Content Shell Framework" > "$A/clases.txt" 2>&1; di "== clases: estado $?; $(grep revisa-clases "$A/clases.txt" | head -5)" ;;
 esac; done
 # Si la normal no llega al final, las dos variantes dicen de qué lado está el fallo.
 if [ $# = 0 ] && ! grep -q 'FIN 0 mal' "$A/basica.txt" && ! grep -q 'FIN [0-9]* mal' "$A/extensa.txt"; then

@@ -39,6 +39,7 @@
 - **Contraseñas:** Chromium evita que un método de entrada enseñe lo que se teclea devolviendo `nil` en `inputContext`. En 10.5 ese método no está documentado: **comprobar en el G5 que AppKit lo llama**.
 - **Fuera:** barra táctil, compartir, sustituciones automáticas de texto, restaurar ventanas al arrancar y `GameController`. Los mandos siguen por HID, sin vibración.
 - **Sin hacer:** pantalla completa (`toggleFullScreen:` no hace nada) y VoiceOver. Chromium da la página a VoiceOver con los métodos de 10.10, que 10.5 no llama; faltaría un puente.
+- **Sin dar la vuelta a los bytes:** `ImageData` con números de 16 o 32 bits (`CanvasFloatingPoint`, experimental), WebGL, WebGPU, WebNN y WebXR. Ninguno está encendido en el G5; quien los encienda tiene que mirarlo.
 - **OpenGL:** `OpenGL/gl.h` da solo los tipos, porque choca con las cabeceras de GLES. Quien llame al del sistema define `FLYWEB_OPENGL_DEL_SISTEMA`.
 
 ## Lo que habría fallado sin avisar
@@ -53,6 +54,7 @@ Código que leía números tal cual de memoria. Todo esto compila, pero **hay qu
 | `media`: MP4, WebP, WAV, FFmpeg | Tamaños y muestras al revés | `media_unittests` |
 | Blink: WebGL, `serialized_script_value` y decodificadores | Los *typed arrays* van en little-endian en el G5 | Las de Blink |
 | **Mojo en JavaScript**, páginas internas | Los booleanos que van como campos de un bit salían cambiados de sitio: en C++ de PowerPC el primero ocupa el bit alto. Las listas de booleanos no cambian | Las de `mojo/public/js`, con un mensaje de varios booleanos |
+| **Audio web y matrices de Blink** | Blink trata la memoria de los `Float32Array` y `Float64Array` como números del procesador: tonos falsos y `NaN`. Ahora pasa por `typed_array_byte_order.h` | `extensa.html` |
 | IOSurface entre procesos | Es nuestro | Prueba propia: dos procesos, un dibujo |
 
 `hyphenator_aosp.cc` no entra en la compilación de Mac. 10.5 tampoco parte palabras: `hyphens: auto` no hace nada.
@@ -65,6 +67,11 @@ Código que leía números tal cual de memoria. Todo esto compila, pero **hay qu
 - **Los colores de AppKit se leen con `getComponents:`.** En 10.5, `redComponent` y `getRed:…` lanzan una excepción si el espacio de color no es RGB calibrado o de dispositivo. Tiró el primer arranque en el G5.
 - **`CHECK()` acaba en `SIGTRAP` en PowerPC.** El volcado de pila de Chromium no lo recogía; ahora sí, con el desplazamiento dentro de cada biblioteca.
 - **Orden de bytes fijado a mano en la compilación.** `crc32c`, `snappy`, `flac` y `libsrtp` dependen de una definición (`BYTE_ORDER_BIG_ENDIAN`, `WORDS_BIGENDIAN`…) que Chromium fija para Intel o no pone. Compilan sin avisar. Con `crc32c` mal, LevelDB daba por dañado lo que acababa de escribir, y fallaba IndexedDB. `libwebp`, `farmhash` y `simdutf` lo detectan solas.
+- **Una clase de Cocoa no puede esconder variables si tiene hijas en otro fichero.** En el Objective-C de 32 bits la hija lleva fijo el sitio de las suyas, y escribe encima. Pasaba en nueve clases, entre ellas la vista
+  de la página: fallos en sitios sin relación. Las madres las declaran ahora en la cabecera. `lote.sh` no empaqueta si `cadena/arc/revisa-clases.py` encuentra alguna, y el paso `clases` lo mira en el G5 con las clases del sistema.
+  **Repetirlo con las de Brave en el bloque 6.**
+- **`CTFontCopyLocalizedName` no toca el idioma si la letra no tiene nombre** (letras web). Skia leía un puntero sin iniciar.
+- **FlyWeb esconde VP9 y AV1 a las webs en todos los Mac** (`FlyWebSoftwareVp9Av1`, apagada). No es un fallo del porte; la prueba los enciende.
 - **Un método que 10.5 no tiene solo da un aviso al compilar**, y falla al ejecutarse. Se buscaron con `-Wobjc-method-access` en los 311 ficheros de Cocoa de `content_shell`: había 42. Hay que repetirlo
   con los de Brave en el bloque 6.
 - **Los nombres de comportamiento de ventana posteriores a 10.5 valen cero** en la capa: así ni se le pasan a AppKit ni se dan por puestos.

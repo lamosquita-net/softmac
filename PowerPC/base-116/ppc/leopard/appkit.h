@@ -428,7 +428,9 @@ static inline void NSAccessibilityPostNotificationWithUserInfo(id e, NSString* n
 @property(copy) NSArray* accessibilityChildren;
 @property NSRect accessibilityFrame;
 @end
-@interface NSAccessibilityElement : NSObject <NSAccessibility>
+@interface NSAccessibilityElement : NSObject <NSAccessibility> {
+  @private id __weak _padre; NSArray* __strong _hijos;   // a la vista: las hijas llevan fijo el sitio de las suyas
+}
 - (BOOL)isAccessibilitySelectorAllowed:(SEL)s;
 @end
 // Lo que AppKit de 10.5 sabe decir con su forma antigua (accessibilityAttributeValue:).

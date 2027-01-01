@@ -70,6 +70,77 @@
          font = [NSFontManager.sharedFontManager convertFont:original_font
                                                       toSize:desired_size];
        }
+--- a/third_party/blink/renderer/core/geometry/dom_matrix.cc
++++ b/third_party/blink/renderer/core/geometry/dom_matrix.cc
+@@ -74,8 +74,11 @@
+         "for a 3D matrix.");
+     return nullptr;
+   }
++  float values[16];
++  CopyTypedArrayElements(values, float32_array->Data(),
++                         float32_array->length());
+   return MakeGarbageCollected<DOMMatrix>(
+-      float32_array->Data(), static_cast<int>(float32_array->length()));
++      &values[0], static_cast<int>(float32_array->length()));
+ }
+ 
+ DOMMatrix* DOMMatrix::fromFloat64Array(NotShared<DOMFloat64Array> float64_array,
+@@ -86,8 +89,11 @@
+         "for a 3D matrix.");
+     return nullptr;
+   }
++  double values[16];
++  CopyTypedArrayElements(values, float64_array->Data(),
++                         float64_array->length());
+   return MakeGarbageCollected<DOMMatrix>(
+-      float64_array->Data(), static_cast<int>(float64_array->length()));
++      &values[0], static_cast<int>(float64_array->length()));
+ }
+ 
+ template <typename T>
+--- a/third_party/blink/renderer/core/geometry/dom_matrix_read_only.cc
++++ b/third_party/blink/renderer/core/geometry/dom_matrix_read_only.cc
+@@ -160,8 +160,11 @@
+         "for 3D matrix.");
+     return nullptr;
+   }
++  float values[16];
++  CopyTypedArrayElements(values, float32_array->Data(),
++                         float32_array->length());
+   return MakeGarbageCollected<DOMMatrixReadOnly>(
+-      float32_array->Data(), static_cast<int>(float32_array->length()));
++      &values[0], static_cast<int>(float32_array->length()));
+ }
+ 
+ DOMMatrixReadOnly* DOMMatrixReadOnly::fromFloat64Array(
+@@ -173,8 +176,11 @@
+         "for a 3D matrix.");
+     return nullptr;
+   }
++  double values[16];
++  CopyTypedArrayElements(values, float64_array->Data(),
++                         float64_array->length());
+   return MakeGarbageCollected<DOMMatrixReadOnly>(
+-      float64_array->Data(), static_cast<int>(float64_array->length()));
++      &values[0], static_cast<int>(float64_array->length()));
+ }
+ 
+ DOMMatrixReadOnly* DOMMatrixReadOnly::fromMatrix2D(
+@@ -330,12 +336,14 @@
+ NotShared<DOMFloat32Array> DOMMatrixReadOnly::toFloat32Array() const {
+   float array[16];
+   matrix_.GetColMajorF(array);
++  SwapTypedArrayBytes(array, sizeof(array), sizeof(array[0]));
+   return NotShared<DOMFloat32Array>(DOMFloat32Array::Create(array, 16));
+ }
+ 
+ NotShared<DOMFloat64Array> DOMMatrixReadOnly::toFloat64Array() const {
+   double array[16];
+   matrix_.GetColMajor(array);
++  SwapTypedArrayBytes(array, sizeof(array), sizeof(array[0]));
+   return NotShared<DOMFloat64Array>(DOMFloat64Array::Create(array, 16));
+ }
+ 
 --- a/third_party/blink/renderer/core/paint/object_paint_properties_sparse.h
 +++ b/third_party/blink/renderer/core/paint/object_paint_properties_sparse.h
 @@ -8,6 +8,7 @@
@@ -80,6 +151,446 @@
  
  #include "base/dcheck_is_on.h"
  #include "base/memory/ptr_util.h"
+--- a/third_party/blink/renderer/core/typed_arrays/dom_typed_array.h
++++ b/third_party/blink/renderer/core/typed_arrays/dom_typed_array.h
+@@ -7,6 +7,7 @@
+ 
+ #include "third_party/blink/renderer/core/core_export.h"
+ #include "third_party/blink/renderer/core/typed_arrays/dom_array_buffer_view.h"
++#include "third_party/blink/renderer/core/typed_arrays/typed_array_byte_order.h"
+ #include "v8/include/v8.h"
+ 
+ namespace blink {
+@@ -80,7 +81,9 @@
+   // is responsible for doing so and returning undefined as necessary.
+   ValueType Item(size_t index) const {
+     SECURITY_DCHECK(index < length());
+-    return Data()[index];
++    ValueType value;
++    CopyTypedArrayElements(&value, Data() + index, 1);
++    return value;
+   }
+ 
+   v8::MaybeLocal<v8::Value> Wrap(ScriptState*) override;
+--- /dev/null
++++ b/third_party/blink/renderer/core/typed_arrays/typed_array_byte_order.h
+@@ -0,0 +1,65 @@
++// Copyright 2027 The FlyWeb Authors. All rights reserved.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at http://mozilla.org/MPL/2.0/.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_TYPED_ARRAYS_TYPED_ARRAY_BYTE_ORDER_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_TYPED_ARRAYS_TYPED_ARRAY_BYTE_ORDER_H_
++
++#include <stddef.h>
++#include <stdint.h>
++#include <string.h>
++
++#include "build/build_config.h"
++
++// The pages see typed arrays as little-endian on every CPU, as they expect from
++// Intel and as WebAssembly requires. On a big-endian CPU, C++ that reads or
++// writes their memory has to go through these functions. On little-endian they
++// are a plain copy, or nothing.
++//
++// The elements are always moved as integers: a float register could change the
++// bits of a NaN, which is what a swapped number may look like.
++
++namespace blink {
++
++// Swaps the elements in place, from or to the order that the page sees.
++inline void SwapTypedArrayBytes(void* data, size_t bytes, size_t element_size) {
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  char* p = static_cast<char*>(data);
++  char* end = p + bytes / element_size * element_size;
++  if (element_size == 2) {
++    for (uint16_t v; p != end; p += 2) {
++      memcpy(&v, p, 2);
++      v = __builtin_bswap16(v);
++      memcpy(p, &v, 2);
++    }
++  } else if (element_size == 4) {
++    for (uint32_t v; p != end; p += 4) {
++      memcpy(&v, p, 4);
++      v = __builtin_bswap32(v);
++      memcpy(p, &v, 4);
++    }
++  } else if (element_size == 8) {
++    for (uint64_t v; p != end; p += 8) {
++      memcpy(&v, p, 8);
++      v = __builtin_bswap64(v);
++      memcpy(p, &v, 8);
++    }
++  }
++#endif
++}
++
++// Copies `count` elements between a typed array and C++ memory, either way. The
++// two must not overlap.
++template <typename T>
++inline void CopyTypedArrayElements(T* to, const T* from, size_t count) {
++  if (!count) {
++    return;
++  }
++  memcpy(to, from, count * sizeof(T));
++  SwapTypedArrayBytes(to, count * sizeof(T), sizeof(T));
++}
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_TYPED_ARRAYS_TYPED_ARRAY_BYTE_ORDER_H_
+--- a/third_party/blink/renderer/modules/gamepad/gamepad_touch.cc
++++ b/third_party/blink/renderer/modules/gamepad/gamepad_touch.cc
+@@ -12,6 +12,7 @@
+   DOMFloat32Array* out = DOMFloat32Array::Create(2);
+   out->Data()[0] = x;
+   out->Data()[1] = y;
++  SwapTypedArrayBytes(out->Data(), out->byteLength(), sizeof(float));
+   return out;
+ }
+ 
+@@ -19,6 +20,7 @@
+   DOMUint32Array* out = DOMUint32Array::Create(2);
+   out->Data()[0] = width;
+   out->Data()[1] = height;
++  SwapTypedArrayBytes(out->Data(), out->byteLength(), sizeof(uint32_t));
+   return out;
+ }
+ 
+@@ -36,13 +38,17 @@
+ }
+ 
+ bool GamepadTouch::IsEqual(const device::GamepadTouch& device_touch) const {
++  float position[2];
++  uint32_t dimensions[2];
++  CopyTypedArrayElements(position, position_->Data(), 2);
++  CopyTypedArrayElements(dimensions, surface_dimensions_->Data(), 2);
+   return device_touch.touch_id == touch_id_ &&
+          device_touch.surface_id == surface_id_ &&
+          device_touch.has_surface_dimensions == has_surface_dimensions_ &&
+-         device_touch.x == position_->Data()[0] &&
+-         device_touch.y == position_->Data()[1] &&
+-         device_touch.surface_width == surface_dimensions_->Data()[0] &&
+-         device_touch.surface_height == surface_dimensions_->Data()[1];
++         device_touch.x == position[0] &&
++         device_touch.y == position[1] &&
++         device_touch.surface_width == dimensions[0] &&
++         device_touch.surface_height == dimensions[1];
+ }
+ 
+ void GamepadTouch::UpdateValuesFrom(const device::GamepadTouch& device_touch,
+--- a/third_party/blink/renderer/modules/webaudio/analyser_handler.h
++++ b/third_party/blink/renderer/modules/webaudio/analyser_handler.h
+@@ -42,12 +42,20 @@
+ 
+   void GetFloatFrequencyData(DOMFloat32Array* array, double current_time) {
+     analyser_.GetFloatFrequencyData(array, current_time);
++    SwapTypedArrayBytes(
++        array->Data(),
++        std::min<size_t>(FrequencyBinCount(), array->length()) * sizeof(float),
++        sizeof(float));
+   }
+   void GetByteFrequencyData(DOMUint8Array* array, double current_time) {
+     analyser_.GetByteFrequencyData(array, current_time);
+   }
+   void GetFloatTimeDomainData(DOMFloat32Array* array) {
+     analyser_.GetFloatTimeDomainData(array);
++    SwapTypedArrayBytes(
++        array->Data(),
++        std::min<size_t>(FftSize(), array->length()) * sizeof(float),
++        sizeof(float));
+   }
+   void GetByteTimeDomainData(DOMUint8Array* array) {
+     analyser_.GetByteTimeDomainData(array);
+--- a/third_party/blink/renderer/modules/webaudio/audio_buffer.cc
++++ b/third_party/blink/renderer/modules/webaudio/audio_buffer.cc
+@@ -31,6 +31,7 @@
+ #include <memory>
+ 
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_audio_buffer_options.h"
++#include "third_party/blink/renderer/core/typed_arrays/typed_array_byte_order.h"
+ #include "third_party/blink/renderer/modules/webaudio/base_audio_context.h"
+ #include "third_party/blink/renderer/platform/audio/audio_bus.h"
+ #include "third_party/blink/renderer/platform/audio/audio_utilities.h"
+@@ -191,7 +192,7 @@
+ 
+     const float* src = bus->Channel(i)->Data();
+     float* dst = channel_data_array->Data();
+-    memmove(dst, src, length_ * sizeof(*dst));
++    CopyTypedArrayElements(dst, src, length_);
+     channels_.push_back(channel_data_array);
+   }
+ }
+@@ -338,6 +339,24 @@
+   }
+ }
+ 
++const float* SharedAudioBuffer::NativeChannel(unsigned index) {
++  const float* data = static_cast<const float*>(channels_[index].Data());
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  if (!data) {
++    return nullptr;
++  }
++  native_channels_.resize(channels_.size());
++  Vector<float>& native = native_channels_[index];
++  if (native.empty()) {
++    native.resize(length_);
++    CopyTypedArrayElements(native.data(), data, length_);
++  }
++  return native.data();
++#else
++  return data;
++#endif
++}
++
+ void SharedAudioBuffer::Zero() {
+   for (auto& channel : channels_) {
+     float* data = static_cast<float*>(channel.Data());
+--- a/third_party/blink/renderer/modules/webaudio/audio_buffer.h
++++ b/third_party/blink/renderer/modules/webaudio/audio_buffer.h
+@@ -30,6 +30,7 @@
+ #define THIRD_PARTY_BLINK_RENDERER_MODULES_WEBAUDIO_AUDIO_BUFFER_H_
+ 
+ #include "base/memory/scoped_refptr.h"
++#include "build/build_config.h"
+ #include "third_party/blink/renderer/core/typed_arrays/array_buffer_view_helpers.h"
+ #include "third_party/blink/renderer/core/typed_arrays/dom_typed_array.h"
+ #include "third_party/blink/renderer/modules/modules_export.h"
+@@ -146,14 +147,22 @@
+   }
+   float sampleRate() const { return sample_rate_; }
+ 
++  // The memory that the page sees: see typed_array_byte_order.h.
+   const Vector<ArrayBufferContents>& channels() { return channels_; }
+ 
++  // The samples of a channel, to read them from C++. On big-endian it is a copy
++  // made the first time.
++  const float* NativeChannel(unsigned index);
++
+   void Zero();
+ 
+  private:
+   float sample_rate_;
+   uint32_t length_;
+   Vector<ArrayBufferContents> channels_;
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  Vector<Vector<float>> native_channels_;
++#endif
+ };
+ 
+ }  // namespace blink
+--- a/third_party/blink/renderer/modules/webaudio/audio_buffer_source_handler.cc
++++ b/third_party/blink/renderer/modules/webaudio/audio_buffer_source_handler.cc
+@@ -438,8 +438,7 @@
+     destination_channels_ = std::make_unique<float*[]>(number_of_channels);
+ 
+     for (unsigned i = 0; i < number_of_channels; ++i) {
+-      source_channels_[i] =
+-          static_cast<float*>(shared_buffer_->channels()[i].Data());
++      source_channels_[i] = shared_buffer_->NativeChannel(i);
+     }
+ 
+     // If this is a grain (as set by a previous call to start()), validate the
+--- a/third_party/blink/renderer/modules/webaudio/audio_worklet_processor.cc
++++ b/third_party/blink/renderer/modules/webaudio/audio_worklet_processor.cc
+@@ -362,8 +362,9 @@
+       auto backing_store = array_buffers[bus_index][channel_index]
+                                .Get(isolate)
+                                ->GetBackingStore();
+-      memcpy(backing_store->Data(), audio_bus->Channel(channel_index)->Data(),
+-             bus_length * sizeof(float));
++      CopyTypedArrayElements(static_cast<float*>(backing_store->Data()),
++                             audio_bus->Channel(channel_index)->Data(),
++                             bus_length);
+     }
+   }
+ }
+@@ -388,6 +389,8 @@
+       if (backing_store->ByteLength() == bus_length) {
+         memcpy(audio_bus->Channel(channel_index)->MutableData(),
+                backing_store->Data(), bus_length);
++        SwapTypedArrayBytes(audio_bus->Channel(channel_index)->MutableData(),
++                            bus_length, sizeof(float));
+       } else {
+         memset(audio_bus->Channel(channel_index)->MutableData(), 0, bus_length);
+       }
+@@ -541,8 +544,10 @@
+       return false;
+     }
+ 
+-    memcpy(float32_array->Buffer()->GetBackingStore()->Data(),
+-           param_array->Data(), array_length * sizeof(float));
++    CopyTypedArrayElements(
++        static_cast<float*>(
++            float32_array->Buffer()->GetBackingStore()->Data()),
++        param_array->Data(), array_length);
+   }
+ 
+   return true;
+--- a/third_party/blink/renderer/modules/webaudio/biquad_filter_node.cc
++++ b/third_party/blink/renderer/modules/webaudio/biquad_filter_node.cc
+@@ -227,9 +227,16 @@
+ 
+   // If the length is 0, there's nothing to do.
+   if (frequency_hz_length_as_int > 0) {
++    Vector<float> frequencies(frequency_hz_length_as_int);
++    CopyTypedArrayElements(frequencies.data(), frequency_hz->Data(),
++                           frequency_hz_length);
+     GetBiquadProcessor()->GetFrequencyResponse(
+-        frequency_hz_length_as_int, frequency_hz->Data(), mag_response->Data(),
++        frequency_hz_length_as_int, frequencies.data(), mag_response->Data(),
+         phase_response->Data());
++    SwapTypedArrayBytes(mag_response->Data(), mag_response->byteLength(),
++                        sizeof(float));
++    SwapTypedArrayBytes(phase_response->Data(), phase_response->byteLength(),
++                        sizeof(float));
+   }
+ }
+ 
+--- a/third_party/blink/renderer/modules/webaudio/convolver_handler.cc
++++ b/third_party/blink/renderer/modules/webaudio/convolver_handler.cc
+@@ -163,9 +163,17 @@
+     return;
+   }
+ 
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  Vector<Vector<float>> native_channels(number_of_channels);
++#endif
+   for (unsigned i = 0; i < number_of_channels; ++i) {
+-    buffer_bus->SetChannelMemory(i, buffer->getChannelData(i)->Data(),
+-                                 buffer_length);
++    float* data = buffer->getChannelData(i)->Data();
++#if defined(ARCH_CPU_BIG_ENDIAN)
++    native_channels[i].resize(buffer_length);
++    CopyTypedArrayElements(native_channels[i].data(), data, buffer_length);
++    data = native_channels[i].data();
++#endif
++    buffer_bus->SetChannelMemory(i, data, buffer_length);
+   }
+ 
+   buffer_bus->SetSampleRate(buffer->sampleRate());
+--- a/third_party/blink/renderer/modules/webaudio/iir_filter_node.cc
++++ b/third_party/blink/renderer/modules/webaudio/iir_filter_node.cc
+@@ -227,9 +227,16 @@
+ 
+   // Nothing to do if the length is 0.
+   if (frequency_hz_length_as_int > 0) {
++    Vector<float> frequencies(frequency_hz_length_as_int);
++    CopyTypedArrayElements(frequencies.data(), frequency_hz->Data(),
++                           frequency_hz_length);
+     GetIIRFilterProcessor()->GetFrequencyResponse(
+-        frequency_hz_length_as_int, frequency_hz->Data(), mag_response->Data(),
++        frequency_hz_length_as_int, frequencies.data(), mag_response->Data(),
+         phase_response->Data());
++    SwapTypedArrayBytes(mag_response->Data(), mag_response->byteLength(),
++                        sizeof(float));
++    SwapTypedArrayBytes(phase_response->Data(), phase_response->byteLength(),
++                        sizeof(float));
+   }
+ }
+ 
+--- a/third_party/blink/renderer/modules/webaudio/offline_audio_destination_handler.cc
++++ b/third_party/blink/renderer/modules/webaudio/offline_audio_destination_handler.cc
+@@ -184,8 +184,8 @@
+     for (unsigned channel_index = 0; channel_index < number_of_channels;
+          ++channel_index) {
+       const float* source = render_bus_->Channel(channel_index)->Data();
+-      memcpy(destinations[channel_index] + frames_processed_, source,
+-             sizeof(float) * frames_available_to_copy);
++      CopyTypedArrayElements(destinations[channel_index] + frames_processed_,
++                             source, frames_available_to_copy);
+     }
+ 
+     frames_processed_ += frames_available_to_copy;
+--- a/third_party/blink/renderer/modules/webaudio/script_processor_node.cc
++++ b/third_party/blink/renderer/modules/webaudio/script_processor_node.cc
+@@ -289,8 +289,8 @@
+             backing_input_buffer->getChannelData(channel)->buffer()->Data());
+         float* destination = static_cast<float*>(
+             external_input_buffer_->getChannelData(channel)->buffer()->Data());
+-        memcpy(destination, source,
+-               backing_input_buffer->length() * sizeof(float));
++        CopyTypedArrayElements(destination, source,
++                               backing_input_buffer->length());
+       }
+     }
+   }
+@@ -329,8 +329,8 @@
+             external_output_buffer_->getChannelData(channel)->buffer()->Data());
+         float* destination = static_cast<float*>(
+             backing_output_buffer->getChannelData(channel)->buffer()->Data());
+-        memcpy(destination, source,
+-               backing_output_buffer->length() * sizeof(float));
++        CopyTypedArrayElements(destination, source,
++                               backing_output_buffer->length());
+       }
+     }
+   }
+--- a/third_party/blink/renderer/modules/webaudio/wave_shaper_node.cc
++++ b/third_party/blink/renderer/modules/webaudio/wave_shaper_node.cc
+@@ -106,6 +106,14 @@
+   DCHECK(IsMainThread());
+ 
+   if (curve) {
++#if defined(ARCH_CPU_BIG_ENDIAN)
++    if (curve->length()) {
++      Vector<float> native(base::checked_cast<wtf_size_t>(curve->length()));
++      CopyTypedArrayElements(native.data(), curve->Data(), curve->length());
++      SetCurveImpl(native.data(), native.size(), exception_state);
++      return;
++    }
++#endif
+     SetCurveImpl(curve->Data(), curve->length(), exception_state);
+   } else {
+     SetCurveImpl(nullptr, 0, exception_state);
+@@ -128,7 +136,7 @@
+   unsigned size = curve->size();
+ 
+   NotShared<DOMFloat32Array> result(DOMFloat32Array::Create(size));
+-  memcpy(result->Data(), curve->data(), sizeof(float) * size);
++  CopyTypedArrayElements(result->Data(), curve->data(), size);
+ 
+   return result;
+ }
+--- a/third_party/blink/renderer/modules/webcodecs/audio_data.cc
++++ b/third_party/blink/renderer/modules/webcodecs/audio_data.cc
+@@ -11,6 +11,7 @@
+ #include "media/base/audio_bus.h"
+ #include "media/base/limits.h"
+ #include "media/base/sample_format.h"
++#include "third_party/blink/renderer/core/typed_arrays/typed_array_byte_order.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_audio_data_copy_to_options.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_audio_data_init.h"
+ #include "third_party/blink/renderer/modules/webaudio/audio_buffer.h"
+@@ -199,6 +200,18 @@
+       media_format, channel_layout, init->numberOfChannels(), sample_rate,
+       init->numberOfFrames(), wrapped_data.data(),
+       base::Microseconds(timestamp_));
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  // The page gives the samples in little-endian.
++  const size_t sample_size = media::SampleFormatToBytesPerChannel(media_format);
++  if (media::IsInterleaved(media_format)) {
++    SwapTypedArrayBytes(data_->channel_data()[0], total_bytes, sample_size);
++  } else {
++    for (uint8_t* channel : data_->channel_data()) {
++      SwapTypedArrayBytes(channel, init->numberOfFrames() * sample_size,
++                          sample_size);
++    }
++  }
++#endif
+ }
+ 
+ AudioData::AudioData(scoped_refptr<media::AudioBuffer> buffer)
+@@ -434,6 +447,8 @@
+   const uint8_t* data_start = src_data + offset_in_bytes;
+   CHECK_LE(data_start + copy_size_in_bytes, src_data + src_data_size);
+   memcpy(dest_wrapper.data(), data_start, copy_size_in_bytes);
++  SwapTypedArrayBytes(dest_wrapper.data(), copy_size_in_bytes,
++                      media::SampleFormatToBytesPerChannel(dest_format));
+ }
+ 
+ void AudioData::Trace(Visitor* visitor) const {
 --- a/third_party/blink/renderer/platform/BUILD.gn
 +++ b/third_party/blink/renderer/platform/BUILD.gn
 @@ -1939,6 +1939,9 @@
@@ -357,3 +868,25 @@
 +#endif  // defined(FLYWEB_LEOPARD)
 +
  }  // namespace blink
+--- a/brave/chromium_src/third_party/blink/renderer/modules/webaudio/audio_buffer.cc
++++ b/brave/chromium_src/third_party/blink/renderer/modules/webaudio/audio_buffer.cc
+@@ -21,15 +21,19 @@
+     if (len > 0) {                                                            \
+       if (ExecutionContext* context = ExecutionContext::From(script_state)) { \
+         float* destination = destination_array->Data();                       \
++        SwapTypedArrayBytes(destination, len * sizeof(float), sizeof(float)); \
+         brave::BraveSessionCache::From(*context).FarbleAudioChannel(          \
+             destination, len);                                                \
++        SwapTypedArrayBytes(destination, len * sizeof(float), sizeof(float)); \
+       }                                                                       \
+     }                                                                         \
+   }
+ 
+ #define BRAVE_AUDIOBUFFER_COPYFROMCHANNEL                                    \
+   if (ExecutionContext* context = ExecutionContext::From(script_state)) {    \
++    SwapTypedArrayBytes(dst, count * sizeof(float), sizeof(float));          \
+     brave::BraveSessionCache::From(*context).FarbleAudioChannel(dst, count); \
++    SwapTypedArrayBytes(dst, count * sizeof(float), sizeof(float));          \
+   }
+ 
+ #include "src/third_party/blink/renderer/modules/webaudio/audio_buffer.cc"
