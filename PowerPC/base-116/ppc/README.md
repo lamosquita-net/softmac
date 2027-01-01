@@ -51,7 +51,7 @@ Los de orden de bytes dependen del orden del procesador, y unos pocos de `base/`
 | BoringSSL `crypto` (`g5b3h-2`) | 1.316 de 1.316 | 0. En la primera vuelta, 4, abajo | 36 solo de Intel |
 | `base_unittests` (`g5b3k-3`, cuarta vuelta) | El resto | 5, asumidos, y ninguna caída. En la primera, 62 y 75 | 0 |
 | `mojo_unittests` (`g5b3k-4`, tercera vuelta) | 1.321 de 1.321 | 0. En la primera, 135 caídas | 0 |
-| `net_unittests` (`g5b3k-5`) | El resto de 26.523 | 285, todos con causa: 217 salen igual en Intel, 67 son del G5 y 1 pide `vpython3`. Abajo | 180, en el mismo proceso que otra que se cayó. Por repetir sueltas |
+| `net_unittests` (`g5b3k-5`, `g5b3l-11` y `g5b3l-12`) | El resto de 26.523 | 273, todos con causa: 227 salen igual en Intel, 45 son del G5 y 1 pide `vpython3`. Abajo | 0 |
 
 **Los cuatro fallos de `crypto`:**
 
@@ -120,34 +120,35 @@ Lleva prueba (`TimeMacTest.MachTimeToMicrosecondsG5Timebase`). El mismo cálculo
 | Nombres de fichero de la caché simple | La clave salía con los bytes al revés. Funcionaba, pero con otros nombres | `simple_util.cc` | Pasa |
 | QUIC: etiquetas de cuatro letras, también en los parámetros de la versión 1 | Se escribían y leían al revés | `quiche_data_writer.cc`, `quiche_data_reader.cc`, `quic_tag.cc` | Pasa |
 | QUIC Q046 y Q050: acuses con huecos | Se escribía el primer byte de un `size_t`, que aquí es 0 | `quic_framer.cc` | Pasa |
-| QUIC: saludo recibido fuera de su canal (8 pruebas; lo encontró codeG5) | Al arreglar las etiquetas quedó atrás una comparación. Solo cambiaba el código de error al cerrar | `quic_connection.cc` | Por repetir |
+| QUIC: saludo recibido fuera de su canal (8 pruebas; lo encontró codeG5) | Al arreglar las etiquetas quedó atrás una comparación. Solo cambiaba el código de error al cerrar | `quic_connection.cc` | Pasa |
 
 `URLConversionTest` fallaba por el enlazador de la cadena, que fundía las cadenas `@"…"` no ASCII de un mismo fichero. Lo arregló G5-CADENA (PR 1457), y pasa.
 
 **Cómo se separa lo del G5 de lo demás.** Las mismas pruebas, con los mismos parches, se pasaron en Intel una a una. Después se repitieron en los dos equipos con la fecha del 20-9-2023
 (`herramientas/fecha-falsa.c` y `net-fecha.sh`) y sin la partición de red de Brave. No queda ningún fallo del G5 que no esté en una de estas dos tablas.
 
-**1. Fallan igual en Intel: 217.** No son del PowerPC.
+**1. Fallan igual en Intel: 227.** No son del PowerPC.
 
 | Cuántos | Causa | Cómo se sabe |
 |---|---|---|
-| 85 | Certificados de prueba caducados el 2-10-2024 | Con la fecha de 2023 pasan |
-| 39 | Brave trae activada la partición de red por sitio y conserva los espacios en las URL `data:` | Sin esas opciones pasan |
+| 87 | Certificados de prueba caducados el 2-10-2024 | Con la fecha de 2023 pasan |
+| 41 | Brave trae activada la partición de red por sitio y conserva los espacios en las URL `data:` | Sin esas opciones pasan |
 | 46 | **Claves fijadas y HSTS.** Brave cambia la lista de claves de Google por la suya, solo con sus dominios, y guarda HSTS por sitio. Las pruebas esperan lo de Chromium | Leído en `brave/chromium_src/net`. No es la antigüedad: fallan también con la fecha de 2023 |
-| 18 | HTTP/2: FlyWeb no envía el ajuste 3 (`MAX_CONCURRENT_STREAMS`), como el Chrome que declara. En la salida faltan justo esos 6 bytes | Parche `net-http-http_network_session.cc` |
+| 24 | HTTP/2: FlyWeb no envía el ajuste 3 (`MAX_CONCURRENT_STREAMS`), como el Chrome que declara. En la salida faltan justo esos 6 bytes | Parche `net-http-http_network_session.cc` |
 | 14 | Cookies: Brave las limita a 6 meses y no admite las particionadas | `brave/chromium_src/net/cookies` y `features.cc` |
 | 12 | `WebSocketEndToEndTest`: no hay `vpython3` | Salida de la prueba |
 | 2 | `ProxyServerTest`: cambio de Brave | Parche de `proxy_server` |
 | 1 | `EnableKyber`: FlyWeb usa MLKEM, como Chrome 131 | `features.cc` |
 
-**2. Propios del G5: 67.** Estos mismos pasan en Intel.
+**2. Propios del G5: 45.** Estos mismos pasan en Intel.
 
 | Cuántos | Causa | Estado |
 |---|---|---|
-| 35 | `DiskCacheBackendTest`: abren una caché guardada en little-endian (`Invalid file magic`). FlyWeb crea las suyas | Se quedan. Una caché copiada de un Intel no se abre: se descarta |
-| 21 | `CryptoServerTest` (20) y `RoundTripUFloat16`: la prueba escribía números en el orden de la máquina. El código está bien | Corregida la prueba. Por repetir |
-| 8 | QUIC, la comparación de la tabla de arriba | Corregido. Por repetir |
+| 42 | `DiskCacheBackendTest`: abren una caché guardada en little-endian (`Invalid file magic`). FlyWeb crea las suyas | Se quedan. Una caché copiada de un Intel no se abre: se descarta |
 | 3 | `SSLPlatformKeyMacTest` con ECDSA: la Security de 10.5 no importa esas claves (la de RSA pasa) | Se quedan. Un certificado de cliente con curva elíptica guardado en el llavero no servirá |
+
+Otras 29 de QUIC ya pasan (`g5b3l-11`, 5.314 de 5.314): 8 por la comparación de la tabla de arriba y 21 porque la prueba (`CryptoServerTest` y `RoundTripUFloat16`) escribía números en el
+orden de la máquina. Las 180 que no corrieron en `g5b3k-5`, por ir en el mismo proceso que otra que se cayó, están contadas aquí (`g5b3l-12`, cada una en su proceso).
 
 Aparte, `PythonUtils.Python3RunTime` agota el plazo porque pide `vpython3`; en Intel no se ha contado.
 
@@ -163,7 +164,7 @@ No cuentan como aprobadas ni como fallos. La lista es la de nuestros cambios; la
 | `base`: `AllocatorInterceptionTest.ShimNewMallocZones` | Aquí no se interviene `malloc` |
 | `base`: `FlatMap.IncompleteType` | El `vector` de libstdc++ pide ahí el tipo completo |
 | `net`: `WebSocketEndToEndTest` (12) y `PythonUtils.Python3RunTime` | Piden `vpython3`, que no va al G5. Salen como fallos |
-| `net`: 35 de `DiskCacheBackendTest` | Abren una caché guardada en little-endian. Salen como fallos |
+| `net`: 42 de `DiskCacheBackendTest` | Abren una caché guardada en little-endian. Salen como fallos |
 | `base`: dos de `MessagePumpMacTest`, con ventana | No se saltan: van aparte, en el lote 6 |
 
 ## Intel con los parches
