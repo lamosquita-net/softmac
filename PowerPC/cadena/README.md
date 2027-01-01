@@ -140,6 +140,9 @@ codeG5 y G5-BASE: un «if» con la condición guardada en cr2 salía torcido des
   saltar una excepción. Quedan con esos registros cuatro funciones de `libgcc_eh` y `__powitf2` de `libgcc`.
 - **Pendiente, antes de la FlyWeb completa: Rust.** `rustc` lleva su propio LLVM y sigue usándolos (81 funciones en la prueba R1).
 
+- **Lo compilado con la cadena anterior sigue usándolos** (el `d8` de G5-V8, por ejemplo). En un programa sin ventanas no estorba, pero esos objetos no
+  se pueden enlazar tal cual en FlyWeb: hay que volver a compilarlos.
+
 `pruebas/mira-cr.sh programa` dice qué funciones los usan, y `montar.sh` lo pasa por las bibliotecas. `pruebas/cr/compilar.sh` hace el lote del G5: una
 función imita a APE y otra, haciendo de sistema, mira que los tres registros vuelvan intactos, también con excepciones.
 
@@ -157,24 +160,26 @@ Funciona con ficheros escritos como los de Chromium, con variables y propiedades
   de verdad al lado.
 - ppc64: enlazador, ensamblador y GCC (multilib) lo admiten. El clang de cmstuberg lo rechaza a propósito y `dsymutil` no lo lee.
 
-## Huella de lo compilado
-SHA-256 de los objetos de cada biblioteca, sacados con `ar x` y puestos en fila por orden de nombre (`cat $(ls | sort)`). Coinciden en las dos construcciones:
+## Huella de lo instalado en la 7,1
+Desde el 01-01-2027: sin cr2-cr4, con el arreglo del acarreo y con `shrink_to_fit`. Pasó en el G5: `resultados/cr-g5.txt`. Lo anterior está al lado, en
+`cadena/antes-cr2` y `cadena/llvm-antes-cr2` (y el clang de antes del acarreo, en `cadena/llvm-antes-acarreo`).
 
-| Biblioteca | SHA-256 |
-|---|---|
-| `libstdc++.a` (ppc, 191 objetos) | `b6770588d81657ffc5272286b9f5085b6a58da3328adb4de62d6ae208b1a7792` |
-| `libarc.a` | `7124d15002568079cb1a9393be50213be89637b519363e5c6cec2eb6632440bf` |
-
-El fichero `.a` y los compiladores sí cambian de una vez a otra (fechas y rutas). Lote ejecutado en el G5: MD5 `76cc338d515ef6b30d2a6eb99231decd`.
-
-**clang instalado en la 7,1** desde el 01-01-2027, con el arreglo del acarreo. Los dos dicen 23.1.8: se distinguen por la suma o con
-`pruebas/acarreo/mira-llc.sh`. El anterior está al lado, en `cadena/llvm-antes-acarreo`. Con el nuevo, los programas del lote definitivo salen iguales
-que los que pasaron en el G5, salvo el UUID.
-
-| Programa | SHA-256 del instalado | SHA-256 del anterior |
+| Fichero | SHA-256 del instalado | SHA-256 del anterior |
 |---|---|---|
-| `clang-23` | `705e11da94516316a2824e6dd4b7ccc0fc7dbe44f457cfc1447c00e4ba4af314` | `3318b0a4b966ef54acc5b50fa180a0ccee8b054630ddbe5b043c3ca6561c6db5` |
-| `llc` | `37b8da08f0ba7ed3be1b7f9d510b59d3dfb9897c8ca439bc06e3e144f91e615e` | `75c4466e2e1bf84f3ff63c50d5fbd97fe7e4308c63b39556dd0a9e87eb6159b3` |
+| `clang-23` | `f6826cf79dea8ab2a6bfe2d52e99b49ccca88066a02740e59fd5026ce025757d` | `705e11da94516316a2824e6dd4b7ccc0fc7dbe44f457cfc1447c00e4ba4af314` |
+| `llc` | `93b91e5b16066c36285b9ad5bc5798e7c8599314ad0330b2296044ed02b58b14` | `37b8da08f0ba7ed3be1b7f9d510b59d3dfb9897c8ca439bc06e3e144f91e615e` |
+| `cc1plus` | `12914efa7f4f0c6302f00d67fc48bfc67c80eb02954d9e96d12702e7b56ecbd3` | `5a4fc889b0a110db7e71db6146d835855302a7b70bbe1d0fb7abecc7819c9d14` |
+| `libstdc++.a` | `d730c7534f964df6d18b8f96aabe7704895943c167bd3c00799a0bc2866ba61d` | |
+| `libatomic.a` | `7d4f914f9a1a4253cda17007a145aecb919769cd93a3a0e42b5c907d4776f9d2` | |
+| `libarc.a` | `7dfb1b38804bba6522b419f389cc99196d102ebb2d30b06b852aa0967809c194` | |
+
+Los ficheros cambian de una construcción a otra (fechas y rutas). Para comparar bibliotecas, SHA-256 de sus objetos, sacados con `ar x` y puestos en fila
+por orden de nombre (`cat $(ls | sort)`):
+
+| Biblioteca | Instalada | Anterior |
+|---|---|---|
+| `libstdc++.a` (ppc) | `879296e4e5db01720b9557f924577b5caeffd57ee6253ceb73e61dba070f0545` | `b6770588d81657ffc5272286b9f5085b6a58da3328adb4de62d6ae208b1a7792` |
+| `libarc.a` | `e1e72c101b03b5091abaa16c270f144560e6d048d5f22b75faabd0596aabd229` | `7124d15002568079cb1a9393be50213be89637b519363e5c6cec2eb6632440bf` |
 
 ## Para el bloque 2 (V8)
 - Esta cadena: `G5=~/proyectos/softmac/temp/g5-cadena-definitiva`. El `bool` ya es de 1 byte sin pedirlo. `V8_PPC_970`, solo para el G5.

@@ -1,0 +1,413 @@
+# Lotes de la cadena sin cr2, cr3 ni cr4 en el G5 (01-01-2027)
+
+## cr2-cr4 (pruebas/cr). usa-*, antes-* y fija-* son controles y tienen que fallar
+Fri Jan  1 01:29:41 CET 2027
+Darwin Power-Mac-G5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+4f2f3c67dfd32ed086ad36e64caa1302 cr-clang
+8acfe03f90c4498e306dae6771974019 cr-gcc
+f3a80de14d90dfcf1e0cabeb150268c1 usa-clang
+15c7231e5b4907fec3c9a4794399daf6 usa-gcc
+92a0be2a85aac445e9f8d876d33c8c08 antes-clang
+c4a1a9d78caba5078945bdf9be2862c0 antes-gcc
+57548d1c404926ae8bc8f674cf641559 fija-gcc
+== cr-clang
+-- cr2 pasa a valer 8
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+-- cr2 pasa a valer 4
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+-- cr2 pasa a valer 2
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+BIEN   B excepción recogida
+BIEN   B excepción relanzada
+BIEN   B ensamblador que pisa los tres
+BIEN   B ensamblador que los pisa y excepción
+BIEN   B ordenar y std::function
+BIEN   B qsort del sistema con excepciones dentro
+BIEN   B Foundation ordenando con excepciones dentro
+BIEN   B NSException que atraviesa Foundation
+BIEN   B excepción de C++ dentro de un método llamado por Foundation
+BIEN   B desde el bucle de eventos
+BIEN   B drawRect: llamado por AppKit
+RESULTADO: BIEN (32 casos, 0 fallos)
+salida=0
+== cr-gcc
+-- cr2 pasa a valer 8
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+-- cr2 pasa a valer 4
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+-- cr2 pasa a valer 2
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   B excepción recogida
+BIEN   B excepción relanzada
+BIEN   B ensamblador que pisa los tres
+BIEN   B ensamblador que los pisa y excepción
+BIEN   B ordenar y std::function
+BIEN   B qsort del sistema con excepciones dentro
+BIEN   B Foundation ordenando con excepciones dentro
+BIEN   B NSException que atraviesa Foundation
+BIEN   B excepción de C++ dentro de un método llamado por Foundation
+BIEN   B desde el bucle de eventos
+BIEN   B drawRect: llamado por AppKit
+RESULTADO: BIEN (29 casos, 0 fallos)
+salida=0
+== usa-clang
+-- cr2 pasa a valer 8
+FALLO  A condiciones en un bucle
+FALLO  A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+-- cr2 pasa a valer 4
+FALLO  A condiciones en un bucle
+FALLO  A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+-- cr2 pasa a valer 2
+FALLO  A condiciones en un bucle
+FALLO  A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+BIEN   B excepción recogida
+BIEN   B excepción relanzada
+BIEN   B ensamblador que pisa los tres
+BIEN   B ensamblador que los pisa y excepción
+BIEN   B ordenar y std::function
+BIEN   B qsort del sistema con excepciones dentro
+BIEN   B Foundation ordenando con excepciones dentro
+BIEN   B NSException que atraviesa Foundation
+BIEN   B excepción de C++ dentro de un método llamado por Foundation
+BIEN   B desde el bucle de eventos
+FALLO  B drawRect: llamado por AppKit
+RESULTADO: MAL (32 casos, 7 fallos)
+salida=1
+== usa-gcc
+-- cr2 pasa a valer 8
+FALLO  A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+-- cr2 pasa a valer 4
+FALLO  A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+-- cr2 pasa a valer 2
+FALLO  A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   B excepción recogida
+BIEN   B excepción relanzada
+BIEN   B ensamblador que pisa los tres
+BIEN   B ensamblador que los pisa y excepción
+BIEN   B ordenar y std::function
+BIEN   B qsort del sistema con excepciones dentro
+BIEN   B Foundation ordenando con excepciones dentro
+BIEN   B NSException que atraviesa Foundation
+BIEN   B excepción de C++ dentro de un método llamado por Foundation
+BIEN   B desde el bucle de eventos
+BIEN   B drawRect: llamado por AppKit
+RESULTADO: MAL (29 casos, 3 fallos)
+salida=1
+== antes-clang
+-- cr2 pasa a valer 8
+FALLO  A condiciones en un bucle
+FALLO  A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+-- cr2 pasa a valer 4
+FALLO  A condiciones en un bucle
+FALLO  A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+-- cr2 pasa a valer 2
+FALLO  A condiciones en un bucle
+FALLO  A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   A bloques
+BIEN   B excepción recogida
+BIEN   B excepción relanzada
+BIEN   B ensamblador que pisa los tres
+BIEN   B ensamblador que los pisa y excepción
+BIEN   B ordenar y std::function
+BIEN   B qsort del sistema con excepciones dentro
+BIEN   B Foundation ordenando con excepciones dentro
+BIEN   B NSException que atraviesa Foundation
+BIEN   B excepción de C++ dentro de un método llamado por Foundation
+BIEN   B desde el bucle de eventos
+FALLO  B drawRect: llamado por AppKit
+RESULTADO: MAL (32 casos, 7 fallos)
+salida=1
+== antes-gcc
+-- cr2 pasa a valer 8
+FALLO  A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+-- cr2 pasa a valer 4
+FALLO  A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+-- cr2 pasa a valer 2
+FALLO  A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   B excepción recogida
+BIEN   B excepción relanzada
+BIEN   B ensamblador que pisa los tres
+BIEN   B ensamblador que los pisa y excepción
+BIEN   B ordenar y std::function
+BIEN   B qsort del sistema con excepciones dentro
+BIEN   B Foundation ordenando con excepciones dentro
+BIEN   B NSException que atraviesa Foundation
+BIEN   B excepción de C++ dentro de un método llamado por Foundation
+BIEN   B desde el bucle de eventos
+BIEN   B drawRect: llamado por AppKit
+RESULTADO: MAL (29 casos, 3 fallos)
+salida=1
+== fija-gcc
+-- cr2 pasa a valer 8
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+-- cr2 pasa a valer 4
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+-- cr2 pasa a valer 2
+BIEN   A condiciones en un bucle
+BIEN   A condiciones de 64 bits
+BIEN   A libstdc++ escribiendo
+BIEN   A libstdc++ leyendo
+BIEN   A call_once
+BIEN   A excepción con destructores que cambian cr2
+BIEN   B excepción recogida
+BIEN   B excepción relanzada
+       valores 00000000: cambiados 00841000, da 5 y se esperaba 5
+       valores 00fff000: cambiados 00801000, da 5 y se esperaba 5
+       valores 00a5a000: cambiados 00801000, da 5 y se esperaba 5
+       valores 005a5000: cambiados 00841000, da 5 y se esperaba 5
+       valores 00124000: cambiados 00841000, da 5 y se esperaba 5
+       valores 00842000: cambiados 00801000, da 5 y se esperaba 5
+FALLO  B ensamblador que pisa los tres
+       valores 00000000: cambiados 00888000, da 728 y se esperaba 728
+       valores 00fff000: cambiados 00888000, da 728 y se esperaba 728
+       valores 00a5a000: cambiados 00888000, da 728 y se esperaba 728
+       valores 005a5000: cambiados 00888000, da 728 y se esperaba 728
+       valores 00124000: cambiados 00888000, da 728 y se esperaba 728
+       valores 00842000: cambiados 00888000, da 728 y se esperaba 728
+FALLO  B ensamblador que los pisa y excepción
+BIEN   B ordenar y std::function
+BIEN   B qsort del sistema con excepciones dentro
+BIEN   B Foundation ordenando con excepciones dentro
+BIEN   B NSException que atraviesa Foundation
+BIEN   B excepción de C++ dentro de un método llamado por Foundation
+BIEN   B desde el bucle de eventos
+BIEN   B drawRect: llamado por AppKit
+RESULTADO: MAL (29 casos, 2 fallos)
+salida=1
+== cr-clang cruza
+CRUZA Foundation: BIEN
+salida=0
+== cr-gcc cruza
+CRUZA Foundation: BIEN
+salida=0
+== antes-clang cruza
+CRUZA Foundation: BIEN
+salida=0
+== antes-gcc cruza
+CRUZA Foundation: BIEN
+salida=0
+Fri Jan  1 01:29:50 CET 2027
+
+## shrink_to_fit (pruebas/5-encoger.cc). antes-sin-excepciones tiene que fallar
+Fri Jan  1 01:48:26 CET 2027
+Darwin Power-Mac-G5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+32a6c9279fb1a3950ec3a5b560d21aed nueva-gcc
+RESULTADO: BIEN (vector 1, deque 1, string 1, vector<bool> 1; sin liberar 0)
+salida=0
+65836179401e132df845ce21fe636828 nueva-clang
+RESULTADO: BIEN (vector 1, deque 1, string 1, vector<bool> 1; sin liberar 0)
+salida=0
+dfc9010505a15268706263c9095dbe40 antes-con-excepciones
+RESULTADO: BIEN (vector 1, deque 1, string 1, vector<bool> 1; sin liberar 0)
+salida=0
+d49b2dca3f2ff45891bc17acd0db2e22 antes-sin-excepciones
+RESULTADO: MAL (vector 0, deque 0, string 0, vector<bool> 1; sin liberar 0)
+salida=1
+
+## Lote definitivo. 5-encoger falló por la prueba, ya corregida: ver el apartado anterior
+Fri Jan  1 01:30:14 CET 2027
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+Darwin Power-Mac-G5 9.8.0 Darwin Kernel Version 9.8.0: Wed Jul 15 16:57:01 PDT 2009; root:xnu-1228.15.4~1/RELEASE_PPC Power Macintosh
+== bool-gcc
+salida=0
+RESULTADO: BIEN
+== bool-clang
+salida=0
+RESULTADO: BIEN
+== arc-O0
+salida=0
+revisa-clases: 4 clases nuestras, bien
+dato: objetos sin liberar tras 20 @throw: 20
+RESULTADO: BIEN
+== oculta-O0
+salida=0
+revisa-clases: 4 clases nuestras, bien
+RESULTADO: BIEN
+== arc-O2
+salida=0
+revisa-clases: 4 clases nuestras, bien
+dato: objetos sin liberar tras 20 @throw: 20
+RESULTADO: BIEN
+== oculta-O2
+salida=0
+revisa-clases: 4 clases nuestras, bien
+RESULTADO: BIEN
+== hilos-O0
+salida=0
+dato: 6203100 creados, 1921152 lecturas con objeto, 2948 con nil
+dato: 5057800 creados, 2255119 lecturas con objeto, 8481 con nil
+RESULTADO: BIEN
+== hilos-O2
+salida=0
+dato: 20472200 creados, 5905147 lecturas con objeto, 877403 con nil
+dato: 13857650 creados, 13662284 lecturas con objeto, 16016 con nil
+RESULTADO: BIEN
+== pisa-sin-revisar
+salida=1
+la madre lee 99 (debe 7)
+== pisa-revisado
+lote/todo.sh: line 5: 83135 Abort trap              "$@" > "$V/$n.txt" 2>&1
+salida=134
+revisa-clases: Hija (empieza en 8, ocupa 12) pisa a Madre (ocupa 12)
+== base
+== 1-cpp20-clang
+RESULTADO 1-cpp20: BIEN (0 fallos)
+salida=0
+== 1-cpp20-gcc
+RESULTADO 1-cpp20: BIEN (0 fallos)
+salida=0
+== 2-cocoa-clang.app/Contents/MacOS/2-cocoa
+RESULTADO 2-cocoa: BIEN (0 fallos)
+salida=0
+== 2-cocoa-gcc.app/Contents/MacOS/2-cocoa
+RESULTADO 2-cocoa: BIEN (0 fallos)
+salida=0
+== 3-grande-clang
+RESULTADO 3-grande: BIEN (0 fallos)
+salida=0
+== 3-grande-gcc
+RESULTADO 3-grande: BIEN (0 fallos)
+salida=0
+== 4-direcciones-gcc
+RESULTADO: BIEN
+salida=0
+== 5-encoger-clang
+RESULTADO: MAL (vector 1, deque 0, string 1, vector<bool> 1; sin liberar 0)
+salida=1
+== 5-encoger-gcc
+RESULTADO: MAL (vector 1, deque 0, string 1, vector<bool> 1; sin liberar 0)
+salida=1
+quejas de malloc: 0
+== r1
+Fri Jan  1 01:38:42 CET 2027
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+== r1-gcc
+97ae54f42a2992b2ed705d36497b418e
+vueltas iguales a Intel: 100 de 100
+quejas de malloc: 0
+dato: 5115 señales, 5538 vueltas de AltiVec
+r1/lote.sh: line 4: 83927 Abort trap              "./$p" panico > "$p.panico" 2>&1
+error a proposito: salida=134 (debe 134)
+0
+antes
+
+index out of bounds: the len is 3 but the index is 7
+== r1-clang
+463e275040e4450171342d51fc474e92
+vueltas iguales a Intel: 100 de 100
+quejas de malloc: 0
+dato: 5241 señales, 5067 vueltas de AltiVec
+r1/lote.sh: line 4: 84601 Abort trap              "./$p" panico > "$p.panico" 2>&1
+error a proposito: salida=134 (debe 134)
+0
+antes
+
+index out of bounds: the len is 3 but the index is 7
+quejas de malloc en todo: 0
+Fri Jan  1 01:46:42 CET 2027

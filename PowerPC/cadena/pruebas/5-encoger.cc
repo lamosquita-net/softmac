@@ -23,8 +23,18 @@ template <class C> static bool encoge(C c, int n, int quedan) {
   for (int i = 0; i < quedan; i++) bien = bien && c[i] == typename C::value_type('a' + i % 20);
   return bien;
 }
+// El deque de GCC solo encoge si sobra sitio por delante y, con el de detrás, suma un bloque entero (128 int). Es así también con excepciones.
+static bool deque_encoge() {
+  std::deque<int, Cuenta<int>> c;
+  for (int i = 0; i < 50000; i++) c.push_back(i);
+  for (int i = 0; i < 100; i++) c.pop_front();
+  while (c.size() > 120) c.pop_back();
+  long antes = vivos; c.shrink_to_fit(); bool bien = vivos < antes && c.size() == 120;
+  for (int i = 0; i < 120; i++) bien = bien && c[i] == i + 100;
+  return bien;
+}
 int main() {
-  bool v = encoge(std::vector<int, Cuenta<int>>(), 5000, 30), d = encoge(std::deque<int, Cuenta<int>>(), 50000, 30);
+  bool v = encoge(std::vector<int, Cuenta<int>>(), 5000, 30), d = deque_encoge();
   bool s = encoge(std::basic_string<char, std::char_traits<char>, Cuenta<char>>(), 5000, 40), b = encoge(std::vector<bool, Cuenta<bool>>(), 5000, 30);
   std::printf("RESULTADO: %s (vector %d, deque %d, string %d, vector<bool> %d; sin liberar %ld)\n", v && d && s && b && !vivos ? "BIEN" : "MAL", v, d, s, b, vivos);
   return !(v && d && s && b && !vivos);
