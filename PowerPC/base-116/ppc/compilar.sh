@@ -1,9 +1,9 @@
 #!/bin/bash
 # Compila para PowerPC en la 7,1 lo que ya preparó gn.sh. Uso: compilar.sh <src> <out> <registro> <objetivo>... (admite -k 0)
-# No arranca con otra compilación en marcha ni con menos de 320 GiB libres. Para si baja de ahí o si out/ pasa de 40 GB.
+# No arranca con otra compilación en marcha ni con menos de 300 GiB libres. Para si baja de ahí o si out/ pasa de 40 GB.
 set -eu
 S=$(cd "$1" && pwd); O=$2; REG=$3; shift 3
-MIN=320; TOPE=40
+MIN=300; TOPE=40
 export G5=${G5:-$HOME/proyectos/softmac/temp/g5-cadena-definitiva}
 export PATH="$S/buildtools/mac:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" PYTHONDONTWRITEBYTECODE=1
 BC=$S/brave; export PYTHONPATH="$BC/chromium_src/python_modules:$BC/script:$S/tools/grit/grit/extern:$BC/vendor/requests:$S/build:$S/third_party/depot_tools"

@@ -11,7 +11,7 @@ funcionen: lo que ha pasado en el G5 está en «Resultados en el G5». `content_
 | `parches/` y `parches.py` | Los cambios de código, un parche por tema. `parches.py pon <src>` los aplica; `saca` los rehace desde un árbol cambiado y comprueba que coinciden |
 | `leopard/` | Lo que a Leopard le falta: cabeceras, `libleopard.a` y sus dos pruebas (`pruebas.sh`). Al cambiar la capa, `reenlaza.sh`: ninja no se entera |
 | `args.gn` y `gn.sh <src> <out>` | Construyen la capa de Leopard y preparan la carpeta de salida |
-| `compilar.sh <src> <out> <registro> <objetivos>` | Compila con `nice 19` y `-j 24`. No arranca si hay otra compilación o menos de 320 GiB libres; para si baja de ahí o si la salida pasa de 40 GB |
+| `compilar.sh <src> <out> <registro> <objetivos>` | Compila con `nice 19` y `-j 24`. No arranca si hay otra compilación o menos de 300 GiB libres; para si baja de ahí o si la salida pasa de 40 GB |
 | `lote.sh` | Empaqueta una prueba con sus datos y un `todo.sh` para el G5. La parte en trozos: si se corta, sigue por el que falte |
 | `herramientas/` | Lo que GN ve como `clang`, `strip`, `otool`…: V8 y los enlaces van a GCC; el resto, a `ppc-clang` |
 | `comprobar-intel.sh` | Genera Intel con y sin estos cambios y compara |
@@ -137,6 +137,18 @@ Compilado el 31-12-2026 en una salida aparte del árbol con los parches (`out/In
 
 **Un solo programa de PowerPC se ejecuta a mitad de la compilación: `mksnapshot`.** Va por `run_ppc.py`, que llama al programa de `CORRER_PPC` (`PowerPC/v8/guiones/correr-ppc.py`).
 La primera pasada de `content_shell` se parará ahí hasta que codeG5 lo ejecute. `base_unittests` no lo necesita.
+
+## Application Enhancer: FlyWeb tiene que aguantarlo
+
+Application Enhancer (APE, de Unsanity) es una utilidad de Leopard que mete módulos en los programas con ventanas. Quien use Sorbet puede llevarla puesta, y el G5 de las pruebas lleva la 2.6.1.
+
+- **Qué pasa:** cuando el programa se registra en el sistema de ventanas (`+[NSApplication sharedApplication]`), se ejecuta código inyectado que hace `cmpwi cr2,r12,0` sin guardar `cr`.
+  Las funciones tienen que conservar `cr2`–`cr4`, y los compiladores guardan ahí condiciones mientras llaman a otras. Al volver, un `if` toma la rama equivocada, sin aviso y en cualquier sitio.
+- **Cómo se vio:** en el G5, con gdb (codeG5). En las pruebas de hilos UI, `TaskEnvironment` se saltaba la creación de su hilo por defecto. Devolviendo `cr2`–`cr4` a su valor tras esa llamada,
+  pasan las tres que se probaron. Que el código sea de APE se deduce de que carga su `ApplicationEnhancer.framework`. **Falta la prueba de control**, el mismo programa con APE y sin él.
+- **Qué se hace:** nada de lo compilado usa `cr2`, `cr3` ni `cr4`; así da igual cuándo los pise. En GCC, `-ffixed-cr2 -ffixed-cr3 -ffixed-cr4` en `herramientas/clang`; en clang, `libstdc++` y `libarc`,
+  lo hace la cadena (en preparación). El código que genera V8 no los usa. Queda el de Rust, que trae su propio LLVM: no hace falta en el bloque 3, sí en la FlyWeb completa.
+- **Lo que no se hace:** quitar, parar o configurar APE. El arreglo es de FlyWeb.
 
 ## Trampas ya evitadas
 
