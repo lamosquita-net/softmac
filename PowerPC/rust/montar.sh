@@ -3,7 +3,7 @@
 # Necesita la cadena de PowerPC/cadena ($G5). Se puede repetir paso a paso.
 set -euo pipefail
 AQUI=$(cd "$(dirname "$0")" && pwd); T=$HOME/proyectos/softmac/temp
-R=${G5RUST:-$T/g5-rust}; export G5=${G5:-$T/g5-cadena-definitiva}; JOBS=${JOBS:-24}; LENTO="nice -n 19"
+R=${G5RUST:-$T/g5-rust-sin-cr2}; export G5=${G5:-$T/g5-cadena-definitiva}; JOBS=${JOBS:-24}; LENTO="nice -n 19"
 RDP=bdc7706bc282012db8fb08590aa7c0a652c0b4c2; RUST=1.100.1; LLVM=22.1.8
 mkdir -p "$R"/{descargas,fuentes,obra}
 baja() { local f=$R/descargas/$2; [ -f "$f" ] || { curl -fsSL --retry 3 -o "$f.parcial" "$1"; mv "$f.parcial" "$f"; }; echo "$3  $f" | shasum -a 256 -c -; }

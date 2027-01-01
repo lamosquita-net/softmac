@@ -2,7 +2,7 @@
 # Compila R1 en la 7,1: para el G5 (con el C++ de GCC y con el de clang) y para Intel, de referencia. Deja el lote del G5 en $1.
 set -euo pipefail
 P=$(cd "$(dirname "$0")" && pwd); S=${1:?carpeta de salida}; T=$HOME/proyectos/softmac/temp
-export G5=${G5:-$T/g5-cadena-definitiva}; R=${G5RUST:-$T/g5-rust}; J=${JOBS:-8}; W=$R/obra/r1-bool1; mkdir -p "$S" "$W" "$R/herramientas"
+export G5=${G5:-$T/g5-cadena-definitiva}; R=${G5RUST:-$T/g5-rust-sin-cr2}; J=${JOBS:-8}; W=$R/obra/r1-bool1; mkdir -p "$S" "$W" "$R/herramientas"
 C=$G5/cadena; TT=powerpc-apple-darwin9; CAD=$P/../../../cadena
 export CARGO_HOME=$R/cargo RUSTC=$R/obra/rust/x86_64-apple-darwin/stage1/bin/rustc PATH=$R/obra/rust/x86_64-apple-darwin/stage0/bin:$PATH
 RUTAS="--remap-path-prefix=$R=. --remap-path-prefix=$W=r1 --remap-path-prefix=$HOME=."     # ni una ruta de esta máquina en los programas
