@@ -69,7 +69,11 @@ Código que leía números tal cual de memoria. Todo esto compila, pero **hay qu
 - **Orden de bytes fijado a mano en la compilación.** `crc32c`, `snappy`, `flac` y `libsrtp` dependen de una definición (`BYTE_ORDER_BIG_ENDIAN`, `WORDS_BIGENDIAN`…) que Chromium fija para Intel o no pone. Compilan sin avisar. Con `crc32c` mal, LevelDB daba por dañado lo que acababa de escribir, y fallaba IndexedDB. `libwebp`, `farmhash` y `simdutf` lo detectan solas.
 - **Una clase de Cocoa no puede esconder variables si tiene hijas en otro fichero.** En el Objective-C de 32 bits la hija lleva fijo el sitio de las suyas, y escribe encima. Pasaba en nueve clases, entre ellas la vista
   de la página: fallos en sitios sin relación. Las madres las declaran ahora en la cabecera. `lote.sh` no empaqueta si `cadena/arc/revisa-clases.py` encuentra alguna, y el paso `clases` lo mira en el G5 con las clases del sistema.
-  **Repetirlo con las de Brave en el bloque 6.**
+  **Repetirlo con las de Brave en el bloque 6.** Dos más solo se ven en el G5: `NSThemeFrame` y `NSNextStepFrame`, que Chromium declara sin su tamaño. Llevan relleno.
+- **Los números complejos van en registros distintos.** Nuestro clang los pasa en los de coma flotante; el sistema y libgcc, en los enteros. `std::abs` de un complejo daba siempre lo mismo. Lo arregla `leopard/complejos.c`,
+  que **tiene que salir el día que se corrija clang**. Si aparece otra función (`cexp`, `clog`, `cpow`…), hay que añadirla: se buscan con `nm -u` en los `.o`.
+- **Las letras web se cargan por ATS.** `CTFontCreateWithGraphicsFont` con una letra que solo está en memoria la da rota, o da Lucida Grande. Con ATS salen bien, con dos pegas: se quedan activas hasta que
+  acaba el proceso, y una letra web que se llame como una del sistema puede taparla dentro de ese proceso. **Lo segundo está por mirar.**
 - **`CTFontCopyLocalizedName` no toca el idioma si la letra no tiene nombre** (letras web). Skia leía un puntero sin iniciar.
 - **FlyWeb esconde VP9 y AV1 a las webs en todos los Mac** (`FlyWebSoftwareVp9Av1`, apagada). No es un fallo del porte; la prueba los enciende.
 - **Un método que 10.5 no tiene solo da un aviso al compilar**, y falla al ejecutarse. Se buscaron con `-Wobjc-method-access` en los 311 ficheros de Cocoa de `content_shell`: había 42. Hay que repetirlo

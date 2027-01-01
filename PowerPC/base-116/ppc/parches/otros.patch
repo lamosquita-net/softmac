@@ -490,7 +490,36 @@
  #include "components/remote_cocoa/app_shim/remote_cocoa_app_shim_export.h"
  #import "ui/base/cocoa/command_dispatcher.h"
  
-@@ -38,6 +40,27 @@
+@@ -19,12 +21,28 @@
+ 
+ // Weak lets Chrome launch even if a future macOS doesn't have the below classes
+ WEAK_IMPORT_ATTRIBUTE
++#if defined(FLYWEB_LEOPARD)
++// The 32-bit runtime fixes the instance size of subclasses at compile time, so
++// these have to be as large as the AppKit classes: 108 and 192 bytes in 10.5.
++@interface NSNextStepFrame : NSView {
++  char _flyweb_size[108 - 80];
++}
++@end
++#else
+ @interface NSNextStepFrame : NSView
+ @end
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ WEAK_IMPORT_ATTRIBUTE
++#if defined(FLYWEB_LEOPARD)
++@interface NSThemeFrame : NSView {
++  char _flyweb_size[192 - 80];
++}
++@end
++#else
+ @interface NSThemeFrame : NSView
+ @end
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ REMOTE_COCOA_APP_SHIM_EXPORT
+ @interface NativeWidgetMacNSWindowBorderlessFrame : NSNextStepFrame
+@@ -38,6 +56,27 @@
  // can only be accomplished by overriding methods.
  REMOTE_COCOA_APP_SHIM_EXPORT
  @interface NativeWidgetMacNSWindow : NSWindow <CommandDispatchingWindow>

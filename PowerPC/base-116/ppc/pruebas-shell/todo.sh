@@ -50,6 +50,7 @@ for q in ${*:-clases basica extensa unidades}; do case $q in
   vacia) abre vacia 40 about:blank ;;
   basica) abre basica 300 "file://$R/basica.html" ;;
   extensa) abre extensa 600 "file://$R/extensa.html" --enable-features=FlyWebSoftwareVp9Av1 ;;   # FlyWeb esconde VP9 y AV1 a las webs; aquí se prueban
+  *.html) abre "$(basename "$q" .html)" 120 "file://$R/$q" ;;   # cualquier otra página de la carpeta
   unproceso) abre unproceso 300 "file://$R/basica.html" --single-process ;;
   sinjit) abre sinjit 300 "file://$R/basica.html" --js-flags=--jitless ;;
   clases) "$R/Content Shell.app/Contents/MacOS/clases" "$R/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Content Shell Framework" > "$A/clases.txt" 2>&1; di "== clases: estado $?; $(grep revisa-clases "$A/clases.txt" | head -5)" ;;

@@ -1,5 +1,9 @@
 // Funciones de CoreText posteriores a 10.5, hechas con las que sí hay.
 #include <ApplicationServices/ApplicationServices.h>
+#include <CommonCrypto/CommonDigest.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
 
 void CTFontDrawGlyphs(CTFontRef font, const CGGlyph glyphs[], const CGPoint positions[], size_t count, CGContextRef context) {
   CGFontRef g = CTFontCopyGraphicsFont(font, NULL);
@@ -38,13 +42,24 @@ CFArrayRef CTFontManagerCopyAvailableFontFamilyNames(void) {
   return r;
 }
 
+// CTFontCreateWithGraphicsFont con una letra que solo está en memoria da en 10.5 una letra rota (sin tablas ni medidas) o Lucida Grande. Por ATS sale bien.
+// ATS la tiene activa mientras no se suelte, y no se sabe cuándo deja de usarse la última copia: se queda activa y los mismos datos no se activan dos veces.
+typedef struct Letra { struct Letra* sig; unsigned char huella[CC_SHA256_DIGEST_LENGTH]; ATSFontRef r; } Letra;
 CTFontRef FlyWebCTFontCreateFromData(CFDataRef data, CGFloat size) {
-  CGDataProviderRef p = data ? CGDataProviderCreateWithCFData(data) : NULL;
-  CGFontRef g = p ? CGFontCreateWithDataProvider(p) : NULL;
-  CTFontRef f = g ? CTFontCreateWithGraphicsFont(g, size, NULL, NULL) : NULL;
-  if (g) CGFontRelease(g);
-  if (p) CGDataProviderRelease(p);
-  return f;
+  static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER; static Letra* todas;
+  CFIndex n = data ? CFDataGetLength(data) : 0; unsigned char h[CC_SHA256_DIGEST_LENGTH]; Letra* l;
+  if (!n) return NULL;
+  CC_SHA256(CFDataGetBytePtr(data), (CC_LONG)n, h);
+  pthread_mutex_lock(&m);
+  for (l = todas; l && memcmp(l->huella, h, sizeof h); l = l->sig) {}
+  if (!l && (l = malloc(sizeof *l))) {
+    ATSFontContainerRef c = 0; ItemCount k = 0;
+    if (!ATSFontActivateFromMemory((void*)CFDataGetBytePtr(data), n, kATSFontContextLocal, kATSFontFormatUnspecified, NULL, kATSOptionFlagsDefault, &c) &&
+        !ATSFontFindFromContainer(c, kATSOptionFlagsDefault, 1, &l->r, &k) && k) { memcpy(l->huella, h, sizeof h); l->sig = todas; todas = l; }
+    else { if (c) ATSFontDeactivate(c, NULL, kATSOptionFlagsDefault); free(l); l = NULL; }
+  }
+  pthread_mutex_unlock(&m);
+  return l ? CTFontCreateWithPlatformFont(l->r, size, NULL, NULL) : NULL;
 }
 
 // Pinta un punto opaco en el espacio de destino y lee el resultado. Solo para destinos RGB, que son los que usa Chromium.
