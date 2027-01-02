@@ -34,6 +34,8 @@ Un motor leído de un `.dat` da 93 respuestas distintas de 228.691 frente al car
 En el G5 el residente sube al cargar y no baja, aunque `malloc` solo tenga 84 MB en uso. Las expresiones que se compilan al navegar se quedan en memoria: con
 todo el banco, el proceso llegó a 667 MB. En FlyWeb habrá que mirar las dos cosas.
 
+En la salida, «motores soltados» y «todo» son el tiempo **desde el principio**, no el de ese paso. Soltar los dos motores lleva alrededor de un segundo.
+
 ## Los errores de Rust
 Cierran el proceso (salida 134) en los tres casos probados, sin seguir con datos malos: en el hilo principal, en otro hilo y con C++ en medio. También con
 `panic=unwind`, porque Rust no deja que el error cruce a C++. Para FlyWeb conviene `panic=abort`: hace lo mismo y ocupa un 6 % menos.
