@@ -758,6 +758,146 @@
    else
      ASSERT_EQ(font_platform_data.FontFamilyName(), font_family_name);
  
+--- a/third_party/blink/renderer/platform/fonts/shaping/harfbuzz_face.cc
++++ b/third_party/blink/renderer/platform/fonts/shaping/harfbuzz_face.cc
+@@ -38,6 +38,13 @@
+ 
+ #include <memory>
+ 
++#if defined(FLYWEB_LEOPARD)
++#include <ApplicationServices/ApplicationServices.h>
++
++#include "base/mac/scoped_cftyperef.h"
++#include "third_party/skia/include/ports/SkTypeface_mac.h"
++#endif
++
+ #include "base/memory/ptr_util.h"
+ #include "build/build_config.h"
+ #include "third_party/blink/renderer/platform/fonts/font_cache.h"
+@@ -438,7 +445,44 @@
+ 
+   DCHECK(face);
+   return face;
++}
++
++#if defined(FLYWEB_LEOPARD)
++SharedHbFace::SharedHbFace(Map& map,
++                           const void* cg_font,
++                           hb::unique_ptr<hb_face_t> face)
++    : map_(map), cg_font_(CFRetain(cg_font)), face_(std::move(face)) {
++  map_.Set(cg_font_, this);
++}
++
++SharedHbFace::~SharedHbFace() {
++  map_.erase(cg_font_);
++  CFRelease(cg_font_);
++}
++
++static scoped_refptr<SharedHbFace> SharedFaceFor(SharedHbFace::Map& map,
++                                                 SkTypeface* typeface) {
++  CTFontRef ct_font = SkTypeface_GetCTFontRef(typeface);
++  if (!ct_font) {
++    return nullptr;  // FreeType: all the sizes already share the typeface.
++  }
++  base::ScopedCFTypeRef<CGFontRef> cg_font(
++      CTFontCopyGraphicsFont(ct_font, nullptr));
++  if (!cg_font) {
++    return nullptr;
++  }
++  auto it = map.find(cg_font.get());
++  if (it != map.end()) {
++    return it->value;
++  }
++  // The face can outlive this size, so it owns a reference to the typeface.
++  hb::unique_ptr<hb_face_t> face(hb_face_create_for_tables(
++      HarfBuzzSkiaGetTable, SkRef(typeface),
++      [](void* data) { static_cast<SkTypeface*>(data)->unref(); }));
++  return base::MakeRefCounted<SharedHbFace>(map, cg_font.get(),
++                                            std::move(face));
+ }
++#endif  // defined(FLYWEB_LEOPARD)
+ 
+ static scoped_refptr<HbFontCacheEntry> CreateHbFontCacheEntry(
+     hb_face_t* face,
+@@ -473,6 +517,16 @@
+                                               FontPlatformData* platform_data) {
+   const auto& result = font_map_.insert(unique_id, nullptr);
+   if (result.is_new_entry) {
++#if defined(FLYWEB_LEOPARD)
++    if (scoped_refptr<SharedHbFace> shared =
++            SharedFaceFor(shared_faces_, platform_data->Typeface())) {
++      result.stored_value->value =
++          CreateHbFontCacheEntry(shared->Face(), platform_data->Typeface());
++      result.stored_value->value->SetSharedFace(std::move(shared));
++      result.stored_value->value->AddRef();
++      return result.stored_value->value.get();
++    }
++#endif
+     hb::unique_ptr<hb_face_t> face = CreateFace(platform_data);
+     result.stored_value->value =
+         CreateHbFontCacheEntry(face.get(), platform_data->Typeface());
+--- a/third_party/blink/renderer/platform/fonts/shaping/harfbuzz_font_cache.h
++++ b/third_party/blink/renderer/platform/fonts/shaping/harfbuzz_font_cache.h
+@@ -17,6 +17,27 @@
+ 
+ struct HarfBuzzFontData;
+ 
++#if defined(FLYWEB_LEOPARD)
++// System fonts have one SkTypeface per size, and each one would copy the font
++// tables again (250 KB for Helvetica). All the sizes of a font share one
++// CGFont, so share the hb_face_t, which owns the copies, among them.
++class SharedHbFace : public RefCounted<SharedHbFace> {
++  USING_FAST_MALLOC(SharedHbFace);
++
++ public:
++  using Map = HashMap<const void*, SharedHbFace*>;
++  // `cg_font` is a CGFontRef; it is retained, so its address stays unique.
++  SharedHbFace(Map&, const void* cg_font, hb::unique_ptr<hb_face_t>);
++  ~SharedHbFace();
++  hb_face_t* Face() const { return face_.get(); }
++
++ private:
++  Map& map_;
++  const void* const cg_font_;
++  hb::unique_ptr<hb_face_t> face_;
++};
++#endif
++
+ // Though we have FontCache class, which provides the cache mechanism for
+ // WebKit's font objects, we also need additional caching layer for HarfBuzz to
+ // reduce the number of hb_font_t objects created. Without it, we would create
+@@ -36,11 +57,20 @@
+ 
+   ~HbFontCacheEntry();
+ 
++#if defined(FLYWEB_LEOPARD)
++  void SetSharedFace(scoped_refptr<SharedHbFace> face) {
++    shared_face_ = std::move(face);
++  }
++#endif
++
+  private:
+   explicit HbFontCacheEntry(hb_font_t* font);
+ 
+   hb::unique_ptr<hb_font_t> hb_font_;
+   std::unique_ptr<HarfBuzzFontData> hb_font_data_;
++#if defined(FLYWEB_LEOPARD)
++  scoped_refptr<SharedHbFace> shared_face_;
++#endif
+ };
+ 
+ class HarfBuzzFontCache final {
+@@ -57,6 +87,10 @@
+                                 scoped_refptr<HbFontCacheEntry>,
+                                 IntWithZeroKeyHashTraits<uint64_t>>;
+ 
++#if defined(FLYWEB_LEOPARD)
++  // Before `font_map_`: its entries remove themselves from here.
++  SharedHbFace::Map shared_faces_;
++#endif
+   HbFontDataMap font_map_;
+ };
+ 
 --- a/third_party/blink/renderer/platform/geometry/length_functions_test.cc
 +++ b/third_party/blink/renderer/platform/geometry/length_functions_test.cc
 @@ -11,7 +11,7 @@

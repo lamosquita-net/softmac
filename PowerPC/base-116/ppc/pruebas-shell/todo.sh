@@ -1,6 +1,6 @@
 #!/bin/bash
 # content_shell en el G5: abre una página local y recoge consola, foto de su ventana y fallos. No usa la red, no borra nada y no para nada ajeno.
-# Uso: bash todo.sh [paso...]   Pasos: clases unidades vacia basica extensa unproceso sinjit letras reparto
+# Uso: bash todo.sh [paso...]   Pasos: clases unidades vacia basica extensa unproceso sinjit letras reparto repite
 cd "$(dirname "$0")" || exit 1
 # Por ssh, 10.5 no da la lista de ventanas y no saldrían las fotos: el guion se vuelve a lanzar desde la sesión gráfica, con «open».
 if [ -z "$DENTRO" ]; then
@@ -28,7 +28,7 @@ abre() { # abre <nombre> <segundos> <url> [opciones]
     sleep 1
   done
   ps -axww -o pid,ppid,%cpu,rss,vsz,time,command | grep -F "$R/Content Shell.app/" | grep -v grep | cut -c1-400 > "$A/$n.procesos"
-  [ -z "$REPARTO" ] || for e in $(awk '/type=renderer/ {print $1}' "$A/$n.procesos"); do for i in vmmap heap; do perl -e 'alarm 180; exec @ARGV' /usr/bin/$i $e > "$A/$n-$i-$e.txt" 2>&1; done; done
+  [ -z "$REPARTO" ] || for e in $(awk '/type=renderer/ {print $1}' "$A/$n.procesos"); do for h in vmmap heap; do perl -e 'alarm 180; exec @ARGV' /usr/bin/$h $e > "$A/$n-$h-$e.txt" 2>&1; done; done
   if kill -0 $p 2>/dev/null; then
     ./foto $p "$A/$n" > "$A/$n.foto" 2>&1
     grep -q 'FIN [0-9]* mal' "$A/$n.txt" || for e in $(mios); do /usr/bin/sample $e 3 -file "$A/$n-muestra-$e.txt" > /dev/null 2>&1; done
@@ -56,6 +56,7 @@ for q in ${*:-clases basica extensa unidades}; do case $q in
     # La memoria del proceso de la página, en suelta-*.procesos: se compara con el control (c, sin letras) y con la caché de Skia ya renovada (1v y 120v deben dar lo mismo). 1hM: lo que cuesta cada tamaño de la letra del sistema.
     for n in 10 60 120 240 10c 120c 1v 120v 1h1000 1h2000 1h4500; do abre suelta-$n 400 "file://$R/letras-suelta.html#$n" --js-flags=--expose-gc; done ;;
   reparto) REPARTO=1; for n in 1d1000 1e1000 1e3000; do abre reparto-$n 400 "file://$R/letras-suelta.html#$n" --js-flags=--expose-gc; done; REPARTO= ;;   # en qué se va la memoria de la página
+  repite) for i in 1 2 3 4 5; do for n in 1v 120v; do abre suelta-$n-$i 400 "file://$R/letras-suelta.html#$n" --js-flags=--expose-gc; done; done ;;   # una sola medida varía unos MB
   *.html) abre "$(basename "$q" .html)" 120 "file://$R/$q" ;;   # cualquier otra página de la carpeta
   unproceso) abre unproceso 300 "file://$R/basica.html" --single-process ;;
   sinjit) abre sinjit 300 "file://$R/basica.html" --js-flags=--jitless ;;
