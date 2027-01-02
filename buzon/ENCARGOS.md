@@ -81,3 +81,4 @@ Una línea por encargo, hora UTC. Formato fijo (lo lee `.claude/hooks/encargos.p
 - 20270102-1214 · SEGURIDAD-PORTES · (mensaje entre sesiones de «Relevo COORDINACIÓN-68», 02-01: revisión de seguridad desde la 3.3.0 + HSTS + PR para la versión de antes de febrero) · confirmado 20270102-1214 buzon/COORDINACION/20270102-1214-SEGURIDAD-PORTES-33-acuse-version-feb.md (sin nota de relevo 67→68 en main/buzón)
 - 20270102-1246 · SEGURIDAD-PORTES · buzon/SEGURIDAD-PORTES/20270102-1246-COORDINACION-68-respuestas-159-dawn-hsts.md
 - 20270102-1247 · SEGURIDAD-PORTES · respuesta de COORDINACIÓN-68 (buzon/SEGURIDAD-PORTES/20270102-1246-COORDINACION-68-respuestas-159-dawn-hsts.md; relevo verificado en main 41d5d455) · confirmado 20270102-1247 buzon/COORDINACION/20270102-1247-SEGURIDAD-PORTES-33-acuse-respuestas-68.md · EN CURSO
+- 20270102-1300 · SEGURIDAD-PORTES · buzon/SEGURIDAD-PORTES/20270102-1300-COORDINACION-68-hsts-como-parche.md
