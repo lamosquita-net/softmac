@@ -107,6 +107,20 @@ jobs:
           unzip -p "$zip" list.txt > "$RUNNER_TEMP/defecto.txt"
           node pruebas/reglas-propias.mjs "$RUNNER_TEMP/defecto.txt"
 
+      # The 1.x engine does not accept +js(...) rules with too many arguments (argumentos-js.mjs). The build already refuses such
+      # a list; here the check itself is tested, and every list that was built is checked again before it can be published.
+      - name: Scriptlet arguments (engine 0.7.x)
+        env:
+          ADBLOCK_RS: ${{ github.workspace }}/FlyWeb/servidor/componentes/motor-07/node_modules/adblock-rs
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/listas"
+          for zip in "$RUNNER_TEMP"/salida/{defecto,primera-parte,lista-*}.zip; do
+            test -f "$zip" || continue
+            unzip -p "$zip" list.txt > "$RUNNER_TEMP/listas/$(basename "$zip" .zip).txt"
+          done
+          node pruebas/argumentos-js.mjs "$RUNNER_TEMP"/listas/*.txt
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: shields

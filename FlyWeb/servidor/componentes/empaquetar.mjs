@@ -34,6 +34,7 @@ import { generarRecursos20 } from './recursos-20.mjs'
 import { construirCatalogoV2 } from './catalogo-20.mjs'
 import { LISTAS_CON_CLIC, quitarCosmeticasSinClic } from './cosmeticas-sin-clic.mjs'
 import { crearZip } from './bak/zip.mjs'
+import { MAX_ARGUMENTOS, quitarReglas, comprobarLista } from './argumentos-js.mjs'
 import { leerReglasPropias, añadirReglasPropias, comprobarReglasPropias } from './reglas-propias.mjs'
 
 const require = createRequire(import.meta.url)
@@ -109,7 +110,7 @@ const { filterIsProblematic } = await import(
 const esDeBrave = (t) => t?.startsWith('Brave ') || t === 'Experimental ad blocker'
 
 async function construirLista (entradas) {
-  const partes = []; let quitadas = 0
+  let partes = []; let quitadas = 0
   for (const e of entradas) {
     for (const s of e.sources) {
       const titulo = s.title || e.title
@@ -126,13 +127,18 @@ async function construirLista (entradas) {
   if (entradas.some((e) => LISTAS_CON_CLIC.has(e.uuid))) {
     const r = quitarCosmeticasSinClic(partes)
     console.log(`${entradas.map((e) => e.title).join(' + ')}: ${r.quitadas} reglas cosméticas quitadas y ${r.recortadas} recortadas en ${r.hostsQuitados.size} hosts (${r.hosts} hosts con clic «trusted»)`)
-    quitadas += r.quitadas
-    return { texto: r.lineas.join('\n'), quitadas }
+    quitadas += r.quitadas; partes = r.lineas
   }
+  // Reglas +js con más argumentos de los que admite el motor de la 1.x (argumentos-js.mjs). Después de lo anterior, que mira reglas +js.
+  const a = quitarReglas(partes)
+  console.log(`${entradas.map((e) => e.title).join(' + ')}: ${a.quitadas.length} reglas +js quitadas por llevar más de ${MAX_ARGUMENTOS} argumentos`)
+  for (const l of a.quitadas) console.log(`  - ${l}`)
+  quitadas += a.quitadas.length; partes = a.lineas
   return { texto: partes.join('\n'), quitadas }
 }
 
-// Comprobación con el motor de la 1.57: carga, no bloquea páginas normales y (la por defecto) sí bloquea anuncios.
+// Comprobación con el motor de la 1.57: carga, no bloquea páginas normales, (la por defecto) sí bloquea anuncios y responde en todos
+// los sitios con reglas +js.
 function validarLista (nombre, texto, porDefecto) {
   const reglas = texto.split('\n').filter((l) => l && !l.startsWith('!') && !l.startsWith('[')).length
   const fsx = new FilterSet(true); fsx.addFilters(texto.split('\n'))
@@ -145,6 +151,8 @@ function validarLista (nombre, texto, porDefecto) {
   if (porDefecto && !motor.check('https://securepubads.g.doubleclick.net/tag/js/gpt.js', 'https://elpais.com/', 'script')) {
     throw new Error(`${nombre}: no bloquea doubleclick`)
   }
+  const r = comprobarLista(Engine, FilterSet, texto.split('\n'))
+  console.log(`${nombre}: el motor responde en los ${r.sitios} sitios con reglas +js`)
   return reglas
 }
 

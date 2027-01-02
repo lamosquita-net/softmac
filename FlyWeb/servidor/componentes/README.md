@@ -142,10 +142,13 @@ descubrieron en días o semanas. Una revisión manual no los habría detectado; 
   - Se quitan las reglas que hacen fallar a adblock-rust anterior a la 0.8.7 (el comprobador wasm del empaquetador,
     en el commit fijado).
   - Las reglas `+js(brave-…)` solo se admiten en listas de Brave.
+  - Se quitan las reglas `+js(…)` con más de nueve argumentos (`argumentos-js.mjs`): el motor de la 1.x no las tolera. Se cuentan como
+    las cuenta él, y el registro del CI las lista. El `list.txt` es común, así que también las pierden la 2.x y la 3.x, cuyos motores sí las admiten.
 - **Validación con el motor 0.7.x** (`motor-07/`, versión bloqueada):
   - la lista carga;
   - no bloquea páginas normales (FlyWeb, Wikipedia, claude.ai);
-  - la lista por defecto bloquea doubleclick.
+  - la lista por defecto bloquea doubleclick;
+  - ninguna regla `+js(…)` lleva argumentos de más, y el motor responde en todos los sitios que nombran esas reglas.
 
   Si falla una fuente, ese componente no sale ese día y bak conserva el anterior. Si falla una lista, tampoco sale el
   catálogo.
