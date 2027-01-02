@@ -109,24 +109,23 @@ arbol_v8() {  # índice aparte: no toca el del checkout
   echo "$t"
 }
 
-fecha_cambio() {  # la fecha que dará LASTCHANGE.committime: la del commit de Flynk del manifiesto
+fecha_cambio() {  # solo lee: la fecha del commit de Flynk; si es vieja, gn y compilar ponen la de hoy
   local t d a
   t=$(git -C "$SRC" log -1 --format=%ct HEAD); d=$(( ( $(date +%s) - t ) / 86400 ))
   echo "  fecha del commit de Flynk: $(git -C "$SRC" log -1 --format=%ci HEAD) ($d días)"
-  [ "$d" -le 30 ] || echo "  AVISO: más de 30 días; a los 70 Chromium deja de aplicar los pines estáticos (base::GetBuildTime)"
+  [ "$d" -le 7 ] || echo "  más de 7 días: gn y compilar ponen la fecha de hoy (a los 70, Chromium deja de usar la lista HSTS de fábrica)"
   a=$(cat "$SRC/build/util/LASTCHANGE.committime" 2> /dev/null)
-  [ "$a" = "$t" ] || echo "  (LASTCHANGE.committime actual: ${a:-no existe}; compilar lo regenera)"
+  [ "$a" = "$t" ] || echo "  (LASTCHANGE.committime actual: ${a:-no existe})"
 }
 
 ultimo_cambio() {  # build/util/LASTCHANGE y .committime desde el commit de Flynk (el hook brave_lastchange no se ejecuta
-  local t h          # y, en un clon nuevo, daba un commit de versión de brave-core de 2023)
+  local h            # y, en un clon nuevo, daba un commit de versión de brave-core de 2023)
   python3 "$SRC/build/util/lastchange.py" --source-dir "$SRC" --filter "" --output "$SRC/build/util/LASTCHANGE" \
     || paro "lastchange.py"
-  t=$(git -C "$SRC" log -1 --format=%ct HEAD)
-  [ "$(cat "$SRC/build/util/LASTCHANGE.committime")" = "$t" ] || printf '%s' "$t" > "$SRC/build/util/LASTCHANGE.committime"
   h=$(sed -n 's/^LASTCHANGE=\([0-9a-f]*\).*/\1/p' "$SRC/build/util/LASTCHANGE")
   igual "LASTCHANGE" "$h" "$(de chromium_commit)"
-  echo "  LASTCHANGE.committime $t ($(date -r "$t" '+%F' 2> /dev/null || date -d "@$t" '+%F'))"
+  # base::GetBuildTime() sale de LASTCHANGE.committime; si el commit tiene más de 7 días, la fecha de hoy
+  python3 "$SM/FlyWeb/scripts/fecha-compilacion.py" poner "$SRC" || paro "fecha-compilacion.py"
 }
 
 comprobar() {
@@ -134,6 +133,7 @@ comprobar() {
   local c p mem swap min libre
   for c in git node npm python3 ninja autoninja; do command -v $c > /dev/null || paro "falta $c en el PATH"; done
   [ -x "$GN" ] || paro "falta $GN"
+  [ -f "$SM/FlyWeb/scripts/fecha-compilacion.py" ] || paro "falta fecha-compilacion.py: softmac= ($SM) es anterior a este guion"
   identidad
   fecha_cambio
   p=$SRC/chrome/build/$SO.pgo.txt
@@ -162,12 +162,6 @@ parches() {
   igual "V8 con parches" "$(arbol_v8)" "$(de v8_arbol)"
   # Enums numerados de Blink (MOTOR-41; build.sh lo hace tras apply_patches): corta antes de horas de compilación.
   python3 "$SM/FlyWeb/scripts/comprobar-enums.py" "$SRC" > "$L/enums.log" 2>&1 || { tail -20 "$L/enums.log" >&2; paro "comprobar-enums"; }
-}
-
-fecha_compilacion() {  # base::GetBuildTime() sale de LASTCHANGE.committime
-  local c; c=$(cat "$SRC/build/util/LASTCHANGE.committime" 2> /dev/null)
-  [ -n "$c" ] && [ $(( $(date +%s) - c )) -lt $(( 30 * 86400 )) ] || paro "LASTCHANGE.committime ($c) tiene más de 30 días o falta"
-  echo "  LASTCHANGE $(head -1 "$SRC/build/util/LASTCHANGE" | cut -c1-21), fecha $(date -u -d "@$c" +%F 2> /dev/null || date -u -r "$c" +%F)"
 }
 
 args_de_gn() {
@@ -224,6 +218,7 @@ efectivo() {  # <arg> <valor esperado>: gn args da también los que nadie pasa, 
 
 generar() {
   paso gn; mkdir -p "$L"; identidad
+  ultimo_cambio  # antes de gn gen, que es quien lee la fecha
   # brave-core compila antes out/redirect_cc: si falla, el error es de ese paso, no de gn.
   brave_build "$L/gn.log" --force_gn_gen --target build.ninja || { tail -20 "$L/gn.log" >&2; paro "gn gen (o redirect_cc, antes)"; }
   efectivo is_official_build true
@@ -253,8 +248,7 @@ compilar() {
   identidad
   igual "V8 con parches" "$(arbol_v8)" "$(de v8_arbol)"
   [ -f "$L/args.gni" ] || paro "antes va el paso gn"
-  ultimo_cambio
-  fecha_compilacion  # parada: con más de 30 días no se compila
+  ultimo_cambio  # otra vez, por si entre gn y compilar han pasado días; si es reciente, no cambia nada
   rm -f "$L/compilado"
   local s t=brave; s=$(date +%s)
   [ $SO = mac ] || t=brave,chrome_sandbox  # sin chrome_sandbox no hay sandbox de respaldo en Linux
@@ -303,6 +297,7 @@ Chromium:        $(git -C "$SRC" rev-parse HEAD)
 V8 con parches:  $(arbol_v8)
 Compilado:       $(date -u +%Y-%m-%dT%H:%M:%SZ)
 INFO
+  python3 "$SM/FlyWeb/scripts/fecha-compilacion.py" ver "$OUT" 30 || paro "fecha de compilación"
   local mas=; [ $SO = mac ] || mas=chrome_sandbox
   (cd "$OUT" && suma "${bin#"$OUT"/}" $mas flyweb-build-info.txt) > "$L/SHA256SUMS" || paro "sumas"
   cat "$OUT/flyweb-build-info.txt"

@@ -207,6 +207,9 @@ python3 "$REPO/FlyWeb/scripts/comprobar-enums.py" src
 # brave_lastchange de DEPS, que aquí no se ejecuta. Se pone el commit de flyweb que se compila (--filter ""
 # = cualquier commit). lastchange.py solo reescribe el fichero si cambia: sin commits nuevos no recompila nada.
 python3 src/build/util/lastchange.py --output src/build/util/LASTCHANGE --source-dir src/brave --filter ""
+# Para publicar, la fecha de compilación tiene que ser reciente: Chromium deja de usar la lista HSTS de fábrica 70 días
+# después. Si el commit tiene más de 7 días, se pone la de hoy, antes de gn gen.
+[ "$CONFIG" != "Release" ] || python3 "$REPO/FlyWeb/scripts/fecha-compilacion.py" poner src
 # Servicios de Brave: ver FlyWeb/docs/rebranding.md §4.
 # - Componentes: nuestro servidor (components.flyweb.lamosquita.net, F2.6). Brave exige su clave privada (403).
 #   Las listas de Shields son propias (FlyWeb/servidor/componentes). Los de Google (Widevine, CRLSet…) no llegan
@@ -361,3 +364,9 @@ fi
 
 cat "$OUT/flyweb-build-info.txt"
 echo "Resultado en: ${APP:-$OUT}"
+# Lo último: la fecha que ha quedado dentro. En Release, con más de 30 días, acaba en error: no se publica.
+if [ "$CONFIG" = "Release" ]; then
+  python3 "$REPO/FlyWeb/scripts/fecha-compilacion.py" ver "$OUT" 30
+else
+  python3 "$REPO/FlyWeb/scripts/fecha-compilacion.py" ver "$OUT" || true
+fi
