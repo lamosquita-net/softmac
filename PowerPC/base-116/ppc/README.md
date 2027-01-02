@@ -322,6 +322,18 @@ lleva la ruta de la 7,1 dentro: **no publicar esos binarios**.
 **`-ftrivial-auto-var-init` en V8 no es una diferencia:** `v8/gni/v8.gni` la quita en toda compilación que no sea de depuración, también en Intel. `base` sí la lleva en los dos.
 El envoltorio ya no la descarta: si algún día llega, GCC 15.3 la admite.
 
+**Prueba corta de V8 con la cadena corregida (`v8-cadena-nueva`, 2-1-2027): los mismos aciertos.** El `d8` de `out/G5d` enlaza desde GN sin que falte nada. Frente al `d8` suelto de `PowerPC/v8`, ninguna de las 15.876 pruebas cambia
+(WebAssembly, `mjsunit`, muestra de test262 y las nuevas), las 30 líneas de las propias son iguales y quince minutos de memoria con recolección forzada dan 0 mal.
+De velocidad, dos medidas salen más lentas. Se midió un tercer `d8`, el control: las mismas opciones de GN y la V8 de `out/G5c`, hecha con la cadena de antes (12 pasadas, mediana en ms):
+
+| Medida | `d8` suelto | Control | Nuevo | De dónde viene |
+|---|---|---|---|---|
+| Ordenar 200.000 | 442 | 482 | 485 | De las opciones o la configuración de GN, no de la cadena |
+| Objetos y texto | 262 | 279 | 297 | La mitad, de ahí; la otra mitad, **sin explicar**: aparece al cambiar la cadena, pero también cambia la colocación del código |
+| Regexp y texto | 79 | 74 | 74 | Mejora, y tampoco es de la cadena |
+
+Una diferencia conocida: GN compila V8 con `-fstack-protector` y `-fno-omit-frame-pointer`, y el `d8` suelto no. No está medido cuánto pesa cada una. «Enteros» salta a veces de 307 a unos 1.300 ms, con los tres.
+
 ## Bloques 4 y 5: dibujo, sonido y ventanas
 
 En [PANTALLA.md](PANTALLA.md): qué se ha decidido, qué queda fuera y qué hay que probar.

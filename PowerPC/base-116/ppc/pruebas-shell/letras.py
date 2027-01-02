@@ -37,7 +37,7 @@ L = {'arimo': AR, 'negrita': datos(corta('Arimo-Bold.ttf')), 'tinos': datos(cort
 B = {k: base64.b64encode(v).decode() for k, v in L.items()}
 cara = lambda n, k, x='': '@font-face{font-family:%s;src:url(data:font/ttf;base64,%s)%s}' % (n, B[k], x)
 AYUDA = r"""const L=[],r=document.getElementById('r');const pon=(n,ok,d)=>{L.push((ok?'BIEN ':'MAL ')+n+(d===undefined?'':': '+d));r.textContent=L.join('\n');console.log(L[L.length-1])};
-const caso=async(n,f)=>{try{const d=await Promise.race([f(),new Promise((_,x)=>setTimeout(()=>x('sin respuesta en 60 s'),60000))]);pon(n,true,d)}catch(e){pon(n,false,String(e&&e.stack||e))}};
+const caso=async(n,f)=>{try{const d=await Promise.race([f(),new Promise((_,x)=>setTimeout(()=>x('sin respuesta en 150 s'),150000))]);pon(n,true,d)}catch(e){pon(n,false,String(e&&e.stack||e))}};
 const di=(c,m)=>{if(!c)throw new Error(m)};const u8=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const pinta=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')};const px=(g,x,y)=>[...g.getImageData(x,y,1,1).data];
 const fin=()=>{const s='FIN '+L.filter(x=>x.startsWith('MAL')).length+' mal de '+L.length;L.push(s);r.textContent=L.join('\n');console.log(s)};

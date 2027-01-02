@@ -71,7 +71,7 @@ El código de la 116 no trae los ficheros de prueba de `media` ni de `web_tests`
 | `gfx_unittests` | 5267 de 5295 (`g5b5-22`) | 28 fallan, 19 de ellas por letras que 10.5 no trae. Ninguna cae |
 | `skia_unittests` | 55 de 56 (`g5b5-22`) | Falla `NSImageRepToSkBitmap`: 10.5 no deja dibujar en una imagen creada desde otra. Deducido |
 | `blink_common_unittests` | 2236 de 2277 (`g5b5-22`) | 41 fallan: `PageState`, `Identifiable*` y `ClientHints*`, explicadas abajo |
-| `blink_platform_unittests` | 6806 de 6851 (`g5b5-22`) | 43 fallan, 2 caen: `HarfBuzzShaperTest.EmojiPercentage` e `HyphenationTest.NonLetters`. Con FreeType pasan cuatro de letras matemáticas que en `g5b5-17` fallaban o caían. Las que no corrieron por una caída se repiten aparte |
+| `blink_platform_unittests` | 6806 de 6851 (`g5b5-23`, igual que en el 22) | 43 fallan, 2 caen: `HarfBuzzShaperTest.EmojiPercentage` e `HyphenationTest.NonLetters`. Con FreeType pasan cuatro de letras matemáticas que en `g5b5-17` fallaban o caían. Las que no corrieron por una caída se repiten aparte |
 | `media_unittests` | 6509 de 6554 (`g5b5-22`) | 45 fallan |
 
 **`g5b5-22-completo` (`out/G5d`, 2-1-2027) es la compilación completa, desde cero, con la cadena corregida: 21.927 de 22.087 bien.** Comparado prueba a prueba, no empeora ninguna frente a los lotes 17, 18 y 20 (`herramientas/compara-lotes.py <nuevo.tgz> <referencia.tgz>...`).
@@ -163,11 +163,18 @@ Fuera de la compilación en PowerPC, cada una con su `sources -=`: las de VideoT
   - ATS queda solo para dos letras fijas que Skia lleva dentro (`SkCTFont.cpp`).
   - **Memoria (`g5b5-20`, `letras-suelta.html`): las letras se sueltan al cerrar la página.** Con 240 letras distintas el proceso ocupa lo mismo que con 120 (127 MB residentes, unos 44 más que sin letras), y al renovar la caché de Skia, 120 acaban
     como 1 (114 y 115 MB).
-- **Cada tamaño distinto de una letra del sistema cuesta unos 250 KB que no vuelven** mientras viva la página: 336 MB con 1.000 tamaños de Helvetica, 588 con 2.000 y 1.203 con 4.500. La caché de Skia tiene tope (2.048), así que no es ella.
-  Una web normal usa pocos tamaños; con texto animado se notaría. **Sin arreglar en esta versión.**
-  La causa: Blink guarda un `hb_face_t` por `SkTypeface`, y en Mac hay un `SkTypeface` por tamaño; cada uno copia las tablas enteras de la letra (en Helvetica, `morx` ocupa 240 KB). Ya pasaba con ATS.
-  En 10.5 la `CGFont` es la misma para todos los tamaños de una letra (medido con seis letras y 500 tamaños), así que se puede compartir una sola copia por letra. Hay que resolverlo antes de abrir webs de fuera.
-  Falta saber quién mantiene vivas en Blink más de 900 letras a la vez.
+- **Las tablas de una letra del sistema se copian una sola vez, no una por tamaño** (`harfbuzz_face.cc`, `harfbuzz_font_cache.h`). Blink guarda un `hb_face_t` por `SkTypeface`, y en Mac hay un `SkTypeface` por tamaño: cada uno copiaba las tablas enteras,
+  unos 250 KB en Helvetica. En 10.5 la `CGFont` es la misma para todos los tamaños (medido con seis letras y 500 tamaños), así que ahora comparten el `hb_face_t`, que se suelta con el último. Las letras web no cambian: van por FreeType y ya lo compartían.
+
+  | Tamaños de Helvetica en una página | Antes (`g5b5-22`) | Ahora (`g5b5-23`) |
+  |---|---|---|
+  | 1.000 | 336 MB | 103 MB |
+  | 2.000 | 588 MB | 114 MB |
+  | 4.500 | 1.204 MB | 141 MB |
+
+  Es la memoria residente del proceso de la página; sin letras ocupa 82. Las dos páginas de letras salen iguales, píxel a píxel.
+  **Sin saber:** quién mantiene vivas en Blink más de 900 letras a la vez. Siguen ahí, pero ya cuestan unos 11 KB por tamaño.
+  Cinco medidas por caso: tras renovar la caché de Skia, 120 letras web ocupan unos 4 MB más que una, igual antes y después de este cambio.
 - **`CTFontCopyLocalizedName` no toca el idioma si la letra no tiene nombre** (letras web). Skia leía un puntero sin iniciar.
 - **FlyWeb esconde VP9 y AV1 a las webs en todos los Mac** (`FlyWebSoftwareVp9Av1`, apagada). No es un fallo del porte; la prueba los enciende.
 - **Un método que 10.5 no tiene solo da un aviso al compilar**, y falla al ejecutarse. Se buscaron con `-Wobjc-method-access` en los 311 ficheros de Cocoa de `content_shell`: había 42. Hay que repetirlo
@@ -182,3 +189,4 @@ Fuera de la compilación en PowerPC, cada una con su `sources -=`: las de VideoT
 - **Un PDF con una letra dañada:** tiene que salir la de respaldo, sin caída.
 - **Imprimir una página con letras web:** ahí CoreGraphics lee el PDF que hace Skia.
 - **`revisa-clases.py` y la copia única de ARC**, con las clases de Brave.
+- **Que FlyWeb no lleve `std::filesystem` ni `std::chrono::tzdb`.** Son los nueve objetos de `libstdc++` que aún vienen de la cadena de antes; G5-CADENA los pondrá al día en el próximo cambio. `out/G5d` no los lleva.
