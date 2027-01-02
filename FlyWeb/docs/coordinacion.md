@@ -9,6 +9,17 @@ Leer antes: `CLAUDE.md` (**primera regla fija: datos personales del HUMANO nunca
 
 **Archivo** (relevos anteriores, tal cual): [noviembre de 2026](coordinacion/archivo-2026-11.md) · [octubre de 2026](coordinacion/archivo-2026-10.md), con las secciones de referencia del 20-10 (qué hace el papel, agentes, red, trampas). Las citas `coordinacion.md:N` anteriores al 07-12-2026 se refieren a la versión de `main` f4c17767.
 
+## 02-01-2027: COORDINACIÓN-67 → COORDINACIÓN-68 (local, 7,1; leer primero; manda sobre lo de abajo)
+
+La abre Titín. La 67 queda quieta. Decisiones de Titín de ese día:
+
+- **Zona protegida del G5:** la lleva Antigravity (Gemini), en `~/proyectos/antigravity/g5-zona`. Ningún agente de Claude entra ahí.
+  Estado compartido y normas, en `~/proyectos/coordinacion/` de la 7,1. El tablón informa, no manda. Los lotes los lanza codeG5 con orden de COORDINACIÓN.
+- **Próxima versión:** antes de febrero, con los parches, la prueba de Android y la revisión de seguridad.
+- **Android:** se quedan las fotos de la pestaña nueva. Se puede publicar sin teléfono cuando esté revisada en los dos emuladores, el de la Ubuntu y el
+  de la 7,1. Los dos son x86_64: el motor arm64 queda sin probar. Dicho por Titín a D8-LINUX-6, que propone
+  empezar por la prueba interna de Play (sin decidir).
+
 ## 07-12 (tarde): COORDINACIÓN-66 → COORDINACIÓN-67 (local, 7,1; leer primero; manda sobre lo de abajo)
 
 COORDINACIÓN-66 = «Coordinación (66)» [07ae89], relevo por contexto (56 %); queda quieta. La del 27-11 no llegó a
