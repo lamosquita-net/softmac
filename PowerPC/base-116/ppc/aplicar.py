@@ -296,6 +296,67 @@ if not correr:
 os.execv(sys.executable, [sys.executable, correr] + sys.argv[1:])
 ''')
 
+# content_unittests: lo que 10.5 no trae (huella y llavero de iCloud, CUPS moderno, ScreenCaptureKit).
+cambia("device/fido/BUILD.gn", [('''  if (is_mac) {
+    sources += [
+      "mac/authenticator.h",
+      "mac/authenticator.mm",
+''', '''  if (is_mac && current_cpu == "ppc") {
+    # 10.5 has neither LocalAuthentication nor AuthenticationServices.
+    sources += [
+      "mac/authenticator_config.h",
+      "mac/credential_metadata.cc",
+      "mac/credential_metadata.h",
+    ]
+  } else if (is_mac) {
+    sources += [
+      "mac/authenticator.h",
+      "mac/authenticator.mm",
+'''), ('''  if (is_mac) {
+    sources += [
+      "mac/fake_keychain.h",''', '''  if (is_mac && current_cpu != "ppc") {
+    sources += [
+      "mac/fake_keychain.h",''')])
+cambia("content/test/BUILD.gn", [('''      "//printing",
+      "//printing/backend",
+    ]
+''', '''      "//printing",
+    ]
+    if (current_cpu != "ppc") {  # It needs the CUPS of 10.8.
+      deps += [ "//printing/backend" ]
+    }
+'''), ('''    deps += [
+      "//device/fido:icloud_keychain_test_support",
+      "//sandbox/mac:seatbelt",
+      "//third_party/ocmock",
+      "//ui/accelerated_widget_mac",
+      "//ui/base/mojom",
+    ]
+    frameworks = [
+      "Carbon.framework",
+      "IOSurface.framework",
+      "AuthenticationServices.framework",
+    ]
+    weak_frameworks = [ "ScreenCaptureKit.framework" ]  # macOS 12.3
+''', '''    deps += [
+      "//sandbox/mac:seatbelt",
+      "//third_party/ocmock",
+      "//ui/accelerated_widget_mac",
+      "//ui/base/mojom",
+    ]
+    frameworks = [ "Carbon.framework" ]
+    if (current_cpu == "ppc") {
+      sources -= [ "../browser/media/capture/screen_capture_kit_fullscreen_module_unittest.mm" ]
+    } else {
+      deps += [ "//device/fido:icloud_keychain_test_support" ]
+      frameworks += [
+        "IOSurface.framework",
+        "AuthenticationServices.framework",
+      ]
+      weak_frameworks = [ "ScreenCaptureKit.framework" ]  # macOS 12.3
+    }
+''')])
+
 # Bloque 3: las pruebas de la variante de Blink arrastran Skia, WebRTC y media/. Vuelven con el bloque 5.
 cambia("mojo/public/cpp/bindings/tests/BUILD.gn", [('''  if (!use_blink) {
     assert_no_deps''', '''  if (!use_blink || current_cpu == "ppc") {

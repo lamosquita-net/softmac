@@ -290,9 +290,9 @@
 -                store_3(rgb+0, U16_from_F(r));
 -                store_3(rgb+1, U16_from_F(g));
 -                store_3(rgb+2, U16_from_F(b));
-+                store_3(rgb+0, cast<U16>(le_16(U16_from_F(r))));
-+                store_3(rgb+1, cast<U16>(le_16(U16_from_F(g))));
-+                store_3(rgb+2, cast<U16>(le_16(U16_from_F(b))));
++                store_3(rgb+0, cast<U16>(le_16(cast<U32>(U16_from_F(r)))));
++                store_3(rgb+1, cast<U16>(le_16(cast<U32>(U16_from_F(g)))));
++                store_3(rgb+2, cast<U16>(le_16(cast<U32>(U16_from_F(b)))));
              #endif
  
              } return;

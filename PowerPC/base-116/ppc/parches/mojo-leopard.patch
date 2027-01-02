@@ -133,7 +133,69 @@
   * @param {*} x
   * @return {boolean}
   */
-@@ -1198,10 +1210,11 @@
+@@ -341,13 +353,17 @@
+     /** @private {number} */
+     this.nextInterfaceIdIndex_ = 0;
+ 
+-    /** @private {?Uint32Array} */
++    /**
++     * A DataView, not a Uint32Array: typed arrays may not use the byte order of
++     * the C++ side.
++     * @private {?DataView}
++     */
+     this.interfaceIds_ = null;
+ 
+     if (dimensions.numInterfaceIds) {
+-      this.interfaceIds_ = new Uint32Array(
++      this.interfaceIds_ = new DataView(
+           this.buffer, headerWithPayloadSize + mojo.internal.kArrayHeaderSize,
+-          dimensions.numInterfaceIds);
++          dimensions.numInterfaceIds * 4);
+     }
+ 
+     /** @private {number} */
+@@ -464,7 +480,8 @@
+     const id = sender.associatePeerOfOutgoingEndpoint(endpoint);
+     const index = this.message_.nextInterfaceIdIndex_++;
+     this.encodeUint32(offset, index);
+-    this.message_.interfaceIds_[index] = id;
++    this.message_.interfaceIds_.setUint32(
++        index * 4, id, mojo.internal.kHostLittleEndian);
+   }
+ 
+   encodeString(offset, value) {
+@@ -1034,12 +1051,13 @@
+     const interfaceIdsOffset = Number(mojo.internal.getUint64(message, 40));
+     const numInterfaceIds = message.getUint32(
+         interfaceIdsOffset + 44, mojo.internal.kHostLittleEndian);
+-    const interfaceIds = new Uint32Array(
+-        message.buffer,
+-        interfaceIdsOffset + mojo.internal.kArrayHeaderSize + 40,
+-        numInterfaceIds);
+     const index = this.decodeUint32(offset);
+-    const interfaceId = interfaceIds[index];
++    const interfaceId = index < numInterfaceIds ?
++        message.getUint32(
++            interfaceIdsOffset + mojo.internal.kArrayHeaderSize + 40 +
++                index * 4,
++            mojo.internal.kHostLittleEndian) :
++        undefined;
+     return new mojo.internal.interfaceSupport.Endpoint(
+         receivingEndpoint.router, interfaceId);
+   }
+@@ -1082,7 +1100,10 @@
+     flags: data.getUint32(16, mojo.internal.kHostLittleEndian),
+     requestId: (headerVersion < 1) ?
+         0 :
+-        data.getUint32(24, mojo.internal.kHostLittleEndian),
++        // The low half of a 64-bit field.
++        data.getUint32(
++            mojo.internal.kHostLittleEndian ? 24 : 28,
++            mojo.internal.kHostLittleEndian),
+   };
+ };
+ 
+@@ -1198,10 +1219,11 @@
  mojo.internal.Bool = {
    $: {
      encode: function(value, encoder, byteOffset, bitOffset, nullable) {

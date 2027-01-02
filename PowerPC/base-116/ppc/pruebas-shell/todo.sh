@@ -1,6 +1,6 @@
 #!/bin/bash
 # content_shell en el G5: abre una página local y recoge consola, foto de su ventana y fallos. No usa la red, no borra nada y no para nada ajeno.
-# Uso: bash todo.sh [paso...]   Pasos: clases unidades vacia basica extensa unproceso sinjit letras reparto repite
+# Uso: bash todo.sh [paso...]   Pasos: clases unidades vacia basica extensa unproceso sinjit letras reparto repite mojo iosurface
 cd "$(dirname "$0")" || exit 1
 # Por ssh, 10.5 no da la lista de ventanas y no saldrían las fotos: el guion se vuelve a lanzar desde la sesión gráfica, con «open».
 if [ -z "$DENTRO" ]; then
@@ -27,7 +27,7 @@ abre() { # abre <nombre> <segundos> <url> [opciones]
     grep -q 'FIN [0-9]* mal' "$A/$n.txt" && { sleep 3; break; }
     sleep 1
   done
-  ps -axww -o pid,ppid,%cpu,rss,vsz,time,command | grep -F "$R/Content Shell.app/" | grep -v grep | cut -c1-400 > "$A/$n.procesos"
+  ps -axww -o pid,ppid,%cpu,rss,vsz,time,command | grep -F "$R/Content Shell.app/" | grep -v grep | cut -c1-4000 > "$A/$n.procesos"
   [ -z "$REPARTO" ] || for e in $(awk '/type=renderer/ {print $1}' "$A/$n.procesos"); do for h in vmmap heap; do perl -e 'alarm 180; exec @ARGV' /usr/bin/$h $e > "$A/$n-$h-$e.txt" 2>&1; done; done
   if kill -0 $p 2>/dev/null; then
     ./foto $p "$A/$n" > "$A/$n.foto" 2>&1
@@ -58,6 +58,9 @@ for q in ${*:-clases basica extensa unidades}; do case $q in
   reparto) REPARTO=1; for n in 1d1000 1e1000 1e3000; do abre reparto-$n 400 "file://$R/letras-suelta.html#$n" --js-flags=--expose-gc; done; REPARTO= ;;   # en qué se va la memoria de la página
   repite) for i in 1 2 3 4 5; do for n in 1v 120v; do abre suelta-$n-$i 400 "file://$R/letras-suelta.html#$n" --js-flags=--expose-gc; done; done ;;   # una sola medida varía unos MB
   *.html) abre "$(basename "$q" .html)" 120 "file://$R/$q" ;;   # cualquier otra página de la carpeta
+  mojo) for h in pan-tilt zoom none; do for n in mojo mojo-viejo; do abre $n-$h 200 "file://$R/$n.html#$h" --enable-blink-features=MojoJS --use-fake-ui-for-media-stream \
+    --use-fake-device-for-media-stream=device-count=2,hardware-support=$h; done; done ;;   # JavaScript y C++ se pasan booleanos; cámaras y micrófonos falsos
+  iosurface) ./prueba-iosurface > "$A/iosurface.txt" 2>&1; di "== iosurface: estado $?; $(tail -1 "$A/iosurface.txt")"; grep MAL "$A/iosurface.txt" | head -20 | tee -a "$A/resumen.txt" ;;
   unproceso) abre unproceso 300 "file://$R/basica.html" --single-process ;;
   sinjit) abre sinjit 300 "file://$R/basica.html" --js-flags=--jitless ;;
   clases) "$R/Content Shell.app/Contents/MacOS/clases" "$R/Content Shell.app/Contents/Frameworks/Content Shell Framework.framework/Content Shell Framework" > "$A/clases.txt" 2>&1; di "== clases: estado $?; $(grep revisa-clases "$A/clases.txt" | head -5)" ;;
