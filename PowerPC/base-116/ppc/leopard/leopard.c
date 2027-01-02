@@ -1,5 +1,6 @@
 // Lo que falta en Leopard 10.5 y usa Chromium. Lo de V8 (reloj, posix_memalign, arc4random_buf) está en PowerPC/v8/guiones/compat.
 #include <Availability.h>
+#include <dirent.h>
 #include <CoreServices/CoreServices.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -19,6 +20,9 @@ int pthread_threadid_np(pthread_t t, uint64_t* id) {
   *id = pthread_mach_thread_np(t ? t : pthread_self());
   return 0;
 }
+// En 10.5 es solo una macro; la biblioteca de Rust la llama como función.
+#undef dirfd
+int dirfd(DIR* d) { return d->__dd_fd; }
 int pthread_setname_np(const char* name) { (void)name; return 0; }
 int pthread_getname_np(pthread_t t, char* b, size_t n) { (void)t; if (n) b[0] = 0; return 0; }
 

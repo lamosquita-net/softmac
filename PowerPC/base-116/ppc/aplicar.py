@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Enseña a GN a compilar para PowerPC con Leopard 10.5. Uso: aplicar.py <src>. Solo cambia textos; falla si alguno no está.
 Lo que ya está puesto se salta: se puede repetir."""
-import re, sys
+import os, re, sys
 S = sys.argv[1].rstrip("/") + "/"
 def cambia(f, pares):
     t = open(S + f).read()
@@ -9,7 +9,13 @@ def cambia(f, pares):
         if t.count(nuevo) == 1: continue
         if t.count(viejo) != 1: sys.exit("%s: %d veces\n%s" % (f, t.count(viejo), viejo))
         t = t.replace(viejo, nuevo)
-    open(S + f, "w").write(t); print("bien", f)
+    pon(f, t); print("bien", f)
+def pon(f, t):
+    # Fichero nuevo y cambio de nombre: si el árbol comparte ficheros con otro, el otro no se toca.
+    m = os.stat(S + f).st_mode if os.path.exists(S + f) else 0o644
+    if os.path.exists(S + f) and open(S + f).read() == t: return
+    with open(S + f + ".nuevo", "w") as n: n.write(t)
+    os.chmod(S + f + ".nuevo", m); os.replace(S + f + ".nuevo", S + f)
 
 cambia("build/config/mac/BUILD.gn", [('''    clang_arch = current_cpu
   } else {''', '''    clang_arch = current_cpu
@@ -283,7 +289,7 @@ static_assert((kTaggedSize == 8) == TAGGED_SIZE_8_BYTES);
 # V8 13.6 dentro de Chromium: la ruta llega como «//v8//…» y sale así en los #include.
 cambia("v8/third_party/inspector_protocol/code_generator.py", [
     ("    inspector_protocol_dir = arg_options.inspector_protocol_dir\n", "    inspector_protocol_dir = arg_options.inspector_protocol_dir.lstrip('/')\n")])
-open(S + "v8/tools/run_ppc.py", "w").write('''#!/usr/bin/env python3
+pon("v8/tools/run_ppc.py", '''#!/usr/bin/env python3
 """FlyWeb: runs mksnapshot for PowerPC through the program named in CORRER_PPC,
 which takes it to a real PowerPC Mac and brings the results back."""
 
@@ -361,3 +367,70 @@ cambia("content/test/BUILD.gn", [('''      "//printing",
 cambia("mojo/public/cpp/bindings/tests/BUILD.gn", [('''  if (!use_blink) {
     assert_no_deps''', '''  if (!use_blink || current_cpu == "ppc") {
     assert_no_deps''')])
+
+# Rust: el nuestro (PowerPC/rust), de 2026. GN se escribió para el de 2023.
+cambia("build/rust/std/BUILD.gn", [('''    "rustc_std_workspace_std",
+  ]
+
+  config("stdlib_dependent_libs") {''', '''    "rustc_std_workspace_std",
+  ]
+  if (!use_chromium_rust_toolchain) {
+    skip_stdlib_files -= [ "profiler_builtins" ]
+  }
+
+  config("stdlib_dependent_libs") {'''),
+('''        outputs += [ "$target_out_dir/lib$lib.rlib" ]
+''', '''        outputs += [ "$target_out_dir/lib$lib.rlib" ]
+        if (!use_chromium_rust_toolchain) {
+          # FlyWeb: newer Rust keeps the full metadata here.
+          outputs += [ "$target_out_dir/lib$lib.rmeta" ]
+        }
+'''),
+('''      if (!toolchain_for_rust_host_build_tools) {
+        deps += [ ":remap_alloc" ]
+      }
+    }
+''', '''      if (!use_chromium_rust_toolchain && !toolchain_for_rust_host_build_tools) {
+        deps += [ ":flyweb_alloc" ]
+      } else if (!toolchain_for_rust_host_build_tools) {
+        deps += [ ":remap_alloc" ]
+      }
+    }
+
+    # FlyWeb: what remap_alloc.cc does, for a Rust that mangles those names.
+    if (!use_chromium_rust_toolchain) {
+      rust_library("flyweb_alloc") {
+        crate_name = "flyweb_alloc"
+        crate_root = "flyweb_alloc.rs"
+        sources = [ "flyweb_alloc.rs" ]
+        deps = [ ":stdlib_for_rustc" ]
+        visibility = [ ":*" ]
+      }
+    }
+''')])
+cambia("build/rust/std/find_std_rlibs.py", [('''      copy_file(infile, outfile)
+
+    for f in extra_libs:''', '''      copy_file(infile, outfile)
+      # FlyWeb: newer Rust keeps the full metadata in a separate file.
+      if os.path.exists(infile[:-5] + ".rmeta"):
+        copy_file(infile[:-5] + ".rmeta", outfile[:-5] + ".rmeta")
+
+    for f in extra_libs:''')])
+cambia("build/config/compiler/BUILD.gn", [('''  if (!rust_prebuilt_stdlib) {
+    # When building against''', '''  if (!rust_prebuilt_stdlib || current_cpu == "ppc") {
+    # When building against''')])
+cambia("build/rust/rustc_wrapper.py", [('''  env = os.environ.copy()
+''', '''  env = os.environ.copy()
+  # FlyWeb: a release Rust needs this to accept the -Z flags that GN passes.
+  env.setdefault("RUSTC_BOOTSTRAP", "1")
+''')])
+cambia("build/rust/run_build_script.py", [('''      target = args.target
+''', '''      target = args.target
+      # FlyWeb: build scripts read TARGET; it always said the build machine.
+      env["TARGET"] = target
+      if target.startswith("powerpc-"):
+        env["CARGO_CFG_TARGET_ENDIAN"] = "big"
+        env["CARGO_CFG_TARGET_POINTER_WIDTH"] = "32"
+''')])
+AQUI = os.path.dirname(os.path.abspath(__file__))
+pon("build/rust/std/flyweb_alloc.rs", open(AQUI + "/rust/flyweb_alloc.rs").read())

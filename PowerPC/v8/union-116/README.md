@@ -38,7 +38,7 @@ los de `base-116/parches/v8-union-136.patch`; no hay que aplicarlo aparte.
 | `ppc-0002-tabla-de-saltos-…` | **Compilaría y fallaría callado en WebAssembly.** El port se hizo sobre la V8 de Node, que trae dos correcciones de las tablas de saltos de PowerPC. La 13.6.233.10 no las tiene |
 | `json-0001-claves-con-escapes` | Corrige las claves con escapes de `JSON.parse`, igual que V8 oficial. Vale para todas las arquitecturas. Prueba para `d8`: `pruebas/json-claves.js` |
 | `ppc-0003-vigila-jit` | Solo para pruebas y apagado. Con `V8_PPC_VIGILA_G4`, `d8` se para si el JIT genera una instrucción que un G4 no tiene; con `V8_PPC_VIGILA_CR`, si genera una que usa cr2, cr3 o cr4 |
-| `ppc-0004-texto-del-inspector` | **Fallaba callado.** El texto no latino que llega por DevTools salía con los bytes cambiados. Lo encontró la prueba gemela de Blink, `InspectorSessionStateTest.MapFields`, al seguir el camino entero. Compila; las pruebas de la V8 no se han repetido |
+| `ppc-0004-texto-del-inspector` | **Fallaba callado.** El texto no latino que llega por DevTools salía con los bytes cambiados. Lo encontró la prueba gemela de Blink, `InspectorSessionStateTest.MapFields`, al seguir el camino entero. Prueba para `d8 --enable-inspector`: `pruebas/inspector-texto.js`, 47 de 47 en Intel; en el G5, pendiente del lote 28 |
 | `ppc-0005-intel-con-las-mismas-…` | La V8 de la unión no compilaba en Intel por un caso sin tratar. En el G5 no cambia nada |
 | `seguridad-0001` y `-0002` | Los tres arreglos oficiales que sí afectan al G5, adaptados. Abajo |
 | `abseil-116-0003-…` | El 0003 del port no entra en el abseil de Chromium 116, por una condición escrita de otra forma. La mitad ya estaba en ese abseil |

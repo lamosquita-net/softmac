@@ -1,0 +1,55 @@
+# El bloqueador dentro de GN: el mismo programa de PowerPC/rust/pruebas/r2, hecho con las reglas del navegador.
+# Se copia a //flyweb_g5/bloqueador. No forma parte del navegador.
+import("//build/rust/rust_static_library.gni")
+
+rust_static_library("r2_lib") {
+  crate_name = "r2"
+  crate_root = "lib.rs"
+  allow_unsafe = true
+  sources = [ "lib.rs" ]
+  deps = [
+    "//brave/components/adblock_rust_ffi:rust_lib",
+    "//brave/third_party/rust/adblock/v0_7:lib",
+  ]
+}
+
+executable("r2_gn") {
+  testonly = true
+  sources = [ "r2.cc" ]
+  deps = [
+    ":r2_lib",
+    "//base",
+    "//base:i18n",
+    "//brave/components/adblock_rust_ffi:rust_lib",
+    "//net",
+    "//url",
+  ]
+}
+
+# Lo mismo, pero a través de la clase que usa el navegador (brave_shields::AdBlockEngine).
+executable("motor_gn") {
+  testonly = true
+  sources = [
+    "//brave/components/brave_shields/browser/ad_block_engine.cc",
+    "//brave/components/brave_shields/browser/ad_block_engine.h",
+    "//brave/components/brave_shields/common/adblock_domain_resolver.cc",
+    "//brave/components/brave_shields/common/adblock_domain_resolver.h",
+    "motor.cc",
+  ]
+  deps = [
+    "//base",
+    "//base:i18n",
+    "//brave/components/adblock_rust_ffi:rust_lib",
+    "//net",
+    "//third_party/blink/public/mojom:mojom_platform_shared",
+    "//url",
+  ]
+}
+
+group("bloqueador") {
+  testonly = true
+  deps = [
+    ":motor_gn",
+    ":r2_gn",
+  ]
+}

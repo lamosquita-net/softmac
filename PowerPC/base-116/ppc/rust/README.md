@@ -1,0 +1,38 @@
+# Rust dentro de GN
+
+**El bloqueador de la 1.15.2 compila y enlaza para el G5 con las reglas del navegador (2-1-2027):** 76 cajas de Rust, las versiones de brave-core,
+con nuestro Rust 1.100.1. Hasta ahora R2 lo compilaba aparte, con `cargo`. Falta pasarlo en el G5 (lote 29).
+
+GN de Chromium 116 espera el Rust de 2023. Se cambian cinco cosas, con `aplicar.py` y `args.gn`:
+
+| Qué pasaba | Arreglo |
+|---|---|
+| **Todos los guiones de las cajas creían compilar para Intel.** `run_build_script.py` ponía en `TARGET` la máquina que compila. `serde` pedía atómicos de 64 bits, que el G5 no tiene; otra caja podría fallar callada | `TARGET`, el de verdad, y además el orden de los bytes y los 32 bits |
+| La descripción de la biblioteca estándar va ahora en ficheros `.rmeta` aparte | Se copian con los `.rlib` |
+| Rust solo crea `__rust_alloc` y compañía cuando enlaza él, y ahora cifra sus nombres: `remap_alloc.cc` ya no vale | `flyweb_alloc.rs`, la idea de las Chromium nuevas. Usa `malloc`, como el resto |
+| Las opciones `-Z` no se admiten en un Rust publicado | `RUSTC_BOOTSTRAP=1`, solo al llamar a `rustc`; los guiones de las cajas no lo ven |
+| La biblioteca estándar tiene otras piezas | `args.gn`: `adler2` y `rustc_literal_escaper` por `adler` y `unicode_width` |
+
+Además, `panic=abort` en lo del G5, como en Chromium; `libgcc` delante de Rust al enlazar (lo pone `herramientas/clang`), y `dirfd` en la capa de Leopard.
+
+## Cómo se hace
+
+`aplicar.py`, `rust/pon.sh <src> <adblock-0.7.9.crate>`, `gn.sh <src> <out> //flyweb_g5/bloqueador` y `compilar.sh … bloqueador`. Salen dos programas:
+
+- **`r2_gn`**: el mismo de [R2](../../../rust/pruebas/r2/README.md), sin cambiar.
+- **`motor_gn`**: las 343.039 peticiones a través de `brave_shields::AdBlockEngine`, la clase que usa el navegador. Con `limpia`, además, suelta pronto las
+  expresiones sin usar.
+
+En Intel, `motor_gn` da las respuestas de R2, una a una, con y sin `limpia`. Con ella quedan en memoria 2.222 expresiones de la lista por defecto, en vez de 3.328.
+`bloqueador/orden.sh` es el lote del G5.
+
+## Apagado por ahora
+
+Solo para el laboratorio, en la primera vuelta del bloque 6. Qué vuelve se decide con Titín al final (paso h).
+
+| Qué | Por qué |
+|---|---|
+| Leo, VPN, Gemini | Tampoco van en la 1.15.2 publicada |
+| Sparkle | El marco que trae Brave es solo para Intel |
+| Crashpad | Pide partes del sistema que 10.5 no tiene |
+| Tor, IPFS, WebTorrent | Programas y servicios aparte; no hacen falta para arrancar |

@@ -8,7 +8,8 @@ protegida: «`content_shell` en el G5», abajo, y [PANTALLA.md](PANTALLA.md).
 
 | Fichero | Para qué |
 |---|---|
-| `aplicar.py <src>` | Cambia 18 ficheros del árbol (17 de compilación y cabeceras, y `icu_util.cc`) y añade `v8/tools/run_ppc.py`. Se puede repetir |
+| `aplicar.py <src>` | Cambia los ficheros de compilación y cabeceras del árbol, y `icu_util.cc`. Se puede repetir |
+| [`rust/`](rust/README.md) | Rust dentro de GN, el bloqueador y lo que queda apagado por ahora |
 | `parches/` y `parches.py` | Los cambios de código, un parche por tema. `parches.py pon <src>` los aplica; `saca <original> <src>` los rehace desde un árbol cambiado y comprueba que coinciden. Da error si hay un fichero cambiado, nuevo o borrado que no esté en ningún parche ni en `aplicar.py`. El original es el árbol con la unión de la 136 y sin los cambios de PowerPC (`arbol136`) |
 | `leopard/` | Lo que a Leopard le falta: cabeceras, `libleopard.a` y sus dos pruebas (`pruebas.sh`). Al cambiar la capa, `reenlaza.sh`: ninja no se entera |
 | `args.gn` y `gn.sh <src> <out>` | Construyen la capa de Leopard y preparan la carpeta de salida |
@@ -20,7 +21,7 @@ protegida: «`content_shell` en el G5», abajo, y [PANTALLA.md](PANTALLA.md).
 El árbol es el de [`../README.md`](../README.md) con `v8/` y `third_party/abseil-cpp/` cambiados por los que saca [`../../v8/union-116/montar.sh`](../../v8/union-116/).
 Las huellas de la unión coinciden con las de su README. La cadena es solo `temp/g5-cadena-definitiva`.
 
-Orden: montar el árbol, `aplicar.py`, `parches.py pon`, `gn.sh`, `compilar.sh`.
+Orden: montar el árbol, `aplicar.py`, `parches.py pon`, `rust/pon.sh`, `gn.sh`, `compilar.sh`.
 
 ## La capa de Leopard
 
