@@ -40,3 +40,14 @@ Solo para el laboratorio, en la primera vuelta del bloque 6. Qué vuelve se deci
 | Sparkle | El marco que trae Brave es solo para Intel |
 | Crashpad | Pide partes del sistema que 10.5 no tiene |
 | Tor, IPFS, WebTorrent | Programas y servicios aparte; no hacen falta para arrancar |
+
+## Las páginas propias de Brave
+
+Los ajustes, la pestaña nueva, el panel del bloqueador y el guion que oculta anuncios se generan con 2.409 paquetes de npm que el árbol no tiene.
+**Para el laboratorio se sacan ya hechas de la FlyWeb 1.15.2 de Intel**, que es la misma base (116.1.57.64). No dependen del procesador.
+
+Mirado el 2-1-2027, sin montarlo todavía: están todas las que pide el árbol menos el panel de la VPN, que va apagado. `brave_resources.pak` solo guarda
+números; la ruta de cada uno está en las tablas del programa. Los guiones que C++ pide por su número (`cosmetic_filters`, los de la cartera, `commands`) y las
+páginas de Rewards van sin ruta, y se reconocen por el orden de `resource_ids.spec` y por su contenido.
+
+**Antes de publicar hay que generarlas desde sus fuentes**, con el `package-lock.json` de Brave y sin ejecutar los guiones de instalación de los paquetes.
