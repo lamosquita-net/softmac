@@ -12,10 +12,11 @@ TEMAS = [("skia-leopard", ["third_party/skia", "skia"]), ("codecs-big-endian", [
          ("boringssl-big-endian", ["third_party/boringssl/src"]), ("perfetto-big-endian", ["third_party/perfetto"]),
          ("quic-big-endian", ["net/third_party/quiche"]), ("net-leopard", ["net", "brave/net"]),
          ("mojo-leopard", ["mojo", "ipc", "crypto", "third_party/ipcz"]), ("base-leopard", ["base", "third_party/modp_b64", "chrome/browser/ui/webui/version"]),
+         ("rust-cajas", ["third_party/rust", "brave/third_party/rust"]),
          ("pdfium-leopard", ["third_party/pdfium"]),
          ("otros", ["third_party/ocmock", "third_party/inspector_protocol", "third_party/sqlite", "third_party/skcms", "third_party/googletest", "third_party/highway", "third_party/distributed_point_functions", "third_party/tflite", "third_party/protobuf", "third_party/zlib", "third_party/libevent", "third_party/crc32c", "third_party/flac", "third_party/libsrtp", "third_party/snappy", "url", "testing", "services", "components"])]
-# v8 y abseil los pone montar.sh, y su propio README comprueba las huellas; lo demás no es código.
-AJENOS = {"out", "v8", "third_party/abseil-cpp", "tools/clang/crashreports"}
+# v8 y abseil los pone montar.sh, y su propio README comprueba las huellas; adblock y flyweb_g5, el README de rust/; lo demás no es código.
+AJENOS = {"flyweb_g5", "brave/third_party/rust/adblock/v0_7/crate", "out", "v8", "third_party/abseil-cpp", "tools/clang/crashreports"}
 def sobra(f): return f.endswith((".orig", ".rej", ".pyc")) or f == ".DS_Store"
 def lee(p): return open(p, "rb").read()
 def patch(src, f, *mas): return subprocess.run(["patch", "-p1", "-s", "-f", "-d", src, "-i", f, *mas], capture_output=True, text=True)
@@ -44,13 +45,13 @@ def olvidados(orig, src, conocidos):
                 if not os.path.lexists(q) or (compara and not igual(os.path.join(d, f), q)): r.append(rel + f)
     return sorted(set(r))
 def saca(orig, src):
-    deaplicar = set(re.findall(r'^cambia\("([^"]+)', open(os.path.join(AQUI, "aplicar.py")).read(), re.M))
+    deaplicar = set(re.findall(r'^(?:cambia|pon)\("([^"]+)', open(os.path.join(AQUI, "aplicar.py")).read(), re.M))
     vistos = set(); os.makedirs(DONDE, exist_ok=True); tmp = tempfile.mkdtemp()
     for tema, raices in TEMAS:
         sale = b""; n = 0
         for raiz in raices:
             for d, ds, fs in os.walk(os.path.join(src, raiz)):
-                ds[:] = sorted(x for x in ds if x != ".git")
+                ds[:] = sorted(x for x in ds if x != ".git" and os.path.relpath(os.path.join(d, x), src) not in AJENOS)
                 for f in sorted(fs):
                     p = os.path.join(d, f); r = os.path.relpath(p, src); q = os.path.join(orig, r)
                     if r in vistos or r in deaplicar or os.path.islink(p) or sobra(f): continue
@@ -69,7 +70,9 @@ def saca(orig, src):
     if o: print("CAMBIADOS Y SIN PARCHE (añadir su carpeta a TEMAS):", *o, sep="\n  ")
     # Un cambio a mano en un fichero de aplicar.py tampoco puede quedarse fuera (v8 no se mira: la pone montar.sh).
     t2 = tempfile.mkdtemp(); os.makedirs(os.path.join(t2, "v8/tools"))
-    for r in deaplicar: os.makedirs(os.path.dirname(os.path.join(t2, r)), exist_ok=True); shutil.copy(os.path.join(orig, r), os.path.join(t2, r))
+    for r in deaplicar:
+        os.makedirs(os.path.dirname(os.path.join(t2, r)), exist_ok=True)
+        if os.path.exists(os.path.join(orig, r)): shutil.copy(os.path.join(orig, r), os.path.join(t2, r))   # los que pone nuevos no están
     subprocess.run([sys.executable, os.path.join(AQUI, "aplicar.py"), t2], check=True, capture_output=True)
     d = [r for r in sorted(deaplicar) if not r.startswith("v8/") and lee(os.path.join(t2, r)) != lee(os.path.join(src, r))]
     if d: print("CAMBIADOS A MANO Y NO EN aplicar.py:", *d, sep="\n  ")

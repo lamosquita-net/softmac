@@ -457,7 +457,7 @@ pruebas allí como `d8`. Entonces la 2.5.0 solo añade trabajo y se va directo a
 | Paso | Qué | Cuándo |
 |---|---|---|
 | **R1** | Un «hola» en Rust unido a C++ en los dos sentidos (`cxx`), enlazado en la 7,1 y corriendo en el G5 | **Hecho el 31-12-2026** (abajo) |
-| **R2** | El bloqueador `adblock` 0.7, compilado con Rust 1.100.1, con las mismas decisiones que en la 7,1 sobre la misma lista de direcciones | Durante los bloques 3 y 4, en los huecos de compilación |
+| **R2** | El bloqueador `adblock` 0.7, compilado con Rust 1.100.1, con las mismas decisiones que en la 7,1 sobre la misma lista de direcciones | **Hecho el 2-1-2027**: mismas respuestas que en Intel ([R2](../../PowerPC/rust/pruebas/r2/README.md)) |
 | **R3** | Las piezas de la base 128, cada una con su prueba en el G5 | Antes de cerrar el bloque 5 |
 | **R4** | Las de la base 156. Primero, contar cuáles de las 323 entran de verdad en FlyWeb | Durante el escalón 2 |
 
@@ -798,7 +798,7 @@ completa (compilar, `mksnapshot` en el G5, enlazar, probar), y al cerrar el 2, c
 | 7 | Hasta dónde (31-12-2026) | **Hasta la última FlyWeb**, por escalones; la 1.15.2 es el primero. No hace falta ir a la par |
 | 8 | Para quién (31-12-2026) | **Para el público**, no solo para su G5. De laboratorio hasta que esté lista; cada publicación la decide él. La velocidad no se compara con nada: que se pueda usar |
 | 9 | Cómo se monta (31-12-2026) | **Como una capa sobre el mismo FlyWeb** (§6.7), y con el Rust que ya existe para PowerPC (§6.6) |
-| 10 | Bajar binarios de terceros para Rust | **Por confirmar.** Los de `rust-darwin-ppc` no hacen falta. El Rust oficial 1.99.0, sí, solo para arrancar la compilación en la 7,1; R1 ya lo ha usado |
+| 10 | Bajar binarios de terceros para Rust | **Hecho.** R1 y R2 funcionan en el G5 con el Rust 1.100.1 compilado por nosotros. De binarios ajenos solo se usa el Rust oficial 1.99.0, para arrancar esa compilación en la 7,1; los de `rust-darwin-ppc` no hacen falta |
 | 11 | Ventana de referencia (31-12-2026) | **1280 de ancho en el G5 y en el G4**, nada menor; 2560×1440, caso extremo. El G4 puede ir lento, pero tiene que servir |
 | 12 | Con qué cuentas se prueban los dos primeros escalones (§8) | **Pendiente.** Recomiendo una cuenta aparte |
 

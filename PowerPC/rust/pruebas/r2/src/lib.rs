@@ -1,4 +1,5 @@
 // R2: las funciones de verdad son las de brave-core (adblock_ffi). Aquí, solo lo que la prueba necesita y FlyWeb no: escribir el .dat y fallar a propósito.
+#![allow(unsafe_op_in_unsafe_fn)]   // GN lo da por error
 pub use adblock_ffi::*;
 use adblock::engine::Engine;
 

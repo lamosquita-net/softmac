@@ -26,10 +26,17 @@ use_custom_libcxx = false
 clang_use_chrome_plugins = false
 enable_precompiled_headers = false
 treat_warnings_as_errors = false
-# gn lee ficheros de Brave que nombran Rust; content_shell no lo compila. El bloqueador (R2) llegará con PowerPC/rust.
+# El Rust de PowerPC/rust (1.100.1). gn.sh pone rust_sysroot_absolute. Chromium 116 espera las cajas de la biblioteca de 2023.
 enable_rust = true
-rust_sysroot_absolute = "/no-hay-rust"
-rustc_version = "ninguna"
+rustc_version = "1.100.1 (20ddd0171)"
+removed_rust_stdlib_libs = [
+  "adler",
+  "unicode_width",
+]
+added_rust_stdlib_libs = [
+  "adler2",
+  "rustc_literal_escaper",
+]
 use_allocator_shim = false
 use_partition_alloc_as_malloc = false
 enable_backup_ref_ptr_support = false

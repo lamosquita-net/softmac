@@ -45,6 +45,8 @@ Cierran el proceso (salida 134) en los tres casos probados, sin seguir con datos
 sobran, igual que hace la 0.8.11. `SIN_PARCHE=1` compila sin él.
 
 ## Para FlyWeb
+Todo esto ya está puesto en [GN](../../../base-116/ppc/rust/README.md).
+
 - `dirfd` falta en Leopard: la prueba lo toma de `capa/leopard.cc`.
 - El reloj 8 en `clock_gettime`, ya puesto en `PowerPC/v8/guiones/compat/compat.c`. Sin él, Rust se cierra al cargar las listas.
 - `libgcc` va delante de la biblioteca de Rust (C20 de [`leopard-guia.md`](../../../docs/leopard-guia.md)).

@@ -58,6 +58,9 @@ if not compila:
             if {"-shared", "-dynamiclib", "-bundle"} & set(r): sys.exit("falta herramientas/exporta/" + salida + ".txt: qué exporta esa biblioteca")
             lista = AQUI + "/exporta/ejecutable.txt"
         r.append("-Wl,-exported_symbols_list," + lista)
+    # La biblioteca de Rust trae otras __muldc3 y compañía, que devuelven de otra forma (C20 de leopard-guia.md): libgcc, delante.
+    rust = next((i for i, x in enumerate(r) if x.endswith(".rlib")), None)
+    if rust is not None: r.insert(rust, glob.glob(G5 + "/cadena/lib/gcc/powerpc-apple-darwin9/*/libgcc.a")[0])
     a, prog = r, BIN + "g++"
     a = [prog, "-mmacosx-version-min=10.5", "-nodefaultrpaths", "-static-libstdc++", "-static-libgcc"] + a + \
         ["leopard/leopard-objc.o", "leopard/libleopard.a", FLYWEB + "/libarc.a", glob.glob(G5 + "/cadena/powerpc-apple-darwin9/lib/libatomic.a")[0],
