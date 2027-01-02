@@ -34,7 +34,7 @@ La rama que GitHub muestra por defecto en darwin-xtools (2.2.4) no es la buena: 
 ## Uso
 - `./montar.sh` lo hace todo en `$G5` (por defecto `~/proyectos/softmac/temp/g5-cadena-definitiva`); `./montar.sh xtools llvm` repite pasos sueltos.
   Las descargas van con versión y suma fijas. El SDK hay que dejarlo antes en `$G5/sdk/MacOSX10.5.sdk`.
-- Desde cero, con 24 procesos y `nice 19`: 32 min (clang 12, GCC con sus bibliotecas 17). Descargas, 0,4 GB; todo, 9,7 GB; lo instalado, 0,7 GB.
+- Desde cero, con 24 procesos y `nice 19`: de 27 a 32 min (clang 11-12, GCC con sus bibliotecas 14,5-17). Descargas, 0,4 GB; todo, 9,2 GB; lo instalado, 0,7 GB.
 - `ppc-clang` y `ppc-clang++` compilan (`-c`). Para enlazar, siempre el `g++` de la cadena, aunque el código sea de clang:
 
 ```
@@ -209,8 +209,22 @@ sus objetos, sacados con `ar x` y puestos en fila por orden de nombre (`cat $(ls
 | `libstdc++.a` (ppc) | `879296e4e5db01720b9557f924577b5caeffd57ee6253ceb73e61dba070f0545` | `b6770588d81657ffc5272286b9f5085b6a58da3328adb4de62d6ae208b1a7792` |
 | `libarc.a` | `662b64827b49b524fa8fc7263a3a5db78cbd6029df4d65350ad5e98446956624` | `e1e72c101b03b5091abaa16c270f144560e6d048d5f22b75faabd0596aabd229` |
 
-**Falta: `montar.sh` entero desde cero.** Con estos cambios se han comprobado los parches sobre fuentes limpias, no la construcción completa. Se repetirá cuando acabe la
-recompilación completa de FlyWeb (una sola compilación grande a la vez), y siempre antes de publicar. La última vez llevó 32 minutos.
+**`montar.sh` entero, desde cero (02-01-2027).** En una carpeta vacía, con las mismas descargas y un SDK sin retocar: 27 minutos y sin fallos (clang 11, GCC con sus
+bibliotecas 14,5). Pasan todas las pruebas, y los 35 programas son idénticos a los de la instalada, los que pasaron en el G5, salvo el identificador. De los 1.945 ficheros
+y enlaces, 1.845 son iguales byte a byte. Los otros 100, mirados uno a uno:
+
+- **Solo cambia el código de `libstdc++`, y en 9 objetos**: `fs_dir`, `fs_ops`, `fs_path`, sus tres variantes `cow-` y `tzdb` (7 de los 191 de `libstdc++.a`), y `ops` y
+  `cow-ops` de la biblioteca experimental de ficheros (`libstdc++fs.a` y `libstdc++exp.a`). La instalada se compiló antes de cambiar el orden de `unique_ptr`, `list` y
+  `function`, y allí solo se cambiaron las cuatro cabeceras. Compilados con las de antes, los nueve salen idénticos a los instalados, en 32 y en 64 bits.
+  Por eso **la instalada conserva el orden antiguo dentro de `std::filesystem` y de las zonas horarias de `std::chrono`**. Ninguna prueba nuestra pasa por ahí, y ni `d8` ni
+  el Content Shell de FlyWeb (G5d, 02-01-2027) llevan ese código.
+- **Las demás bibliotecas son iguales.** Sin la depuración, lo son el resto de `libstdc++` y todo `libsupc++`, `libatomic` y `libobjc-gnu`; `libgcc`, `libgcc_eh` y `libarc`
+  solo cambian en las fechas. Las cuatro cabeceras de la tabla son idénticas.
+- **Los compiladores y `ld` no salen nunca iguales byte a byte**, porque llevan dentro la ruta de la carpeta. Con las mismas fuentes y opciones, todos los objetos de clang
+  (2.691) y de `xtools` (243) tienen las mismas instrucciones. GCC reparte además parte de su código entre diez ficheros según lo que ocupan, y la ruta cuenta:
+  es el mismo código, repartido de otra manera.
+
+Hay que repetirlo antes de publicar.
 
 ## Para el bloque 2 (V8)
 - Esta cadena: `G5=~/proyectos/softmac/temp/g5-cadena-definitiva`. El `bool` ya es de 1 byte sin pedirlo. `V8_PPC_970`, solo para el G5.
