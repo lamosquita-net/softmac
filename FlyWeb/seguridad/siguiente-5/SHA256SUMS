@@ -200,3 +200,10 @@ b297fc4c2e50a6a29f76216211a2e0b250253dc10a99b564fc2cd1c9e6696d05  chromium/0168-
 ac7c2bebb73df9e2e9c409a7f47794ec3dc36c41c16019fbf359fe57f99a3ec3  chromium/0169-M159-Retain-SaveLayer-decoded-images-until-restore-i.patch
 3ab6914a2f606957a96b769a5105c6ce51c9d97043c2f65600f7cdc381c06fdf  chromium/0170-M159-CHECK-that-break-token-children-in-BlockChildIt.patch
 f1eb8b4e353bb2d6fdef96774c09b8739139ce2d42c0da95abd8d966a6c8acf3  chromium/0171-M159-Handle-duplicate-stylesheet-includes-with-defau.patch
+be789dcdd1172e06b967c3ab4771a0f28f6f43b441c974b2517ecfcd608e6614  ffmpeg/0001-Block-off-theora-support-in-ogg-parsing.patch
+0867da37e4f383ebee59b805a0c3821eef69fdfd5398c9b61f0011ffda951ea9  ffmpeg/0002-avformat-mov-ignore-sample-description-atoms-outside.patch
+9a7ad538a1bfdcd7973b6649f03ea3fd830d331fceeaf558e83159945c2ea207  ffmpeg/0003-avformat-mov-ignore-iacb-outside-a-trak.patch
+fac662737ee77e79a2b1b49bbf6f744caeed22e749956e59fc7d942e34f0f155  ffmpeg/0004-avformat-mov-do-not-copy-an-empty-index-to-the-IAMF.patch
+b003292a9dd376847a00b3886318753bfcb9854bdca2fbfb7982ce9d313fe433  ffmpeg/0005-avformat-mov-separate-trak-only-stream-resolution-fr.patch
+55f19a0c11bec4125c4449df281ae844650aec4a979ba5f035ac8d6e4277e142  ffmpeg/0006-avcodec-h264-direct-keep-the-colocated-type-interlac.patch
+d60d65622bd82e40fc29e180c9dc54c370603506dd454b61a5dd63732d736e44  ffmpeg/0007-avformat-oggdec-clear-os-header-on-failed-header-par.patch
