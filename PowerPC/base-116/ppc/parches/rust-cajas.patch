@@ -1,0 +1,11 @@
+--- a/brave/third_party/rust/time/v0_3/crate/src/format_description/parse/mod.rs
++++ b/brave/third_party/rust/time/v0_3/crate/src/format_description/parse/mod.rs
+@@ -80,7 +80,7 @@
+     let mut lexed = lexer::lex::<VERSION>(s.as_bytes());
+     let ast = ast::parse::<_, VERSION>(&mut lexed);
+     let format_items = format_item::parse(ast);
+-    let items = format_items
++    let items: Box<[_]> = format_items
+         .map(|res| res.map(Into::into))
+         .collect::<Result<Box<_>, _>>()?;
+     Ok(items.into())

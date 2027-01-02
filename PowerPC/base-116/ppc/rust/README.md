@@ -15,6 +15,10 @@ GN de Chromium 116 espera el Rust de 2023. Se cambian cinco cosas, con `aplicar.
 
 Además, `panic=abort` en lo del G5, como en Chromium; `libgcc` delante de Rust al enlazar (lo pone `herramientas/clang`), y `dirfd` en la capa de Leopard.
 
+**Las demás cajas del navegador (paso c):** de las 205, 201 compilan. `time` 0.3.20 no lo hacía con ningún Rust de 1.80 en adelante: le faltaba decir un tipo
+(`parches/rust-cajas.patch`). Las otras 4 no tienen su código en la 7,1: `challenge_bypass_ristretto`, `futures_retry`, `kuchiki` y `star_constellation`.
+Que compilen no dice que funcionen con los bytes al revés: se verá con las pruebas de `brave-core`.
+
 ## Cómo se hace
 
 `aplicar.py`, `rust/pon.sh <src> <adblock-0.7.9.crate>`, `gn.sh <src> <out> //flyweb_g5/bloqueador` y `compilar.sh … bloqueador`. Salen dos programas:

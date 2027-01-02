@@ -12,6 +12,7 @@ TEMAS = [("skia-leopard", ["third_party/skia", "skia"]), ("codecs-big-endian", [
          ("boringssl-big-endian", ["third_party/boringssl/src"]), ("perfetto-big-endian", ["third_party/perfetto"]),
          ("quic-big-endian", ["net/third_party/quiche"]), ("net-leopard", ["net", "brave/net"]),
          ("mojo-leopard", ["mojo", "ipc", "crypto", "third_party/ipcz"]), ("base-leopard", ["base", "third_party/modp_b64", "chrome/browser/ui/webui/version"]),
+         ("rust-cajas", ["third_party/rust", "brave/third_party/rust"]),
          ("pdfium-leopard", ["third_party/pdfium"]),
          ("otros", ["third_party/ocmock", "third_party/inspector_protocol", "third_party/sqlite", "third_party/skcms", "third_party/googletest", "third_party/highway", "third_party/distributed_point_functions", "third_party/tflite", "third_party/protobuf", "third_party/zlib", "third_party/libevent", "third_party/crc32c", "third_party/flac", "third_party/libsrtp", "third_party/snappy", "url", "testing", "services", "components"])]
 # v8 y abseil los pone montar.sh, y su propio README comprueba las huellas; adblock y flyweb_g5, el README de rust/; lo demás no es código.
@@ -50,7 +51,7 @@ def saca(orig, src):
         sale = b""; n = 0
         for raiz in raices:
             for d, ds, fs in os.walk(os.path.join(src, raiz)):
-                ds[:] = sorted(x for x in ds if x != ".git")
+                ds[:] = sorted(x for x in ds if x != ".git" and os.path.relpath(os.path.join(d, x), src) not in AJENOS)
                 for f in sorted(fs):
                     p = os.path.join(d, f); r = os.path.relpath(p, src); q = os.path.join(orig, r)
                     if r in vistos or r in deaplicar or os.path.islink(p) or sobra(f): continue
