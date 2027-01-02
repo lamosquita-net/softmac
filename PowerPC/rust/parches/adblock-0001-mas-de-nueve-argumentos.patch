@@ -1,0 +1,12 @@
+--- a/src/resources/scriptlet_resource_storage.rs
++++ b/src/resources/scriptlet_resource_storage.rs
+@@ -37,7 +37,8 @@
+     /// Omit the 0th element of `args` (the scriptlet name) when calling this method.
+     fn patch(&self, args: &[impl AsRef<str>]) -> String {
+         let mut scriptlet = self.scriptlet.to_owned();
+-        args.iter().enumerate().for_each(|(i, arg)| {
++        // The template only has {{1}} to {{9}}: without the limit, a rule with more arguments panics here.
++        args.iter().take(TEMPLATE_ARGUMENT_RE.len()).enumerate().for_each(|(i, arg)| {
+             scriptlet = TEMPLATE_ARGUMENT_RE[i]
+                 .replace(&scriptlet, arg.as_ref())
+                 .to_string();

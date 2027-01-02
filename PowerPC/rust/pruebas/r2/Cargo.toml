@@ -1,0 +1,32 @@
+# R2: el bloqueador de la 1.15.2 (adblock 0.7.9) como biblioteca para unir a C++. Las versiones las fija Cargo.lock, sacado del de brave-core.
+[workspace]
+members = ["ffi"]
+resolver = "1"
+
+[package]
+name = "r2"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+adblock-ffi = { path = "ffi", features = ["single_thread_optimizations"] }   # lo mismo que pide BUILD.gn fuera de iOS
+adblock = { version = "=0.7.9", default-features = false }
+
+# Lo que pone el GN de la 1.15.2: -Copt-level=3 -Coverflow-checks=on.
+[profile.release]
+opt-level = 3
+overflow-checks = true
+panic = "abort"
+
+# Igual, pero sin panic=abort: es lo que sale del GN con un Rust ya hecho (rust_prebuilt_stdlib).
+[profile.desenrolla]
+inherits = "release"
+panic = "unwind"
+
+# adblock 0.7.9 de crates.io con parches/adblock-0001: sin él, una regla +js(...) de más de nueve argumentos cierra el navegador.
+[patch.crates-io]
+adblock = { path = "adblock" }

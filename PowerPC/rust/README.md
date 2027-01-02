@@ -32,6 +32,7 @@ Además trae las fuentes del compilador, y `x.py` las enlaza encima de las nuest
 |---|---|
 | `parches/rust-0001-sin-macports.patch` | El original enlaza con GCC y otras bibliotecas de MacPorts. Aquí el enlace lo hace siempre nuestro `g++`, con un único desenrollador, el de GCC, estático |
 | `parches/rust-0002-un-solo-decimal-en-fpr.patch` | **Fallo del original.** `struct { double a; }` va en un registro de decimales; Rust lo buscaba en los enteros. Leía basura sin avisar |
+| `parches/adblock-0001-mas-de-nueve-argumentos.patch` | Fallo de `adblock` 0.7.9, también en Intel. Está en el [README de R2](pruebas/r2/README.md) |
 | `parches/cxx-0001-bool-de-4-bytes.patch` | **En desuso.** Era para el `bool` de C++ de 4 bytes. Abajo |
 | `capa/leopard.cc` | Las tres funciones que a Leopard le faltan en esta prueba: `dirfd`, `posix_memalign` y `pthread_setname_np`. Otra pieza puede pedir más: se ve al enlazar |
 
@@ -55,8 +56,10 @@ cr2-cr4 y el del acarreo, cuyo fallo también estaba en la versión 22. Al acaba
 - Recompilar LLVM y Rust: 15 minutos con 24 hilos y unos 3,6 GB nuevos.
 - Lo compilado con el Rust anterior hay que volver a compilarlo para enlazarlo en FlyWeb.
 - **Al enlazar con C++, `libgcc` delante de las bibliotecas de Rust** (`"$(powerpc-apple-darwin9-gcc -print-libgcc-file-name)"`). Rust trae sus `__muldc3`, `__divdc3`, `__mulsc3`
-  y `__divsc3`, que devuelven por memoria lo que GCC y clang esperan en r3-r6: llamadas desde C++ escriben en la dirección que haya en r3. Comprobado en el binario,
-  sin ejecutar: con Rust delante ganan las suyas. Hoy no afecta a nada: FlyWeb todavía no lleva Rust.
+  y `__divsc3`, que devuelven por memoria lo que GCC y clang esperan en r3-r6: llamadas desde C++ escriben en la dirección que haya en r3. Comprobado en el
+  G5 con la prueba R2: sin `libgcc` delante, «Bus error» al dividir complejos. Hoy no afecta a nada: FlyWeb todavía no lleva Rust.
+- **`clock_gettime` tiene que conocer el reloj 8** (`CLOCK_UPTIME_RAW`): lo pide `Instant::now`, y si la capa de 10.5 responde error, Rust se cierra. Lo pone
+  `PowerPC/v8/guiones/compat/compat.c`.
 - **Para la base 156 (R4): pasar Rust al LLVM 23 de clang**, y mantener uno solo. Rust 1.100.1 trae de origen el 23.1.5. Cambia todo el generador de código, así
   que hay que repetir R1.
 
@@ -67,6 +70,9 @@ cr2-cr4 y el del acarreo, cuyo fallo también estaba en la versión 22. Al acaba
 - Los parches de Rust son para 1.100.1. Para otra base hay que pasarlos a su revisión (R3 y R4).
 - Con `panic = "abort"`, un error de Rust cierra el proceso (salida 134) y deja informe en CrashReporter. Sin probar: el Rust que desenrolla la
   pila, y las trazas con `RUST_BACKTRACE=1`, donde el autor avisa de caídas.
+
+## La prueba R2
+El bloqueador de la 1.15.2 unido a C++ como en FlyWeb. En el G5, igual que en Intel en 343.039 peticiones: [`pruebas/r2/`](pruebas/r2/README.md).
 
 ## La prueba R1
 `pruebas/r1/`: una biblioteca en Rust y un programa en C++ que se llaman en los dos sentidos. Se compila tres veces: Intel, G5 con el C++ de GCC y
