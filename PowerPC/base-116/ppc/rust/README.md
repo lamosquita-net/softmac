@@ -1,7 +1,8 @@
 # Rust dentro de GN
 
-**El bloqueador de la 1.15.2 compila y enlaza para el G5 con las reglas del navegador (2-1-2027):** 76 cajas de Rust, las versiones de brave-core,
-con nuestro Rust 1.100.1. Hasta ahora R2 lo compilaba aparte, con `cargo`. Falta pasarlo en el G5 (lote 29).
+**El bloqueador de la 1.15.2, hecho con las reglas del navegador, funciona en el G5 (2-1-2027):** las 343.039 respuestas salen iguales que en Intel, también a
+través de la clase que usa el navegador ([resultado](resultado-g5.txt)). Son 76 cajas de Rust, las versiones de brave-core, con nuestro Rust 1.100.1. R2 lo
+compilaba aparte, con `cargo`.
 
 GN de Chromium 116 espera el Rust de 2023. Se cambian cinco cosas, con `aplicar.py` y `args.gn`:
 
@@ -27,7 +28,19 @@ Que compilen no dice que funcionen con los bytes al revés: se verá con las pru
 - **`motor_gn`**: las 343.039 peticiones a través de `brave_shields::AdBlockEngine`, la clase que usa el navegador. Con `limpia`, además, suelta pronto las
   expresiones sin usar.
 
-En Intel, `motor_gn` da las respuestas de R2, una a una, con y sin `limpia`. Con ella quedan en memoria 2.222 expresiones de la lista por defecto, en vez de 3.328.
+`motor_gn` da las respuestas de R2, una a una, con y sin `limpia`, en Intel y en el G5. Memoria en el G5:
+
+| | Sin soltar nada | Con `limpia` |
+|---|---|---|
+| Expresiones en memoria al acabar | 3.898 | 59 |
+| `malloc` al acabar | 537 MB | 162 MB |
+| Residente al acabar | 547 MB | 404 MB |
+| Tiempo total | 79 s | 82 s |
+
+- **Los 667 MB de R2 eran el peor caso:** el banco pasa en poco más de un minuto, y el navegador suelta lo que lleva 3 minutos sin usarse.
+- **Cargar las listas deja 324 MB residentes con 72 en uso, y eso no baja.** Queda por mirar dentro del navegador.
+- Los tres errores de Rust a propósito paran el proceso (salida 134). Esta vez no dejaron informe en CrashReporter; no sé por qué.
+
 `bloqueador/orden.sh` es el lote del G5.
 
 ## Apagado por ahora

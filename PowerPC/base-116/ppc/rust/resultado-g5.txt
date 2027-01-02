@@ -1,0 +1,115 @@
+Sat Jan  2 11:31:40 CET 2027
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+hw.model: PowerMac11,2
+hw.memsize: 15032385536
+hw.ncpu: 2
+MD5 (r2_gn) = 61854e7bf9c67cbc3d1fbc74d5238001
+MD5 (motor_gn) = 903a7abe7e718521ee00eb2f5a906dd9
+
+== r2_gn
+hecho
+al empezar                             0.00 s   malloc    0.21 MB   residente   10.73 MB
+textos leídos                         0.19 s   malloc   10.82 MB   residente   21.40 MB
+cargar por defecto                     3.13 s   malloc   62.25 MB   residente  319.55 MB
+  recursos                             0.02 s   malloc   66.88 MB   residente  322.33 MB
+cargar adicional                       0.56 s   malloc   78.98 MB   residente  333.27 MB
+  recursos                             0.02 s   malloc   83.61 MB   residente  336.00 MB
+los dos motores: 70.47 MB de malloc
+leer peticiones (GURL y net)           7.04 s   malloc  225.63 MB   residente  434.43 MB
+peticiones                            65.54 s   malloc  651.19 MB   residente  613.07 MB
+  343039 peticiones, 191.0 microsegundos cada una (cuatro consultas); expresiones compiladas y respuestas: 425.57 MB
+CSP                                    0.60 s   malloc  651.19 MB   residente  613.07 MB
+ocultar por sitio                     30.97 s   malloc  651.41 MB   residente  613.35 MB
+ocultar por clase                      0.23 s   malloc  651.41 MB   residente  613.36 MB
+escribir defecto crudo                 1.06 s   malloc  651.41 MB   residente  621.78 MB
+escribir defecto comprimido            3.79 s   malloc  651.41 MB   residente  623.64 MB
+escribir adicional crudo               0.27 s   malloc  651.41 MB   residente  623.64 MB
+escribir adicional comprimido          0.89 s   malloc  651.41 MB   residente  623.64 MB
+motores soltados                     115.58 s   malloc  178.37 MB   residente  464.09 MB
+leer propio .crudo.dat                 1.04 s   malloc  265.73 MB   residente  497.71 MB
+  65.22 MB de malloc
+leer propio .comprimido.dat            2.36 s   malloc  253.15 MB   residente  483.24 MB
+  67.26 MB de malloc
+leer de Intel .crudo.dat               1.08 s   malloc  265.73 MB   residente  497.85 MB
+  65.22 MB de malloc
+INTEL .crudo.dat leído 11, 228691 peticiones, distintas 93, sitios distintos 0
+leer de Intel .comprimido.dat          2.34 s   malloc  253.15 MB   residente  483.24 MB
+  67.26 MB de malloc
+INTEL .comprimido.dat leído 11, 228691 peticiones, distintas 93, sitios distintos 0
+Error deserializing adblock engine
+Error deserializing adblock engine
+Error deserializing adblock engine
+todo                                 299.29 s   malloc  193.99 MB   residente  480.05 MB
+IGUAL a Intel: peticiones.txt (343039 lineas)
+IGUAL a Intel: csp.txt (12 lineas)
+IGUAL a Intel: ocultar.txt (3860 lineas)
+IGUAL a Intel: nombres.txt (1182 lineas)
+IGUAL a Intel: expresiones.txt (3901 lineas)
+IGUAL a Intel: varios.txt (9 lineas)
+IGUAL a Intel: dat.txt (3 lineas)
+IGUAL a Intel: complejos.txt (2 lineas)
+bloqueador-gn-29/orden.sh: line 11: 40515 Abort trap              ./r2_gn panico-$m > salida/panico-$m.txt 2>&1
+panico-url: se para, salida 134
+bloqueador-gn-29/orden.sh: line 11: 40517 Abort trap              ./r2_gn panico-$m > salida/panico-$m.txt 2>&1
+panico-hilo: se para, salida 134
+bloqueador-gn-29/orden.sh: line 11: 40519 Abort trap              ./r2_gn panico-$m > salida/panico-$m.txt 2>&1
+panico-medio: se para, salida 134
+
+== motor_gn (motor)
+343039 peticiones
+expresiones: 3328 en memoria, 3328 compiladas en total
+expresiones: 570 en memoria, 570 compiladas en total
+los dos motores                        3.78 s   malloc   72.07 MB   residente  324.40 MB
+0: 6 expresiones                       0.01 s   malloc  134.37 MB   residente  386.26 MB
+20000: 354 expresiones                 5.17 s   malloc  187.31 MB   residente  407.95 MB
+40000: 448 expresiones                10.05 s   malloc  196.72 MB   residente  411.74 MB
+60000: 480 expresiones                14.74 s   malloc  199.65 MB   residente  412.90 MB
+80000: 503 expresiones                19.51 s   malloc  202.19 MB   residente  414.07 MB
+100000: 526 expresiones               24.71 s   malloc  204.62 MB   residente  415.06 MB
+120000: 538 expresiones               29.37 s   malloc  205.69 MB   residente  415.50 MB
+140000: 549 expresiones               33.98 s   malloc  206.11 MB   residente  415.65 MB
+160000: 557 expresiones               38.53 s   malloc  207.12 MB   residente  416.04 MB
+180000: 562 expresiones               43.73 s   malloc  207.26 MB   residente  416.07 MB
+200000: 575 expresiones               48.44 s   malloc  209.01 MB   residente  416.80 MB
+220000: 2563 expresiones              53.89 s   malloc  377.02 MB   residente  485.51 MB
+240000: 2564 expresiones              55.89 s   malloc  377.24 MB   residente  485.61 MB
+260000: 2564 expresiones              57.89 s   malloc  377.24 MB   residente  485.61 MB
+280000: 2806 expresiones              60.58 s   malloc  403.17 MB   residente  495.89 MB
+300000: 3128 expresiones              63.75 s   malloc  455.39 MB   residente  516.17 MB
+320000: 3131 expresiones              66.27 s   malloc  455.64 MB   residente  516.27 MB
+340000: 3671 expresiones              69.72 s   malloc  508.91 MB   residente  536.96 MB
+todo                                  79.45 s   malloc  536.73 MB   residente  547.30 MB
+IGUAL a Intel: peticiones.txt (343039 lineas)
+IGUAL a Intel: csp.txt (12 lineas)
+
+== motor_gn (limpia)
+con limite
+343039 peticiones
+expresiones: 54 en memoria, 5838 compiladas en total
+expresiones: 5 en memoria, 789 compiladas en total
+los dos motores                        3.53 s   malloc   72.09 MB   residente  324.41 MB
+0: 6 expresiones                       0.01 s   malloc  134.39 MB   residente  386.27 MB
+20000: 267 expresiones                 5.18 s   malloc  180.33 MB   residente  405.27 MB
+40000: 314 expresiones                10.27 s   malloc  183.13 MB   residente  406.33 MB
+60000: 265 expresiones                15.06 s   malloc  178.78 MB   residente  404.74 MB
+80000: 305 expresiones                19.94 s   malloc  181.98 MB   residente  406.03 MB
+100000: 297 expresiones               24.87 s   malloc  182.56 MB   residente  406.43 MB
+120000: 266 expresiones               30.08 s   malloc  179.42 MB   residente  405.24 MB
+140000: 264 expresiones               35.07 s   malloc  178.24 MB   residente  404.58 MB
+160000: 295 expresiones               39.90 s   malloc  182.76 MB   residente  406.45 MB
+180000: 209 expresiones               45.05 s   malloc  172.91 MB   residente  402.68 MB
+200000: 277 expresiones               50.33 s   malloc  181.05 MB   residente  405.71 MB
+220000: 1157 expresiones              55.96 s   malloc  276.94 MB   residente  446.14 MB
+240000: 314 expresiones               58.01 s   malloc  184.70 MB   residente  412.39 MB
+260000: 22 expresiones                60.03 s   malloc  134.52 MB   residente  392.17 MB
+280000: 508 expresiones               63.11 s   malloc  208.51 MB   residente  419.87 MB
+300000: 504 expresiones               66.23 s   malloc  220.05 MB   residente  423.85 MB
+320000: 65 expresiones                68.48 s   malloc  138.49 MB   residente  393.55 MB
+340000: 918 expresiones               72.49 s   malloc  251.67 MB   residente  434.59 MB
+todo                                  81.93 s   malloc  161.81 MB   residente  403.50 MB
+IGUAL a Intel: peticiones.txt (343039 lineas)
+IGUAL a Intel: csp.txt (12 lineas)
+Sat Jan  2 11:39:27 CET 2027
+FIN 0 mal
