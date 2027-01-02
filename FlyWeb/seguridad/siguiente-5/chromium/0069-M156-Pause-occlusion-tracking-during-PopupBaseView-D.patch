@@ -1,0 +1,186 @@
+From 655f1c03f914750399fa7d8e62e8d17b1511b890 Mon Sep 17 00:00:00 2001
+From: Florian Leimgruber <fleimgruber@google.com>
+Date: Wed, 9 Dec 2026 10:33:52 +0000
+Subject: [PATCH] [M156] Pause occlusion tracking during
+ PopupBaseView::DoHide()
+
+Original change's description:
+> Pause occlusion tracking during PopupBaseView::DoHide()
+>
+> See crbug.com/591913148#comment9 and comment 10.
+> Guarded behind a new kill switch AutofillPopupPauseOcclusionOnHide.
+>
+> See crbug.com/591913148#comment12 as for whether this should land to
+> begin with.
+>
+> Fixed: 591913148
+> Change-Id: I8d1325756865069530d0540291e1178433ead4e0
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8888832
+> Reviewed-by: Christoph Schwering <schwering@google.com>
+> Commit-Queue: Florian Leimgruber <fleimgruber@google.com>
+> Cr-Commit-Position: refs/heads/main@{#1764374}
+
+(cherry picked from commit 22f48295693c70a7b5abe4063d8a84c4f14b27d7)
+
+Bug: 594608545,591913148
+Change-Id: I8d1325756865069530d0540291e1178433ead4e0
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8942351
+Reviewed-by: Christoph Schwering <schwering@google.com>
+Commit-Queue: Florian Leimgruber <fleimgruber@google.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2674}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../browser/ui/views/autofill/popup/BUILD.gn  |  8 +++++
+ .../views/autofill/popup/popup_base_view.cc   | 22 ++++++++++++++
+ .../popup/popup_base_view_browsertest.cc      | 30 +++++++++++++++++++
+ .../autofill/core/common/autofill_features.cc |  8 +++++
+ .../autofill/core/common/autofill_features.h  |  2 ++
+ 5 files changed, 70 insertions(+)
+
+diff --git a/chrome/browser/ui/views/autofill/popup/BUILD.gn b/chrome/browser/ui/views/autofill/popup/BUILD.gn
+index cff117dbfe..9e450cac2b 100644
+--- a/chrome/browser/ui/views/autofill/popup/BUILD.gn
++++ b/chrome/browser/ui/views/autofill/popup/BUILD.gn
+@@ -106,6 +106,10 @@ source_set("popup_impl") {
+     "//ui/views",
+   ]
+ 
++  if (use_aura) {
++    deps += [ "//ui/aura" ]
++  }
++
+   if (use_ozone) {
+     deps += [ "//ui/ozone" ]
+   }
+@@ -488,6 +492,10 @@ source_set("browser_tests") {
+   sources = []
+   deps = []
+ 
++  if (use_aura) {
++    deps += [ "//ui/aura" ]
++  }
++
+   if (enable_extensions) {
+     sources += [ "custom_cursor_suppressor_browsertest.cc" ]
+     deps += [
+diff --git a/chrome/browser/ui/views/autofill/popup/popup_base_view.cc b/chrome/browser/ui/views/autofill/popup/popup_base_view.cc
+index d6c639b779..98fd4f926e 100644
+--- a/chrome/browser/ui/views/autofill/popup/popup_base_view.cc
++++ b/chrome/browser/ui/views/autofill/popup/popup_base_view.cc
+@@ -45,6 +45,11 @@
+ #include "base/containers/fixed_flat_set.h"
+ #endif
+ 
++#if defined(USE_AURA)
++#include "base/functional/bind.h"
++#include "ui/aura/env.h"
++#endif
++
+ namespace autofill {
+ 
+ namespace {
+@@ -388,6 +393,23 @@ void PopupBaseView::DoHide() {
+   RemoveWidgetObservers();
+ 
+   if (GetWidget()) {
++#if defined(USE_AURA)
++    // Pause Aura's `WindowOcclusionTracker` until the next task so `Close()`
++    // cannot synchronously trigger occlusion recomputation and destroy callers
++    // up the stack (crbug.com/591913148).
++    // TODO(crbug.com/592511776): Remove once visibility-triggered reloads are
++    // asynchronous.
++    if (base::FeatureList::IsEnabled(
++            features::kAutofillPopupPauseOcclusionOnHide)) {
++      aura::Env::GetInstance()->PauseWindowOcclusionTracking();
++      base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++          FROM_HERE, base::BindOnce([] {
++            if (aura::Env::HasInstance()) {
++              aura::Env::GetInstance()->UnpauseWindowOcclusionTracking();
++            }
++          }));
++    }
++#endif
+     // Don't call CloseNow() because some of the functions higher up the stack
+     // assume the the widget is still valid after this point.
+     // http://crbug.com/40312043
+diff --git a/chrome/browser/ui/views/autofill/popup/popup_base_view_browsertest.cc b/chrome/browser/ui/views/autofill/popup/popup_base_view_browsertest.cc
+index 4f2e65146a..f8d22c6ded 100644
+--- a/chrome/browser/ui/views/autofill/popup/popup_base_view_browsertest.cc
++++ b/chrome/browser/ui/views/autofill/popup/popup_base_view_browsertest.cc
+@@ -34,6 +34,11 @@
+ #include "ui/views/test/views_test_base.h"
+ #include "ui/views/widget/widget.h"
+ 
++#if defined(USE_AURA)
++#include "ui/aura/env.h"
++#include "ui/aura/window_occlusion_tracker.h"
++#endif
++
+ namespace autofill {
+ namespace {
+ 
+@@ -168,4 +173,29 @@ IN_PROC_BROWSER_TEST_F(PopupBaseViewBrowsertest, ShowAfterHideReturnsFalse) {
+   base::RunLoop().RunUntilIdle();
+ }
+ 
++#if defined(USE_AURA)
++// Regression test for crbug.com/591913148.
++IN_PROC_BROWSER_TEST_F(PopupBaseViewBrowsertest, HidePausesOcclusionTracking) {
++  // Mock element bounds for `ShowView()` to succeed.
++  gfx::Rect web_bounds = mock_delegate_.GetWebContents()->GetViewBounds();
++  gfx::RectF bounds(web_bounds.x() + 100, web_bounds.y() + 150, 10, 10);
++  ON_CALL(mock_delegate_, element_bounds()).WillByDefault(ReturnRef(bounds));
++  ASSERT_TRUE(ShowView());
++
++  aura::WindowOcclusionTracker* occlusion_tracker =
++      aura::Env::GetInstance()->GetWindowOcclusionTracker();
++  EXPECT_FALSE(occlusion_tracker->IsPaused());
++
++  HideView();
++  EXPECT_TRUE(occlusion_tracker->IsPaused());
++
++  // Reset `view_` before flushing tasks so it does not dangle once `CloseNow()`
++  // destroys the view.
++  view_ = nullptr;
++  base::RunLoop().RunUntilIdle();
++
++  EXPECT_FALSE(occlusion_tracker->IsPaused());
++}
++#endif  // defined(USE_AURA)
++
+ }  // namespace autofill
+diff --git a/components/autofill/core/common/autofill_features.cc b/components/autofill/core/common/autofill_features.cc
+index 851a9c11ba..7a42d07a3a 100644
+--- a/components/autofill/core/common/autofill_features.cc
++++ b/components/autofill/core/common/autofill_features.cc
+@@ -977,6 +977,14 @@ BASE_FEATURE(kAutofillPopupCheckHtmlFormPopupOverlap,
+ BASE_FEATURE(kAutofillPopupDontAcceptNonVisibleEnoughSuggestion,
+              base::FEATURE_DISABLED_BY_DEFAULT);
+ 
++// Kill switch: When enabled, `PopupBaseView::DoHide()` pauses Aura's
++// `WindowOcclusionTracker` until the next task, preventing synchronous
++// occlusion recomputation that potentially destroys callers up the stack.
++// TODO(crbug.com/592511776): Remove once visibility-triggered reloads are
++// fully asynchronous (including for initial navigations).
++BASE_FEATURE(kAutofillPopupPauseOcclusionOnHide,
++             base::FEATURE_ENABLED_BY_DEFAULT);
++
+ // If enabled, `PopupBaseView` uses `DeleteSoon` instead of synchronous
+ // `delete this` during `DoHide()` when no widget has been created, and
+ // guards against double destruction or showing while hiding.
+diff --git a/components/autofill/core/common/autofill_features.h b/components/autofill/core/common/autofill_features.h
+index d398f2697c..dd041eb077 100644
+--- a/components/autofill/core/common/autofill_features.h
++++ b/components/autofill/core/common/autofill_features.h
+@@ -369,6 +369,8 @@ BASE_DECLARE_FEATURE(kAutofillPopupCheckHtmlFormPopupOverlap);
+ COMPONENT_EXPORT(AUTOFILL)
+ BASE_DECLARE_FEATURE(kAutofillPopupDontAcceptNonVisibleEnoughSuggestion);
+ COMPONENT_EXPORT(AUTOFILL)
++BASE_DECLARE_FEATURE(kAutofillPopupPauseOcclusionOnHide);
++COMPONENT_EXPORT(AUTOFILL)
+ BASE_DECLARE_FEATURE(kAutofillPopupUseDeleteSoon);
+ COMPONENT_EXPORT(AUTOFILL)
+ BASE_DECLARE_FEATURE(kAutofillReplaceFormElementObserver);
+-- 
+2.43.0
+

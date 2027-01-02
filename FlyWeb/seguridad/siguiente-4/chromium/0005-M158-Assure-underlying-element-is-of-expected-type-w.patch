@@ -1,0 +1,51 @@
+From 21f5da465d661bf6d3a66ccffd96826ce5e19a15 Mon Sep 17 00:00:00 2001
+From: Andrey Kosyakov <caseq@chromium.org>
+Date: Mon, 16 Nov 2026 15:43:19 -0800
+Subject: [PATCH] [M158] Assure underlying element is of expected type when
+ upgrading a customized element
+
+Original change's description:
+> Assure underlying element is of expected type when upgrading a customized element
+>
+> Fixed: 574609481
+> Change-Id: I5429defe5f1bd0ac4ada598a32441e3de7e4a49c
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8776877
+> Commit-Queue: Andrey Kosyakov <caseq@chromium.org>
+> Reviewed-by: Nate Chapin <japhet@chromium.org>
+> Auto-Submit: Andrey Kosyakov <caseq@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1740785}
+
+(cherry picked from commit a13b6f820909acc240e43370ac219428199e7ebe)
+
+Bug: 584580680,574609481
+Change-Id: I5429defe5f1bd0ac4ada598a32441e3de7e4a49c
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8825675
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8127@{#1820}
+Cr-Branched-From: df5c5abe6527926adf7ebf8540a8e6a0f9df7945-refs/heads/main@{#1727472}
+---
+ .../blink/renderer/bindings/core/v8/v8_html_constructor.cc  | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/third_party/blink/renderer/bindings/core/v8/v8_html_constructor.cc b/third_party/blink/renderer/bindings/core/v8/v8_html_constructor.cc
+index bc0326b378..3607c43f8f 100644
+--- a/third_party/blink/renderer/bindings/core/v8/v8_html_constructor.cc
++++ b/third_party/blink/renderer/bindings/core/v8/v8_html_constructor.cc
+@@ -142,6 +142,12 @@ void V8HTMLConstructor::HtmlConstructor(
+     }
+   }
+   const WrapperTypeInfo* wrapper_type = element->GetWrapperTypeInfo();
++
++  if (wrapper_type != &wrapper_type_info) {
++    V8ThrowException::ThrowTypeError(isolate,
++                                     "Unexpected type for customized element");
++    return;
++  }
+   v8::Local<v8::Object> wrapper = V8DOMWrapper::AssociateObjectWithWrapper(
+       isolate, element, wrapper_type, info.This());
+   // If the element had a wrapper, we now update and return that
+-- 
+2.43.0
+

@@ -1,0 +1,914 @@
+From f3c2bead9f110a1af68bd533a1d442560c2c4750 Mon Sep 17 00:00:00 2001
+From: Mike Wittman <wittman@chromium.org>
+Date: Thu, 10 Dec 2026 01:08:33 +0000
+Subject: [PATCH] [M156] Fix re-entrant UAF in
+ NativeWebContentsModalDialogManagerViews
+
+Resolve merge conflicts in
+native_web_contents_modal_dialog_manager_views.{h,cc} (M156 predates
+SetExperimental removal and the TODO(pkotwicz) comment removal).
+
+Original change's description:
+> Fix re-entrant UAF in NativeWebContentsModalDialogManagerViews
+>
+> NativeWebContentsModalDialogManagerViews manages a single dialog widget
+> for its lifetime, and WidgetClosing() synchronously deletes `this` via
+> SingleWebContentsDialogManagerDelegate::WillClose(). However,
+> OnPositionRequiresUpdate() and HostChanged() iterated over a vestigial
+> `observed_widgets_` std::set across synchronous widget bounds and
+> reparenting calls that can recompute window occlusion and close the
+> dialog re-entrantly, causing a use-after-free when advancing the set
+> iterator or accessing `this` after the call returns. Show() and Focus()
+> similarly accessed `this` and `shown_widgets_` after widget calls that
+> can synchronously close the dialog.
+>
+> Replace `observed_widgets_`, `shown_widgets_`, and manual `host_`
+> observer management with single-dialog base::ScopedObservation members
+> and a WeakPtrFactory, making OnPositionRequiresUpdate() a direct tail
+> call and guarding HostChanged(), Show(), and Focus() against
+> synchronous deletion.
+>
+> Fixed: 590071831
+> Change-Id: Ibcc29bf8297d67ebc82e1faa7f88abf528d751b8
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8883995
+> Reviewed-by: Elly <ellyjones@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1761843}
+
+(cherry picked from commit e1cfefaf7acd4f5f9c9731f674f170f6f252e7ed)
+
+Fixed: 593322289
+Bug: 590071831
+Change-Id: Ibcc29bf8297d67ebc82e1faa7f88abf528d751b8
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8897163
+Reviewed-by: Elly <ellyjones@chromium.org>
+Commit-Queue: Mike Wittman <wittman@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2694}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ components/constrained_window/BUILD.gn        |  14 +-
+ components/constrained_window/DEPS            |   5 +-
+ ...web_contents_modal_dialog_manager_views.cc | 165 ++++----
+ ..._web_contents_modal_dialog_manager_views.h |  34 +-
+ ...nts_modal_dialog_manager_views_unittest.cc | 389 ++++++++++++++++++
+ .../test_web_contents_modal_dialog_host.cc    |  16 +-
+ .../test_web_contents_modal_dialog_host.h     |   4 +-
+ 7 files changed, 518 insertions(+), 109 deletions(-)
+ create mode 100644 components/constrained_window/native_web_contents_modal_dialog_manager_views_unittest.cc
+
+diff --git a/components/constrained_window/BUILD.gn b/components/constrained_window/BUILD.gn
+index 5d3282c777..7968bb14d7 100644
+--- a/components/constrained_window/BUILD.gn
++++ b/components/constrained_window/BUILD.gn
+@@ -47,11 +47,23 @@ static_library("constrained_window") {
+ 
+ source_set("unit_tests") {
+   testonly = true
+-  sources = [ "constrained_window_views_unittest.cc" ]
++  sources = [
++    "constrained_window_views_unittest.cc",
++    "native_web_contents_modal_dialog_manager_views_unittest.cc",
++  ]
+ 
+   deps = [
+     ":constrained_window",
++    "//base",
++    "//components/web_modal",
+     "//components/web_modal:test_support",
++    "//content/public/browser",
++    "//content/test:test_support",
++    "//testing/gtest",
++    "//ui/base",
++    "//ui/base/mojom",
++    "//ui/gfx",
++    "//ui/gfx/geometry",
+     "//ui/views",
+     "//ui/views:test_support",
+   ]
+diff --git a/components/constrained_window/DEPS b/components/constrained_window/DEPS
+index 113ba5e28d..fcb0540b3b 100644
+--- a/components/constrained_window/DEPS
++++ b/components/constrained_window/DEPS
+@@ -16,5 +16,8 @@ specific_include_rules = {
+   "constrained_window_views_browsertest.cc": [
+     "+content/public/test",
+     "+content/shell",
+-  ]
++  ],
++  "native_web_contents_modal_dialog_manager_views_unittest.cc": [
++    "+content/public/test",
++  ],
+ }
+diff --git a/components/constrained_window/native_web_contents_modal_dialog_manager_views.cc b/components/constrained_window/native_web_contents_modal_dialog_manager_views.cc
+index f989d38c43..f043ad7546 100644
+--- a/components/constrained_window/native_web_contents_modal_dialog_manager_views.cc
++++ b/components/constrained_window/native_web_contents_modal_dialog_manager_views.cc
+@@ -6,17 +6,14 @@
+ 
+ #include <memory>
+ 
++#include "base/check.h"
+ #include "components/constrained_window/constrained_window_views.h"
+ #include "components/web_modal/web_contents_modal_dialog_host.h"
+-#include "components/web_modal/web_contents_modal_dialog_manager.h"
+-#include "ui/gfx/geometry/point.h"
+-#include "ui/gfx/geometry/size.h"
+-#include "ui/views/border.h"
+ #include "ui/views/widget/widget.h"
+ #include "ui/views/widget/widget_delegate.h"
+-#include "ui/views/window/dialog_delegate.h"
+ 
+ #if defined(USE_AURA)
++#include "content/public/browser/web_contents.h"
+ #include "ui/aura/client/aura_constants.h"
+ #include "ui/aura/window.h"
+ #include "ui/wm/core/visibility_controller.h"
+@@ -24,10 +21,8 @@
+ #include "ui/wm/core/window_modality_controller.h"
+ #endif
+ 
+-using web_modal::SingleWebContentsDialogManager;
+ using web_modal::SingleWebContentsDialogManagerDelegate;
+ using web_modal::WebContentsModalDialogHost;
+-using web_modal::ModalDialogHostObserver;
+ 
+ namespace constrained_window {
+ 
+@@ -36,25 +31,9 @@ NativeWebContentsModalDialogManagerViews::
+         gfx::NativeWindow dialog,
+         SingleWebContentsDialogManagerDelegate* native_delegate)
+     : native_delegate_(native_delegate), dialog_(dialog) {
+-  ManageDialog();
+-}
+-
+-NativeWebContentsModalDialogManagerViews::
+-    ~NativeWebContentsModalDialogManagerViews() {
+-  if (host_)
+-    host_->RemoveObserver(this);
+-
+-  for (views::Widget* widget : observed_widgets_) {
+-    widget->RemoveObserver(this);
+-  }
+-  CHECK(!WidgetObserver::IsInObserverList());
+-  CHECK(!ModalDialogHostObserver::IsInObserverList());
+-}
+-
+-void NativeWebContentsModalDialogManagerViews::ManageDialog() {
+-  views::Widget* widget = GetWidget(dialog());
+-  widget->AddObserver(this);
+-  observed_widgets_.insert(widget);
++  views::Widget* widget = views::Widget::GetWidgetForNativeWindow(dialog_);
++  CHECK(widget);
++  widget_observation_.Observe(widget);
+   widget->set_movement_disabled(true);
+ 
+ #if defined(USE_AURA)
+@@ -78,43 +57,61 @@ void NativeWebContentsModalDialogManagerViews::ManageDialog() {
+ #endif
+ }
+ 
++NativeWebContentsModalDialogManagerViews::
++    ~NativeWebContentsModalDialogManagerViews() = default;
++
+ // SingleWebContentsDialogManager:
+ 
+ bool NativeWebContentsModalDialogManagerViews::IsActive() const {
+-  return GetWidget(dialog_)->IsActive();
++  return widget_observation_.GetSource()->IsActive();
+ }
+ 
+ void NativeWebContentsModalDialogManagerViews::Show() {
+   // The host destroying means the dialogs will be destroyed in short order.
+   // Avoid showing dialogs at this point as the necessary native window
+   // services may not be present.
+-  if (host_destroying_)
++  if (host_destroying_) {
+     return;
+-
+-  views::Widget* widget = GetWidget(dialog());
+-#if defined(USE_AURA)
+-  std::unique_ptr<wm::SuspendChildWindowVisibilityAnimations> suspend;
+-  if (shown_widgets_.find(widget) != shown_widgets_.end()) {
+-    suspend = std::make_unique<wm::SuspendChildWindowVisibilityAnimations>(
+-        widget->GetNativeWindow()->parent());
+   }
+-#endif
+-  CHECK(host_);
+ 
+-  constrained_window::UpdateWebContentsModalDialogPosition(widget, host_);
+-  if (host_->ShouldActivateDialog()) {
+-    widget->Show();
+-    Focus();
+-  } else {
+-    widget->ShowInactive();
++  WebContentsModalDialogHost* host = host_observation_.GetSource();
++  CHECK(host);
++
++  views::Widget* widget = widget_observation_.GetSource();
++  base::WeakPtr<NativeWebContentsModalDialogManagerViews> weak_this =
++      weak_factory_.GetWeakPtr();
++  constrained_window::UpdateWebContentsModalDialogPosition(widget, host);
++  if (!weak_this || !host_observation_.IsObserving()) {
++    return;
+   }
+ 
++  const bool should_activate =
++      host_observation_.GetSource()->ShouldActivateDialog();
++  {
+ #if defined(USE_AURA)
+-  // TODO(pkotwicz): Control the z-order of the constrained dialog via
+-  // views::kHostViewKey. We will need to ensure that the parent window's
+-  // shadows are below the constrained dialog in z-order when we do this.
+-  shown_widgets_.insert(widget);
++    std::unique_ptr<wm::SuspendChildWindowVisibilityAnimations> suspend;
++    if (widget_shown_) {
++      suspend = std::make_unique<wm::SuspendChildWindowVisibilityAnimations>(
++          widget->GetNativeWindow()->parent());
++    }
++    widget_shown_ = true;
+ #endif
++    if (should_activate) {
++      widget->Show();
++    } else {
++      widget->ShowInactive();
++    }
++  }
++  if (!weak_this) {
++    return;
++  }
++
++  if (should_activate) {
++    Focus();
++    if (!weak_this) {
++      return;
++    }
++  }
+ 
+ #if !defined(USE_AURA)
+   // Don't re-animate when switching tabs. Note this is done on Mac only after
+@@ -125,7 +122,7 @@ void NativeWebContentsModalDialogManagerViews::Show() {
+ }
+ 
+ void NativeWebContentsModalDialogManagerViews::Hide() {
+-  views::Widget* widget = GetWidget(dialog());
++  views::Widget* widget = widget_observation_.GetSource();
+ #if defined(USE_AURA)
+   auto suspend = std::make_unique<wm::SuspendChildWindowVisibilityAnimations>(
+       widget->GetNativeWindow()->parent());
+@@ -134,18 +131,25 @@ void NativeWebContentsModalDialogManagerViews::Hide() {
+ }
+ 
+ void NativeWebContentsModalDialogManagerViews::Close() {
+-  GetWidget(dialog())->Close();
++  widget_observation_.GetSource()->Close();
+ }
+ 
+ void NativeWebContentsModalDialogManagerViews::Focus() {
+-  views::Widget* widget = GetWidget(dialog());
++  views::Widget* widget = widget_observation_.GetSource();
+   if (widget->widget_delegate() &&
+-      widget->widget_delegate()->GetInitiallyFocusedView())
++      widget->widget_delegate()->GetInitiallyFocusedView()) {
++    base::WeakPtr<NativeWebContentsModalDialogManagerViews> weak_this =
++        weak_factory_.GetWeakPtr();
+     widget->widget_delegate()->GetInitiallyFocusedView()->RequestFocus();
++    if (!weak_this) {
++      return;
++    }
++  }
+ #if defined(USE_AURA)
+   // We don't necessarily have a RootWindow yet.
+-  if (widget->GetNativeView()->GetRootWindow())
++  if (widget->GetNativeView()->GetRootWindow()) {
+     widget->GetNativeView()->Focus();
++  }
+ #endif
+ }
+ 
+@@ -154,16 +158,14 @@ void NativeWebContentsModalDialogManagerViews::Pulse() {}
+ // web_modal::ModalDialogHostObserver:
+ 
+ void NativeWebContentsModalDialogManagerViews::OnPositionRequiresUpdate() {
+-  DCHECK(host_);
+-
+-  for (views::Widget* widget : observed_widgets_) {
+-    constrained_window::UpdateWebContentsModalDialogPosition(widget, host_);
+-  }
++  WebContentsModalDialogHost* host = host_observation_.GetSource();
++  CHECK(host);
++  constrained_window::UpdateWebContentsModalDialogPosition(
++      widget_observation_.GetSource(), host);
+ }
+ 
+ void NativeWebContentsModalDialogManagerViews::OnHostDestroying() {
+-  host_->RemoveObserver(this);
+-  host_ = nullptr;
++  host_observation_.Reset();
+   host_destroying_ = true;
+ }
+ 
+@@ -181,49 +183,40 @@ void NativeWebContentsModalDialogManagerViews::OnWidgetDestroying(
+ 
+ void NativeWebContentsModalDialogManagerViews::HostChanged(
+     WebContentsModalDialogHost* new_host) {
+-  if (host_)
+-    host_->RemoveObserver(this);
+-
+-  host_ = new_host;
+-
+-  // |host_| may be null during WebContents destruction.
+-  if (host_) {
+-    host_->AddObserver(this);
++  host_observation_.Reset();
++  if (!new_host) {
++    return;
++  }
+ 
+-    for (views::Widget* widget : observed_widgets_) {
+-      views::Widget::ReparentNativeView(widget->GetNativeView(),
+-                                        host_->GetHostView());
+-    }
++  host_destroying_ = false;
++  host_observation_.Observe(new_host);
+ 
+-    OnPositionRequiresUpdate();
++  base::WeakPtr<NativeWebContentsModalDialogManagerViews> weak_this =
++      weak_factory_.GetWeakPtr();
++  views::Widget::ReparentNativeView(
++      widget_observation_.GetSource()->GetNativeView(),
++      new_host->GetHostView());
++  if (!weak_this || !host_observation_.IsObserving()) {
++    return;
+   }
++
++  OnPositionRequiresUpdate();
+ }
+ 
+ gfx::NativeWindow NativeWebContentsModalDialogManagerViews::dialog() {
+   return dialog_;
+ }
+ 
+-views::Widget* NativeWebContentsModalDialogManagerViews::GetWidget(
+-    gfx::NativeWindow dialog) {
+-  views::Widget* widget = views::Widget::GetWidgetForNativeWindow(dialog);
+-  DCHECK(widget);
+-  return widget;
+-}
+-
+ void NativeWebContentsModalDialogManagerViews::WidgetClosing(
+     views::Widget* widget) {
+ #if defined(USE_AURA)
+   gfx::NativeView view = widget->GetNativeView()->parent();
+   // Allow the parent to animate again.
+-  if (view && view->parent())
++  if (view && view->parent()) {
+     view->parent()->ClearProperty(aura::client::kAnimationsDisabledKey);
++  }
+ #endif
+-  widget->RemoveObserver(this);
+-  observed_widgets_.erase(widget);
+-
+-#if defined(USE_AURA)
+-  shown_widgets_.erase(widget);
+-#endif
++  widget_observation_.Reset();
+ 
+   // Will cause this object to be deleted.
+   native_delegate_->WillClose(widget->GetNativeWindow());
+diff --git a/components/constrained_window/native_web_contents_modal_dialog_manager_views.h b/components/constrained_window/native_web_contents_modal_dialog_manager_views.h
+index 0467cc1dc8..80a1c433c1 100644
+--- a/components/constrained_window/native_web_contents_modal_dialog_manager_views.h
++++ b/components/constrained_window/native_web_contents_modal_dialog_manager_views.h
+@@ -5,9 +5,9 @@
+ #ifndef COMPONENTS_CONSTRAINED_WINDOW_NATIVE_WEB_CONTENTS_MODAL_DIALOG_MANAGER_VIEWS_H_
+ #define COMPONENTS_CONSTRAINED_WINDOW_NATIVE_WEB_CONTENTS_MODAL_DIALOG_MANAGER_VIEWS_H_
+ 
+-#include <set>
+-
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
++#include "base/scoped_observation.h"
+ #include "components/web_modal/modal_dialog_host.h"
+ #include "components/web_modal/single_web_contents_dialog_manager.h"
+ #include "ui/gfx/native_ui_types.h"
+@@ -17,10 +17,14 @@ namespace views {
+ class Widget;
+ }
+ 
++namespace web_modal {
++class WebContentsModalDialogHost;
++}
++
+ namespace constrained_window {
+ 
+ // Class for parenting a tab-modal views dialog off of a views browser.
+-class NativeWebContentsModalDialogManagerViews
++class NativeWebContentsModalDialogManagerViews final
+     : public web_modal::SingleWebContentsDialogManager,
+       public web_modal::ModalDialogHostObserver,
+       public views::WidgetObserver {
+@@ -36,10 +40,6 @@ class NativeWebContentsModalDialogManagerViews
+ 
+   ~NativeWebContentsModalDialogManagerViews() override;
+ 
+-  // Sets up this object to manage the |dialog_|. Registers for closing events
+-  // in order to notify the delegate.
+-  void ManageDialog();
+-
+   // web_modal::SingleWebContentsDialogManager:
+   void Show() override;
+   void Hide() override;
+@@ -67,22 +67,22 @@ class NativeWebContentsModalDialogManagerViews
+   void HostChanged(web_modal::WebContentsModalDialogHost* new_host) override;
+   gfx::NativeWindow dialog() override;
+ 
+- protected:
+-  web_modal::SingleWebContentsDialogManagerDelegate* native_delegate() {
+-    return native_delegate_;
+-  }
+-
+-  static views::Widget* GetWidget(gfx::NativeWindow dialog);
+-
+  private:
+   void WidgetClosing(views::Widget* widget);
+ 
+   raw_ptr<web_modal::SingleWebContentsDialogManagerDelegate> native_delegate_;
+   gfx::NativeWindow dialog_;
+-  raw_ptr<web_modal::WebContentsModalDialogHost> host_ = nullptr;
+   bool host_destroying_ = false;
+-  std::set<raw_ptr<views::Widget, SetExperimental>> observed_widgets_;
+-  std::set<raw_ptr<views::Widget, SetExperimental>> shown_widgets_;
++#if defined(USE_AURA)
++  bool widget_shown_ = false;
++#endif
++  base::ScopedObservation<views::Widget, views::WidgetObserver>
++      widget_observation_{this};
++  base::ScopedObservation<web_modal::WebContentsModalDialogHost,
++                          web_modal::ModalDialogHostObserver>
++      host_observation_{this};
++  base::WeakPtrFactory<NativeWebContentsModalDialogManagerViews> weak_factory_{
++      this};
+ };
+ 
+ }  // namespace constrained_window
+diff --git a/components/constrained_window/native_web_contents_modal_dialog_manager_views_unittest.cc b/components/constrained_window/native_web_contents_modal_dialog_manager_views_unittest.cc
+new file mode 100644
+index 0000000000..aa0e653de6
+--- /dev/null
++++ b/components/constrained_window/native_web_contents_modal_dialog_manager_views_unittest.cc
+@@ -0,0 +1,389 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "components/constrained_window/native_web_contents_modal_dialog_manager_views.h"
++
++#include <memory>
++#include <optional>
++#include <utility>
++
++#include "base/memory/ptr_util.h"
++#include "base/memory/raw_ptr.h"
++#include "base/scoped_observation.h"
++#include "components/constrained_window/constrained_window_views.h"
++#include "components/web_modal/single_web_contents_dialog_manager.h"
++#include "components/web_modal/test_web_contents_modal_dialog_host.h"
++#include "components/web_modal/test_web_contents_modal_dialog_manager_delegate.h"
++#include "components/web_modal/web_contents_modal_dialog_manager.h"
++#include "content/public/browser/visibility.h"
++#include "content/public/browser/web_contents.h"
++#include "content/public/test/browser_task_environment.h"
++#include "content/public/test/test_browser_context.h"
++#include "content/public/test/test_web_contents_factory.h"
++#include "testing/gtest/include/gtest/gtest.h"
++#include "ui/base/metadata/metadata_header_macros.h"
++#include "ui/base/metadata/metadata_impl_macros.h"
++#include "ui/base/mojom/ui_base_types.mojom-shared.h"
++#include "ui/gfx/geometry/rect.h"
++#include "ui/gfx/geometry/size.h"
++#include "ui/gfx/native_ui_types.h"
++#include "ui/views/focus/focus_manager.h"
++#include "ui/views/test/test_views.h"
++#include "ui/views/test/views_test_base.h"
++#include "ui/views/view.h"
++#include "ui/views/widget/widget.h"
++#include "ui/views/widget/widget_observer.h"
++#include "ui/views/window/dialog_delegate.h"
++
++namespace constrained_window {
++
++namespace {
++
++class CloseWidgetOnBoundsChangedObserver : public views::WidgetObserver {
++ public:
++  explicit CloseWidgetOnBoundsChangedObserver(views::Widget* widget) {
++    observation_.Observe(widget);
++  }
++
++  void OnWidgetBoundsChanged(views::Widget* widget,
++                             const gfx::Rect& new_bounds) override {
++    observation_.Reset();
++    widget->Close();
++  }
++
++ private:
++  base::ScopedObservation<views::Widget, views::WidgetObserver> observation_{
++      this};
++};
++
++class CloseWidgetOnShownObserver : public views::WidgetObserver {
++ public:
++  explicit CloseWidgetOnShownObserver(views::Widget* widget) {
++    observation_.Observe(widget);
++  }
++
++  void OnWidgetVisibilityChanged(views::Widget* widget, bool visible) override {
++    if (!visible) {
++      return;
++    }
++    observation_.Reset();
++    widget->Close();
++  }
++
++ private:
++  base::ScopedObservation<views::Widget, views::WidgetObserver> observation_{
++      this};
++};
++
++class CloseOnReparentView : public views::View {
++  METADATA_HEADER(CloseOnReparentView, views::View)
++
++ public:
++  CloseOnReparentView() = default;
++  ~CloseOnReparentView() override = default;
++
++  void Arm() { armed_ = true; }
++
++ protected:
++  // views::View:
++  void NativeViewHierarchyChanged() override {
++    views::View::NativeViewHierarchyChanged();
++    if (!armed_) {
++      return;
++    }
++    armed_ = false;
++    GetWidget()->Close();
++  }
++
++ private:
++  bool armed_ = false;
++};
++
++BEGIN_METADATA(CloseOnReparentView)
++END_METADATA
++
++class CloseOnFocusView : public views::View {
++  METADATA_HEADER(CloseOnFocusView, views::View)
++
++ public:
++  CloseOnFocusView() { SetFocusBehavior(FocusBehavior::ALWAYS); }
++  ~CloseOnFocusView() override = default;
++
++  void Arm() { armed_ = true; }
++
++ protected:
++  // views::View:
++  void OnFocus() override {
++    views::View::OnFocus();
++    if (!armed_) {
++      return;
++    }
++    armed_ = false;
++    GetWidget()->Close();
++  }
++
++ private:
++  bool armed_ = false;
++};
++
++BEGIN_METADATA(CloseOnFocusView)
++END_METADATA
++
++class DeletingDialogManagerDelegate
++    : public web_modal::SingleWebContentsDialogManagerDelegate {
++ public:
++  explicit DeletingDialogManagerDelegate(content::WebContents* web_contents)
++      : web_contents_(web_contents) {}
++
++  content::WebContents* GetWebContents() const override {
++    return web_contents_;
++  }
++  void WillClose(gfx::NativeWindow dialog) override { manager.reset(); }
++
++  std::unique_ptr<NativeWebContentsModalDialogManagerViews> manager;
++
++ private:
++  raw_ptr<content::WebContents> web_contents_;
++};
++
++class NativeWebContentsModalDialogManagerViewsTest
++    : public views::ViewsTestBase {
++ public:
++  NativeWebContentsModalDialogManagerViewsTest()
++      : views::ViewsTestBase(std::unique_ptr<base::test::TaskEnvironment>(
++            std::make_unique<content::BrowserTaskEnvironment>())) {}
++
++  void SetUp() override {
++    views::ViewsTestBase::SetUp();
++
++    host_widget_ =
++        CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++    host_widget_->SetBounds(gfx::Rect(0, 0, 800, 600));
++    host_widget_->Show();
++
++    dialog_host_ = std::make_unique<web_modal::TestWebContentsModalDialogHost>(
++        host_widget_->GetNativeView());
++    dialog_host_->set_max_dialog_size(gfx::Size(500, 500));
++
++    dialog_delegate_ = std::make_unique<
++        web_modal::TestWebContentsModalDialogManagerDelegate>();
++    dialog_delegate_->set_web_contents_modal_dialog_host(dialog_host_.get());
++
++    browser_context_ = std::make_unique<content::TestBrowserContext>();
++    web_contents_factory_ = std::make_unique<content::TestWebContentsFactory>();
++    web_contents_ =
++        web_contents_factory_->CreateWebContents(browser_context_.get());
++
++    web_modal::WebContentsModalDialogManager::CreateForWebContents(
++        web_contents_);
++    web_modal::WebContentsModalDialogManager::FromWebContents(web_contents_)
++        ->SetDelegate(dialog_delegate_.get());
++  }
++
++  void TearDown() override {
++    if (web_contents_) {
++      web_modal::WebContentsModalDialogManager::FromWebContents(web_contents_)
++          ->SetDelegate(nullptr);
++    }
++    web_contents_ = nullptr;
++    web_contents_factory_.reset();
++    browser_context_.reset();
++    dialog_delegate_.reset();
++    dialog_host_.reset();
++    host_widget_.reset();
++    views::ViewsTestBase::TearDown();
++  }
++
++ protected:
++  content::WebContents* web_contents() { return web_contents_; }
++  web_modal::TestWebContentsModalDialogHost* dialog_host() {
++    return dialog_host_.get();
++  }
++  web_modal::TestWebContentsModalDialogManagerDelegate* dialog_delegate() {
++    return dialog_delegate_.get();
++  }
++
++ private:
++  std::unique_ptr<views::Widget> host_widget_;
++  std::unique_ptr<web_modal::TestWebContentsModalDialogHost> dialog_host_;
++  std::unique_ptr<web_modal::TestWebContentsModalDialogManagerDelegate>
++      dialog_delegate_;
++  std::unique_ptr<content::TestBrowserContext> browser_context_;
++  std::unique_ptr<content::TestWebContentsFactory> web_contents_factory_;
++  raw_ptr<content::WebContents> web_contents_ = nullptr;
++};
++
++// Regression test for https://crbug.com/590071831: synchronously closing a
++// dialog during a host position update must cleanly close it.
++TEST_F(NativeWebContentsModalDialogManagerViewsTest,
++       CloseDialogReentrantlyOnPositionRequiresUpdate) {
++  auto delegate = std::make_unique<views::DialogDelegate>();
++  delegate->SetOwnershipOfNewWidget(
++      views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++  delegate->SetModalType(ui::mojom::ModalType::kChild);
++  auto contents = std::make_unique<views::StaticSizedView>(gfx::Size(400, 400));
++  contents->set_minimum_size(gfx::Size());
++  delegate->SetContentsView(std::move(contents));
++
++  std::unique_ptr<views::Widget> widget = ShowWebModalDialogViewsOwned(
++      delegate.get(), web_contents(),
++      views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++
++  auto* manager =
++      web_modal::WebContentsModalDialogManager::FromWebContents(web_contents());
++  ASSERT_TRUE(manager);
++  ASSERT_TRUE(manager->IsDialogActive());
++  ASSERT_FALSE(widget->IsClosed());
++
++  CloseWidgetOnBoundsChangedObserver close_observer(widget.get());
++  dialog_host()->set_max_dialog_size(gfx::Size(300, 300));
++  dialog_host()->NotifyPositionRequiresUpdate();
++
++  EXPECT_TRUE(widget->IsClosed());
++  EXPECT_FALSE(manager->IsDialogActive());
++}
++
++// Synchronously closing a dialog when switching to a new host must cleanly
++// close it.
++TEST_F(NativeWebContentsModalDialogManagerViewsTest,
++       CloseDialogReentrantlyOnHostChanged) {
++  dialog_host()->set_max_dialog_size(gfx::Size(400, 400));
++
++  auto delegate = std::make_unique<views::DialogDelegate>();
++  delegate->SetOwnershipOfNewWidget(
++      views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++  delegate->SetModalType(ui::mojom::ModalType::kChild);
++  auto* close_view =
++      delegate->SetContentsView(std::make_unique<CloseOnReparentView>());
++
++  std::unique_ptr<views::Widget> widget = base::WrapUnique(
++      CreateWebModalDialogViews(delegate.get(), web_contents()));
++
++  DeletingDialogManagerDelegate deleting_delegate(web_contents());
++  deleting_delegate.manager =
++      std::make_unique<NativeWebContentsModalDialogManagerViews>(
++          widget->GetNativeWindow(), &deleting_delegate);
++  deleting_delegate.manager->HostChanged(dialog_host());
++  ASSERT_NE(deleting_delegate.manager, nullptr);
++  ASSERT_FALSE(widget->IsClosed());
++
++  std::unique_ptr<views::Widget> second_host_widget =
++      CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++  second_host_widget->SetBounds(gfx::Rect(0, 0, 800, 600));
++  second_host_widget->Show();
++  web_modal::TestWebContentsModalDialogHost second_host(
++      second_host_widget->GetNativeView());
++  second_host.set_max_dialog_size(gfx::Size(400, 400));
++
++  close_view->Arm();
++  deleting_delegate.manager->HostChanged(&second_host);
++
++  EXPECT_EQ(deleting_delegate.manager, nullptr);
++  EXPECT_TRUE(widget->IsClosed());
++}
++
++// Synchronously closing a dialog as it becomes visible must cleanly close it.
++TEST_F(NativeWebContentsModalDialogManagerViewsTest,
++       CloseDialogReentrantlyOnShow) {
++  dialog_host()->set_max_dialog_size(gfx::Size(400, 400));
++
++  auto* manager =
++      web_modal::WebContentsModalDialogManager::FromWebContents(web_contents());
++  ASSERT_TRUE(manager);
++  web_modal::WebContentsModalDialogManager::TestApi test_api(manager);
++
++  dialog_delegate()->set_web_contents_visible(false);
++  test_api.WebContentsVisibilityChanged(content::Visibility::HIDDEN);
++
++  auto delegate = std::make_unique<views::DialogDelegate>();
++  delegate->SetOwnershipOfNewWidget(
++      views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++  delegate->SetModalType(ui::mojom::ModalType::kChild);
++
++  std::unique_ptr<views::Widget> widget = ShowWebModalDialogViewsOwned(
++      delegate.get(), web_contents(),
++      views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++  ASSERT_TRUE(manager->IsDialogActive());
++  ASSERT_FALSE(widget->IsVisible());
++
++  CloseWidgetOnShownObserver close_observer(widget.get());
++  dialog_delegate()->set_web_contents_visible(true);
++  test_api.WebContentsVisibilityChanged(content::Visibility::VISIBLE);
++
++  EXPECT_TRUE(widget->IsClosed());
++  EXPECT_FALSE(manager->IsDialogActive());
++}
++
++// Synchronously closing a dialog while focusing its initially focused view must
++// cleanly close it.
++TEST_F(NativeWebContentsModalDialogManagerViewsTest,
++       CloseDialogReentrantlyOnFocus) {
++  auto delegate = std::make_unique<views::DialogDelegate>();
++  delegate->SetOwnershipOfNewWidget(
++      views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++  delegate->SetModalType(ui::mojom::ModalType::kChild);
++  auto* close_view =
++      delegate->SetContentsView(std::make_unique<CloseOnFocusView>());
++  delegate->SetInitiallyFocusedView(close_view);
++
++  std::unique_ptr<views::Widget> widget = ShowWebModalDialogViewsOwned(
++      delegate.get(), web_contents(),
++      views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++
++  auto* manager =
++      web_modal::WebContentsModalDialogManager::FromWebContents(web_contents());
++  ASSERT_TRUE(manager);
++  ASSERT_TRUE(manager->IsDialogActive());
++  ASSERT_FALSE(widget->IsClosed());
++
++  widget->GetFocusManager()->SetFocusedView(nullptr);
++  close_view->Arm();
++  manager->FocusTopmostDialog();
++
++  EXPECT_TRUE(widget->IsClosed());
++  EXPECT_FALSE(manager->IsDialogActive());
++}
++
++// Detaching the host after it begins destroying must keep Show() from
++// displaying the dialog until a new live host is attached.
++TEST_F(NativeWebContentsModalDialogManagerViewsTest,
++       HostChangedToNullPreservesHostDestroying) {
++  auto delegate = std::make_unique<views::DialogDelegate>();
++  delegate->SetOwnershipOfNewWidget(
++      views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++  delegate->SetModalType(ui::mojom::ModalType::kChild);
++
++  std::unique_ptr<views::Widget> widget = base::WrapUnique(
++      CreateWebModalDialogViews(delegate.get(), web_contents()));
++
++  DeletingDialogManagerDelegate deleting_delegate(web_contents());
++  deleting_delegate.manager =
++      std::make_unique<NativeWebContentsModalDialogManagerViews>(
++          widget->GetNativeWindow(), &deleting_delegate);
++
++  std::unique_ptr<views::Widget> transient_host_widget =
++      CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++  transient_host_widget->SetBounds(gfx::Rect(0, 0, 800, 600));
++  transient_host_widget->Show();
++  std::optional<web_modal::TestWebContentsModalDialogHost> transient_host(
++      transient_host_widget->GetNativeView());
++  transient_host->set_max_dialog_size(gfx::Size(400, 400));
++
++  deleting_delegate.manager->HostChanged(&*transient_host);
++  transient_host.reset();
++  deleting_delegate.manager->HostChanged(nullptr);
++
++  // Dialog must remain hidden while no live host is attached.
++  deleting_delegate.manager->Show();
++  EXPECT_FALSE(widget->IsVisible());
++
++  // Attaching a new live host allows the dialog to be shown again.
++  deleting_delegate.manager->HostChanged(dialog_host());
++  deleting_delegate.manager->Show();
++  EXPECT_TRUE(widget->IsVisible());
++}
++
++}  // namespace
++
++}  // namespace constrained_window
+diff --git a/components/web_modal/test_web_contents_modal_dialog_host.cc b/components/web_modal/test_web_contents_modal_dialog_host.cc
+index 6f6931ee30..38609b451e 100644
+--- a/components/web_modal/test_web_contents_modal_dialog_host.cc
++++ b/components/web_modal/test_web_contents_modal_dialog_host.cc
+@@ -12,7 +12,9 @@ TestWebContentsModalDialogHost::TestWebContentsModalDialogHost(
+     gfx::NativeView host_view)
+     : host_view_(host_view) {}
+ 
+-TestWebContentsModalDialogHost::~TestWebContentsModalDialogHost() = default;
++TestWebContentsModalDialogHost::~TestWebContentsModalDialogHost() {
++  observer_list_.Notify(&ModalDialogHostObserver::OnHostDestroying);
++}
+ 
+ gfx::Size TestWebContentsModalDialogHost::GetMaximumDialogSize() {
+   return max_dialog_size_;
+@@ -28,9 +30,17 @@ gfx::Point TestWebContentsModalDialogHost::GetDialogPosition(
+ }
+ 
+ void TestWebContentsModalDialogHost::AddObserver(
+-    ModalDialogHostObserver* observer) {}
++    ModalDialogHostObserver* observer) {
++  observer_list_.AddObserver(observer);
++}
+ 
+ void TestWebContentsModalDialogHost::RemoveObserver(
+-    ModalDialogHostObserver* observer) {}
++    ModalDialogHostObserver* observer) {
++  observer_list_.RemoveObserver(observer);
++}
++
++void TestWebContentsModalDialogHost::NotifyPositionRequiresUpdate() {
++  observer_list_.Notify(&ModalDialogHostObserver::OnPositionRequiresUpdate);
++}
+ 
+ }  // namespace web_modal
+diff --git a/components/web_modal/test_web_contents_modal_dialog_host.h b/components/web_modal/test_web_contents_modal_dialog_host.h
+index b0d38a2e5e..37bce331d1 100644
+--- a/components/web_modal/test_web_contents_modal_dialog_host.h
++++ b/components/web_modal/test_web_contents_modal_dialog_host.h
+@@ -5,7 +5,7 @@
+ #ifndef COMPONENTS_WEB_MODAL_TEST_WEB_CONTENTS_MODAL_DIALOG_HOST_H_
+ #define COMPONENTS_WEB_MODAL_TEST_WEB_CONTENTS_MODAL_DIALOG_HOST_H_
+ 
+-#include "base/compiler_specific.h"
++#include "base/observer_list.h"
+ #include "components/web_modal/web_contents_modal_dialog_host.h"
+ #include "ui/gfx/geometry/size.h"
+ #include "ui/gfx/native_ui_types.h"
+@@ -29,6 +29,7 @@ class TestWebContentsModalDialogHost : public WebContentsModalDialogHost {
+   gfx::Point GetDialogPosition(const gfx::Size& size) override;
+   void AddObserver(ModalDialogHostObserver* observer) override;
+   void RemoveObserver(ModalDialogHostObserver* observer) override;
++  void NotifyPositionRequiresUpdate() override;
+ 
+   void set_max_dialog_size(const gfx::Size& max_dialog_size) {
+     max_dialog_size_ = max_dialog_size;
+@@ -37,6 +38,7 @@ class TestWebContentsModalDialogHost : public WebContentsModalDialogHost {
+  private:
+   gfx::NativeView host_view_;
+   gfx::Size max_dialog_size_;
++  base::ObserverList<ModalDialogHostObserver> observer_list_;
+ };
+ 
+ }  // namespace web_modal
+-- 
+2.43.0
+

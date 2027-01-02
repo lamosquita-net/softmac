@@ -1,0 +1,630 @@
+From 0e5a0f66899aa2fc543fa68f78712465415e1ee8 Mon Sep 17 00:00:00 2001
+From: Eva Su <evasu@chromium.org>
+Date: Thu, 10 Dec 2026 02:37:04 +0000
+Subject: [PATCH] [M156] [Extensions] Fix WebContents UAF in
+ UpdateControlsVisibility()
+
+Original change's description:
+> [Extensions] Fix WebContents UAF in UpdateControlsVisibility()
+>
+> Updating the extensions toolbar button or action views calls
+> ViewAccessibility::SetName(), which synchronously fires an kTextChanged
+> accessibility event. An accessibility client or event callback can
+> synchronously close or switch the active tab (or close the browser
+> window) during that notification, invalidating a cached WebContents* or
+> destroying the toolbar views on the stack.
+>
+> In particular, when closing the last tab in a browser window,
+> TabStripModel::CloseWebContentses() deletes the WebContents
+> synchronously before the selection model notifies observers, so passing
+> a cached WebContents& to UpdateRequestAccessButton() causes a UAF error.
+>
+> This CL double checks that the web content still exists and the toolbar
+> views are still alive after these synchronous accessibility events.
+>
+> Fixed: 583119511
+> Test: ExtensionsToolbarDesktopBrowserTest.UpdateControlsVisibility_TabClosedDuringAccessibilityEvent
+> Change-Id: Iee42bae847b6f662f810c5349e7efcddeedde0cf
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8801898
+> Commit-Queue: Eva Su <evasu@chromium.org>
+> Reviewed-by: Tim <tjudkins@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1748527}
+
+(cherry picked from commit cbdc76e82f81ab5b8708235f124e34d9f013fb1d)
+
+Bug: 588195831,583119511
+Change-Id: Iee42bae847b6f662f810c5349e7efcddeedde0cf
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8935206
+Reviewed-by: Eva Su <evasu@chromium.org>
+Reviewed-by: Kelvin Jiang <kelvinjiang@chromium.org>
+Commit-Queue: Eva Su <evasu@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2699}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ chrome/browser/ui/views/extensions/BUILD.gn   |   5 +
+ .../extensions/extensions_toolbar_button.cc   |   2 +-
+ .../extensions/extensions_toolbar_desktop.cc  | 112 +++++++++++++----
+ .../extensions_toolbar_desktop_browsertest.cc |  97 +++++++++++++++
+ .../ui/views/toolbar/toolbar_action_view.cc   |  39 +++---
+ .../toolbar/toolbar_action_view_unittest.cc   | 113 ++++++++++++++++++
+ 6 files changed, 332 insertions(+), 36 deletions(-)
+
+diff --git a/chrome/browser/ui/views/extensions/BUILD.gn b/chrome/browser/ui/views/extensions/BUILD.gn
+index 25a796c035..4933cee92d 100644
+--- a/chrome/browser/ui/views/extensions/BUILD.gn
++++ b/chrome/browser/ui/views/extensions/BUILD.gn
+@@ -341,6 +341,10 @@ source_set("browser_tests") {
+       "//chrome/browser/ui/test:dialog",
+       "//chrome/browser/ui/toolbar:test_support",
+       "//chrome/browser/ui/views/page_info",
++      "//chrome/browser/ui/views/tabs:tab",
++      "//chrome/browser/ui/views/tabs:tab_strip",
++      "//chrome/browser/ui/views/tabs/common:impl",
++      "//chrome/browser/ui/views/tabs/tab",
+       "//chrome/test:test_support",
+       "//chrome/test:test_support_ui",
+       "//content/test:test_support",
+@@ -353,6 +357,7 @@ source_set("browser_tests") {
+       "//testing/gmock",
+       "//testing/gtest",
+       "//ui/events:test_support",
++      "//ui/gfx:test_support",
+       "//ui/views",
+       "//ui/views:test_support",
+       "//url",
+diff --git a/chrome/browser/ui/views/extensions/extensions_toolbar_button.cc b/chrome/browser/ui/views/extensions/extensions_toolbar_button.cc
+index f06ee7499c..a42556f952 100644
+--- a/chrome/browser/ui/views/extensions/extensions_toolbar_button.cc
++++ b/chrome/browser/ui/views/extensions/extensions_toolbar_button.cc
+@@ -132,9 +132,9 @@ void ExtensionsToolbarButton::UpdateState(
+       extensions_features::kExtensionsMenuAccessControl));
+ 
+   SetVectorIcon(ExtensionsToolbarViewModel::GetToolbarButtonIcon(state));
++  UpdateCachedTooltipText(state);
+   GetViewAccessibility().SetName(
+       ExtensionsToolbarViewModel::GetToolbarButtonAccessibleText(state));
+-  UpdateCachedTooltipText(state);
+ }
+ 
+ void ExtensionsToolbarButton::OnWidgetDestroying(views::Widget* widget) {
+diff --git a/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc b/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
+index db2447a0db..7480b55abc 100644
+--- a/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
++++ b/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
+@@ -6,7 +6,9 @@
+ 
+ #include <algorithm>
+ #include <memory>
++#include <vector>
+ 
++#include "base/containers/to_vector.h"
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
+ #include "base/functional/callback_helpers.h"
+@@ -327,10 +329,15 @@ void ExtensionsToolbarDesktop::UpdateRequestAccessButton(
+     return;
+   }
+ 
++  base::WeakPtr<ExtensionsToolbarDesktop> weak_this =
++      weak_ptr_factory_.GetWeakPtr();
+   ExtensionsToolbarViewModel::RequestAccessButtonParams button_params =
+       toolbar_view_model_->GetRequestAccessButtonParams(&web_contents);
+ 
+   request_access_button_->Update(button_params);
++  if (!weak_this) {
++    return;
++  }
+ 
+   // Extensions button has left flat edge iff request access button is visible.
+   // This will also update the button's background.
+@@ -344,10 +351,31 @@ void ExtensionsToolbarDesktop::UpdateRequestAccessButton(
+ }
+ 
+ void ExtensionsToolbarDesktop::UpdateAllIcons() {
++  base::WeakPtr<ExtensionsToolbarDesktop> weak_this =
++      weak_ptr_factory_.GetWeakPtr();
++  content::WebContents* const web_contents = GetCurrentWebContents();
++  const bool had_web_contents = web_contents != nullptr;
++  base::WeakPtr<content::WebContents> weak_contents =
++      web_contents ? web_contents->GetWeakPtr() : nullptr;
++  auto was_invalidated = [&]() {
++    return !weak_this || (had_web_contents && !weak_contents) ||
++           GetCurrentWebContents() != weak_contents.get();
++  };
++
+   UpdateControlsVisibility();
++  if (was_invalidated()) {
++    return;
++  }
+ 
+-  for (const auto& icon : icons_) {
+-    icon.second->UpdateState();
++  const std::vector<ToolbarActionsModel::ActionId> action_ids =
++      base::ToVector(icons_, &ToolbarIcons::value_type::first);
++  for (const auto& action_id : action_ids) {
++    if (ToolbarActionView* action_view = GetViewForId(action_id)) {
++      action_view->UpdateState();
++      if (was_invalidated()) {
++        return;
++      }
++    }
+   }
+ 
+   if (close_side_panel_button_) {
+@@ -824,9 +852,8 @@ void ExtensionsToolbarDesktop::OnActionAdded(
+     UpdateContainerVisibility();
+   }
+ 
+-  UpdateControlsVisibility();
+-
+   drop_weak_ptr_factory_.InvalidateWeakPtrs();
++  UpdateControlsVisibility();
+ }
+ 
+ void ExtensionsToolbarDesktop::OnActionRemoved(
+@@ -843,25 +870,35 @@ void ExtensionsToolbarDesktop::OnActionRemoved(
+     icons_.erase(action_id);
+   }
+ 
++  drop_weak_ptr_factory_.InvalidateWeakPtrs();
+   UpdateContainerVisibilityAfterAnimation();
+   UpdateControlsVisibility();
+-
+-  drop_weak_ptr_factory_.InvalidateWeakPtrs();
+ }
+ 
+ void ExtensionsToolbarDesktop::OnActionUpdated(
+     const ToolbarActionsModel::ActionId& action_id) {
+-  ToolbarActionViewModel* action =
+-      toolbar_view_model_->GetActionModelForId(action_id);
++  base::WeakPtr<ExtensionsToolbarDesktop> weak_this =
++      weak_ptr_factory_.GetWeakPtr();
++  const ToolbarActionsModel::ActionId id = action_id;
++  ToolbarActionViewModel* action = toolbar_view_model_->GetActionModelForId(id);
+   if (action) {
+-    ToolbarActionView* action_view = GetViewForId(action_id);
+-    action_view->UpdateState();
++    if (ToolbarActionView* action_view = GetViewForId(id)) {
++      action_view->UpdateState();
++      if (!weak_this) {
++        return;
++      }
++    }
+     // Only update hover card if it's currently showing for action, otherwise it
+     // would mistakenly show the hover card.
+-    if (action_hover_card_controller_->IsHoverCardShowingForAction(
++    if (ToolbarActionView* action_view = GetViewForId(id);
++        action_view &&
++        action_hover_card_controller_->IsHoverCardShowingForAction(
+             action_view)) {
+       action_hover_card_controller_->UpdateHoverCard(
+           action_view, ToolbarActionHoverCardUpdateType::kToolbarActionUpdated);
++      if (!weak_this) {
++        return;
++      }
+     }
+   }
+ 
+@@ -880,7 +917,22 @@ void ExtensionsToolbarDesktop::OnPinnedActionsChanged() {
+ void ExtensionsToolbarDesktop::OnActiveWebContentsChanged(
+     bool is_same_document,
+     content::WebContents* current_web_contents) {
+-  if (active_web_contents_.get() != current_web_contents) {
++  // Synchronous accessibility events during UI updates below can close or
++  // switch `current_web_contents` or destroy `this`.
++  base::WeakPtr<ExtensionsToolbarDesktop> weak_this =
++      weak_ptr_factory_.GetWeakPtr();
++  const bool had_web_contents = current_web_contents != nullptr;
++  base::WeakPtr<content::WebContents> weak_contents =
++      current_web_contents ? current_web_contents->GetWeakPtr() : nullptr;
++  auto was_invalidated = [&]() {
++    return !weak_this || (had_web_contents && !weak_contents) ||
++           GetCurrentWebContents() != weak_contents.get();
++  };
++  const bool active_tab_changed =
++      active_web_contents_.get() != current_web_contents;
++  active_web_contents_ = weak_contents;
++
++  if (active_tab_changed) {
+     // Tab switched
+     BrowserUserEducationInterface::From(browser_)
+         ->NotifyFeaturePromoFeatureUsed(
+@@ -888,10 +940,16 @@ void ExtensionsToolbarDesktop::OnActiveWebContentsChanged(
+             FeaturePromoFeatureUsedAction::kClosePromoIfPresent);
+     if (request_access_button_) {
+       CollapseConfirmation();
++      if (was_invalidated()) {
++        return;
++      }
+     }
+-    if (current_web_contents) {
++    if (weak_contents) {
+       extensions::MaybeShowExtensionControlledNewTabPage(browser_,
+-                                                         current_web_contents);
++                                                         weak_contents.get());
++      if (was_invalidated()) {
++        return;
++      }
+     }
+   } else {
+     // Navigation
+@@ -900,18 +958,20 @@ void ExtensionsToolbarDesktop::OnActiveWebContentsChanged(
+           feature_engagement::kIPHExtensionsMenuFeature);
+     }
+     if (request_access_button_ &&
+-        request_access_button_->IsShowingConfirmation() &&
+-        current_web_contents &&
++        request_access_button_->IsShowingConfirmation() && weak_contents &&
+         !request_access_button_->IsShowingConfirmationFor(
+-            current_web_contents->GetPrimaryMainFrame()
+-                ->GetLastCommittedOrigin())) {
++            weak_contents->GetPrimaryMainFrame()->GetLastCommittedOrigin())) {
+       CollapseConfirmation();
++      if (was_invalidated()) {
++        return;
++      }
+     }
+   }
+-  active_web_contents_ =
+-      current_web_contents ? current_web_contents->GetWeakPtr() : nullptr;
+ 
+   UpdateAllIcons();
++  if (was_invalidated()) {
++    return;
++  }
+   MaybeShowIPH();
+ }
+ 
+@@ -1216,8 +1276,18 @@ void ExtensionsToolbarDesktop::UpdateControlsVisibility() {
+     return;
+   }
+ 
++  // UpdateExtensionsButton() fires a synchronous accessibility event that can
++  // close or switch `web_contents` or destroy `this`.
++  base::WeakPtr<ExtensionsToolbarDesktop> weak_this =
++      weak_ptr_factory_.GetWeakPtr();
++  base::WeakPtr<content::WebContents> weak_contents =
++      web_contents->GetWeakPtr();
+   UpdateExtensionsButton(*web_contents);
+-  UpdateRequestAccessButton(*web_contents);
++  if (!weak_this || !weak_contents ||
++      GetCurrentWebContents() != weak_contents.get()) {
++    return;
++  }
++  UpdateRequestAccessButton(*weak_contents);
+ }
+ 
+ void ExtensionsToolbarDesktop::CloseSidePanelButtonPressed() {
+diff --git a/chrome/browser/ui/views/extensions/extensions_toolbar_desktop_browsertest.cc b/chrome/browser/ui/views/extensions/extensions_toolbar_desktop_browsertest.cc
+index a48a47d706..c360cd8436 100644
+--- a/chrome/browser/ui/views/extensions/extensions_toolbar_desktop_browsertest.cc
++++ b/chrome/browser/ui/views/extensions/extensions_toolbar_desktop_browsertest.cc
+@@ -25,7 +25,12 @@
+ #include "chrome/browser/ui/views/extensions/extensions_toolbar_button.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/permissions/chip/permission_chip_constants.h"
++#include "chrome/browser/ui/views/tabs/common/tab_view.h"
++#include "chrome/browser/ui/views/tabs/tab.h"
++#include "chrome/browser/ui/views/tabs/tab/tab_close_button.h"
++#include "chrome/browser/ui/views/tabs/tab_strip.h"
+ #include "chrome/grit/generated_resources.h"
++#include "chrome/test/base/ui_test_utils.h"
+ #include "components/policy/core/browser/browser_policy_connector.h"
+ #include "components/policy/core/common/mock_configuration_policy_provider.h"
+ #include "components/policy/core/common/policy_map.h"
+@@ -43,10 +48,14 @@
+ #include "extensions/test/permissions_manager_waiter.h"
+ #include "extensions/test/test_extension_dir.h"
+ #include "testing/gmock/include/gmock/gmock.h"
++#include "ui/accessibility/ax_action_data.h"
++#include "ui/accessibility/ax_enums.mojom.h"
+ #include "ui/base/dragdrop/drag_drop_types.h"
+ #include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
+ #include "ui/base/ui_base_features.h"
++#include "ui/gfx/animation/animation_test_api.h"
+ #include "ui/views/accessibility/view_accessibility.h"
++#include "ui/views/view_utils.h"
+ #include "ui/views/views_switches.h"
+ 
+ namespace {
+@@ -1311,6 +1320,94 @@ IN_PROC_BROWSER_TEST_F(ExtensionsToolbarDesktopBrowserTest,
+   EXPECT_EQ(nullptr, extensions_container()->GetViewForId(extension->id()));
+ }
+ 
++// Verifies that closing the sole tab synchronously during the extensions
++// button's kTextChanged event does not cause a WebContents UAF in
++// UpdateControlsVisibility().
++IN_PROC_BROWSER_TEST_F(
++    ExtensionsToolbarDesktopBrowserTest,
++    UpdateControlsVisibility_TabClosedDuringAccessibilityEvent) {
++  auto animation_mode_reset = gfx::AnimationTestApi::SetRichAnimationRenderMode(
++      gfx::Animation::RichAnimationRenderMode::FORCE_DISABLED);
++  const GURL allowed_url =
++      embedded_test_server()->GetURL("allowed.example", "/title2.html");
++
++  // Open a second browser with a single tab so closing it destroys WebContents
++  // synchronously while ExtensionsToolbarDesktop is still on the stack.
++  BrowserWindowInterface* browser2 = CreateBrowser(profile());
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser2, allowed_url));
++  ASSERT_EQ(1, browser2->GetTabStripModel()->count());
++
++  BrowserView* browser_view2 = BrowserView::GetBrowserViewForBrowser(browser2);
++  ASSERT_TRUE(browser_view2);
++  if (TabStrip* tab_strip = browser_view2->horizontal_tab_strip_for_testing()) {
++    tab_strip->StopAnimating();
++  }
++  browser_view2->GetWidget()->LayoutRootViewIfNecessary();
++
++  ExtensionsToolbarDesktop* toolbar2 =
++      browser_view2->toolbar()->extensions_container();
++  ASSERT_TRUE(toolbar2);
++  ExtensionsToolbarButton* ext_button2 = toolbar2->GetExtensionsButton();
++  ASSERT_TRUE(ext_button2);
++
++  content::WebContents* contents2 =
++      browser2->GetTabStripModel()->GetActiveWebContents();
++  ASSERT_TRUE(contents2);
++  base::WeakPtr<content::WebContents> weak_contents2 = contents2->GetWeakPtr();
++  EXPECT_EQ(toolbar2->GetToolbarViewModel()->GetButtonState(*contents2),
++            ExtensionsToolbarViewModel::ExtensionsToolbarButtonState::kDefault);
++
++  views::View* sole_tab_view =
++      browser_view2->tab_strip_view()->GetTabAnchorView(
++          browser2->GetTabStripModel()->GetTabAtIndex(0)->GetHandle());
++  ASSERT_TRUE(sole_tab_view);
++  TabCloseButton* close_button = nullptr;
++  if (auto* tab = views::AsViewClass<Tab>(sole_tab_view)) {
++    close_button = tab->close_button();
++  } else if (auto* unified_tab = views::AsViewClass<TabView>(sole_tab_view)) {
++    close_button = unified_tab->close_button_for_testing();
++  }
++  ASSERT_TRUE(close_button);
++  ASSERT_FALSE(close_button->GetContentsBounds().IsEmpty());
++
++  // Close the tab via its close button's default accessibility action when
++  // kTextChanged fires inside ExtensionsToolbarButton::UpdateState().
++  bool invoked = false;
++  bool closed_synchronously = false;
++  ext_button2->GetViewAccessibility().set_accessibility_events_callback(
++      base::BindRepeating(
++          [](ExtensionsToolbarButton* ext_button,
++             TabCloseButton* tab_close_button,
++             base::WeakPtr<content::WebContents> tracked_contents,
++             bool* already_invoked, bool* was_closed_synchronously,
++             const ui::AXPlatformNodeDelegate* delegate,
++             const ax::mojom::Event event_type) {
++            if (*already_invoked ||
++                event_type != ax::mojom::Event::kTextChanged) {
++              return;
++            }
++            *already_invoked = true;
++            ext_button->GetViewAccessibility()
++                .set_accessibility_events_callback(base::NullCallback());
++
++            ui::AXActionData action_data;
++            action_data.action = ax::mojom::Action::kDoDefault;
++            tab_close_button->HandleAccessibleAction(action_data);
++            *was_closed_synchronously = !tracked_contents;
++          },
++          base::Unretained(ext_button2), base::Unretained(close_button),
++          weak_contents2, base::Unretained(&invoked),
++          base::Unretained(&closed_synchronously)));
++
++  ui_test_utils::BrowserDestroyedObserver browser_destroyed_observer(browser2);
++  UpdateUserSiteSetting(
++      PermissionsManager::UserSiteSetting::kBlockAllExtensions, allowed_url);
++  browser_destroyed_observer.Wait();
++  EXPECT_TRUE(invoked);
++  EXPECT_TRUE(closed_synchronously);
++  EXPECT_FALSE(weak_contents2);
++}
++
+ class ExtensionsToolbarDesktopAccessControlDisabledBrowserTest
+     : public ExtensionsToolbarBrowserTest {
+  public:
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_action_view.cc b/chrome/browser/ui/views/toolbar/toolbar_action_view.cc
+index a9b7a01645..a40e1ad51b 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_action_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_action_view.cc
+@@ -8,6 +8,7 @@
+ 
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/metrics/user_metrics.h"
+ #include "base/metrics/user_metrics_action.h"
+ #include "chrome/browser/extensions/extension_context_menu_model.h"
+@@ -24,6 +25,7 @@
+ #include "chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.h"
+ #include "components/sessions/content/session_tab_helper.h"
+ #include "content/public/browser/browser_context.h"
++#include "content/public/browser/web_contents.h"
+ #include "extensions/common/extension_features.h"
+ #include "ui/accessibility/ax_node_data.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+@@ -195,24 +197,33 @@ void ToolbarActionView::MaybeUpdateHoverCardStatus(
+ 
+ void ToolbarActionView::UpdateState() {
+   content::WebContents* web_contents = delegate_->GetCurrentWebContents();
+-  GetViewAccessibility().SetName(view_model_->GetAccessibleName(web_contents));
+-  if (!sessions::SessionTabHelper::IdForTab(web_contents).is_valid()) {
+-    return;
+-  }
++  const bool had_web_contents = web_contents != nullptr;
++  base::WeakPtr<content::WebContents> weak_contents =
++      web_contents ? web_contents->GetWeakPtr() : nullptr;
++  std::u16string accessible_name = view_model_->GetAccessibleName(web_contents);
++  if (sessions::SessionTabHelper::IdForTab(web_contents).is_valid()) {
++    ui::ImageModel icon =
++        view_model_->GetIcon(web_contents, GetPreferredSize());
++    if (!icon.IsEmpty()) {
++      SetImageModel(views::Button::STATE_NORMAL, icon);
++      SetImageModel(views::Button::STATE_DISABLED,
++                    ui::GetDefaultDisabledIconFromImageModel(icon));
++    }
+ 
+-  ui::ImageModel icon = view_model_->GetIcon(web_contents, GetPreferredSize());
+-  if (!icon.IsEmpty()) {
+-    SetImageModel(views::Button::STATE_NORMAL, icon);
+-    SetImageModel(views::Button::STATE_DISABLED,
+-                  ui::GetDefaultDisabledIconFromImageModel(icon));
+-  }
++    SchedulePaint();
+ 
+-  if (!base::FeatureList::IsEnabled(
+-          extensions_features::kExtensionsMenuAccessControl)) {
+-    SetTooltipText(view_model_->GetTooltip(web_contents));
++    if (!base::FeatureList::IsEnabled(
++            extensions_features::kExtensionsMenuAccessControl)) {
++      base::WeakPtr<ToolbarActionView> weak_this = weak_factory_.GetWeakPtr();
++      SetTooltipText(view_model_->GetTooltip(web_contents));
++      if (!weak_this || (had_web_contents && !weak_contents) ||
++          delegate_->GetCurrentWebContents() != weak_contents.get()) {
++        return;
++      }
++    }
+   }
+ 
+-  SchedulePaint();
++  GetViewAccessibility().SetName(std::move(accessible_name));
+ }
+ 
+ gfx::ImageSkia ToolbarActionView::GetIconForTest() {
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_action_view_unittest.cc b/chrome/browser/ui/views/toolbar/toolbar_action_view_unittest.cc
+index 865273f9f7..c33320e8ec 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_action_view_unittest.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_action_view_unittest.cc
+@@ -10,13 +10,16 @@
+ #include "base/memory/raw_ptr.h"
+ #include "base/run_loop.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "base/test/scoped_feature_list.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/sessions/session_tab_helper_factory.h"
+ #include "chrome/browser/ui/toolbar/test_toolbar_action_view_model.h"
+ #include "chrome/browser/ui/toolbar/toolbar_action_view_model.h"
+ #include "chrome/test/base/testing_profile.h"
+ #include "chrome/test/views/chrome_views_test_base.h"
++#include "content/public/browser/web_contents.h"
+ #include "content/public/test/test_web_contents_factory.h"
++#include "extensions/common/extension_features.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "ui/accessibility/ax_enums.mojom.h"
+@@ -367,3 +370,113 @@ TEST_F(ToolbarActionViewUnitTest, TestKeyboardReordering) {
+ 
+   Reset();
+ }
++
++// Verifies that if SetTooltipText() synchronously switches the active tab (and
++// triggers a nested UpdateState()), the outer UpdateState() does not overwrite
++// the new tab's accessible name with the stale name from the previous tab.
++TEST_F(ToolbarActionViewUnitTest, UpdateState_TabSwitchedDuringTooltipUpdate) {
++  base::test::ScopedFeatureList scoped_feature_list;
++  scoped_feature_list.InitAndDisableFeature(
++      extensions_features::kExtensionsMenuAccessControl);
++
++  TestingProfile profile;
++  content::TestWebContentsFactory web_contents_factory;
++  content::WebContents* web_contents_1 =
++      web_contents_factory.CreateWebContents(&profile);
++  content::WebContents* web_contents_2 =
++      web_contents_factory.CreateWebContents(&profile);
++  CreateSessionServiceTabHelper(web_contents_1);
++  CreateSessionServiceTabHelper(web_contents_2);
++
++  TestToolbarActionViewModel* model = view_model();
++  TestToolbarActionViewDelegate* view_delegate = action_view_delegate();
++  view_delegate->set_web_contents(web_contents_1);
++  model->SetAccessibleName(u"Initial Name");
++  model->SetTooltip(u"Initial Tooltip");
++
++  auto owned_view = std::make_unique<ToolbarActionView>(model, view_delegate);
++  ToolbarActionView* view = owned_view.get();
++  widget()->SetContentsView(std::move(owned_view));
++
++  bool switched_tabs = false;
++  base::CallbackListSubscription sub =
++      view->AddTooltipTextChangedCallback(base::BindRepeating(
++          [](TestToolbarActionViewDelegate* delegate,
++             TestToolbarActionViewModel* action_model,
++             content::WebContents* next_web_contents, bool* switched) {
++            if (*switched) {
++              return;
++            }
++            *switched = true;
++            delegate->set_web_contents(next_web_contents);
++            action_model->SetTooltip(u"Tab 2 Tooltip");
++            action_model->SetAccessibleName(u"Tab 2 Name");
++          },
++          base::Unretained(view_delegate), base::Unretained(model),
++          base::Unretained(web_contents_2), base::Unretained(&switched_tabs)));
++
++  model->SetAccessibleName(u"Tab 1 Name");
++  model->SetTooltip(u"Tab 1 Tooltip");
++
++  EXPECT_TRUE(switched_tabs);
++  EXPECT_EQ(u"Tab 2 Name", view->GetViewAccessibility().GetCachedName());
++
++  sub = {};
++  view_delegate->set_web_contents(nullptr);
++  Reset();
++}
++
++// Verifies that if SetTooltipText() synchronously closes the sole tab (so both
++// GetCurrentWebContents() and weak_contents become nullptr), the outer
++// UpdateState() bails out rather than writing a stale accessible name.
++TEST_F(ToolbarActionViewUnitTest,
++       UpdateState_SoleTabClosedDuringTooltipUpdate) {
++  base::test::ScopedFeatureList scoped_feature_list;
++  scoped_feature_list.InitAndDisableFeature(
++      extensions_features::kExtensionsMenuAccessControl);
++
++  TestingProfile profile;
++  content::TestWebContentsFactory web_contents_factory;
++  content::WebContents* web_contents_1 =
++      web_contents_factory.CreateWebContents(&profile);
++  CreateSessionServiceTabHelper(web_contents_1);
++
++  TestToolbarActionViewModel* model = view_model();
++  TestToolbarActionViewDelegate* view_delegate = action_view_delegate();
++  view_delegate->set_web_contents(web_contents_1);
++  model->SetAccessibleName(u"Initial Name");
++  model->SetTooltip(u"Initial Tooltip");
++
++  auto owned_view = std::make_unique<ToolbarActionView>(model, view_delegate);
++  ToolbarActionView* view = owned_view.get();
++  widget()->SetContentsView(std::move(owned_view));
++
++  bool closed_sole_tab = false;
++  base::CallbackListSubscription sub =
++      view->AddTooltipTextChangedCallback(base::BindRepeating(
++          [](TestToolbarActionViewDelegate* delegate,
++             TestToolbarActionViewModel* action_model,
++             content::TestWebContentsFactory* factory,
++             base::WeakPtr<content::WebContents> contents_to_destroy,
++             bool* closed) {
++            if (*closed) {
++              return;
++            }
++            *closed = true;
++            delegate->set_web_contents(nullptr);
++            factory->DestroyWebContents(contents_to_destroy.get());
++            action_model->SetAccessibleName(u"No Tab Name");
++          },
++          base::Unretained(view_delegate), base::Unretained(model),
++          base::Unretained(&web_contents_factory), web_contents_1->GetWeakPtr(),
++          base::Unretained(&closed_sole_tab)));
++
++  model->SetAccessibleName(u"Tab 1 Name");
++  model->SetTooltip(u"Tab 1 Tooltip");
++
++  EXPECT_TRUE(closed_sole_tab);
++  EXPECT_EQ(u"No Tab Name", view->GetViewAccessibility().GetCachedName());
++
++  sub = {};
++  Reset();
++}
+-- 
+2.43.0
+

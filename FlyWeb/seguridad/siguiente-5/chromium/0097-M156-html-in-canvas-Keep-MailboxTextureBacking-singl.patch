@@ -1,0 +1,171 @@
+From 9b7662ccfe0f9e9f943c2970d988d65c26c02168 Mon Sep 17 00:00:00 2001
+From: Philip Rogers <pdr@chromium.org>
+Date: Thu, 10 Dec 2026 18:23:26 +0000
+Subject: [PATCH] [M156] [html-in-canvas] Keep MailboxTextureBacking
+ single-threaded
+
+Original change's description:
+> [html-in-canvas] Keep MailboxTextureBacking single-threaded
+>
+> In nested html-in-canvas scenarios, GetCanvasSnapshot recorded a nested
+> canvas snapshot without first making it unaccelerated. When transferred
+> to worker threads via ElementImage, a single-threaded
+> MailboxTextureBacking object bound to the main thread's GPU context
+> could be used on worker threads, causing multiple threads to
+> simultaneously use the main thread's unsynchronized
+> RasterContextProvider. This patch ensures GetCanvasSnapshot only draws
+> an unaccelerated snapshot, similar to the non-nested case in
+> HTMLCanvasElement::PaintInternal.
+>
+> To harden against this issue, the existing MailboxTextureBacking thread
+> checks have been converted to CHECKS, and have been expanded.
+>
+> Fixed: 569129173
+> Change-Id: Ide09e9375da36ba55bf3dca69d5eb1d2811112c7
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8549355
+> Reviewed-by: Stefan Zager <szager@chromium.org>
+> Commit-Queue: Stefan Zager <szager@chromium.org>
+> Auto-Submit: Philip Rogers <pdr@chromium.org>
+> Commit-Queue: Philip Rogers <pdr@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1716006}
+
+(cherry picked from commit bf298c5fc5ca97d4e73fa764e72c54e055141af3)
+
+Bug: 572178208,569129173
+Change-Id: Ide09e9375da36ba55bf3dca69d5eb1d2811112c7
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8589660
+Reviewed-by: Philip Rogers <pdr@chromium.org>
+Commit-Queue: Daniel Murphy <dmurph@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2709}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../renderer/core/frame/local_frame_view.cc   | 10 ++++++--
+ .../graphics/mailbox_texture_backing.cc       |  8 ++++---
+ .../graphics/mailbox_texture_backing.h        |  2 +-
+ ...vas-drawElementImage-worker.tentative.html | 23 ++++++++++++++++++-
+ 4 files changed, 36 insertions(+), 7 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/frame/local_frame_view.cc b/third_party/blink/renderer/core/frame/local_frame_view.cc
+index 078e8a560d..e2844d76b9 100644
+--- a/third_party/blink/renderer/core/frame/local_frame_view.cc
++++ b/third_party/blink/renderer/core/frame/local_frame_view.cc
+@@ -230,8 +230,14 @@ std::optional<cc::PaintRecord> GetCanvasSnapshot(DOMNodeId id) {
+     if (!nested_canvas->OriginClean() || !nested_canvas->GetLayoutObject()) {
+       return cc::PaintRecord();
+     }
+-    if (scoped_refptr<StaticBitmapImage> snapshot =
+-            nested_canvas->Snapshot(kFrontBuffer)) {
++    scoped_refptr<StaticBitmapImage> snapshot =
++        nested_canvas->Snapshot(kFrontBuffer);
++    if (snapshot) {
++      // GraphicsContext cannot handle gpu resource serialization.
++      snapshot = snapshot->MakeUnaccelerated();
++    }
++    if (snapshot) {
++      DCHECK(!snapshot->IsTextureBacked());
+       PaintRecordBuilder builder;
+       gfx::RectF dest_rect(gfx::SizeF(nested_canvas->Size()));
+       gfx::RectF src_rect(gfx::SizeF(nested_canvas->Size()));
+diff --git a/third_party/blink/renderer/platform/graphics/mailbox_texture_backing.cc b/third_party/blink/renderer/platform/graphics/mailbox_texture_backing.cc
+index b5962abaf3..fb67443126 100644
+--- a/third_party/blink/renderer/platform/graphics/mailbox_texture_backing.cc
++++ b/third_party/blink/renderer/platform/graphics/mailbox_texture_backing.cc
+@@ -35,7 +35,7 @@ MailboxTextureBacking::MailboxTextureBacking(
+ }
+ 
+ MailboxTextureBacking::~MailboxTextureBacking() {
+-  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
++  CHECK(thread_checker_.CalledOnValidThread());
+   gpu::raster::RasterInterface* ri = context_provider_->RasterInterface();
+   // Update the sync token for MailboxRef.
+   ri->WaitSyncTokenCHROMIUM(mailbox_ref_->sync_token().GetConstData());
+@@ -54,14 +54,16 @@ gpu::Mailbox MailboxTextureBacking::GetMailbox() const {
+ 
+ void MailboxTextureBacking::Bind(scoped_refptr<cc::TextureBackingContext>) {
+   // TODO(paint-dev): Do we need to support this for html-in-canvas?
++  CHECK(thread_checker_.CalledOnValidThread());
+ }
+ 
+ void MailboxTextureBacking::Unbind() {
+   // TODO(paint-dev): Do we need to support this for html-in-canvas?
++  CHECK(thread_checker_.CalledOnValidThread());
+ }
+ 
+ sk_sp<SkImage> MailboxTextureBacking::GetSkImageViaReadback() {
+-  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
++  CHECK(thread_checker_.CalledOnValidThread());
+   // TODO(jochin): Consider doing some caching and using discardable memory.
+   sk_sp<SkData> image_pixels =
+       TryAllocateSkData(sk_image_info_.computeMinByteSize());
+@@ -87,7 +89,7 @@ bool MailboxTextureBacking::readPixels(const SkImageInfo& dst_info,
+                                        size_t dst_row_bytes,
+                                        int src_x,
+                                        int src_y) {
+-  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
++  CHECK(thread_checker_.CalledOnValidThread());
+   gpu::raster::RasterInterface* ri = context_provider_->RasterInterface();
+   return ri->ReadbackImagePixels(GetMailbox(), shared_image_->size(), dst_info,
+                                  static_cast<GLuint>(dst_row_bytes), src_x,
+diff --git a/third_party/blink/renderer/platform/graphics/mailbox_texture_backing.h b/third_party/blink/renderer/platform/graphics/mailbox_texture_backing.h
+index 7a4f354fbc..d4716e6eb7 100644
+--- a/third_party/blink/renderer/platform/graphics/mailbox_texture_backing.h
++++ b/third_party/blink/renderer/platform/graphics/mailbox_texture_backing.h
+@@ -54,7 +54,7 @@ class MailboxTextureBacking : public TextureBacking {
+   std::unique_ptr<gpu::RasterScopedAccess> scoped_access_;
+   const SkImageInfo sk_image_info_;
+   scoped_refptr<viz::RasterContextProvider> context_provider_;
+-  THREAD_CHECKER(thread_checker_);
++  base::ThreadCheckerImpl thread_checker_;
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/web_tests/external/wpt/html/canvas/offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage-worker.tentative.html b/third_party/blink/web_tests/external/wpt/html/canvas/offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage-worker.tentative.html
+index 91aebd4ab3..2061f7bbcb 100644
+--- a/third_party/blink/web_tests/external/wpt/html/canvas/offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage-worker.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/html/canvas/offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage-worker.tentative.html
+@@ -12,6 +12,7 @@
+ </style>
+ <canvas id="canvas" width="200" height="200" content=drawable>
+   <div id="child"></div>
++  <canvas id="webgl_child" width="100" height="100"></canvas>
+ </canvas>
+ 
+ <script>
+@@ -31,6 +32,10 @@ const workerCode = `
+ `;
+ 
+ promise_test(async t => {
++  const gl = webgl_child.getContext('webgl2');
++  gl.clearColor(0, 0, 1, 1);
++  gl.clear(gl.COLOR_BUFFER_BIT);
++
+   await waitForCanvasPaint(canvas);
+ 
+   const blob = new Blob([workerCode], { type: 'application/javascript' });
+@@ -53,6 +58,22 @@ promise_test(async t => {
+   let elementImage = canvas.captureElementImage(child);
+   worker.postMessage({ elementImage: elementImage }, [elementImage]);
+ 
+-  return green_promise;
++  await green_promise;
++
++  const blue_promise = new Promise(resolve => {
++    worker.onmessage = t.step_func(msg => {
++      if (msg.data instanceof Uint8ClampedArray) {
++        assert_array_equals(msg.data, [0, 0, 255, 255]);
++        resolve();
++      } else {
++        assert_unreached();
++      }
++    })
++  });
++
++  let webglElementImage = canvas.captureElementImage(webgl_child);
++  worker.postMessage({ elementImage: webglElementImage }, [webglElementImage]);
++
++  return blue_promise;
+ }, 'OffscreenCanvas.drawElementImage should work in a worker thread');
+ </script>
+-- 
+2.43.0
+

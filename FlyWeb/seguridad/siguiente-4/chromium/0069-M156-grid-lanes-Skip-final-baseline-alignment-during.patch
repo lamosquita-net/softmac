@@ -1,0 +1,189 @@
+From ad5ac52465bd57364bc7cde3484ac74bcf801917 Mon Sep 17 00:00:00 2001
+From: Kurt Catti-Schmidt <kschmi@microsoft.com>
+Date: Fri, 4 Dec 2026 11:55:02 -0800
+Subject: [PATCH] [M156] [grid-lanes] Skip final baseline alignment during
+ min/max sizing
+
+Original change's description:
+> [grid-lanes] Skip final baseline alignment during min/max sizing
+>
+> ComputeGridLanesSizingTree() called CompleteFinalBaselineAlignment()
+> even when sizing_constraint != SizingConstraint::kLayout (during
+> ComputeMinMaxSizes()). That ran RunGridLanesPlacementPhase() with
+> SizingConstraint::kLayout, laying out clean items with side effects
+> enabled at intrinsic-sizing track widths while the cached container
+> kept the old fragments, causing stale fragment references and
+> container-query mutations.
+>
+> Guard CompleteFinalBaselineAlignment() with
+> sizing_constraint == SizingConstraint::kLayout, matching
+> GridLayoutAlgorithm.
+>
+> Fixed: 592157376
+> Change-Id: I35a682c8564ee99785a53071d0d0643a6eb2bc81
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8883169
+> Reviewed-by: Yanling Wang <yanlingwang@microsoft.com>
+> Commit-Queue: Kurt Catti-Schmidt <kschmi@microsoft.com>
+> Cr-Commit-Position: refs/heads/main@{#1760441}
+
+(cherry picked from commit 4c4246662b758b2d54a7473efd29c8ef179f6346)
+
+Bug: 592896815,592157376
+Change-Id: I35a682c8564ee99785a53071d0d0643a6eb2bc81
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8892784
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Pure-Cherry-Pick: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Reviewed-by: Kurt Catti-Schmidt <kschmi@microsoft.com>
+Commit-Queue: rubber-stamper@appspot.gserviceaccount.com <rubber-stamper@appspot.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2591}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../grid_lanes/grid_lanes_layout_algorithm.cc | 35 ++++++-----
+ ...-baseline-min-max-container-query-ref.html | 18 ++++++
+ ...anes-baseline-min-max-container-query.html | 63 +++++++++++++++++++
+ 3 files changed, 99 insertions(+), 17 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/css-grid/grid-lanes/baseline/grid-lanes-baseline-min-max-container-query-ref.html
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/css-grid/grid-lanes/baseline/grid-lanes-baseline-min-max-container-query.html
+
+diff --git a/third_party/blink/renderer/core/layout/grid_lanes/grid_lanes_layout_algorithm.cc b/third_party/blink/renderer/core/layout/grid_lanes/grid_lanes_layout_algorithm.cc
+index ec12a17ae0..3dca9516b0 100644
+--- a/third_party/blink/renderer/core/layout/grid_lanes/grid_lanes_layout_algorithm.cc
++++ b/third_party/blink/renderer/core/layout/grid_lanes/grid_lanes_layout_algorithm.cc
+@@ -2718,23 +2718,24 @@ GridSizingTree GridLanesLayoutAlgorithm::ComputeGridLanesSizingTree(
+         /*only_for_grid_axis=*/needs_additional_pass_for_column_subtree);
+   }
+ 
+-  // Resolve deferred nested-subgrid baselines bottom-up so that each subgrid
+-  // sees finalized children before the final top-down alignment reads them.
+-  if (sizing_constraint == SizingConstraint::kLayout &&
+-      sizing_tree.HasDeferredSubgridBaseline()) {
+-    ForEachSubgrid</*skip_grid_lanes_subgrids=*/true>(
+-        GridSizingSubtree(&sizing_tree), *this,
+-        [&](const GridLayoutAlgorithm& subgrid_algorithm,
+-            const GridSizingSubtree& subgrid_subtree,
+-            const SubgriddedItemData& /*subgrid_data*/) {
+-          subgrid_algorithm.ResolveBaselinesInStandaloneAxes(
+-              subgrid_subtree, &sizing_tree, SizingConstraint::kLayout,
+-              /*is_measure_after_layout=*/true);
+-        });
+-  }
+-
+-  if (sizing_tree.HasBaselines()) {
+-    CompleteFinalBaselineAlignment(&sizing_tree);
++  if (sizing_constraint == SizingConstraint::kLayout) {
++    // Resolve deferred nested-subgrid baselines bottom-up so that each subgrid
++    // sees finalized children before the final top-down alignment reads them.
++    if (sizing_tree.HasDeferredSubgridBaseline()) {
++      ForEachSubgrid</*skip_grid_lanes_subgrids=*/true>(
++          GridSizingSubtree(&sizing_tree), *this,
++          [&](const GridLayoutAlgorithm& subgrid_algorithm,
++              const GridSizingSubtree& subgrid_subtree,
++              const SubgriddedItemData& /*subgrid_data*/) {
++            subgrid_algorithm.ResolveBaselinesInStandaloneAxes(
++                subgrid_subtree, &sizing_tree, SizingConstraint::kLayout,
++                /*is_measure_after_layout=*/true);
++          });
++    }
++
++    if (sizing_tree.HasBaselines()) {
++      CompleteFinalBaselineAlignment(&sizing_tree);
++    }
+   }
+ 
+   auto& sizing_collection =
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-grid/grid-lanes/baseline/grid-lanes-baseline-min-max-container-query-ref.html b/third_party/blink/web_tests/external/wpt/css/css-grid/grid-lanes/baseline/grid-lanes-baseline-min-max-container-query-ref.html
+new file mode 100644
+index 0000000000..8a2b4b7efd
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/css-grid/grid-lanes/baseline/grid-lanes-baseline-min-max-container-query-ref.html
+@@ -0,0 +1,18 @@
++<!DOCTYPE html>
++<html>
++<head>
++  <meta charset="utf-8">
++  <title>CSS Grid Lanes Reference: intrinsic sizing with baseline alignment does not mutate child layout</title>
++  <meta name="author" title="Kurt Catti-Schmidt" href="mailto:kschmi@microsoft.com" />
++  <style>
++    .box {
++      width: 100px;
++      height: 100px;
++      background: green;
++    }
++  </style>
++</head>
++<body>
++  <div class="box"></div>
++</body>
++</html>
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-grid/grid-lanes/baseline/grid-lanes-baseline-min-max-container-query.html b/third_party/blink/web_tests/external/wpt/css/css-grid/grid-lanes/baseline/grid-lanes-baseline-min-max-container-query.html
+new file mode 100644
+index 0000000000..d839abca72
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/css-grid/grid-lanes/baseline/grid-lanes-baseline-min-max-container-query.html
+@@ -0,0 +1,63 @@
++<!DOCTYPE html>
++<html class="reftest-wait">
++<head>
++  <meta charset="utf-8">
++  <title>CSS Grid Lanes: intrinsic sizing with baseline alignment does not mutate child layout</title>
++  <meta name="author" title="Kurt Catti-Schmidt" href="mailto:kschmi@microsoft.com" />
++  <link rel="help" href="https://drafts.csswg.org/css-grid-3/#alignment">
++  <link rel="match" href="grid-lanes-baseline-min-max-container-query-ref.html">
++  <style>
++    #parent {
++      display: flow-root;
++      width: 200px;
++      min-width: 200px;
++      max-width: 200px;
++    }
++
++    #grid {
++      display: grid-lanes;
++      grid-template-columns: 50%;
++    }
++
++    #baseline-item {
++      justify-self: baseline;
++      width: 200px;
++      height: 0;
++    }
++
++    #size-container {
++      container-type: inline-size;
++      height: 100px;
++    }
++
++    #target {
++      width: 100%;
++      height: 100px;
++      background: green;
++    }
++
++    @container (min-width: 150px) {
++      #target {
++        background: red;
++      }
++    }
++  </style>
++</head>
++<body>
++  <div id="parent">
++    <div id="grid">
++      <div id="baseline-item"></div>
++      <div id="item">
++        <div id="size-container">
++          <div id="target"></div>
++        </div>
++      </div>
++    </div>
++  </div>
++  <script>
++    document.body.offsetTop;
++    document.getElementById("parent").style.width = "fit-content";
++    document.documentElement.classList.remove("reftest-wait");
++  </script>
++</body>
++</html>
+-- 
+2.43.0
+

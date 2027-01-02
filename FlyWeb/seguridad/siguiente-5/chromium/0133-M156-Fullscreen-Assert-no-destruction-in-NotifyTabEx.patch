@@ -1,0 +1,202 @@
+From a0a1bb7274bc7a770ff66f5053e73b13397192f0 Mon Sep 17 00:00:00 2001
+From: Frank Liberato <liberato@chromium.org>
+Date: Tue, 15 Dec 2026 16:36:31 +0000
+Subject: [PATCH] [M156] [Fullscreen] Assert no destruction in
+ NotifyTabExclusiveAccessLost
+
+Original change's description:
+> [Fullscreen] Assert no destruction in NotifyTabExclusiveAccessLost
+>
+> Ensure that FullscreenController::NotifyTabExclusiveAccessLost() does
+> not destroy `this` reentrantly by asserting
+> `CHECK(!in_notify_tab_exclusive_access_lost_)` in
+> `FullscreenController::~FullscreenController()` and guarding
+> `NotifyTabExclusiveAccessLost()` with `base::AutoReset<bool>`.
+>
+> Because C++ invokes `~FullscreenController()` before freeing memory or
+> unwinding back to `NotifyTabExclusiveAccessLost()` or its callers, any
+> reentrant destruction is caught immediately at the point of destruction
+> rather than returning to a method with a dangling `this` pointer.
+>
+> Bug: 555547989
+> Change-Id: I0e407dfe4bce7f01fcb8a91300f771dd2d43ed24
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8384479
+> Reviewed-by: Vikram Pasupathy <vpasupathy@chromium.org>
+> Reviewed-by: Ted (Chromium) Meyer <tmathmeyer@chromium.org>
+> Auto-Submit: Frank Liberato <liberato@chromium.org>
+> Commit-Queue: Frank Liberato <liberato@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1711451}
+
+(cherry picked from commit c24fa56ca554480d19171265986427b527e6d699)
+
+Bug: 570373516,555547989
+Change-Id: I0e407dfe4bce7f01fcb8a91300f771dd2d43ed24
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8986901
+Reviewed-by: Vikram Pasupathy <vpasupathy@chromium.org>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Commit-Queue: Vikram Pasupathy <vpasupathy@chromium.org>
+Reviewed-by: Frank Liberato <liberato@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2760}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ chrome/browser/ui/exclusive_access/BUILD.gn   |  1 +
+ .../exclusive_access/fullscreen_controller.cc |  7 ++-
+ .../exclusive_access/fullscreen_controller.h  |  5 ++
+ .../fullscreen_controller_state_unittest.cc   | 48 +++++++++++++++++++
+ 4 files changed, 60 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/ui/exclusive_access/BUILD.gn b/chrome/browser/ui/exclusive_access/BUILD.gn
+index 909760e08c..34017285a6 100644
+--- a/chrome/browser/ui/exclusive_access/BUILD.gn
++++ b/chrome/browser/ui/exclusive_access/BUILD.gn
+@@ -120,6 +120,7 @@ if (!is_android) {
+     deps = [
+       ":test_support",
+       "//chrome/test/base:chrome_render_view_host_test_harness",
++      "//chrome/test/base:testing_browser_process",
+       "//components/fullscreen_control",
+     ]
+   }
+diff --git a/chrome/browser/ui/exclusive_access/fullscreen_controller.cc b/chrome/browser/ui/exclusive_access/fullscreen_controller.cc
+index 92626f870f..1875d5241c 100644
+--- a/chrome/browser/ui/exclusive_access/fullscreen_controller.cc
++++ b/chrome/browser/ui/exclusive_access/fullscreen_controller.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/exclusive_access/fullscreen_controller.h"
+ 
++#include "base/auto_reset.h"
+ #include "base/check.h"
+ #include "base/command_line.h"
+ #include "base/functional/bind.h"
+@@ -80,7 +81,9 @@ FullscreenController::FullscreenController(
+       browser_command_controller_(browser_command_controller),
+       bookmark_bar_controller_(bookmark_bar_controller) {}
+ 
+-FullscreenController::~FullscreenController() = default;
++FullscreenController::~FullscreenController() {
++  CHECK(!in_notify_tab_exclusive_access_lost_);
++}
+ 
+ base::CallbackListSubscription
+ FullscreenController::RegisterOnFullscreenStateChanged(
+@@ -538,6 +541,8 @@ void FullscreenController::NotifyFullscreenChange() {
+ 
+ void FullscreenController::NotifyTabExclusiveAccessLost() {
+   if (exclusive_access_tab()) {
++    base::AutoReset<bool> in_notify(&in_notify_tab_exclusive_access_lost_,
++                                    true);
+     WebContents* web_contents = exclusive_access_tab();
+     base::WeakPtr<WebContents> weak_web_contents = web_contents->GetWeakPtr();
+     SetTabWithExclusiveAccess(nullptr);
+diff --git a/chrome/browser/ui/exclusive_access/fullscreen_controller.h b/chrome/browser/ui/exclusive_access/fullscreen_controller.h
+index 35b8dac847..6c4711de93 100644
+--- a/chrome/browser/ui/exclusive_access/fullscreen_controller.h
++++ b/chrome/browser/ui/exclusive_access/fullscreen_controller.h
+@@ -293,6 +293,11 @@ class FullscreenController : public ExclusiveAccessControllerBase {
+   // This is used for accessing HistoryService.
+   base::CancelableTaskTracker task_tracker_;
+ 
++  // True while NotifyTabExclusiveAccessLost() is on the stack. Checked in
++  // ~FullscreenController() to ensure `this` is never destroyed reentrantly
++  // during tab fullscreen exit notifications.
++  bool in_notify_tab_exclusive_access_lost_ = false;
++
+   const raw_ptr<chrome::BrowserCommandController> browser_command_controller_;
+   const raw_ptr<BookmarkBarController> bookmark_bar_controller_;
+ 
+diff --git a/chrome/browser/ui/exclusive_access/fullscreen_controller_state_unittest.cc b/chrome/browser/ui/exclusive_access/fullscreen_controller_state_unittest.cc
+index 6cc52544c4..be9a724837 100644
+--- a/chrome/browser/ui/exclusive_access/fullscreen_controller_state_unittest.cc
++++ b/chrome/browser/ui/exclusive_access/fullscreen_controller_state_unittest.cc
+@@ -7,14 +7,17 @@
+ #include <vector>
+ 
+ #include "base/command_line.h"
++#include "base/functional/callback.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/test/bind.h"
++#include "base/test/gtest_util.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"
+ #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
+ #include "chrome/browser/ui/exclusive_access/fullscreen_controller.h"
+ #include "chrome/browser/ui/exclusive_access/fullscreen_controller_state_test.h"
+ #include "chrome/test/base/chrome_render_view_host_test_harness.h"
++#include "chrome/test/base/testing_browser_process_death_test_mixin.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_contents_delegate.h"
+ #include "content/public/browser/web_contents_observer.h"
+@@ -61,6 +64,9 @@ class FullscreenControllerTestWindow : public ExclusiveAccessContext,
+     active_web_contents_ = web_contents;
+   }
+   void set_reentrant(bool reentrant) { reentrant_ = reentrant; }
++  void set_on_exit_fullscreen_mode_for_tab(base::OnceClosure closure) {
++    on_exit_fullscreen_mode_for_tab_ = std::move(closure);
++  }
+ 
+   // ExclusiveAccessContext Interface:
+   Profile* GetProfile() override { return profile_; }
+@@ -118,6 +124,9 @@ class FullscreenControllerTestWindow : public ExclusiveAccessContext,
+       exclusive_access_manager_->fullscreen_controller()
+           ->ExitFullscreenModeForTab(web_contents);
+     }
++    if (on_exit_fullscreen_mode_for_tab_) {
++      std::move(on_exit_fullscreen_mode_for_tab_).Run();
++    }
+   }
+ 
+   // Simulates the window changing state.
+@@ -131,6 +140,7 @@ class FullscreenControllerTestWindow : public ExclusiveAccessContext,
+   bool IsTransitionReentrant(bool new_fullscreen);
+ 
+   WindowState state_ = kNormal;
++  base::OnceClosure on_exit_fullscreen_mode_for_tab_;
+   raw_ptr<Profile> profile_ = nullptr;
+   raw_ptr<content::WebContents> active_web_contents_ = nullptr;
+   raw_ptr<ExclusiveAccessManager> exclusive_access_manager_ = nullptr;
+@@ -992,3 +1002,41 @@ TEST_F(FullscreenControllerStateUnitTest,
+             content::FullscreenMode::kWindowed);
+   second_window.set_exclusive_access_manager(nullptr);
+ }
++
++#if !BUILDFLAG(IS_CHROMEOS)
++// Creating a `TestingProfile` in a death test subprocess fails on ChromeOS
++// because `UnitTestTestSuite::Run()` initializes Blink before `TestSuite`
++// initializes ICU, causing `TimezoneSettingsStubImpl` to hit a DCHECK in
++// `timezone_settings_helper.cc`.
++class FullscreenControllerDeathTest
++    : public chrome_test_utils::TestingBrowserProcessDeathTestMixin,
++      public FullscreenControllerStateUnitTest {};
++
++// Tests that destroying FullscreenController reentrantly while
++// NotifyTabExclusiveAccessLost() is on the stack triggers a CHECK failure in
++// ~FullscreenController().
++TEST_F(FullscreenControllerDeathTest,
++       DestructionDuringNotifyTabExclusiveAccessLostChecks) {
++  content::WebContents* const tab = AddTab(GURL(url::kAboutBlankURL));
++  window_->set_reentrant(false);
++
++  // Enter tab fullscreen and complete the window transition.
++  GetFullscreenController()->EnterFullscreenModeForTab(
++      tab->GetPrimaryMainFrame());
++  ChangeWindowFullscreenState();
++  ASSERT_TRUE(window_->IsFullscreen());
++  ASSERT_TRUE(GetFullscreenController()->IsTabFullscreen());
++
++  // Exit fullscreen without going through the fullscreen controller.
++  window_->ExitFullscreen();
++
++  // Destroy the manager, and with it the controller, while the tab is being
++  // notified that it lost fullscreen.
++  window_->set_on_exit_fullscreen_mode_for_tab(
++      base::BindLambdaForTesting([&]() {
++        window_->set_exclusive_access_manager(nullptr);
++        exclusive_access_manager_.reset();
++      }));
++  EXPECT_CHECK_DEATH(ChangeWindowFullscreenState());
++}
++#endif  // !BUILDFLAG(IS_CHROMEOS)
+-- 
+2.43.0
+

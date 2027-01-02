@@ -1,0 +1,152 @@
+From f73fa52232118c0785b382d5c097b18dc3adf2ed Mon Sep 17 00:00:00 2001
+From: Anders Hartvoll Ruud <andruud@google.com>
+Date: Wed, 23 Dec 2026 16:56:46 +0000
+Subject: [PATCH] [M156] Add nested declarations held by @scope rules to
+ RuleSetDiff
+
+Original change's description:
+> Add nested declarations held by @scope rules to RuleSetDiff
+>
+> The existing code incorrectly assumed that the "inner style rule"
+> holding these declarations would be redundant to add, because
+> its parent *style rule* (with an identical selector list) would
+> already have been added. While true for regular nesting,
+> it's not the case for @scope'd nested declarations:
+> they match the <scope-start> selector of the scope,
+> but that selector is not added to the RuleSetDiff any other way.
+>
+> Added a CHECK to guard against accidental 'display' changes
+> during interleaved OOF recalcs. This makes it possible to write
+> crash tests that fail early / close to the root cause.
+> Doing this for 'display' alone is semi-arbitrary, but seems
+> justifiable given how fundamental it is for layout to complete
+> without issues.
+>
+> Fixed: 590504057
+> Change-Id: I20018020e1c8b7d764f2137f753e7a1e8e7a79ac
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8924709
+> Reviewed-by: Rune Lillesveen <futhark@chromium.org>
+> Commit-Queue: Anders Hartvoll Ruud <andruud@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1767063}
+
+(cherry picked from commit e9b10a1c1be7823d1d291c665042053e1f265f1f)
+
+Bug: 599820248,590504057
+Change-Id: I20018020e1c8b7d764f2137f753e7a1e8e7a79ac
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/9043869
+Reviewed-by: Rune Lillesveen <futhark@chromium.org>
+Commit-Queue: Rune Lillesveen <futhark@chromium.org>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Reviewed-by: Anders Hartvoll Ruud <andruud@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2804}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../blink/renderer/core/css/rule_set_diff.cc  | 18 +++++++++++----
+ .../blink/renderer/core/css/style_engine.cc   | 16 +++++++++++++
+ ...ested-declarations-invalidation-crash.html | 23 +++++++++++++++++++
+ 3 files changed, 53 insertions(+), 4 deletions(-)
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/css-cascade/scope-nested-declarations-invalidation-crash.html
+
+diff --git a/third_party/blink/renderer/core/css/rule_set_diff.cc b/third_party/blink/renderer/core/css/rule_set_diff.cc
+index 50fde392..7dc61836 100644
+--- a/third_party/blink/renderer/core/css/rule_set_diff.cc
++++ b/third_party/blink/renderer/core/css/rule_set_diff.cc
+@@ -7,6 +7,7 @@
+ #include "third_party/blink/renderer/core/css/media_query_evaluator.h"
+ #include "third_party/blink/renderer/core/css/rule_set.h"
+ #include "third_party/blink/renderer/core/css/style_rule.h"
++#include "third_party/blink/renderer/core/css/style_rule_nested_declarations.h"
+ #include "v8/include/cppgc/garbage-collected.h"
+ 
+ namespace blink {
+@@ -40,11 +41,20 @@ void RuleSetDiff::AddRules(StyleRuleBase* rule) {
+     for (StyleRuleBase* child_rule : group_rule->ChildRules()) {
+       AddRules(child_rule);
+     }
++  } else if (auto* nested_declarations =
++                 DynamicTo<StyleRuleNestedDeclarations>(rule)) {
++    // Normally, a `StyleRuleNestedDeclarations`'s selector is effectively
++    // the same as the selector list from the nearest enclosing `StyleRule`,
++    // and so adding it would be redundant. However, `@scope` rules _act_
++    // as this "nearest enclosing style rule" [1], and so directly-held
++    // `StyleRuleNestedDeclarations` [2] do not have a real `StyleRule`
++    // to piggy-back for invalidation purposes. We therefore need to add this
++    // inner rule as well.
++    //
++    // [1] https://drafts.csswg.org/css-cascade-6/#scope-effects
++    // [2] https://drafts.csswg.org/css-cascade-6/#scoped-declarations
++    AddRules(nested_declarations->InnerStyleRule());
+   }
+-  // Note that StyleRuleNestedDeclarations holds an inner StyleRule
+-  // which is not reachable by the two branches above. However, adding
+-  // that rule here would be redundant since its selector list is always
+-  // a copy of the parent rule's selector list.
+ }
+ 
+ RuleSet* RuleSetDiff::CreateDiffRuleset() const {
+diff --git a/third_party/blink/renderer/core/css/style_engine.cc b/third_party/blink/renderer/core/css/style_engine.cc
+index 6ea66864..c096ec20 100644
+--- a/third_party/blink/renderer/core/css/style_engine.cc
++++ b/third_party/blink/renderer/core/css/style_engine.cc
+@@ -4047,6 +4047,8 @@ bool StyleEngine::UpdateStyleAndLayoutTreeForOutOfFlow(
+                                              abs_container_writing_direction);
+   }
+ 
++  const EDisplay before_display = element.ComputedStyleRef().Display();
++
+   if (auto* pseudo_element = DynamicTo<PseudoElement>(element)) {
+     RecalcPositionTryStyleForPseudoElement(*pseudo_element, change,
+                                            style_recalc_context);
+@@ -4055,6 +4057,20 @@ bool StyleEngine::UpdateStyleAndLayoutTreeForOutOfFlow(
+     style_recalc_root_.Update(nullptr, &element);
+     RecalcStyle(change, style_recalc_context);
+   }
++
++  // Verify that the computed display didn't change on the interleaving
++  // root.
++  //
++  // In principle, we could do this on any field which isn't supported [1],
++  // but we only check the display property for now. The display property is
++  // particularly fundamental, and if it changes accidentally, we are very
++  // likely to get a (D)CHECK in layout later, further away from the root
++  // cause.
++  //
++  // [1]
++  // https://drafts.csswg.org/css-anchor-position-1/#accepted-position-try-properties
++  CHECK_EQ(before_display, element.ComputedStyleRef().Display());
++
+   if (NeedsLayoutTreeRebuild()) {
+     if (layout_tree_rebuild_root_.GetRootNode()->IsDocumentNode()) {
+       // Avoid traversing from outside the OOF root. We know none of the
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-cascade/scope-nested-declarations-invalidation-crash.html b/third_party/blink/web_tests/external/wpt/css/css-cascade/scope-nested-declarations-invalidation-crash.html
+new file mode 100644
+index 00000000..4feffdc4
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/css-cascade/scope-nested-declarations-invalidation-crash.html
+@@ -0,0 +1,23 @@
++<!DOCTYPE html>
++<title>Nested bare declarations in @scope invalidation crash</title>
++<link rel="help" href="https://drafts.csswg.org/css-cascade-6/#scoped-styles">
++<link rel="help" href="https://crbug.com/590504057">
++<style>
++@position-try --narrow { left: 0; }
++body { width: 495px; position: relative; }
++#t { position: absolute; position-try-fallbacks: --narrow; }
++</style>
++<div id="p"><div id="t"></div></div>
++<script>
++const s = document.head.appendChild(document.createElement('style')).sheet;
++document.body.offsetWidth;
++s.insertRule('#p { @scope (& > #t) { display: contents; } }');
++// The computed 'display' should become 'contents' here,
++// but remains 'block' (in Chrome, crbug.com/590504057).
++document.body.offsetWidth;
++
++// Trigger interleaved OOF recalc, picking up the 'display:contents'
++// change at a time when it should not be possible.
++document.body.style.width = '500px';
++document.body.offsetWidth;
++</script>
+-- 
+2.43.0
+

@@ -1,0 +1,150 @@
+From 6df5415fc10154b53f216450fa1646020704baca Mon Sep 17 00:00:00 2001
+From: Daniil Sakhapov <sakhapov@chromium.org>
+Date: Mon, 28 Dec 2026 14:11:31 +0000
+Subject: [PATCH] [M156] Disallow base style reuse when animating color-scheme
+
+Original change's description:
+> Disallow base style reuse when animating color-scheme
+>
+> On animation-only updates, StyleResolver::CanReuseBaseComputedStyle()
+> allowed reusing the cached base style even when color-scheme was
+> animated. Because StyleResolver::ApplyAnimatedStyle() only applies
+> animated interpolations on top of the cloned base style, registered
+> color properties using light-dark() and styles depending on them (such
+> as if()) kept values computed for the previous color-scheme.
+>
+> Disallow base computed style reuse when active animations affect
+> color-scheme so the full cascade re-evaluates against the animated
+> used color scheme.
+>
+> Fixed: 590209751
+> Change-Id: I44388c9849ee649bc17c43246eed5c7dd36775f1
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8873109
+> Reviewed-by: Kevin Ellis <kevers@chromium.org>
+> Commit-Queue: Daniil Sakhapov <sakhapov@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1756542}
+
+(cherry picked from commit 0d08c6b550488f05cbea74b0350e27c68ebf1c50)
+
+Bug: 591215969,590209751
+Change-Id: I44388c9849ee649bc17c43246eed5c7dd36775f1
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/9025549
+Reviewed-by: Daniil Sakhapov <sakhapov@chromium.org>
+Reviewed-by: Morten Stenshorne <mstensho@chromium.org>
+Commit-Queue: Morten Stenshorne <mstensho@chromium.org>
+Auto-Submit: chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com <chrome-cherry-picker@chops-service-accounts.iam.gserviceaccount.com>
+Cr-Commit-Position: refs/branch-heads/8078@{#2808}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../core/css/resolver/style_resolver.cc       |  9 +++
+ .../color-scheme-animation-light-dark.html    | 78 +++++++++++++++++++
+ 2 files changed, 87 insertions(+)
+ create mode 100644 third_party/blink/web_tests/external/wpt/css/css-color-adjust/rendering/dark-color-scheme/color-scheme-animation-light-dark.html
+
+diff --git a/third_party/blink/renderer/core/css/resolver/style_resolver.cc b/third_party/blink/renderer/core/css/resolver/style_resolver.cc
+index f8b5d34f..ff801d97 100644
+--- a/third_party/blink/renderer/core/css/resolver/style_resolver.cc
++++ b/third_party/blink/renderer/core/css/resolver/style_resolver.cc
+@@ -2980,6 +2980,15 @@ bool StyleResolver::CanReuseBaseComputedStyle(const StyleResolverState& state) {
+     return false;
+   }
+ 
++  // Animating color-scheme can change computed values of registered colors
++  // (e.g. light-dark()) and styles depending on them.
++  if (element_animations->GetEffectStack().AffectsProperties(
++          [](const PropertyHandle& property) {
++            return property == PropertyHandle(GetCSSPropertyColorScheme());
++          })) {
++    return false;
++  }
++
+   // Normally, we apply all active animation effects on top of the style created
+   // by regular CSS declarations. However, !important declarations have a
+   // higher priority than animation effects [1]. If we're currently animating
+diff --git a/third_party/blink/web_tests/external/wpt/css/css-color-adjust/rendering/dark-color-scheme/color-scheme-animation-light-dark.html b/third_party/blink/web_tests/external/wpt/css/css-color-adjust/rendering/dark-color-scheme/color-scheme-animation-light-dark.html
+new file mode 100644
+index 00000000..2c566051
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/css/css-color-adjust/rendering/dark-color-scheme/color-scheme-animation-light-dark.html
+@@ -0,0 +1,78 @@
++<!DOCTYPE html>
++<meta charset="utf-8">
++<title>CSS Color Adjust: animating color-scheme updates light-dark() registered custom properties</title>
++<link rel="help" href="https://drafts.csswg.org/css-color-adjust-1/#color-scheme-prop">
++<link rel="help" href="https://drafts.csswg.org/css-color-5/#light-dark">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<style>
++  @property --scheme-color {
++    syntax: "<color>";
++    inherits: false;
++    initial-value: rgb(0, 0, 0);
++  }
++
++  @keyframes flip-scheme {
++    0% { color-scheme: light; }
++    50% { color-scheme: dark; }
++    100% { color-scheme: light; }
++  }
++
++  #target {
++    color-scheme: light;
++    --scheme-color: light-dark(rgb(255, 0, 0), rgb(0, 128, 0));
++    display: if(style(--scheme-color: rgb(255, 0, 0)): block; else: inline);
++  }
++
++  .animated {
++    animation: flip-scheme 10s linear paused;
++  }
++</style>
++<div id="target"></div>
++<script>
++  const red = "rgb(255, 0, 0)";
++  const green = "rgb(0, 128, 0)";
++  const target = document.getElementById("target");
++
++  test(() => {
++    assert_equals(getComputedStyle(target).getPropertyValue("--scheme-color"), red);
++    assert_equals(getComputedStyle(target).display, "block");
++
++    target.classList.add("animated");
++    const anim = target.getAnimations()[0];
++    assert_equals(getComputedStyle(target).getPropertyValue("--scheme-color"), red);
++    assert_equals(getComputedStyle(target).display, "block");
++
++    // Advance the animation to trigger an animation-only style update to dark.
++    anim.currentTime = 5000;
++    assert_equals(getComputedStyle(target).colorScheme, "dark");
++    assert_equals(getComputedStyle(target).getPropertyValue("--scheme-color"), green);
++    assert_equals(getComputedStyle(target).display, "inline");
++
++    // Advance back to light.
++    anim.currentTime = 9000;
++    assert_equals(getComputedStyle(target).colorScheme, "light");
++    assert_equals(getComputedStyle(target).getPropertyValue("--scheme-color"), red);
++    assert_equals(getComputedStyle(target).display, "block");
++
++    target.classList.remove("animated");
++  }, "CSS animation of color-scheme updates registered light-dark() color and if()");
++
++  test(() => {
++    const anim = target.animate(
++      { colorScheme: ["light", "dark"] },
++      { duration: 1000, fill: "forwards" }
++    );
++    anim.pause();
++    anim.currentTime = 0;
++    assert_equals(getComputedStyle(target).getPropertyValue("--scheme-color"), red);
++    assert_equals(getComputedStyle(target).display, "block");
++
++    anim.currentTime = 750;
++    assert_equals(getComputedStyle(target).colorScheme, "dark");
++    assert_equals(getComputedStyle(target).getPropertyValue("--scheme-color"), green);
++    assert_equals(getComputedStyle(target).display, "inline");
++
++    anim.cancel();
++  }, "Web animation of color-scheme updates registered light-dark() color and if()");
++</script>
+-- 
+2.43.0
+

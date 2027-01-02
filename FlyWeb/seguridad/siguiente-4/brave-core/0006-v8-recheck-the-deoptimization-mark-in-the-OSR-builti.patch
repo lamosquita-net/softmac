@@ -1,0 +1,343 @@
+From 3c73311a5af566a609f97a1f34e0e3228830e744 Mon Sep 17 00:00:00 2001
+From: SEGURIDAD-PORTES-33 <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 15:11:07 +0000
+Subject: [PATCH] v8: recheck the deoptimization mark in the OSR builtin (M156
+ df6bb313a8, crbug 589005172)
+
+Official V8 15.6 merge df6bb313a8 (15.6.75.99; main 0276fdb4f3),
+applied as is. The budget interrupt run before entering cached OSR code
+could mark that code for deoptimization; the OnStackReplacement helper
+now rechecks the mark after its last runtime call.
+---
+ patches/v8/FLYWEB-SECURITY.md                 |  18 +++
+ .../v8/src-builtins-arm-builtins-arm.cc.patch |  34 +++++
+ ...src-builtins-arm64-builtins-arm64.cc.patch |  34 +++++
+ .../src-builtins-ia32-builtins-ia32.cc.patch  |  34 +++++
+ .../v8/src-builtins-x64-builtins-x64.cc.patch |  34 +++++
+ ...sandbox-regress-regress-589005172.js.patch | 124 ++++++++++++++++++
+ 6 files changed, 278 insertions(+)
+ create mode 100644 patches/v8/src-builtins-arm-builtins-arm.cc.patch
+ create mode 100644 patches/v8/src-builtins-arm64-builtins-arm64.cc.patch
+ create mode 100644 patches/v8/src-builtins-ia32-builtins-ia32.cc.patch
+ create mode 100644 patches/v8/src-builtins-x64-builtins-x64.cc.patch
+ create mode 100644 patches/v8/test-mjsunit-sandbox-regress-regress-589005172.js.patch
+
+diff --git a/patches/v8/FLYWEB-SECURITY.md b/patches/v8/FLYWEB-SECURITY.md
+index 58e89cad..19f78c4a 100644
+--- a/patches/v8/FLYWEB-SECURITY.md
++++ b/patches/v8/FLYWEB-SECURITY.md
+@@ -1,3 +1,21 @@
++# FlyWeb: release after 3.2.3 (softmac `seguridad/siguiente-4`), V8 fix df6bb313a8 (crbug 589005172), official 15.6 merge
++
++SEGURIDAD-PORTES-33, 03-12-2026 (softmac `FlyWeb/seguridad/siguiente-4/brave-core/0006`). V8 15.6 df6bb313a8
++(15.6.75.99; cherry-pick of main 0276fdb4f3; bugs 592451690 and 589005172). Official 15.6 merge, applied as is with
++`git am` on top of `brave-core/0001`–`0005`. Severity not published. Same fix as the 15.8 (5ce7f7f1e0) and 15.9
++(526e9e909b) merges.
++
++- **The bug:** on `JumpLoop`, Ignition and Sparkplug load the cached OSR code, check that it is not marked for
++  deoptimization, call the bytecode budget interrupt and then enter the code. The interrupt may mark the code for
++  deoptimization (for example through a GC), so the code could be entered while already marked.
++- **The fix:** the shared `OnStackReplacement` builtin helper rechecks the mark after its last runtime call and returns
++  to the caller if it is set; the next `JumpLoop` clears the cached slot. Ported to x64, arm64, arm and ia32 (FlyWeb
++  ships x86_64 only, so the x64 builtin is the one that matters). New test `mjsunit/sandbox/regress/regress-589005172.js`.
++
++**Cache epoch:** no change (builtins only; no bytecode change).
++
++To check (D8-LINUX): build `d8` (sandbox on) and run mjsunit `sandbox/regress/regress-589005172` and `compiler/osr*`.
++
+ # FlyWeb: release after 3.2.3 (softmac `seguridad/siguiente-4`), V8 fix e3c68409ba (crbug 585624829), official 15.6 merge
+ 
+ SEGURIDAD-PORTES-33, 03-12-2026 (softmac `FlyWeb/seguridad/siguiente-4/brave-core/0005`). V8 15.6 e3c68409ba
+diff --git a/patches/v8/src-builtins-arm-builtins-arm.cc.patch b/patches/v8/src-builtins-arm-builtins-arm.cc.patch
+new file mode 100644
+index 00000000..681ec456
+--- /dev/null
++++ b/patches/v8/src-builtins-arm-builtins-arm.cc.patch
+@@ -0,0 +1,34 @@
++diff --git a/src/builtins/arm/builtins-arm.cc b/src/builtins/arm/builtins-arm.cc
++index b3b37efa1f84679d976533aa64eef4c5eadf4a67..517ca70de8c0ef7c1a8528086d9d66c9673be62c 100644
++--- a/src/builtins/arm/builtins-arm.cc
+++++ b/src/builtins/arm/builtins-arm.cc
++@@ -1903,10 +1903,7 @@ void OnStackReplacement(MacroAssembler* masm, OsrSourceTier source,
++                         Register expected_param_count) {
++   Label jump_to_optimized_code;
++   {
++-    // If maybe_target_code is not null, no need to call into runtime. A
++-    // precondition here is: if maybe_target_code is an InstructionStream
++-    // object, it must NOT be marked_for_deoptimization (callers must ensure
++-    // this).
+++    // If maybe_target_code is not null, no need to call into runtime.
++     __ cmp(maybe_target_code, Operand(Smi::zero()));
++     __ b(ne, &jump_to_optimized_code);
++   }
++@@ -1943,6 +1940,17 @@ void OnStackReplacement(MacroAssembler* masm, OsrSourceTier source,
++     __ bind(&next);
++   }
++ 
+++  // The code may have been marked for deoptimization since the caller loaded
+++  // it, e.g. by a GC during the budget interrupt. Return to the caller in that
+++  // case. There are no further runtime calls between here and OSR entry.
+++  {
+++    Label not_marked;
+++    __ TestCodeIsMarkedForDeoptimization(r0, r1);
+++    __ b(eq, &not_marked);
+++    __ Ret();
+++    __ bind(&not_marked);
+++  }
+++
++   if (source == OsrSourceTier::kInterpreter) {
++     // Drop the handler frame that is be sitting on top of the actual
++     // JavaScript frame. This is the case then OSR is triggered from bytecode.
+diff --git a/patches/v8/src-builtins-arm64-builtins-arm64.cc.patch b/patches/v8/src-builtins-arm64-builtins-arm64.cc.patch
+new file mode 100644
+index 00000000..84c8be26
+--- /dev/null
++++ b/patches/v8/src-builtins-arm64-builtins-arm64.cc.patch
+@@ -0,0 +1,34 @@
++diff --git a/src/builtins/arm64/builtins-arm64.cc b/src/builtins/arm64/builtins-arm64.cc
++index 17552f4d0dd359ceeb7fe150fb83da0873d80f8e..e25dc50fa151e166f1400a2166d8c2b5228952c0 100644
++--- a/src/builtins/arm64/builtins-arm64.cc
+++++ b/src/builtins/arm64/builtins-arm64.cc
++@@ -2228,10 +2228,7 @@ void OnStackReplacement(MacroAssembler* masm, OsrSourceTier source,
++                         Register expected_param_count) {
++   Label jump_to_optimized_code;
++   {
++-    // If maybe_target_code is not null, no need to call into runtime. A
++-    // precondition here is: if maybe_target_code is an InstructionStream
++-    // object, it must NOT be marked_for_deoptimization (callers must ensure
++-    // this).
+++    // If maybe_target_code is not null, no need to call into runtime.
++     __ CompareTaggedAndBranch(maybe_target_code, Smi::zero(), ne,
++                               &jump_to_optimized_code);
++   }
++@@ -2274,6 +2271,17 @@ void OnStackReplacement(MacroAssembler* masm, OsrSourceTier source,
++     __ Bind(&next);
++   }
++ 
+++  // The code may have been marked for deoptimization since the caller loaded
+++  // it, e.g. by a GC during the budget interrupt. Return to the caller in that
+++  // case. There are no further runtime calls between here and OSR entry.
+++  {
+++    Label not_marked;
+++    __ Ldr(scratch.W(), FieldMemOperand(maybe_target_code, Code::kFlagsOffset));
+++    __ Tbz(scratch.W(), Code::kMarkedForDeoptimizationBit, &not_marked);
+++    __ Ret();
+++    __ Bind(&not_marked);
+++  }
+++
++   if (source == OsrSourceTier::kInterpreter) {
++     // Drop the handler frame that is be sitting on top of the actual
++     // JavaScript frame. This is the case then OSR is triggered from bytecode.
+diff --git a/patches/v8/src-builtins-ia32-builtins-ia32.cc.patch b/patches/v8/src-builtins-ia32-builtins-ia32.cc.patch
+new file mode 100644
+index 00000000..c822a97f
+--- /dev/null
++++ b/patches/v8/src-builtins-ia32-builtins-ia32.cc.patch
+@@ -0,0 +1,34 @@
++diff --git a/src/builtins/ia32/builtins-ia32.cc b/src/builtins/ia32/builtins-ia32.cc
++index 5ca8c70758cf22f292e8d05082a0107fcf9ff967..cd07443a77722a20abbcc7af59c1dffa2a2d576c 100644
++--- a/src/builtins/ia32/builtins-ia32.cc
+++++ b/src/builtins/ia32/builtins-ia32.cc
++@@ -2985,10 +2985,7 @@ void OnStackReplacement(MacroAssembler* masm, OsrSourceTier source,
++                         Register expected_param_count) {
++   Label jump_to_optimized_code;
++   {
++-    // If maybe_target_code is not null, no need to call into runtime. A
++-    // precondition here is: if maybe_target_code is an InstructionStream
++-    // object, it must NOT be marked_for_deoptimization (callers must ensure
++-    // this).
+++    // If maybe_target_code is not null, no need to call into runtime.
++     __ cmp(maybe_target_code, Immediate(0));
++     __ j(not_equal, &jump_to_optimized_code, Label::kNear);
++   }
++@@ -3025,6 +3022,17 @@ void OnStackReplacement(MacroAssembler* masm, OsrSourceTier source,
++     __ bind(&next);
++   }
++ 
+++  // The code may have been marked for deoptimization since the caller loaded
+++  // it, e.g. by a GC during the budget interrupt. Return to the caller in that
+++  // case. There are no further runtime calls between here and OSR entry.
+++  {
+++    Label not_marked;
+++    __ TestCodeIsMarkedForDeoptimization(eax);
+++    __ j(zero, &not_marked, Label::kNear);
+++    __ ret(0);
+++    __ bind(&not_marked);
+++  }
+++
++   if (source == OsrSourceTier::kInterpreter) {
++     // Drop the handler frame that is be sitting on top of the actual
++     // JavaScript frame. This is the case then OSR is triggered from bytecode.
+diff --git a/patches/v8/src-builtins-x64-builtins-x64.cc.patch b/patches/v8/src-builtins-x64-builtins-x64.cc.patch
+new file mode 100644
+index 00000000..67517cf7
+--- /dev/null
++++ b/patches/v8/src-builtins-x64-builtins-x64.cc.patch
+@@ -0,0 +1,34 @@
++diff --git a/src/builtins/x64/builtins-x64.cc b/src/builtins/x64/builtins-x64.cc
++index a5a151bfac754ca784c4f49809dde47eda0558e7..f6bd1e901dcb2b29d9509e9641d2eab032649943 100644
++--- a/src/builtins/x64/builtins-x64.cc
+++++ b/src/builtins/x64/builtins-x64.cc
++@@ -2946,10 +2946,7 @@ void OnStackReplacement(MacroAssembler* masm, OsrSourceTier source,
++                         Register expected_param_count) {
++   Label jump_to_optimized_code;
++   {
++-    // If maybe_target_code is not null, no need to call into runtime. A
++-    // precondition here is: if maybe_target_code is an InstructionStream
++-    // object, it must NOT be marked_for_deoptimization (callers must ensure
++-    // this).
+++    // If maybe_target_code is not null, no need to call into runtime.
++     __ testq(maybe_target_code, maybe_target_code);
++     __ j(not_equal, &jump_to_optimized_code, Label::kNear);
++   }
++@@ -3003,6 +3000,17 @@ void OnStackReplacement(MacroAssembler* masm, OsrSourceTier source,
++     __ bind(&next);
++   }
++ 
+++  // The code may have been marked for deoptimization since the caller loaded
+++  // it, e.g. by a GC during the budget interrupt. Return to the caller in that
+++  // case. There are no further runtime calls between here and OSR entry.
+++  {
+++    Label not_marked;
+++    __ TestCodeIsMarkedForDeoptimization(maybe_target_code);
+++    __ j(zero, &not_marked, Label::kNear);
+++    __ ret(0);
+++    __ bind(&not_marked);
+++  }
+++
++   if (source == OsrSourceTier::kInterpreter) {
++     // Drop the handler frame that is be sitting on top of the actual
++     // JavaScript frame.
+diff --git a/patches/v8/test-mjsunit-sandbox-regress-regress-589005172.js.patch b/patches/v8/test-mjsunit-sandbox-regress-regress-589005172.js.patch
+new file mode 100644
+index 00000000..17588260
+--- /dev/null
++++ b/patches/v8/test-mjsunit-sandbox-regress-regress-589005172.js.patch
+@@ -0,0 +1,124 @@
++diff --git a/test/mjsunit/sandbox/regress/regress-589005172.js b/test/mjsunit/sandbox/regress/regress-589005172.js
++new file mode 100644
++index 0000000000000000000000000000000000000000..c8fbd326848b55ff9c0bab3801e63289d94ec0f3
++--- /dev/null
+++++ b/test/mjsunit/sandbox/regress/regress-589005172.js
++@@ -0,0 +1,118 @@
+++// Copyright 2026 the V8 project authors. All rights reserved.
+++// Use of this source code is governed by a BSD-style license that can be
+++// found in the LICENSE file.
+++//
+++// Flags: --sandbox-testing --allow-natives-syntax --no-incremental-marking
+++// Flags: --maglev-inline-api-calls
+++
+++const wasmBytes = new Uint8Array([
+++  0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+++  0x01, 0x08, 0x02,
+++    0x60, 0x00, 0x00,
+++    0x60, 0x00, 0x01, 0x7e,
+++  0x02, 0x07, 0x01,
+++    0x01, 0x6d, 0x01, 0x64, 0x00, 0x00,
+++  0x03, 0x02, 0x01, 0x01,
+++  0x07, 0x09, 0x01,
+++    0x05, 0x72, 0x65, 0x74, 0x36, 0x34, 0x00, 0x01,
+++  0x0a, 0x0e, 0x01,
+++    0x0c, 0x00,
+++    0x10, 0x00,
+++    0x42, 0xf9, 0xac, 0xd1, 0x91, 0x81, 0x80, 0x1c,
+++    0x0b,
+++]);
+++let doDeoptVictim = false;
+++let globalCell = 1;
+++function deoptImport() {
+++  if (doDeoptVictim) {
+++    globalCell = 2;
+++  }
+++}
+++const wasmMod = new WebAssembly.Module(wasmBytes);
+++const wasmInst = new WebAssembly.Instance(wasmMod, { m: { d: deoptImport } });
+++const ret64 = wasmInst.exports.ret64;
+++function victim() {
+++  let g = globalCell;
+++  try {
+++    return ret64();
+++  } finally {
+++  }
+++}
+++%PrepareFunctionForOptimization(victim);
+++victim();
+++%OptimizeFunctionOnNextCall(victim);
+++const vTargets = [victim, () =>  () => 1n];
+++function callVictimAndCatch(idx) {
+++  try {
+++    return vTargets[idx]();
+++  } catch (e) {
+++    e.x = 42;
+++  }
+++}
+++%PrepareFunctionForOptimization(callVictimAndCatch);
+++callVictimAndCatch();
+++callVictimAndCatch(1);
+++%OptimizeFunctionOnNextCall(callVictimAndCatch);
+++function triggerVictim() {
+++  doDeoptVictim = true;
+++  return callVictimAndCatch(0);
+++}
+++const kHeapObjectTagMask = 0x3;
+++const kJSFunctionType = Sandbox.getInstanceTypeIdFor('JS_FUNCTION_TYPE');
+++const kFeedbackCellOffset =
+++    Sandbox.getFieldOffset(kJSFunctionType, 'feedback_cell');
+++const kFeedbackCellType = Sandbox.getInstanceTypeIdFor('FEEDBACK_CELL_TYPE');
+++const kFeedbackCellValueOffset =
+++    Sandbox.getFieldOffset(kFeedbackCellType, 'value');
+++const kFeedbackCellInterruptBudgetOffset = 12;
+++const mem = new DataView(new Sandbox.MemoryView(0, 0x100000000));
+++const undefPtr = Sandbox.getAddressOf(undefined) + 1;
+++let curFc = 0;
+++function corruptInLoop() {
+++  if (curFc !== 0) {
+++    mem.setUint32(curFc + kFeedbackCellValueOffset, undefPtr, true);
+++    mem.setInt32(curFc + kFeedbackCellInterruptBudgetOffset);
+++  }
+++}
+++const pad = 'acc += d[0];'.repeat(20000);
+++const targetFn = eval(`(function maglev_osr_fn(cb1, cb2, v1, v2, d, doOsr, doDead) {
+++  let acc = 0.5;
+++  if (doOsr === 999) { ${pad} }
+++  for (let i = 0; i < 6; i++) {
+++    if (i === 0) corruptInLoop();
+++    if (doOsr === 1 && i === 3) %OptimizeOsr();
+++    if (doDead) acc += d.u;
+++    if (i >= 1) {
+++      try {
+++        let cb = (i & 1) ? cb1 : cb2;
+++        let num = cb();
+++        if (num > 2) {
+++          let vf = (i & 1) ? v1 : v2;
+++          vf();
+++        }
+++      } catch (err) {
+++      }
+++    }
+++  }
+++})`);
+++const cbA = () => 1;
+++const cbB = () => 2;
+++const cbRet = () => 3;
+++const noop = () => {};
+++const noop2 = () => {};
+++const throwingCb = () => { throw 123; };
+++(function warmup() {
+++  let dead = new (function Ephemeral() { this.u = 1.5; })();
+++  %PrepareFunctionForOptimization(targetFn);
+++  targetFn(throwingCb, throwingCb, noop, noop2, dead, 0);
+++  targetFn(cbRet, cbRet, noop, noop2, dead, 0);
+++  targetFn(cbA, cbB, noop, noop2, dead, 1, true);
+++})();
+++const fc0 = mem.getUint32(Sandbox.getAddressOf(targetFn) + kFeedbackCellOffset, true) & ~kHeapObjectTagMask;
+++const origFvTagged = mem.getUint32(fc0 + kFeedbackCellValueOffset, true);
+++for (let k = 0; k < 400; k++) {
+++  const fc = mem.getUint32(Sandbox.getAddressOf(targetFn) + kFeedbackCellOffset, true) & ~kHeapObjectTagMask;
+++  mem.setUint32(fc + kFeedbackCellValueOffset, origFvTagged, true);
+++  curFc = fc;
+++  targetFn(throwingCb, throwingCb, triggerVictim, triggerVictim, null, 0);
+++}
+-- 
+2.43.0
+

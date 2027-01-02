@@ -1,0 +1,859 @@
+From c018a243276e4ec00f328bf26b1f7b2801dd3b28 Mon Sep 17 00:00:00 2001
+From: Mike Wittman <wittman@chromium.org>
+Date: Wed, 9 Dec 2026 18:47:14 +0000
+Subject: [PATCH] [M156] Fix re-entrant UAF in WebContentsModalDialogManager
+ via Reconcile()
+
+M156 conflict:
+- web_contents_modal_dialog_manager_unittest.cc: Resolved #include
+  conflict against pre-6fc3d09e2e121 test file (added
+  ui/gfx/native_ui_types.h without url/gurl.h).
+
+Original change's description:
+> Fix re-entrant UAF in WebContentsModalDialogManager via Reconcile()
+>
+> HostChanged() can synchronously trigger observers that enqueue or close
+> modal dialogs, mutating or reallocating `child_dialogs_` while
+> UpdateDialogHost() is iterating it. ShowDialogWithManager() also calls
+> HostChanged() before emplacing into `child_dialogs_`, leaving a
+> synchronously closed dialog queued.
+>
+> Route dialog state transitions through a single non-reentrant
+> Reconcile() loop so entrypoints only update desired state and never hold
+> container iterators across call-outs. Keep CloseAllDialogs() synchronous
+> (blocking Reconcile() while draining) because teardown callers such as
+> WebContentsDestroyed() require `child_dialogs_` to be empty on return.
+>
+> Fixed: 590077499
+> Change-Id: I4c6fd6f74e3e95145644cc604e165a86933dae97
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8883917
+> Reviewed-by: Elly <ellyjones@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1760492}
+
+(cherry picked from commit ce03c207753c59192976f49a91ee68b4b6042dfd)
+
+Bug: 590077499
+Change-Id: I94309006912d2ecec83bb308f51c4751e006395f
+Fixed: 592896148
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8902700
+Commit-Queue: Mike Wittman <wittman@chromium.org>
+Auto-Submit: Mike Wittman <wittman@chromium.org>
+Reviewed-by: Elly <ellyjones@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2680}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../web_contents_modal_dialog_manager.cc      | 158 +++++--
+ .../web_contents_modal_dialog_manager.h       |  36 +-
+ ..._contents_modal_dialog_manager_unittest.cc | 405 +++++++++++++++++-
+ 3 files changed, 553 insertions(+), 46 deletions(-)
+
+diff --git a/components/web_modal/web_contents_modal_dialog_manager.cc b/components/web_modal/web_contents_modal_dialog_manager.cc
+index 94340c80ac..85c2cb1f31 100644
+--- a/components/web_modal/web_contents_modal_dialog_manager.cc
++++ b/components/web_modal/web_contents_modal_dialog_manager.cc
+@@ -32,35 +32,34 @@ void WebContentsModalDialogManager::SetDelegate(
+     return;
+   }
+   delegate_ = d;
++  // Synchronize the web contents blocked state with the new delegate when a
++  // dialog is active. This ensures the new window's TabModel correctly reflects
++  // an active dialog after a tab is moved between windows, while avoiding
++  // redundant focus changes when there are no dialogs.
++  delegate_needs_block_sync_ = (delegate_ != nullptr);
+   UpdateDialogHost();
+-
+-  // Synchronize the web contents blocked state with the new delegate.
+-  // This ensures the new window's TabModel correctly reflects an active
+-  // dialog after a tab is moved between windows.
+-  // Only call this if a dialog is active, to avoid redundant focus changes
+-  // when there are no dialogs.
+-  if (delegate_ && IsDialogActive()) {
+-    delegate_->SetWebContentsBlocked(web_contents(), true);
+-  }
+ }
+ 
+ // TODO(gbillock): Maybe "ShowBubbleWithManager"?
+ void WebContentsModalDialogManager::ShowDialogWithManager(
+     gfx::NativeWindow dialog,
+     std::unique_ptr<SingleWebContentsDialogManager> manager) {
++  base::WeakPtr<WebContentsModalDialogManager> weak_this =
++      weak_factory_.GetWeakPtr();
+   observer_list_.Notify(&Observer::OnWillShow);
+-  if (delegate_) {
+-    manager->HostChanged(
+-        delegate_->GetWebContentsModalDialogHost(web_contents()));
++  if (!weak_this) {
++    return;
+   }
+-  child_dialogs_.emplace_back(dialog, std::move(manager));
+ 
+-  if (child_dialogs_.size() == 1) {
+-    BlockWebContentsInteraction(true);
+-    if (delegate_ && delegate_->IsWebContentsVisible(web_contents())) {
+-      ShowNextDialog();
+-    }
++  const bool was_empty = child_dialogs_.empty();
++  child_dialogs_.emplace_back(dialog, std::move(manager),
++                              /*needs_host_update=*/delegate_ != nullptr);
++  if (was_empty && !closing_all_dialogs_ && delegate_ &&
++      delegate_->IsWebContentsVisible(web_contents())) {
++    pending_visibility_action_ = PendingVisibilityAction::kShow;
+   }
++
++  Reconcile();
+ }
+ 
+ bool WebContentsModalDialogManager::IsDialogActive() const {
+@@ -73,12 +72,13 @@ void WebContentsModalDialogManager::FocusTopmostDialog() const {
+ }
+ 
+ void WebContentsModalDialogManager::UpdateDialogHost() {
+-  for (const auto& dialog : child_dialogs_) {
+-    // Delegate can be null on Views/Win32 during tab drag.
+-    dialog.manager->HostChanged(
+-        delegate_ ? delegate_->GetWebContentsModalDialogHost(web_contents())
+-                  : nullptr);
++  if (child_dialogs_.empty()) {
++    return;
++  }
++  for (DialogState& dialog : child_dialogs_) {
++    dialog.needs_host_update = true;
+   }
++  Reconcile();
+ }
+ 
+ void WebContentsModalDialogManager::AddObserver(Observer* observer) {
+@@ -102,15 +102,19 @@ void WebContentsModalDialogManager::WillClose(gfx::NativeWindow dialog) {
+     return;
+   }
+ 
+-  bool removed_topmost_dialog = dlg == child_dialogs_.begin();
++  const bool removed_topmost_dialog = dlg == child_dialogs_.begin();
+   child_dialogs_.erase(dlg);
+-  if (!closing_all_dialogs_ &&
+-      (!child_dialogs_.empty() && removed_topmost_dialog) &&
+-      (delegate_ && delegate_->IsWebContentsVisible(web_contents()))) {
+-    ShowNextDialog();
++  if (child_dialogs_.empty()) {
++    pending_visibility_action_ = PendingVisibilityAction::kNone;
++  } else if (removed_topmost_dialog) {
++    pending_visibility_action_ =
++        (!closing_all_dialogs_ && delegate_ &&
++         delegate_->IsWebContentsVisible(web_contents()))
++            ? PendingVisibilityAction::kShow
++            : PendingVisibilityAction::kNone;
+   }
+ 
+-  BlockWebContentsInteraction(!child_dialogs_.empty());
++  Reconcile();
+ }
+ 
+ WebContentsModalDialogManager::WebContentsModalDialogManager(
+@@ -122,8 +126,11 @@ WebContentsModalDialogManager::WebContentsModalDialogManager(
+ 
+ WebContentsModalDialogManager::DialogState::DialogState(
+     gfx::NativeWindow dialog,
+-    std::unique_ptr<SingleWebContentsDialogManager> mgr)
+-    : dialog(dialog), manager(std::move(mgr)) {}
++    std::unique_ptr<SingleWebContentsDialogManager> mgr,
++    bool needs_host_update)
++    : dialog(dialog),
++      manager(std::move(mgr)),
++      needs_host_update(needs_host_update) {}
+ 
+ WebContentsModalDialogManager::DialogState::DialogState(DialogState&& state) =
+     default;
+@@ -142,7 +149,9 @@ void WebContentsModalDialogManager::BlockWebContentsInteraction(bool blocked) {
+   }
+ 
+   if (blocked) {
+-    scoped_ignore_input_events_ = contents->IgnoreInputEvents(std::nullopt);
++    if (!scoped_ignore_input_events_) {
++      scoped_ignore_input_events_ = contents->IgnoreInputEvents(std::nullopt);
++    }
+   } else {
+     scoped_ignore_input_events_.reset();
+   }
+@@ -151,19 +160,88 @@ void WebContentsModalDialogManager::BlockWebContentsInteraction(bool blocked) {
+   }
+ }
+ 
+-void WebContentsModalDialogManager::ShowNextDialog() {
+-  child_dialogs_.front().manager->Show();
++void WebContentsModalDialogManager::Reconcile() {
++  if (is_reconciling_ || closing_all_dialogs_) {
++    return;
++  }
++
++  base::WeakPtr<WebContentsModalDialogManager> weak_this =
++      weak_factory_.GetWeakPtr();
++  is_reconciling_ = true;
++
++  while (weak_this) {
++    // 1. Propagate the current host to any dialog needing a host update.
++    auto stale_host_it = std::ranges::find(child_dialogs_, true,
++                                           &DialogState::needs_host_update);
++    if (stale_host_it != child_dialogs_.end()) {
++      stale_host_it->needs_host_update = false;
++      // Delegate can be null on Views/Win32 during tab drag.
++      stale_host_it->manager->HostChanged(
++          delegate_ ? delegate_->GetWebContentsModalDialogHost(web_contents())
++                    : nullptr);
++      continue;
++    }
++
++    // 2. Synchronize WebContents input blocking and delegate blocked state.
++    const bool should_block = !child_dialogs_.empty();
++    if (should_block != is_web_contents_blocked_ ||
++        (should_block && delegate_ && delegate_needs_block_sync_)) {
++      is_web_contents_blocked_ = should_block;
++      delegate_needs_block_sync_ = false;
++      BlockWebContentsInteraction(should_block);
++      continue;
++    }
++
++    // 3. Apply any pending visibility change to the front dialog.
++    if (pending_visibility_action_ != PendingVisibilityAction::kNone) {
++      const PendingVisibilityAction action = std::exchange(
++          pending_visibility_action_, PendingVisibilityAction::kNone);
++      if (!child_dialogs_.empty()) {
++        if (action == PendingVisibilityAction::kHide) {
++          child_dialogs_.front().manager->Hide();
++          continue;
++        }
++        if (delegate_) {
++          child_dialogs_.front().manager->Show();
++          continue;
++        }
++      }
++    }
++
++    break;
++  }
++
++  if (weak_this) {
++    is_reconciling_ = false;
++  }
+ }
+ 
+ void WebContentsModalDialogManager::CloseAllDialogs() {
++  const bool was_closing = closing_all_dialogs_;
+   closing_all_dialogs_ = true;
++  pending_visibility_action_ = PendingVisibilityAction::kNone;
+ 
++  base::WeakPtr<WebContentsModalDialogManager> weak_this =
++      weak_factory_.GetWeakPtr();
+   // Clear out any dialogs since we are leaving this page entirely.
+-  while (!child_dialogs_.empty()) {
+-    child_dialogs_.front().manager->Close();
++  while (weak_this) {
++    if (!child_dialogs_.empty()) {
++      child_dialogs_.front().manager->Close();
++      continue;
++    }
++    if (is_web_contents_blocked_) {
++      is_web_contents_blocked_ = false;
++      delegate_needs_block_sync_ = false;
++      BlockWebContentsInteraction(false);
++      continue;
++    }
++    break;
++  }
++  if (!weak_this) {
++    return;
+   }
+ 
+-  closing_all_dialogs_ = false;
++  closing_all_dialogs_ = was_closing;
+ }
+ 
+ void WebContentsModalDialogManager::DidFinishNavigation(
+@@ -213,7 +291,8 @@ void WebContentsModalDialogManager::OnVisibilityChanged(
+   // Hide the dialog if the web contents are newly hidden.
+   if (previous_web_contents_visibility != content::Visibility::HIDDEN &&
+       web_contents_visibility_ == content::Visibility::HIDDEN) {
+-    child_dialogs_.front().manager->Hide();
++    pending_visibility_action_ = PendingVisibilityAction::kHide;
++    Reconcile();
+     return;
+   }
+ 
+@@ -225,7 +304,8 @@ void WebContentsModalDialogManager::OnVisibilityChanged(
+        web_contents_visibility_ == content::Visibility::VISIBLE &&
+        !child_dialogs_.front().manager->IsActive())) {
+     // TODO(crbug.com/40283251): Add an interaction test for this.
+-    ShowNextDialog();
++    pending_visibility_action_ = PendingVisibilityAction::kShow;
++    Reconcile();
+   }
+ }
+ 
+diff --git a/components/web_modal/web_contents_modal_dialog_manager.h b/components/web_modal/web_contents_modal_dialog_manager.h
+index 19fe193d31..5b662d8aca 100644
+--- a/components/web_modal/web_contents_modal_dialog_manager.h
++++ b/components/web_modal/web_contents_modal_dialog_manager.h
+@@ -9,6 +9,7 @@
+ 
+ #include "base/containers/circular_deque.h"
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/observer_list.h"
+ #include "build/build_config.h"
+ #include "components/web_modal/single_web_contents_dialog_manager.h"
+@@ -109,12 +110,22 @@ class WEB_MODAL_EXPORT WebContentsModalDialogManager
+ 
+   struct DialogState {
+     DialogState(gfx::NativeWindow dialog,
+-                std::unique_ptr<SingleWebContentsDialogManager> manager);
++                std::unique_ptr<SingleWebContentsDialogManager> manager,
++                bool needs_host_update);
+     DialogState(DialogState&& state);
+     ~DialogState();
+ 
+     gfx::NativeWindow dialog;
+     std::unique_ptr<SingleWebContentsDialogManager> manager;
++    // True if `manager->HostChanged()` still needs to be called for the
++    // current delegate/host.
++    bool needs_host_update;
++  };
++
++  enum class PendingVisibilityAction {
++    kNone,
++    kShow,
++    kHide,
+   };
+ 
+   // Blocks/unblocks interaction with renderer process.
+@@ -122,7 +133,10 @@ class WEB_MODAL_EXPORT WebContentsModalDialogManager
+ 
+   bool IsWebContentsVisible() const;
+ 
+-  void ShowNextDialog();
++  // Non-reentrantly drives `child_dialogs_` and blocking/visibility state to
++  // match the current desired state. Re-entrant calls return immediately and
++  // are picked up on the next iteration of the active loop.
++  void Reconcile();
+ 
+   // Overridden from content::WebContentsObserver:
+   void DidFinishNavigation(
+@@ -140,9 +154,23 @@ class WEB_MODAL_EXPORT WebContentsModalDialogManager
+   // The WebContents' visibility.
+   content::Visibility web_contents_visibility_;
+ 
+-  // True while closing the dialogs on WebContents close.
++  // True while CloseAllDialogs() is draining dialogs (e.g. on cross-site
++  // navigation or WebContents destruction).
+   bool closing_all_dialogs_ = false;
+ 
++  // Pending visibility action to apply to `child_dialogs_.front()` in
++  // `Reconcile()`.
++  PendingVisibilityAction pending_visibility_action_ =
++      PendingVisibilityAction::kNone;
++
++  // Tracks whether WebContents interaction is currently blocked, and whether
++  // the current `delegate_` still needs `SetWebContentsBlocked(..., true)`.
++  bool is_web_contents_blocked_ = false;
++  bool delegate_needs_block_sync_ = false;
++
++  // True while `Reconcile()` is actively executing on the stack.
++  bool is_reconciling_ = false;
++
+   // Optional closure to re-enable input events, if we're ignored them.
+   std::optional<content::WebContents::ScopedIgnoreInputEvents>
+       scoped_ignore_input_events_;
+@@ -150,6 +178,8 @@ class WEB_MODAL_EXPORT WebContentsModalDialogManager
+   base::ObserverList<Observer> observer_list_;
+ 
+   WEB_CONTENTS_USER_DATA_KEY_DECL();
++
++  base::WeakPtrFactory<WebContentsModalDialogManager> weak_factory_{this};
+ };
+ 
+ }  // namespace web_modal
+diff --git a/components/web_modal/web_contents_modal_dialog_manager_unittest.cc b/components/web_modal/web_contents_modal_dialog_manager_unittest.cc
+index a44dfabdb7..5f6b2ae130 100644
+--- a/components/web_modal/web_contents_modal_dialog_manager_unittest.cc
++++ b/components/web_modal/web_contents_modal_dialog_manager_unittest.cc
+@@ -5,17 +5,23 @@
+ #include "components/web_modal/web_contents_modal_dialog_manager.h"
+ 
+ #include <array>
++#include <cstddef>
+ #include <map>
+ #include <memory>
++#include <utility>
+ 
++#include "base/functional/bind.h"
++#include "base/functional/callback.h"
+ #include "base/memory/ptr_util.h"
+ #include "base/memory/raw_ptr.h"
+ #include "build/build_config.h"
+ #include "components/web_modal/single_web_contents_dialog_manager.h"
++#include "components/web_modal/test_web_contents_modal_dialog_host.h"
+ #include "components/web_modal/test_web_contents_modal_dialog_manager_delegate.h"
+ #include "content/public/test/test_renderer_host.h"
+ #include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
++#include "ui/gfx/native_ui_types.h"
+ 
+ #if BUILDFLAG(IS_MAC)
+ #include "components/web_modal/web_contents_modal_dialog_manager_unittest_mac_helper.h"
+@@ -50,17 +56,23 @@ class NativeManagerTracker {
+     state_ = state;
+     if (state_ == SHOWN) {
+       ++shown_times_;
++      host_at_last_show_ = last_host_;
+     }
+   }
+ 
+   bool was_shown() { return shown_times_ > 0; }
++  void RecordHostChanged(WebContentsModalDialogHost* host) {
++    ++host_changed_times_;
++    last_host_ = host;
++  }
+ 
+   DialogState state_ = DialogState::UNKNOWN;
+   int shown_times_ = 0;
++  int host_changed_times_ = 0;
++  raw_ptr<WebContentsModalDialogHost> last_host_ = nullptr;
++  raw_ptr<WebContentsModalDialogHost> host_at_last_show_ = nullptr;
+ };
+ 
+-NativeManagerTracker unused_tracker;
+-
+ class TestNativeWebContentsModalDialogManager
+     : public SingleWebContentsDialogManager {
+  public:
+@@ -83,30 +95,50 @@ class TestNativeWebContentsModalDialogManager
+   void Show() override {
+     if (tracker_)
+       tracker_->SetState(NativeManagerTracker::SHOWN);
++    if (show_callback_) {
++      std::move(show_callback_).Run();
++    }
+   }
+   void Hide() override {
+     if (tracker_)
+       tracker_->SetState(NativeManagerTracker::HIDDEN);
+   }
+   void Close() override {
+-    if (tracker_)
++    if (tracker_) {
+       tracker_->SetState(NativeManagerTracker::CLOSED);
++      tracker_ = nullptr;
++    }
+     delegate_->WillClose(dialog_);
+   }
+   void Focus() override {}
+   void Pulse() override {}
+-  void HostChanged(WebContentsModalDialogHost* new_host) override {}
++  void HostChanged(WebContentsModalDialogHost* new_host) override {
++    if (tracker_) {
++      tracker_->RecordHostChanged(new_host);
++    }
++    if (host_changed_callback_) {
++      std::move(host_changed_callback_).Run();
++    }
++  }
+   gfx::NativeWindow dialog() override { return dialog_; }
+   bool IsActive() const override { return is_active_; }
+ 
+   void StopTracking() { tracker_ = nullptr; }
+   void SetIsActive(bool is_active) { is_active_ = is_active; }
++  void SetHostChangedCallback(base::OnceClosure callback) {
++    host_changed_callback_ = std::move(callback);
++  }
++  void SetShowCallback(base::OnceClosure callback) {
++    show_callback_ = std::move(callback);
++  }
+ 
+  private:
+   raw_ptr<SingleWebContentsDialogManagerDelegate> delegate_;
+   gfx::NativeWindow dialog_;
+   raw_ptr<NativeManagerTracker> tracker_;
+   bool is_active_;
++  base::OnceClosure host_changed_callback_;
++  base::OnceClosure show_callback_;
+ };
+ 
+ class WebContentsModalDialogManagerTest
+@@ -139,6 +171,12 @@ class WebContentsModalDialogManagerTest
+     content::RenderViewHostTestHarness::TearDown();
+   }
+ 
++  void DestroyWebContents() {
++    manager = nullptr;
++    test_api.reset();
++    DeleteContents();
++  }
++
+  protected:
+   gfx::NativeWindow MakeFakeDialog() {
+ #if BUILDFLAG(IS_MAC)
+@@ -475,4 +513,363 @@ TEST_F(WebContentsModalDialogManagerTest,
+   EXPECT_EQ(NativeManagerTracker::CLOSED, tracker.state_);
+ }
+ 
++// Regression test for https://crbug.com/590077499: enqueuing additional modal
++// dialogs synchronously inside HostChanged() reallocates `child_dialogs_` while
++// UpdateDialogHost() is iterating the queue.
++TEST_F(WebContentsModalDialogManagerTest,
++       UpdateDialogHostReentrantEnqueueReallocatesQueue) {
++  constexpr size_t kInitialCount = 4;
++  constexpr size_t kExtraCount = 8;
++  std::array<NativeManagerTracker, kInitialCount> initial_trackers;
++  std::array<TestNativeWebContentsModalDialogManager*, kInitialCount>
++      initial_managers;
++  std::array<NativeManagerTracker, kExtraCount> extra_trackers;
++
++  for (size_t i = 0; i < kInitialCount; ++i) {
++    const gfx::NativeWindow dialog = MakeFakeDialog();
++    initial_managers[i] = new TestNativeWebContentsModalDialogManager(
++        dialog, manager, &initial_trackers[i]);
++    manager->ShowDialogWithManager(dialog,
++                                   base::WrapUnique(initial_managers[i]));
++    EXPECT_EQ(initial_trackers[i].host_changed_times_, 1);
++  }
++
++  std::array<gfx::NativeWindow, kExtraCount> extra_dialogs;
++  for (size_t i = 0; i < kExtraCount; ++i) {
++    extra_dialogs[i] = MakeFakeDialog();
++  }
++
++  initial_managers[0]->SetHostChangedCallback(base::BindOnce(
++      [](WebContentsModalDialogManager* mgr,
++         const std::array<gfx::NativeWindow, kExtraCount>& dialogs,
++         std::array<NativeManagerTracker, kExtraCount>* trackers) {
++        for (size_t i = 0; i < kExtraCount; ++i) {
++          mgr->ShowDialogWithManager(
++              dialogs[i],
++              std::make_unique<TestNativeWebContentsModalDialogManager>(
++                  dialogs[i], mgr, &(*trackers)[i]));
++        }
++      },
++      manager.get(), extra_dialogs, &extra_trackers));
++
++  manager->UpdateDialogHost();
++
++  for (size_t i = 0; i < kInitialCount; ++i) {
++    EXPECT_EQ(initial_trackers[i].host_changed_times_, 2);
++  }
++  for (size_t i = 0; i < kExtraCount; ++i) {
++    EXPECT_EQ(extra_trackers[i].host_changed_times_, 1);
++  }
++
++  test_api->CloseAllDialogs();
++}
++
++// Closing queued or active dialogs synchronously inside HostChanged() must not
++// invalidate UpdateDialogHost() iteration, and any promoted dialog must receive
++// the updated host before Show() is invoked.
++TEST_F(WebContentsModalDialogManagerTest, UpdateDialogHostReentrantClose) {
++  TestWebContentsModalDialogHost new_host{gfx::NativeView()};
++  NativeManagerTracker tracker0;
++  NativeManagerTracker tracker1;
++  NativeManagerTracker tracker2;
++
++  const gfx::NativeWindow dialog0 = MakeFakeDialog();
++  const gfx::NativeWindow dialog1 = MakeFakeDialog();
++  const gfx::NativeWindow dialog2 = MakeFakeDialog();
++
++  auto* native_manager0 =
++      new TestNativeWebContentsModalDialogManager(dialog0, manager, &tracker0);
++  auto* native_manager1 =
++      new TestNativeWebContentsModalDialogManager(dialog1, manager, &tracker1);
++  auto* native_manager2 =
++      new TestNativeWebContentsModalDialogManager(dialog2, manager, &tracker2);
++
++  manager->ShowDialogWithManager(dialog0, base::WrapUnique(native_manager0));
++  manager->ShowDialogWithManager(dialog1, base::WrapUnique(native_manager1));
++  manager->ShowDialogWithManager(dialog2, base::WrapUnique(native_manager2));
++
++  native_manager0->SetHostChangedCallback(base::BindOnce(
++      [](TestNativeWebContentsModalDialogManager* mgr0,
++         TestNativeWebContentsModalDialogManager* mgr1) {
++        mgr1->Close();
++        mgr0->Close();
++      },
++      native_manager0, native_manager1));
++
++  delegate->set_web_contents_modal_dialog_host(&new_host);
++  manager->UpdateDialogHost();
++
++  EXPECT_EQ(tracker0.state_, NativeManagerTracker::CLOSED);
++  EXPECT_EQ(tracker1.state_, NativeManagerTracker::CLOSED);
++  EXPECT_FALSE(tracker1.was_shown());
++  EXPECT_EQ(tracker2.state_, NativeManagerTracker::SHOWN);
++  EXPECT_EQ(tracker0.host_changed_times_, 2);
++  EXPECT_EQ(tracker1.host_changed_times_, 1);
++  EXPECT_EQ(tracker2.host_changed_times_, 2);
++  EXPECT_EQ(tracker2.host_at_last_show_, &new_host);
++  EXPECT_TRUE(manager->IsDialogActive());
++
++  delegate->set_web_contents_modal_dialog_host(nullptr);
++  test_api->CloseAllDialogs();
++}
++
++// Closing a dialog synchronously inside ShowDialogWithManager() ->
++// HostChanged() must erase the dialog rather than leaving it queued.
++TEST_F(WebContentsModalDialogManagerTest,
++       ShowDialogWithManagerReentrantCloseInHostChanged) {
++  NativeManagerTracker tracker;
++  const gfx::NativeWindow dialog = MakeFakeDialog();
++  auto native_manager =
++      std::make_unique<TestNativeWebContentsModalDialogManager>(dialog, manager,
++                                                                &tracker);
++  native_manager->SetHostChangedCallback(
++      base::BindOnce(&TestNativeWebContentsModalDialogManager::Close,
++                     base::Unretained(native_manager.get())));
++
++  manager->ShowDialogWithManager(dialog, std::move(native_manager));
++
++  EXPECT_EQ(tracker.state_, NativeManagerTracker::CLOSED);
++  EXPECT_FALSE(tracker.was_shown());
++  EXPECT_FALSE(manager->IsDialogActive());
++  EXPECT_FALSE(delegate->web_contents_blocked());
++
++  test_api->CloseAllDialogs();
++}
++
++// Enqueuing a second dialog synchronously inside ShowDialogWithManager() ->
++// HostChanged() on an initially empty queue must still block WebContents
++// interaction and show the front dialog once.
++TEST_F(WebContentsModalDialogManagerTest,
++       ShowDialogWithManagerReentrantEnqueueFromEmptyQueue) {
++  NativeManagerTracker tracker0;
++  NativeManagerTracker tracker1;
++  const gfx::NativeWindow dialog0 = MakeFakeDialog();
++  const gfx::NativeWindow dialog1 = MakeFakeDialog();
++
++  auto native_manager0 =
++      std::make_unique<TestNativeWebContentsModalDialogManager>(
++          dialog0, manager, &tracker0);
++  native_manager0->SetHostChangedCallback(base::BindOnce(
++      [](WebContentsModalDialogManager* mgr, gfx::NativeWindow second_dialog,
++         NativeManagerTracker* second_tracker) {
++        mgr->ShowDialogWithManager(
++            second_dialog,
++            std::make_unique<TestNativeWebContentsModalDialogManager>(
++                second_dialog, mgr, second_tracker));
++      },
++      manager.get(), dialog1, &tracker1));
++
++  manager->ShowDialogWithManager(dialog0, std::move(native_manager0));
++
++  EXPECT_EQ(tracker0.state_, NativeManagerTracker::SHOWN);
++  EXPECT_EQ(tracker0.shown_times_, 1);
++  EXPECT_EQ(tracker1.state_, NativeManagerTracker::NOT_SHOWN);
++  EXPECT_TRUE(delegate->web_contents_blocked());
++
++  test_api->CloseAllDialogs();
++}
++
++// Re-entrantly switching the delegate inside HostChanged() must not nest
++// HostChanged() calls and must converge all queued dialogs to the latest host
++// and synchronize blocked state with the new delegate.
++TEST_F(WebContentsModalDialogManagerTest,
++       UpdateDialogHostReentrantSetDelegateConvergesToLatestHost) {
++  TestWebContentsModalDialogHost host_a{gfx::NativeView()};
++  TestWebContentsModalDialogHost host_b{gfx::NativeView()};
++  TestWebContentsModalDialogManagerDelegate new_delegate;
++  new_delegate.set_web_contents_modal_dialog_host(&host_b);
++
++  NativeManagerTracker tracker0;
++  NativeManagerTracker tracker1;
++  const gfx::NativeWindow dialog0 = MakeFakeDialog();
++  const gfx::NativeWindow dialog1 = MakeFakeDialog();
++
++  auto* native_manager0 =
++      new TestNativeWebContentsModalDialogManager(dialog0, manager, &tracker0);
++  auto* native_manager1 =
++      new TestNativeWebContentsModalDialogManager(dialog1, manager, &tracker1);
++  manager->ShowDialogWithManager(dialog0, base::WrapUnique(native_manager0));
++  manager->ShowDialogWithManager(dialog1, base::WrapUnique(native_manager1));
++
++  bool nested_host_changed_deferred = false;
++  native_manager0->SetHostChangedCallback(base::BindOnce(
++      [](WebContentsModalDialogManager* mgr,
++         TestWebContentsModalDialogManagerDelegate* next_delegate,
++         NativeManagerTracker* tracker,
++         TestWebContentsModalDialogHost* expected_in_flight_host,
++         bool* deferred) {
++        mgr->SetDelegate(next_delegate);
++        *deferred = (tracker->last_host_ == expected_in_flight_host);
++      },
++      manager.get(), &new_delegate, &tracker0, &host_a,
++      &nested_host_changed_deferred));
++
++  delegate->set_web_contents_modal_dialog_host(&host_a);
++  manager->UpdateDialogHost();
++
++  EXPECT_TRUE(nested_host_changed_deferred);
++  EXPECT_EQ(tracker0.host_changed_times_, 3);
++  EXPECT_EQ(tracker0.last_host_, &host_b);
++  EXPECT_EQ(tracker1.host_changed_times_, 2);
++  EXPECT_EQ(tracker1.last_host_, &host_b);
++  EXPECT_TRUE(new_delegate.web_contents_blocked());
++
++  delegate->set_web_contents_modal_dialog_host(nullptr);
++  manager->SetDelegate(delegate.get());
++  test_api->CloseAllDialogs();
++}
++
++// Re-entrantly hiding the WebContents inside Show() must defer Hide() until
++// Show() unwinds rather than nesting Hide() inside Show().
++TEST_F(WebContentsModalDialogManagerTest,
++       ShowReentrantHideRunsAfterShowCompletes) {
++  NativeManagerTracker tracker;
++  const gfx::NativeWindow dialog = MakeFakeDialog();
++  auto native_manager =
++      std::make_unique<TestNativeWebContentsModalDialogManager>(dialog, manager,
++                                                                &tracker);
++  bool hide_deferred_during_show = false;
++  native_manager->SetShowCallback(base::BindOnce(
++      [](WebContentsModalDialogManager::TestApi* api,
++         NativeManagerTracker* tracker_ptr, bool* deferred) {
++        api->WebContentsVisibilityChanged(content::Visibility::HIDDEN);
++        *deferred = (tracker_ptr->state_ == NativeManagerTracker::SHOWN);
++      },
++      test_api.get(), &tracker, &hide_deferred_during_show));
++
++  manager->ShowDialogWithManager(dialog, std::move(native_manager));
++
++  EXPECT_TRUE(hide_deferred_during_show);
++  EXPECT_EQ(tracker.state_, NativeManagerTracker::HIDDEN);
++
++  test_api->CloseAllDialogs();
++}
++
++// Re-entrantly destroying the WebContents inside Reconcile() -> HostChanged()
++// must synchronously close all queued dialogs before
++// ~WebContentsModalDialogManager() runs and unwind safely.
++TEST_F(WebContentsModalDialogManagerTest,
++       UpdateDialogHostReentrantWebContentsDestroyed) {
++  NativeManagerTracker tracker0;
++  NativeManagerTracker tracker1;
++  const gfx::NativeWindow dialog0 = MakeFakeDialog();
++  const gfx::NativeWindow dialog1 = MakeFakeDialog();
++
++  auto* native_manager0 =
++      new TestNativeWebContentsModalDialogManager(dialog0, manager, &tracker0);
++  auto* native_manager1 =
++      new TestNativeWebContentsModalDialogManager(dialog1, manager, &tracker1);
++  manager->ShowDialogWithManager(dialog0, base::WrapUnique(native_manager0));
++  manager->ShowDialogWithManager(dialog1, base::WrapUnique(native_manager1));
++
++  native_manager0->SetHostChangedCallback(
++      base::BindOnce(&WebContentsModalDialogManagerTest::DestroyWebContents,
++                     base::Unretained(this)));
++
++  manager->UpdateDialogHost();
++
++  EXPECT_EQ(tracker0.state_, NativeManagerTracker::CLOSED);
++  EXPECT_EQ(tracker1.state_, NativeManagerTracker::CLOSED);
++  EXPECT_FALSE(delegate->web_contents_blocked());
++}
++
++// Re-entrantly calling CloseAllDialogs() inside Reconcile() -> HostChanged()
++// must drain all dialogs and unblock the WebContents synchronously before
++// CloseAllDialogs() returns.
++TEST_F(WebContentsModalDialogManagerTest,
++       UpdateDialogHostReentrantCloseAllDialogs) {
++  NativeManagerTracker tracker0;
++  NativeManagerTracker tracker1;
++  const gfx::NativeWindow dialog0 = MakeFakeDialog();
++  const gfx::NativeWindow dialog1 = MakeFakeDialog();
++
++  auto* native_manager0 =
++      new TestNativeWebContentsModalDialogManager(dialog0, manager, &tracker0);
++  auto* native_manager1 =
++      new TestNativeWebContentsModalDialogManager(dialog1, manager, &tracker1);
++  manager->ShowDialogWithManager(dialog0, base::WrapUnique(native_manager0));
++  manager->ShowDialogWithManager(dialog1, base::WrapUnique(native_manager1));
++
++  bool drained_synchronously = false;
++  native_manager0->SetHostChangedCallback(base::BindOnce(
++      [](WebContentsModalDialogManager* mgr,
++         WebContentsModalDialogManager::TestApi* api,
++         TestWebContentsModalDialogManagerDelegate* dlg_delegate,
++         NativeManagerTracker* t0, NativeManagerTracker* t1, bool* drained) {
++        api->CloseAllDialogs();
++        *drained = !mgr->IsDialogActive() &&
++                   t0->state_ == NativeManagerTracker::CLOSED &&
++                   t1->state_ == NativeManagerTracker::CLOSED &&
++                   !dlg_delegate->web_contents_blocked();
++      },
++      manager.get(), test_api.get(), delegate.get(), &tracker0, &tracker1,
++      &drained_synchronously));
++
++  manager->UpdateDialogHost();
++
++  EXPECT_TRUE(drained_synchronously);
++  EXPECT_FALSE(manager->IsDialogActive());
++  EXPECT_EQ(tracker0.state_, NativeManagerTracker::CLOSED);
++  EXPECT_EQ(tracker1.state_, NativeManagerTracker::CLOSED);
++  EXPECT_FALSE(delegate->web_contents_blocked());
++}
++
++// Re-entrantly enqueuing a dialog when CloseAllDialogs() unblocks the
++// WebContents must still close that dialog before CloseAllDialogs() returns.
++TEST_F(WebContentsModalDialogManagerTest,
++       CloseAllDialogsReentrantEnqueueDuringUnblock) {
++  class UnblockCallbackDelegate
++      : public TestWebContentsModalDialogManagerDelegate {
++   public:
++    void SetWebContentsBlocked(content::WebContents* web_contents,
++                               bool blocked) override {
++      TestWebContentsModalDialogManagerDelegate::SetWebContentsBlocked(
++          web_contents, blocked);
++      if (!blocked && unblock_callback_) {
++        std::move(unblock_callback_).Run();
++      }
++    }
++
++    void SetUnblockCallback(base::OnceClosure callback) {
++      unblock_callback_ = std::move(callback);
++    }
++
++   private:
++    base::OnceClosure unblock_callback_;
++  };
++
++  UnblockCallbackDelegate callback_delegate;
++  manager->SetDelegate(&callback_delegate);
++
++  NativeManagerTracker tracker0;
++  NativeManagerTracker tracker1;
++  const gfx::NativeWindow dialog0 = MakeFakeDialog();
++  const gfx::NativeWindow dialog1 = MakeFakeDialog();
++
++  manager->ShowDialogWithManager(
++      dialog0, std::make_unique<TestNativeWebContentsModalDialogManager>(
++                   dialog0, manager, &tracker0));
++  ASSERT_TRUE(callback_delegate.web_contents_blocked());
++
++  callback_delegate.SetUnblockCallback(base::BindOnce(
++      [](WebContentsModalDialogManager* mgr, gfx::NativeWindow next_dialog,
++         NativeManagerTracker* next_tracker) {
++        mgr->ShowDialogWithManager(
++            next_dialog,
++            std::make_unique<TestNativeWebContentsModalDialogManager>(
++                next_dialog, mgr, next_tracker));
++      },
++      manager.get(), dialog1, &tracker1));
++
++  test_api->CloseAllDialogs();
++
++  EXPECT_EQ(tracker0.state_, NativeManagerTracker::CLOSED);
++  EXPECT_EQ(tracker1.state_, NativeManagerTracker::CLOSED);
++  EXPECT_FALSE(tracker1.was_shown());
++  EXPECT_FALSE(manager->IsDialogActive());
++  EXPECT_FALSE(callback_delegate.web_contents_blocked());
++
++  manager->SetDelegate(delegate.get());
++}
++
+ }  // namespace web_modal
+-- 
+2.43.0
+

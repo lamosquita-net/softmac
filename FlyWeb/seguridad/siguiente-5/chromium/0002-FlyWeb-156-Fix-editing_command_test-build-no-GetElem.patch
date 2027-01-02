@@ -1,0 +1,58 @@
+From 6353c076b70367c345b11e773e0a581a7f867267 Mon Sep 17 00:00:00 2001
+From: "MOTOR-48 (Claude)" <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 09:45:12 +0000
+Subject: [PATCH] [FlyWeb 156] Fix editing_command_test build: no
+ GetElementById() in 156
+
+The test of the M158 backport "Ensure EditorCommand stays bound to its
+Document" calls GetElementById("..."), a test helper that EditingTestBase
+and SimTest do not have in 156. Use GetDocument().getElementById() with an
+AtomicString, as the rest of the 156 tests do. Test-only; no change to the
+browser.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MwmK2jFnpVWHKcRcCLtLV6
+---
+ .../core/editing/commands/editing_command_test.cc      | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/third_party/blink/renderer/core/editing/commands/editing_command_test.cc b/third_party/blink/renderer/core/editing/commands/editing_command_test.cc
+index bbe018e9d0..a834d338d0 100644
+--- a/third_party/blink/renderer/core/editing/commands/editing_command_test.cc
++++ b/third_party/blink/renderer/core/editing/commands/editing_command_test.cc
+@@ -386,10 +386,12 @@ class EditingCommandSubframeTest : public SimTest {
+     Compositor().BeginFrame();
+ 
+     subframe_ = To<LocalFrame>(
+-        To<HTMLIFrameElement>(GetElementById("subframe"))->ContentFrame());
++        To<HTMLIFrameElement>(
++            GetDocument().getElementById(AtomicString("subframe")))
++            ->ContentFrame());
+     ASSERT_TRUE(subframe_);
+ 
+-    Element* use = GetElementById("target_use");
++    Element* use = GetDocument().getElementById(AtomicString("target_use"));
+     ShadowRoot* root = use->UserAgentShadowRoot();
+     ASSERT_TRUE(root);
+     auto* nested_frame = MakeGarbageCollected<HTMLIFrameElement>(GetDocument());
+@@ -402,7 +404,7 @@ class EditingCommandSubframeTest : public SimTest {
+   }
+ 
+   void ScheduleUseRebuild() {
+-    GetElementById("target_use")
++    GetDocument().getElementById(AtomicString("target_use"))
+         ->setAttribute(svg_names::kHrefAttr, AtomicString("#r2"));
+   }
+ 
+@@ -504,7 +506,7 @@ TEST_F(EditingCommandTest, ExecuteNoOpWhenBeforeInputNavigatesToNewDocument) {
+   Selection().SetSelection(
+       SetSelectionTextToBody("<div id='ed' contenteditable>^initial|</div>"),
+       SetSelectionOptions());
+-  Element* div = GetElementById("ed");
++  Element* div = GetDocument().getElementById(AtomicString("ed"));
+   div->Focus();
+ 
+   Document& initial_doc = GetDocument();
+-- 
+2.43.0
+

@@ -1,0 +1,160 @@
+From 860f113e723e1a9a3e32b94d2255c3752eb3ece0 Mon Sep 17 00:00:00 2001
+From: dljames <dljames@chromium.org>
+Date: Mon, 14 Dec 2026 22:14:31 +0000
+Subject: [PATCH] [M156] [SidePanel] Guard active entry across view removal on
+ tab switch
+
+Original change's description:
+> [SidePanel] Guard active entry across view removal on tab switch
+>
+> When switching away from a tab with a contextual side panel entry,
+> removing the hosted content view from the view hierarchy can
+> synchronously notify observers that deregister and destroy the entry.
+> Caching the detached view through the raw entry pointer afterward
+> accesses freed memory and crashes the browser.
+>
+> Hold a weak pointer to the active entry across view removal and only
+> cache the detached view if the entry is still alive. This minimal
+> mitigation is scoped for safe milestone backport while follow-up CLs
+> harden the remaining side panel re-entrancy paths.
+>
+> Bug: 590484050
+> Change-Id: If70b1e4c878f29b0a4b753b317d18b04da1a2f20
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8893708
+> Reviewed-by: Eshwar Stalin <estalin@chromium.org>
+> Commit-Queue: Darryl James <dljames@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1760593}
+
+(cherry picked from commit d5bf96e338940a1852a41db28a6d0302be1ee36e)
+
+Bug: 593677052,590484050
+Change-Id: If70b1e4c878f29b0a4b753b317d18b04da1a2f20
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8978177
+Owners-Override: Darryl James <dljames@chromium.org>
+Reviewed-by: Darryl James <dljames@chromium.org>
+Reviewed-by: David Pennington <dpenning@chromium.org>
+Commit-Queue: Darryl James <dljames@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2749}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../side_panel/side_panel_coordinator.cc      |  9 ++-
+ .../side_panel_coordinator_browsertest.cc     | 63 +++++++++++++++++++
+ 2 files changed, 71 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/ui/views/side_panel/side_panel_coordinator.cc b/chrome/browser/ui/views/side_panel/side_panel_coordinator.cc
+index f65b51ef5e..dd90e2a38c 100644
+--- a/chrome/browser/ui/views/side_panel/side_panel_coordinator.cc
++++ b/chrome/browser/ui/views/side_panel/side_panel_coordinator.cc
+@@ -11,6 +11,7 @@
+ #include "base/check_deref.h"
+ #include "base/functional/bind.h"
+ #include "base/functional/callback.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/time/time.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/browser_element_identifiers.h"
+@@ -388,9 +389,15 @@ void SidePanelCoordinator::MaybeShowEntryOnTabStripModelChanged(
+           (*active_entry)->key() == current_key()->key) {
+         auto* content_wrapper = side_panel->GetContentParentView();
+         DCHECK(content_wrapper->children().size() == 1);
++        base::WeakPtr<SidePanelEntry> weak_active_entry =
++            (*active_entry)->GetWeakPtr();
+         auto current_entry_view = content_wrapper->RemoveChildViewT(
+             content_wrapper->children().front());
+-        (*active_entry)->CacheView(std::move(current_entry_view));
++        // Removing the child view can synchronously deregister and destroy the
++        // entry before its view is cached.
++        if (weak_active_entry) {
++          weak_active_entry->CacheView(std::move(current_entry_view));
++        }
+       }
+       Close(SidePanelEntryHideReason::kBackgrounded,
+             /*suppress_animations=*/true);
+diff --git a/chrome/browser/ui/views/side_panel/side_panel_coordinator_browsertest.cc b/chrome/browser/ui/views/side_panel/side_panel_coordinator_browsertest.cc
+index 4ed27c29ff..bcbb3ac694 100644
+--- a/chrome/browser/ui/views/side_panel/side_panel_coordinator_browsertest.cc
++++ b/chrome/browser/ui/views/side_panel/side_panel_coordinator_browsertest.cc
+@@ -18,6 +18,7 @@
+ #include "base/strings/stringprintf.h"
+ #include "base/strings/to_string.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "base/test/bind.h"
+ #include "base/test/icu_test_util.h"
+ #include "base/test/run_until.h"
+ #include "base/test/scoped_feature_list.h"
+@@ -88,6 +89,7 @@
+ #include "ui/views/layout/animating_layout_manager_test_util.h"
+ #include "ui/views/test/button_test_api.h"
+ #include "ui/views/test/views_test_utils.h"
++#include "ui/views/view_tracker.h"
+ 
+ using testing::_;
+ 
+@@ -2921,3 +2923,64 @@ IN_PROC_BROWSER_TEST_F(SidePanelCoordinatorTest,
+   // It should be around 400 - padding.
+   EXPECT_GT(side_panel->width(), 300);
+ }
++
++namespace {
++
++// Runs `on_removed` inside RemovedFromWidget() while View::DoRemoveChildView()
++// is on the stack.
++class CallbackOnRemovedFromWidgetView : public views::View {
++ public:
++  explicit CallbackOnRemovedFromWidgetView(base::OnceClosure on_removed)
++      : on_removed_(std::move(on_removed)) {}
++
++  void RemovedFromWidget() override {
++    views::View::RemovedFromWidget();
++    if (on_removed_) {
++      std::move(on_removed_).Run();
++    }
++  }
++
++ private:
++  base::OnceClosure on_removed_;
++};
++
++}  // namespace
++
++IN_PROC_BROWSER_TEST_F(
++    SidePanelCoordinatorTest,
++    TabSwitchDeregisterDuringViewRemovalDoesNotUseAfterFree) {
++  Init();
++  coordinator()->DisableAnimationsForTesting();
++
++  browser()->GetTabStripModel()->ActivateTabAt(0);
++  SidePanelRegistry* const tab0_registry = GetActiveTabRegistry();
++  const SidePanelEntry::Key key(SidePanelEntry::Id::kShoppingInsights);
++
++  views::ViewTracker content_view;
++  bool deregistered = false;
++  tab0_registry->Deregister(key);
++  tab0_registry->Register(std::make_unique<SidePanelEntry>(
++      key, base::BindLambdaForTesting([&](SidePanelEntryScope&) {
++        auto view = std::make_unique<CallbackOnRemovedFromWidgetView>(
++            base::BindLambdaForTesting(
++                [&]() { deregistered = tab0_registry->Deregister(key); }));
++        content_view.SetView(view.get());
++        return SidePanelNativeView(std::move(view));
++      }),
++      /*default_content_width_callback=*/base::NullCallback()));
++  base::WeakPtr<SidePanelEntry> weak_entry =
++      tab0_registry->GetEntryForKey(key)->GetWeakPtr();
++
++  coordinator()->Show(key);
++  ASSERT_TRUE(coordinator()->IsSidePanelEntryShowing(key));
++  ASSERT_NE(content_view.view(), nullptr);
++
++  browser()->GetTabStripModel()->ActivateTabAt(1);
++
++  EXPECT_TRUE(deregistered);
++  EXPECT_FALSE(weak_entry);
++  EXPECT_EQ(content_view.view(), nullptr);
++  EXPECT_FALSE(coordinator()->IsSidePanelShowing());
++  EXPECT_FALSE(GetSidePanel()->GetVisible());
++  EXPECT_TRUE(GetSidePanel()->GetContentParentView()->children().empty());
++}
+-- 
+2.43.0
+

@@ -1,0 +1,475 @@
+From 011be431eae168d16c1712f9795abe73131767fa Mon Sep 17 00:00:00 2001
+From: Christian Dullweber <dullweber@chromium.org>
+Date: Mon, 14 Dec 2026 12:24:16 +0000
+Subject: [PATCH] [M156] [ContentSettings] Fix UAF in OnContentSettingChanged
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Original change's description:
+> [ContentSettings] Fix UAF in OnContentSettingChanged
+>
+> Previously, HostContentSettingsMap and ObservableProvider both invoked
+> two overloads of Observer::OnContentSettingChanged back-to-back on the
+> same observer reference. If the first call destroyed the observer, the
+> second call caused a use-after-free.
+>
+> Forward the default implementation of the ContentSettingsTypeSet
+> overload to the deprecated ContentSettingsType overload instead, so
+> observer loops only invoke a single virtual method per observer.
+>
+> Fixed: 591887565
+> Change-Id: I2e044a1156325afecde8341931c2207d52f1fb88
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8889923
+> Auto-Submit: Christian Dullweber <dullweber@chromium.org>
+> Commit-Queue: Martin Šrámek <msramek@chromium.org>
+> Reviewed-by: Martin Šrámek <msramek@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1764272}
+
+(cherry picked from commit 37259eeddee822c23393dd7bbea5467b63bcfd48)
+
+Bug: 594604111,591887565
+Change-Id: I2e044a1156325afecde8341931c2207d52f1fb88
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8927224
+Commit-Queue: Christian Dullweber <dullweber@chromium.org>
+Reviewed-by: Martin Šrámek <msramek@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2740}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../host_content_settings_map_unittest.cc     | 100 +++++++++
+ .../content_settings/core/browser/BUILD.gn    |   2 +
+ .../content_settings_observable_provider.cc   |   2 -
+ ...t_settings_observable_provider_unittest.cc | 212 ++++++++++++++++++
+ .../core/browser/content_settings_observer.cc |  17 ++
+ .../core/browser/content_settings_observer.h  |   2 +-
+ .../core/browser/host_content_settings_map.cc |   2 -
+ 7 files changed, 332 insertions(+), 5 deletions(-)
+ create mode 100644 components/content_settings/core/browser/content_settings_observable_provider_unittest.cc
+ create mode 100644 components/content_settings/core/browser/content_settings_observer.cc
+
+diff --git a/chrome/browser/content_settings/host_content_settings_map_unittest.cc b/chrome/browser/content_settings/host_content_settings_map_unittest.cc
+index 734da64beb..a6a9fd39c8 100644
+--- a/chrome/browser/content_settings/host_content_settings_map_unittest.cc
++++ b/chrome/browser/content_settings/host_content_settings_map_unittest.cc
+@@ -13,11 +13,13 @@
+ #include "base/auto_reset.h"
+ #include "base/command_line.h"
+ #include "base/functional/bind.h"
++#include "base/functional/callback.h"
+ #include "base/json/json_reader.h"
+ #include "base/json/json_writer.h"
+ #include "base/memory/ptr_util.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/scoped_refptr.h"
++#include "base/scoped_observation.h"
+ #include "base/test/metrics/histogram_tester.h"
+ #include "base/test/scoped_feature_list.h"
+ #include "base/test/simple_test_clock.h"
+@@ -1974,6 +1976,104 @@ TEST_F(HostContentSettingsMapTest, AddContentSettingsObserver) {
+       host, GURL(), ContentSettingsType::COOKIES, CONTENT_SETTING_BLOCK);
+ }
+ 
++TEST_F(HostContentSettingsMapTest,
++       ObserverSelfDestroysOnContentSettingChanged) {
++  class TypeSetCallbackObserver : public content_settings::Observer {
++   public:
++    TypeSetCallbackObserver(HostContentSettingsMap* map,
++                            base::OnceClosure callback)
++        : callback_(std::move(callback)) {
++      observation_.Observe(map);
++    }
++
++    void OnContentSettingChanged(
++        const ContentSettingsPattern& primary_pattern,
++        const ContentSettingsPattern& secondary_pattern,
++        ContentSettingsTypeSet content_type_set) override {
++      if (callback_) {
++        std::move(callback_).Run();
++      }
++    }
++
++   private:
++    base::OnceClosure callback_;
++    base::ScopedObservation<HostContentSettingsMap, content_settings::Observer>
++        observation_{this};
++  };
++
++  class DeprecatedCallbackObserver : public content_settings::Observer {
++   public:
++    DeprecatedCallbackObserver(HostContentSettingsMap* map,
++                               base::OnceClosure callback)
++        : callback_(std::move(callback)) {
++      observation_.Observe(map);
++    }
++
++    void OnContentSettingChanged(
++        const ContentSettingsPattern& primary_pattern,
++        const ContentSettingsPattern& secondary_pattern,
++        ContentSettingsType content_type) override {
++      if (callback_) {
++        std::move(callback_).Run();
++      }
++    }
++
++   private:
++    base::OnceClosure callback_;
++    base::ScopedObservation<HostContentSettingsMap, content_settings::Observer>
++        observation_{this};
++  };
++
++  TestingProfile profile;
++  HostContentSettingsMap* host_content_settings_map =
++      HostContentSettingsMapFactory::GetForProfile(&profile);
++
++  int modern_calls = 0;
++  std::unique_ptr<TypeSetCallbackObserver> modern_observer;
++  modern_observer = std::make_unique<TypeSetCallbackObserver>(
++      host_content_settings_map,
++      base::BindOnce(
++          [](std::unique_ptr<TypeSetCallbackObserver>* observer,
++             int* call_count) {
++            ++(*call_count);
++            observer->reset();
++          },
++          &modern_observer, &modern_calls));
++
++  int deprecated_calls = 0;
++  std::unique_ptr<DeprecatedCallbackObserver> deprecated_observer;
++  deprecated_observer = std::make_unique<DeprecatedCallbackObserver>(
++      host_content_settings_map,
++      base::BindOnce(
++          [](std::unique_ptr<DeprecatedCallbackObserver>* observer,
++             int* call_count) {
++            ++(*call_count);
++            observer->reset();
++          },
++          &deprecated_observer, &deprecated_calls));
++
++  content_settings::MockObserver trailing_observer;
++  base::ScopedObservation<HostContentSettingsMap, content_settings::Observer>
++      trailing_observation(&trailing_observer);
++  trailing_observation.Observe(host_content_settings_map);
++
++  GURL host("http://example.com/");
++  ContentSettingsPattern pattern =
++      ContentSettingsPattern::FromString("[*.]example.com");
++  EXPECT_CALL(
++      trailing_observer,
++      OnContentSettingChanged(pattern, ContentSettingsPattern::Wildcard(),
++                              ContentSettingsType::COOKIES));
++
++  host_content_settings_map->SetContentSettingDefaultScope(
++      host, GURL(), ContentSettingsType::COOKIES, CONTENT_SETTING_BLOCK);
++
++  EXPECT_EQ(modern_calls, 1);
++  EXPECT_EQ(deprecated_calls, 1);
++  EXPECT_EQ(modern_observer, nullptr);
++  EXPECT_EQ(deprecated_observer, nullptr);
++}
++
+ // Guest profiles do not exist on Android, so don't run these tests there.
+ #if !BUILDFLAG(IS_ANDROID)
+ TEST_F(HostContentSettingsMapTest, GuestProfile) {
+diff --git a/components/content_settings/core/browser/BUILD.gn b/components/content_settings/core/browser/BUILD.gn
+index ea4cda7c68..1d65ea75e5 100644
+--- a/components/content_settings/core/browser/BUILD.gn
++++ b/components/content_settings/core/browser/BUILD.gn
+@@ -15,6 +15,7 @@ static_library("browser") {
+     "content_settings_info.h",
+     "content_settings_observable_provider.cc",
+     "content_settings_observable_provider.h",
++    "content_settings_observer.cc",
+     "content_settings_observer.h",
+     "content_settings_origin_value_map.cc",
+     "content_settings_origin_value_map.h",
+@@ -124,6 +125,7 @@ source_set("cookie_settings") {
+ source_set("unit_tests") {
+   testonly = true
+   sources = [
++    "content_settings_observable_provider_unittest.cc",
+     "content_settings_pref_provider_unittest.cc",
+     "content_settings_pref_unittest.cc",
+     "content_settings_registry_unittest.cc",
+diff --git a/components/content_settings/core/browser/content_settings_observable_provider.cc b/components/content_settings/core/browser/content_settings_observable_provider.cc
+index 73626faae9..c902622996 100644
+--- a/components/content_settings/core/browser/content_settings_observable_provider.cc
++++ b/components/content_settings/core/browser/content_settings_observable_provider.cc
+@@ -34,8 +34,6 @@ void ObservableProvider::NotifyObservers(
+   for (Observer& observer : observer_list_) {
+     observer.OnContentSettingChanged(primary_pattern, secondary_pattern,
+                                      ContentSettingsTypeSet(content_type));
+-    observer.OnContentSettingChanged(primary_pattern, secondary_pattern,
+-                                     content_type);
+   }
+ }
+ 
+diff --git a/components/content_settings/core/browser/content_settings_observable_provider_unittest.cc b/components/content_settings/core/browser/content_settings_observable_provider_unittest.cc
+new file mode 100644
+index 0000000000..84a71093fd
+--- /dev/null
++++ b/components/content_settings/core/browser/content_settings_observable_provider_unittest.cc
+@@ -0,0 +1,212 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "components/content_settings/core/browser/content_settings_observable_provider.h"
++
++#include <memory>
++#include <utility>
++
++#include "base/functional/bind.h"
++#include "base/functional/callback.h"
++#include "base/scoped_observation.h"
++#include "components/content_settings/core/browser/content_settings_rule.h"
++#include "components/content_settings/core/common/content_settings_pattern.h"
++#include "components/content_settings/core/common/content_settings_types.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace content_settings {
++namespace {
++
++class TestObservableProvider : public ObservableProvider {
++ public:
++  TestObservableProvider() = default;
++  ~TestObservableProvider() override = default;
++
++  std::unique_ptr<RuleIterator> GetRuleIterator(
++      ContentSettingsType content_type,
++      bool off_the_record) const override {
++    return nullptr;
++  }
++
++  bool SetWebsiteSetting(
++      const ContentSettingsPattern& primary_pattern,
++      const ContentSettingsPattern& secondary_pattern,
++      ContentSettingsType content_type,
++      const base::Value& value,
++      const ContentSettingConstraints& constraints) override {
++    return false;
++  }
++
++  void ClearAllContentSettingsRules(ContentSettingsType content_type) override {
++  }
++
++  void ShutdownOnUIThread() override { RemoveAllObservers(); }
++
++  using ObservableProvider::NotifyObservers;
++};
++
++class TypeSetCallbackObserver : public Observer {
++ public:
++  using Callback = base::OnceCallback<void(const ContentSettingsPattern&,
++                                           const ContentSettingsPattern&,
++                                           ContentSettingsTypeSet)>;
++
++  TypeSetCallbackObserver(ObservableProvider* provider, Callback callback)
++      : callback_(std::move(callback)) {
++    observation_.Observe(provider);
++  }
++
++  void OnContentSettingChanged(
++      const ContentSettingsPattern& primary_pattern,
++      const ContentSettingsPattern& secondary_pattern,
++      ContentSettingsTypeSet content_type_set) override {
++    if (callback_) {
++      std::move(callback_).Run(primary_pattern, secondary_pattern,
++                               content_type_set);
++    }
++  }
++
++ private:
++  Callback callback_;
++  base::ScopedObservation<ObservableProvider, Observer> observation_{this};
++};
++
++class DeprecatedCallbackObserver : public Observer {
++ public:
++  using Callback = base::OnceCallback<void(const ContentSettingsPattern&,
++                                           const ContentSettingsPattern&,
++                                           ContentSettingsType)>;
++
++  DeprecatedCallbackObserver(ObservableProvider* provider, Callback callback)
++      : callback_(std::move(callback)) {
++    observation_.Observe(provider);
++  }
++
++  void OnContentSettingChanged(const ContentSettingsPattern& primary_pattern,
++                               const ContentSettingsPattern& secondary_pattern,
++                               ContentSettingsType content_type) override {
++    if (callback_) {
++      std::move(callback_).Run(primary_pattern, secondary_pattern,
++                               content_type);
++    }
++  }
++
++ private:
++  Callback callback_;
++  base::ScopedObservation<ObservableProvider, Observer> observation_{this};
++};
++
++TEST(ContentSettingsObservableProviderTest,
++     ObserverSelfDestroysDuringNotifyObservers) {
++  TestObservableProvider provider;
++
++  int modern_self_destroy_calls = 0;
++  std::unique_ptr<TypeSetCallbackObserver> modern_self_destroying_observer;
++  modern_self_destroying_observer = std::make_unique<TypeSetCallbackObserver>(
++      &provider,
++      base::BindOnce(
++          [](std::unique_ptr<TypeSetCallbackObserver>* observer,
++             int* call_count, const ContentSettingsPattern& primary_pattern,
++             const ContentSettingsPattern& secondary_pattern,
++             ContentSettingsTypeSet content_type_set) {
++            EXPECT_TRUE(
++                content_type_set.Contains(ContentSettingsType::COOKIES));
++            ++(*call_count);
++            observer->reset();
++          },
++          &modern_self_destroying_observer, &modern_self_destroy_calls));
++
++  int deprecated_self_destroy_calls = 0;
++  std::unique_ptr<DeprecatedCallbackObserver>
++      deprecated_self_destroying_observer;
++  deprecated_self_destroying_observer =
++      std::make_unique<DeprecatedCallbackObserver>(
++          &provider,
++          base::BindOnce(
++              [](std::unique_ptr<DeprecatedCallbackObserver>* observer,
++                 int* call_count, const ContentSettingsPattern& primary_pattern,
++                 const ContentSettingsPattern& secondary_pattern,
++                 ContentSettingsType content_type) {
++                EXPECT_EQ(content_type, ContentSettingsType::COOKIES);
++                ++(*call_count);
++                observer->reset();
++              },
++              &deprecated_self_destroying_observer,
++              &deprecated_self_destroy_calls));
++
++  int trailing_modern_calls = 0;
++  TypeSetCallbackObserver trailing_modern_observer(
++      &provider,
++      base::BindOnce(
++          [](int* call_count, const ContentSettingsPattern& primary_pattern,
++             const ContentSettingsPattern& secondary_pattern,
++             ContentSettingsTypeSet content_type_set) {
++            EXPECT_TRUE(
++                content_type_set.Contains(ContentSettingsType::COOKIES));
++            ++(*call_count);
++          },
++          &trailing_modern_calls));
++
++  int trailing_deprecated_calls = 0;
++  DeprecatedCallbackObserver trailing_deprecated_observer(
++      &provider,
++      base::BindOnce(
++          [](int* call_count, const ContentSettingsPattern& primary_pattern,
++             const ContentSettingsPattern& secondary_pattern,
++             ContentSettingsType content_type) {
++            EXPECT_EQ(content_type, ContentSettingsType::COOKIES);
++            ++(*call_count);
++          },
++          &trailing_deprecated_calls));
++
++  provider.NotifyObservers(ContentSettingsPattern::Wildcard(),
++                           ContentSettingsPattern::Wildcard(),
++                           ContentSettingsType::COOKIES);
++
++  EXPECT_EQ(modern_self_destroy_calls, 1);
++  EXPECT_EQ(deprecated_self_destroy_calls, 1);
++  EXPECT_EQ(trailing_modern_calls, 1);
++  EXPECT_EQ(trailing_deprecated_calls, 1);
++  EXPECT_EQ(modern_self_destroying_observer, nullptr);
++  EXPECT_EQ(deprecated_self_destroying_observer, nullptr);
++}
++
++TEST(ContentSettingsObservableProviderTest,
++     DefaultImplementationForwardsDefaultTypeToDeprecatedOverload) {
++  TestObservableProvider provider;
++
++  int modern_calls = 0;
++  TypeSetCallbackObserver modern_observer(
++      &provider,
++      base::BindOnce(
++          [](int* call_count, const ContentSettingsPattern& primary_pattern,
++             const ContentSettingsPattern& secondary_pattern,
++             ContentSettingsTypeSet content_type_set) {
++            EXPECT_TRUE(content_type_set.ContainsAllTypes());
++            ++(*call_count);
++          },
++          &modern_calls));
++
++  int deprecated_calls = 0;
++  DeprecatedCallbackObserver deprecated_observer(
++      &provider,
++      base::BindOnce(
++          [](int* call_count, const ContentSettingsPattern& primary_pattern,
++             const ContentSettingsPattern& secondary_pattern,
++             ContentSettingsType content_type) {
++            EXPECT_EQ(content_type, ContentSettingsType::DEFAULT);
++            ++(*call_count);
++          },
++          &deprecated_calls));
++
++  provider.NotifyObservers(ContentSettingsPattern::Wildcard(),
++                           ContentSettingsPattern::Wildcard(),
++                           ContentSettingsType::DEFAULT);
++
++  EXPECT_EQ(modern_calls, 1);
++  EXPECT_EQ(deprecated_calls, 1);
++}
++
++}  // namespace
++}  // namespace content_settings
+diff --git a/components/content_settings/core/browser/content_settings_observer.cc b/components/content_settings/core/browser/content_settings_observer.cc
+new file mode 100644
+index 0000000000..f4726d5561
+--- /dev/null
++++ b/components/content_settings/core/browser/content_settings_observer.cc
+@@ -0,0 +1,17 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "components/content_settings/core/browser/content_settings_observer.h"
++
++namespace content_settings {
++
++void Observer::OnContentSettingChanged(
++    const ContentSettingsPattern& primary_pattern,
++    const ContentSettingsPattern& secondary_pattern,
++    ContentSettingsTypeSet content_type_set) {
++  OnContentSettingChanged(primary_pattern, secondary_pattern,
++                          content_type_set.GetTypeOrDefault());
++}
++
++}  // namespace content_settings
+diff --git a/components/content_settings/core/browser/content_settings_observer.h b/components/content_settings/core/browser/content_settings_observer.h
+index 0d681ccd6c..f0aabf8537 100644
+--- a/components/content_settings/core/browser/content_settings_observer.h
++++ b/components/content_settings/core/browser/content_settings_observer.h
+@@ -16,7 +16,7 @@ class Observer {
+   virtual void OnContentSettingChanged(
+       const ContentSettingsPattern& primary_pattern,
+       const ContentSettingsPattern& secondary_pattern,
+-      ContentSettingsTypeSet content_type_set) {}
++      ContentSettingsTypeSet content_type_set);
+ 
+   // Deprecated. Use the method above instead.
+   // TODO(crbug.com/40196354): Migrate remaining clients and remove this method.
+diff --git a/components/content_settings/core/browser/host_content_settings_map.cc b/components/content_settings/core/browser/host_content_settings_map.cc
+index 8b8a022073..b75138e7ce 100644
+--- a/components/content_settings/core/browser/host_content_settings_map.cc
++++ b/components/content_settings/core/browser/host_content_settings_map.cc
+@@ -987,8 +987,6 @@ void HostContentSettingsMap::OnContentSettingChanged(
+   for (content_settings::Observer& observer : observers_) {
+     observer.OnContentSettingChanged(primary_pattern, secondary_pattern,
+                                      content_type_set);
+-    observer.OnContentSettingChanged(primary_pattern, secondary_pattern,
+-                                     content_type_set.GetTypeOrDefault());
+   }
+ }
+ 
+-- 
+2.43.0
+

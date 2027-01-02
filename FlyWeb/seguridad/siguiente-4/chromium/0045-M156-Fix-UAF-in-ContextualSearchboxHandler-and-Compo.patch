@@ -1,0 +1,285 @@
+From 5c42d049fba2a8a7338384e8337622abda2de333 Mon Sep 17 00:00:00 2001
+From: Sophie Chang <sophiechang@chromium.org>
+Date: Thu, 3 Dec 2026 16:22:00 -0800
+Subject: [PATCH] [M156] Fix UAF in ContextualSearchboxHandler and
+ ComposeboxHandler query open
+
+Original change's description:
+> Fix UAF in ContextualSearchboxHandler and ComposeboxHandler query open
+>
+> OpenUrl() can synchronously navigate and destroy the WebUI handler (e.g.,
+> via an early RenderFrameHost swap when the NTP renderer is not live).
+> Guard member accesses after CreateSearchUrl() in
+> ContextualSearchboxHandler::ComputeAndOpenQueryUrl, after OpenUrl() in
+> ContextualSearchboxHandler::ProcessContextAndOpenUrl, and after the base
+> call in ComposeboxHandler::ProcessContextAndOpenUrl using
+> weak_ptr_factory_.GetWeakPtr().
+>
+> Also update ComposeboxHandlerTest destruction-safety tests to exercise
+> ComposeboxHandler directly instead of a test subclass with its own
+> WeakPtr guard, and add SubmitQuery_SynchronousDestructionSafe.
+>
+> Bug: 580286718, 589815793, 583149235, 583149616
+> Change-Id: I1a2237563c105269f3344ddeba193468c558fb2d
+> Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8882358
+> Commit-Queue: Sophie Chang <sophiechang@chromium.org>
+> Reviewed-by: Orin Jaworski <orinj@chromium.org>
+> Cr-Commit-Position: refs/heads/main@{#1760526}
+
+(cherry picked from commit 537741cfaeb7c329a1e6cbeddbce2f4492dc0454)
+
+Bug: 592898377,580286718,589815793,583149235,583149616
+Change-Id: I1a2237563c105269f3344ddeba193468c558fb2d
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/src/+/8888521
+Reviewed-by: Orin Jaworski <orinj@chromium.org>
+Commit-Queue: Sophie Chang <sophiechang@chromium.org>
+Cr-Commit-Position: refs/branch-heads/8078@{#2561}
+Cr-Branched-From: c50edc4214d81e4f944c3415d55104a49e46d214-refs/heads/main@{#1706539}
+---
+ .../webui/cr_components/composebox/BUILD.gn   |   1 +
+ .../composebox/composebox_handler.cc          |   4 +
+ .../composebox/composebox_handler.h           |   2 +
+ .../composebox/composebox_handler_unittest.cc | 100 ++++++++----------
+ .../searchbox/contextual_searchbox_handler.cc |  17 ++-
+ 5 files changed, 62 insertions(+), 62 deletions(-)
+
+diff --git a/chrome/browser/ui/webui/cr_components/composebox/BUILD.gn b/chrome/browser/ui/webui/cr_components/composebox/BUILD.gn
+index d3742244f1..a072cf8d0a 100644
+--- a/chrome/browser/ui/webui/cr_components/composebox/BUILD.gn
++++ b/chrome/browser/ui/webui/cr_components/composebox/BUILD.gn
+@@ -59,6 +59,7 @@ if (!is_android) {
+       "//components/contextual_search:test_support",
+       "//components/contextual_tasks/public",
+       "//components/omnibox/browser:mojo_bindings",
++      "//components/omnibox/common:features",
+       "//content/public/browser",
+       "//content/test:test_support",
+       "//testing/gmock",
+diff --git a/chrome/browser/ui/webui/cr_components/composebox/composebox_handler.cc b/chrome/browser/ui/webui/cr_components/composebox/composebox_handler.cc
+index 6a33c26462..f8bca926e5 100644
+--- a/chrome/browser/ui/webui/cr_components/composebox/composebox_handler.cc
++++ b/chrome/browser/ui/webui/cr_components/composebox/composebox_handler.cc
+@@ -325,7 +325,11 @@ void ComposeboxHandler::SubmitQuery(
+ void ComposeboxHandler::ProcessContextAndOpenUrl(
+     GURL url,
+     const WindowOpenDisposition disposition) {
++  auto weak_this = weak_ptr_factory_.GetWeakPtr();
+   ContextualSearchboxHandler::ProcessContextAndOpenUrl(url, disposition);
++  if (!weak_this) {
++    return;
++  }
+   // To keep the current composebox in a valid state after passing along its
+   // session handle and input state model, clear both of these values. This
+   // way the state will reset on the next use of the composebox. Clear the
+diff --git a/chrome/browser/ui/webui/cr_components/composebox/composebox_handler.h b/chrome/browser/ui/webui/cr_components/composebox/composebox_handler.h
+index 5ea0d8d9e5..5bb5e361aa 100644
+--- a/chrome/browser/ui/webui/cr_components/composebox/composebox_handler.h
++++ b/chrome/browser/ui/webui/cr_components/composebox/composebox_handler.h
+@@ -127,6 +127,8 @@ class ComposeboxHandler : public composebox::mojom::PageHandler,
+   FRIEND_TEST_ALL_PREFIXES(
+       ComposeboxHandlerTest,
+       ProcessContextAndOpenUrl_ResetsContextControllerObserver);
++  FRIEND_TEST_ALL_PREFIXES(ComposeboxHandlerTest,
++                           ProcessContextAndOpenUrl_DestructionSafe);
+   FRIEND_TEST_ALL_PREFIXES(ComposeboxHandlerTest, SetSmartTabSharingEnabled);
+   FRIEND_TEST_ALL_PREFIXES(ComposeboxHandlerTest,
+                            SetSmartTabSharingEnabled_FeatureDisabled);
+diff --git a/chrome/browser/ui/webui/cr_components/composebox/composebox_handler_unittest.cc b/chrome/browser/ui/webui/cr_components/composebox/composebox_handler_unittest.cc
+index 02c8fdf409..fc7dbfa355 100644
+--- a/chrome/browser/ui/webui/cr_components/composebox/composebox_handler_unittest.cc
++++ b/chrome/browser/ui/webui/cr_components/composebox/composebox_handler_unittest.cc
+@@ -31,6 +31,7 @@
+ #include "components/contextual_tasks/public/features.h"
+ #include "components/contextual_tasks/public/prefs.h"
+ #include "components/omnibox/browser/searchbox.mojom.h"
++#include "components/omnibox/common/composebox_features.h"
+ #include "components/prefs/scoped_user_pref_update.h"
+ #include "components/sessions/content/session_tab_helper.h"
+ #include "components/sessions/core/session_id.h"
+@@ -541,49 +542,25 @@ class DestructingTestWebContentsDelegate : public TestWebContentsDelegate {
+ 
+ TEST_F(ComposeboxHandlerTest, ProcessContextAndOpenUrl_DestructionSafe) {
+   base::test::ScopedFeatureList feature_list;
+-  feature_list.InitAndEnableFeature(omnibox::kOmniboxEverywhere);
+-
+-  class TestComposeboxHandler : public ComposeboxHandler {
+-   public:
+-    using ComposeboxHandler::ComposeboxHandler;
+-
+-    void ProcessContextAndOpenUrl(
+-        GURL url,
+-        const WindowOpenDisposition disposition) override {
+-      auto weak_this = weak_ptr_factory_.GetWeakPtr();
+-      ContextualSearchboxHandler::ProcessContextAndOpenUrl(url, disposition);
+-      if (!weak_this) {
+-        return;
+-      }
+-      ResetInputStateModel();
+-      ClearSessionHandle();
+-      InitializeInputStateModel();
+-      auto* contextual_session_handle = GetContextualSessionHandle();
+-      if (contextual_session_handle) {
+-        contextual_session_handle->NotifySessionStarted();
+-      }
+-    }
+-
+-   private:
+-    base::WeakPtrFactory<TestComposeboxHandler> weak_ptr_factory_{this};
+-  };
++  feature_list.InitWithFeatures(
++      {omnibox::kOmniboxEverywhere, omnibox::kContextManagementInComposebox},
++      {});
+ 
+-  std::unique_ptr<TestComposeboxHandler> test_handler;
++  std::unique_ptr<ComposeboxHandler> test_handler;
+   DestructingTestWebContentsDelegate destructing_delegate(
+       base::BindLambdaForTesting([&]() { test_handler.reset(); }));
+   web_contents()->SetDelegate(&destructing_delegate);
+ 
+   mock_searchbox_page_.receiver_.reset();
+ 
+-  test_handler = std::make_unique<TestComposeboxHandler>(
++  test_handler = std::make_unique<ComposeboxHandler>(
+       mojo::PendingReceiver<composebox::mojom::PageHandler>(),
+       mojo::PendingReceiver<searchbox::mojom::PageHandler>(),
+       mock_searchbox_page_.BindAndGetRemote(), profile(), web_contents(),
+       base::BindLambdaForTesting([&]() { return contextual_session_handle(); }),
+       base::DoNothing());
+ 
+-  // Calling ProcessContextAndOpenUrl will post a navigation task to the task
+-  // runner. Running pending tasks will trigger
++  // Calling ProcessContextAndOpenUrl will trigger
+   // WebContentsDelegate::OpenURLFromTab, which synchronously destroys the
+   // handler, and it should complete safely without any use-after-free crashes.
+   test_handler->ProcessContextAndOpenUrl(GURL("https://google.com"),
+@@ -596,34 +573,11 @@ TEST_F(ComposeboxHandlerTest, ProcessContextAndOpenUrl_DestructionSafe) {
+ 
+ TEST_F(ComposeboxHandlerTest, SubmitQuery_DestructionSafe) {
+   base::test::ScopedFeatureList feature_list;
+-  feature_list.InitAndEnableFeature(omnibox::kOmniboxEverywhere);
+-
+-  class TestComposeboxHandler : public ComposeboxHandler {
+-   public:
+-    using ComposeboxHandler::ComposeboxHandler;
+-
+-    void ProcessContextAndOpenUrl(
+-        GURL url,
+-        const WindowOpenDisposition disposition) override {
+-      auto weak_this = weak_ptr_factory_.GetWeakPtr();
+-      ContextualSearchboxHandler::ProcessContextAndOpenUrl(url, disposition);
+-      if (!weak_this) {
+-        return;
+-      }
+-      ResetInputStateModel();
+-      ClearSessionHandle();
+-      InitializeInputStateModel();
+-      auto* contextual_session_handle = GetContextualSessionHandle();
+-      if (contextual_session_handle) {
+-        contextual_session_handle->NotifySessionStarted();
+-      }
+-    }
+-
+-   private:
+-    base::WeakPtrFactory<TestComposeboxHandler> weak_ptr_factory_{this};
+-  };
++  feature_list.InitWithFeatures(
++      {omnibox::kOmniboxEverywhere, omnibox::kContextManagementInComposebox},
++      {});
+ 
+-  std::unique_ptr<TestComposeboxHandler> test_handler;
++  std::unique_ptr<ComposeboxHandler> test_handler;
+   DestructingTestWebContentsDelegate destructing_delegate(
+       base::BindLambdaForTesting([&]() {
+         base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+@@ -634,7 +588,7 @@ TEST_F(ComposeboxHandlerTest, SubmitQuery_DestructionSafe) {
+ 
+   mock_searchbox_page_.receiver_.reset();
+ 
+-  test_handler = std::make_unique<TestComposeboxHandler>(
++  test_handler = std::make_unique<ComposeboxHandler>(
+       mojo::PendingReceiver<composebox::mojom::PageHandler>(),
+       mojo::PendingReceiver<searchbox::mojom::PageHandler>(),
+       mock_searchbox_page_.BindAndGetRemote(), profile(), web_contents(),
+@@ -654,6 +608,36 @@ TEST_F(ComposeboxHandlerTest, SubmitQuery_DestructionSafe) {
+   EXPECT_EQ(test_handler, nullptr);
+ }
+ 
++TEST_F(ComposeboxHandlerTest, SubmitQuery_SynchronousDestructionSafe) {
++  base::test::ScopedFeatureList feature_list;
++  feature_list.InitWithFeatures(
++      {omnibox::kOmniboxEverywhere, omnibox::kContextManagementInComposebox},
++      {});
++
++  std::unique_ptr<ComposeboxHandler> test_handler;
++  DestructingTestWebContentsDelegate destructing_delegate(
++      base::BindLambdaForTesting([&]() { test_handler.reset(); }));
++  web_contents()->SetDelegate(&destructing_delegate);
++
++  mock_searchbox_page_.receiver_.reset();
++
++  test_handler = std::make_unique<ComposeboxHandler>(
++      mojo::PendingReceiver<composebox::mojom::PageHandler>(),
++      mojo::PendingReceiver<searchbox::mojom::PageHandler>(),
++      mock_searchbox_page_.BindAndGetRemote(), profile(), web_contents(),
++      base::BindLambdaForTesting([&]() { return contextual_session_handle(); }),
++      base::DoNothing());
++
++  // SubmitQuery triggers ContextualizeQueryAndOpenUrl -> ComputeAndOpenQueryUrl
++  // -> CreateSearchUrl -> ProcessContextAndOpenUrl -> OpenUrl, which
++  // synchronously destroys the handler inside OpenURLFromTab. Both
++  // ProcessContextAndOpenUrl and ComputeAndOpenQueryUrl must return safely
++  // without touching the destroyed handler.
++  test_handler->SubmitQuery("test query", 1, false, false, false, false, false);
++
++  EXPECT_EQ(test_handler, nullptr);
++}
++
+ TEST_F(ComposeboxHandlerTest, SubmitQuery_NullInputStateModel) {
+   mock_searchbox_page_.receiver_.reset();
+ 
+diff --git a/chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_handler.cc b/chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_handler.cc
+index 51b88b6db8..841b1c77ef 100644
+--- a/chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_handler.cc
++++ b/chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_handler.cc
+@@ -2252,9 +2252,11 @@ void ContextualSearchboxHandler::ComputeAndOpenQueryUrl(
+     search_url_request_info->aim_entry_point = aim_entry_point;
+     search_url_request_info->is_voice_search = is_voice_search;
+ 
+-    // Do not keep tabs in composebox's 'future context to use' since this searchbox handler
+-    // will be destroyed when this query is submitted and AIM/cobrowsing opens via
+-    // `CreateSearchUrl`. Tabs are passed to cobrowse composebox through web contents instead.
++    // Do not keep tabs in composebox's 'future context to use' since this
++    // searchbox handler will be destroyed when this query is submitted and
++    // AIM/cobrowsing opens via `CreateSearchUrl`. Tabs are passed to cobrowse
++    // composebox through web contents instead.
++    auto weak_this = weak_ptr_factory_.GetWeakPtr();
+     contextual_session_handle->CreateSearchUrl(
+         std::move(search_url_request_info),
+         base::BindOnce(
+@@ -2264,7 +2266,10 @@ void ContextualSearchboxHandler::ComputeAndOpenQueryUrl(
+                 self->ProcessContextAndOpenUrl(url, disposition);
+               }
+             },
+-            weak_ptr_factory_.GetWeakPtr(), disposition));
++            weak_this, disposition));
++    if (!weak_this) {
++      return;
++    }
+   }
+ 
+   ClearFiles(/*should_block_auto_suggested_tabs=*/false,
+@@ -2575,7 +2580,11 @@ void ContextualSearchboxHandler::ProcessContextAndOpenUrl(
+       std::move(new_contextual_session_handle),
+       std::move(new_input_state_model), std::move(selected_tab_ids));
+ 
++  auto weak_this = weak_ptr_factory_.GetWeakPtr();
+   OpenUrl(url, disposition, std::move(navigation_handle_callback));
++  if (!weak_this) {
++    return;
++  }
+   if (base::FeatureList::IsEnabled(omnibox::kContextManagementInComposebox)) {
+     ClearFiles(/*should_block_auto_suggested_tabs=*/false,
+                /*query_submitted=*/true);
+-- 
+2.43.0
+

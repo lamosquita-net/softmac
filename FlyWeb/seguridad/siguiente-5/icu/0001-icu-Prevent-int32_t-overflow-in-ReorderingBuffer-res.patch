@@ -1,0 +1,372 @@
+From 1aaf492052f4b2387bf245fb082249431149d2ce Mon Sep 17 00:00:00 2001
+From: Koji Ishii <kojii@chromium.org>
+Date: Tue, 27 Oct 2026 17:15:57 +0000
+Subject: [PATCH] [icu] Prevent int32_t overflow in ReorderingBuffer::resize()
+
+Cherry-pick upstream ICU commit 45aa949774f8ed3ccd1c8e62a90ceceab66872d9
+(https://github.com/unicode-org/icu/pull/4293) to check for signed
+32-bit integer overflow when computing buffer capacities in
+ReorderingBuffer::resize() and normalizeSecondAndAppend(), returning
+U_MEMORY_ALLOCATION_ERROR instead of wrapping to a small capacity.
+
+FlyWeb: backport of ICU main 3cae385c20a1aebc34054fdabb557b29328ea2f9 onto
+the M156 ICU (c66ba5d8cd). Only the README.chromium hunk differed (the
+m156 branch has entries up to 20); the entry was appended as 21 by hand.
+
+Bug: 496604554
+Test: intltest TestReorderingBufferOverflow
+Change-Id: I6d2b10ed104e6e9c4e1e5bce913850abbe45cb65
+Reviewed-on: https://chromium-review.googlesource.com/c/chromium/deps/icu/+/8669001
+Reviewed-by: Kent Tamura <tkent@chromium.org>
+---
+ README.chromium                          |   6 +
+ patches/reordering_buffer_overflow.patch | 159 +++++++++++++++++++++++
+ source/common/norm2allmodes.h            |   9 +-
+ source/common/normalizer2.cpp            |   8 +-
+ source/common/normalizer2impl.cpp        |  13 +-
+ source/test/intltest/tstnorm.cpp         |  52 ++++++++
+ source/test/intltest/tstnorm.h           |   1 +
+ 7 files changed, 243 insertions(+), 5 deletions(-)
+ create mode 100644 patches/reordering_buffer_overflow.patch
+
+diff --git a/README.chromium b/README.chromium
+index d2833e9..7b2b124 100644
+--- a/README.chromium
++++ b/README.chromium
+@@ -309,3 +309,9 @@ D. Local Modifications
+   - https://unicode-org.atlassian.net/browse/ICU-23604
+   - https://github.com/unicode-org/icu/pull/4345
+   - https://crbug.com/573288374
++
++21. Prevent int32_t overflow in ReorderingBuffer::resize().
++  - patches/reordering_buffer_overflow.patch
++  - https://unicode-org.atlassian.net/browse/ICU-23490
++  - https://github.com/unicode-org/icu/pull/4293
++  - https://crbug.com/496604554
+diff --git a/patches/reordering_buffer_overflow.patch b/patches/reordering_buffer_overflow.patch
+new file mode 100644
+index 0000000..95e00a0
+--- /dev/null
++++ b/patches/reordering_buffer_overflow.patch
+@@ -0,0 +1,159 @@
++diff --git a/source/common/norm2allmodes.h b/source/common/norm2allmodes.h
++index 4b30d787e..10938d739 100644
++--- a/source/common/norm2allmodes.h
+++++ b/source/common/norm2allmodes.h
++@@ -24,6 +24,7 @@
++ #include "unicode/unistr.h"
++ #include "cpputils.h"
++ #include "normalizer2impl.h"
+++#include "putilimp.h"
++ 
++ U_NAMESPACE_BEGIN
++ 
++@@ -90,8 +91,14 @@ public:
++         int32_t firstLength=first.length();
++         UnicodeString safeMiddle;
++         {
+++            int32_t destCapacity;
+++            if(uprv_add32_overflow(firstLength, second.length(), &destCapacity)) {
+++                first.setToBogus();
+++                errorCode=U_MEMORY_ALLOCATION_ERROR;
+++                return first;
+++            }
++             ReorderingBuffer buffer(impl, first);
++-            if(buffer.init(firstLength+second.length(), errorCode)) {
+++            if(buffer.init(destCapacity, errorCode)) {
++                 normalizeAndAppend(secondArray, secondArray+second.length(), doNormalize,
++                                    safeMiddle, buffer, errorCode);
++             }
++diff --git a/source/common/normalizer2.cpp b/source/common/normalizer2.cpp
++index dad3df4ed..4fd51f204 100644
++--- a/source/common/normalizer2.cpp
+++++ b/source/common/normalizer2.cpp
++@@ -29,6 +29,7 @@
++ #include "mutex.h"
++ #include "norm2allmodes.h"
++ #include "normalizer2impl.h"
+++#include "putilimp.h"
++ #include "uassert.h"
++ #include "ucln_cmn.h"
++ 
++@@ -386,8 +387,13 @@ normalizeSecondAndAppend(const UNormalizer2 *norm2,
++             // Avoid duplicate argument checking and support NUL-terminated src.
++             UnicodeString safeMiddle;
++             {
+++                int32_t destCapacity;
++                 ReorderingBuffer buffer(n2wi->impl, firstString);
++-                if(buffer.init(firstLength+secondLength+1, *pErrorCode)) {  // destCapacity>=-1
+++                if(uprv_add32_overflow(firstLength, secondLength, &destCapacity) ||
+++                        uprv_add32_overflow(destCapacity, 1, &destCapacity)) {
+++                    firstString.setToBogus();
+++                    *pErrorCode=U_MEMORY_ALLOCATION_ERROR;
+++                } else if(buffer.init(destCapacity, *pErrorCode)) {  // destCapacity>=-1
++                     n2wi->normalizeAndAppend(second, secondLength>=0 ? second+secondLength : nullptr,
++                                              doNormalize, safeMiddle, buffer, *pErrorCode);
++                 }
++diff --git a/source/common/normalizer2impl.cpp b/source/common/normalizer2impl.cpp
++index 758a84c11..3d42877a0 100644
++--- a/source/common/normalizer2impl.cpp
+++++ b/source/common/normalizer2impl.cpp
++@@ -353,9 +353,16 @@ UBool ReorderingBuffer::resize(int32_t appendLength, UErrorCode &errorCode) {
++     int32_t reorderStartIndex = static_cast<int32_t>(reorderStart - start);
++     int32_t length = static_cast<int32_t>(limit - start);
++     str.releaseBuffer(length);
++-    int32_t newCapacity=length+appendLength;
++-    int32_t doubleCapacity=2*str.getCapacity();
++-    if(newCapacity<doubleCapacity) {
+++    int32_t newCapacity;
+++    if(uprv_add32_overflow(length, appendLength, &newCapacity)) {
+++        str.setToBogus();
+++        start=nullptr;
+++        errorCode=U_MEMORY_ALLOCATION_ERROR;
+++        return false;
+++    }
+++    int32_t doubleCapacity;
+++    if(!uprv_mul32_overflow(2, str.getCapacity(), &doubleCapacity) &&
+++            newCapacity<doubleCapacity) {
++         newCapacity=doubleCapacity;
++     }
++     if(newCapacity<256) {
++diff --git a/source/test/intltest/tstnorm.cpp b/source/test/intltest/tstnorm.cpp
++index f5f1278af..a88cda3d1 100644
++--- a/source/test/intltest/tstnorm.cpp
+++++ b/source/test/intltest/tstnorm.cpp
++@@ -63,6 +63,7 @@ void BasicNormalizerTest::runIndexedTest(int32_t index, UBool exec,
++     TESTCASE_AUTO(TestComposeJamoTBase);
++     TESTCASE_AUTO(TestComposeBoundaryAfter);
++     TESTCASE_AUTO(TestNFKC_SCF);
+++    TESTCASE_AUTO(TestReorderingBufferOverflow);
++     TESTCASE_AUTO_END;
++ }
++ 
++@@ -1892,4 +1893,55 @@ BasicNormalizerTest::TestNFKC_SCF() {
++     assertEquals("nfkc_scf", expected, result);
++ }
++ 
+++void
+++BasicNormalizerTest::TestReorderingBufferOverflow() {
+++    IcuTestErrorCode errorCode(*this, "TestReorderingBufferOverflow");
+++    const Normalizer2Impl *nfcImpl = Normalizer2Factory::getNFCImpl(errorCode);
+++    if (errorCode.errDataIfFailureAndReset("Normalizer2Factory::getNFCImpl() call failed")) {
+++        return;
+++    }
+++    {
+++        UnicodeString dest(u"abcdefghij");
+++        ReorderingBuffer buffer(*nfcImpl, dest);
+++        assertTrue("buffer.init", buffer.init(16, errorCode));
+++        char16_t ch = u'a';
+++        // length (10) + appendLength (INT32_MAX - 5) overflows int32_t in ReorderingBuffer::resize().
+++        assertFalse("append overflow",
+++                    buffer.append(&ch, INT32_MAX - 5, true, 0, 0, errorCode));
+++        assertEquals("append overflow errorCode",
+++                     U_MEMORY_ALLOCATION_ERROR, errorCode.reset());
+++        assertTrue("dest isBogus", dest.isBogus());
+++    }
+++    const Normalizer2 *nfd = Normalizer2::getNFDInstance(errorCode);
+++    if (errorCode.errDataIfFailureAndReset("Normalizer2::getNFDInstance() call failed")) {
+++        return;
+++    }
+++    {
+++        UnicodeString first(u"abcdefghij");
+++        UnicodeString second(false, first.getBuffer(), INT32_MAX - 5);
+++        nfd->normalizeSecondAndAppend(first, second, errorCode);
+++        assertEquals("normalizeSecondAndAppend overflow errorCode",
+++                     U_MEMORY_ALLOCATION_ERROR, errorCode.reset());
+++        assertTrue("first isBogus", first.isBogus());
+++    }
+++    {
+++        char16_t firstBuf[16] = u"abcdefghij";
+++        const char16_t *secondBuf = firstBuf + 10;
+++        unorm2_normalizeSecondAndAppend(
+++            reinterpret_cast<const UNormalizer2 *>(nfd),
+++            firstBuf, 10, 16,
+++            secondBuf, INT32_MAX - 5,
+++            errorCode);
+++        assertEquals("unorm2_normalizeSecondAndAppend overflow errorCode",
+++                     U_MEMORY_ALLOCATION_ERROR, errorCode.reset());
+++        unorm2_normalizeSecondAndAppend(
+++            reinterpret_cast<const UNormalizer2 *>(nfd),
+++            firstBuf, 10, INT32_MAX,
+++            secondBuf, INT32_MAX - 5,
+++            errorCode);
+++        assertEquals("unorm2_normalizeSecondAndAppend max firstCapacity overflow errorCode",
+++                     U_MEMORY_ALLOCATION_ERROR, errorCode.reset());
+++    }
+++}
+++
++ #endif /* #if !UCONFIG_NO_NORMALIZATION */
++diff --git a/source/test/intltest/tstnorm.h b/source/test/intltest/tstnorm.h
++index 04f78006d..5ee5b1c68 100644
++--- a/source/test/intltest/tstnorm.h
+++++ b/source/test/intltest/tstnorm.h
++@@ -55,6 +55,7 @@ public:
++     void TestComposeJamoTBase();
++     void TestComposeBoundaryAfter();
++     void TestNFKC_SCF();
+++    void TestReorderingBufferOverflow();
++ 
++ private:
++     UnicodeString canonTests[24][3];
+diff --git a/source/common/norm2allmodes.h b/source/common/norm2allmodes.h
+index 4b30d78..10938d7 100644
+--- a/source/common/norm2allmodes.h
++++ b/source/common/norm2allmodes.h
+@@ -24,6 +24,7 @@
+ #include "unicode/unistr.h"
+ #include "cpputils.h"
+ #include "normalizer2impl.h"
++#include "putilimp.h"
+ 
+ U_NAMESPACE_BEGIN
+ 
+@@ -90,8 +91,14 @@ public:
+         int32_t firstLength=first.length();
+         UnicodeString safeMiddle;
+         {
++            int32_t destCapacity;
++            if(uprv_add32_overflow(firstLength, second.length(), &destCapacity)) {
++                first.setToBogus();
++                errorCode=U_MEMORY_ALLOCATION_ERROR;
++                return first;
++            }
+             ReorderingBuffer buffer(impl, first);
+-            if(buffer.init(firstLength+second.length(), errorCode)) {
++            if(buffer.init(destCapacity, errorCode)) {
+                 normalizeAndAppend(secondArray, secondArray+second.length(), doNormalize,
+                                    safeMiddle, buffer, errorCode);
+             }
+diff --git a/source/common/normalizer2.cpp b/source/common/normalizer2.cpp
+index dad3df4..4fd51f2 100644
+--- a/source/common/normalizer2.cpp
++++ b/source/common/normalizer2.cpp
+@@ -29,6 +29,7 @@
+ #include "mutex.h"
+ #include "norm2allmodes.h"
+ #include "normalizer2impl.h"
++#include "putilimp.h"
+ #include "uassert.h"
+ #include "ucln_cmn.h"
+ 
+@@ -386,8 +387,13 @@ normalizeSecondAndAppend(const UNormalizer2 *norm2,
+             // Avoid duplicate argument checking and support NUL-terminated src.
+             UnicodeString safeMiddle;
+             {
++                int32_t destCapacity;
+                 ReorderingBuffer buffer(n2wi->impl, firstString);
+-                if(buffer.init(firstLength+secondLength+1, *pErrorCode)) {  // destCapacity>=-1
++                if(uprv_add32_overflow(firstLength, secondLength, &destCapacity) ||
++                        uprv_add32_overflow(destCapacity, 1, &destCapacity)) {
++                    firstString.setToBogus();
++                    *pErrorCode=U_MEMORY_ALLOCATION_ERROR;
++                } else if(buffer.init(destCapacity, *pErrorCode)) {  // destCapacity>=-1
+                     n2wi->normalizeAndAppend(second, secondLength>=0 ? second+secondLength : nullptr,
+                                              doNormalize, safeMiddle, buffer, *pErrorCode);
+                 }
+diff --git a/source/common/normalizer2impl.cpp b/source/common/normalizer2impl.cpp
+index 758a84c..3d42877 100644
+--- a/source/common/normalizer2impl.cpp
++++ b/source/common/normalizer2impl.cpp
+@@ -353,9 +353,16 @@ UBool ReorderingBuffer::resize(int32_t appendLength, UErrorCode &errorCode) {
+     int32_t reorderStartIndex = static_cast<int32_t>(reorderStart - start);
+     int32_t length = static_cast<int32_t>(limit - start);
+     str.releaseBuffer(length);
+-    int32_t newCapacity=length+appendLength;
+-    int32_t doubleCapacity=2*str.getCapacity();
+-    if(newCapacity<doubleCapacity) {
++    int32_t newCapacity;
++    if(uprv_add32_overflow(length, appendLength, &newCapacity)) {
++        str.setToBogus();
++        start=nullptr;
++        errorCode=U_MEMORY_ALLOCATION_ERROR;
++        return false;
++    }
++    int32_t doubleCapacity;
++    if(!uprv_mul32_overflow(2, str.getCapacity(), &doubleCapacity) &&
++            newCapacity<doubleCapacity) {
+         newCapacity=doubleCapacity;
+     }
+     if(newCapacity<256) {
+diff --git a/source/test/intltest/tstnorm.cpp b/source/test/intltest/tstnorm.cpp
+index f5f1278..a88cda3 100644
+--- a/source/test/intltest/tstnorm.cpp
++++ b/source/test/intltest/tstnorm.cpp
+@@ -63,6 +63,7 @@ void BasicNormalizerTest::runIndexedTest(int32_t index, UBool exec,
+     TESTCASE_AUTO(TestComposeJamoTBase);
+     TESTCASE_AUTO(TestComposeBoundaryAfter);
+     TESTCASE_AUTO(TestNFKC_SCF);
++    TESTCASE_AUTO(TestReorderingBufferOverflow);
+     TESTCASE_AUTO_END;
+ }
+ 
+@@ -1892,4 +1893,55 @@ BasicNormalizerTest::TestNFKC_SCF() {
+     assertEquals("nfkc_scf", expected, result);
+ }
+ 
++void
++BasicNormalizerTest::TestReorderingBufferOverflow() {
++    IcuTestErrorCode errorCode(*this, "TestReorderingBufferOverflow");
++    const Normalizer2Impl *nfcImpl = Normalizer2Factory::getNFCImpl(errorCode);
++    if (errorCode.errDataIfFailureAndReset("Normalizer2Factory::getNFCImpl() call failed")) {
++        return;
++    }
++    {
++        UnicodeString dest(u"abcdefghij");
++        ReorderingBuffer buffer(*nfcImpl, dest);
++        assertTrue("buffer.init", buffer.init(16, errorCode));
++        char16_t ch = u'a';
++        // length (10) + appendLength (INT32_MAX - 5) overflows int32_t in ReorderingBuffer::resize().
++        assertFalse("append overflow",
++                    buffer.append(&ch, INT32_MAX - 5, true, 0, 0, errorCode));
++        assertEquals("append overflow errorCode",
++                     U_MEMORY_ALLOCATION_ERROR, errorCode.reset());
++        assertTrue("dest isBogus", dest.isBogus());
++    }
++    const Normalizer2 *nfd = Normalizer2::getNFDInstance(errorCode);
++    if (errorCode.errDataIfFailureAndReset("Normalizer2::getNFDInstance() call failed")) {
++        return;
++    }
++    {
++        UnicodeString first(u"abcdefghij");
++        UnicodeString second(false, first.getBuffer(), INT32_MAX - 5);
++        nfd->normalizeSecondAndAppend(first, second, errorCode);
++        assertEquals("normalizeSecondAndAppend overflow errorCode",
++                     U_MEMORY_ALLOCATION_ERROR, errorCode.reset());
++        assertTrue("first isBogus", first.isBogus());
++    }
++    {
++        char16_t firstBuf[16] = u"abcdefghij";
++        const char16_t *secondBuf = firstBuf + 10;
++        unorm2_normalizeSecondAndAppend(
++            reinterpret_cast<const UNormalizer2 *>(nfd),
++            firstBuf, 10, 16,
++            secondBuf, INT32_MAX - 5,
++            errorCode);
++        assertEquals("unorm2_normalizeSecondAndAppend overflow errorCode",
++                     U_MEMORY_ALLOCATION_ERROR, errorCode.reset());
++        unorm2_normalizeSecondAndAppend(
++            reinterpret_cast<const UNormalizer2 *>(nfd),
++            firstBuf, 10, INT32_MAX,
++            secondBuf, INT32_MAX - 5,
++            errorCode);
++        assertEquals("unorm2_normalizeSecondAndAppend max firstCapacity overflow errorCode",
++                     U_MEMORY_ALLOCATION_ERROR, errorCode.reset());
++    }
++}
++
+ #endif /* #if !UCONFIG_NO_NORMALIZATION */
+diff --git a/source/test/intltest/tstnorm.h b/source/test/intltest/tstnorm.h
+index 04f7800..5ee5b1c 100644
+--- a/source/test/intltest/tstnorm.h
++++ b/source/test/intltest/tstnorm.h
+@@ -55,6 +55,7 @@ public:
+     void TestComposeJamoTBase();
+     void TestComposeBoundaryAfter();
+     void TestNFKC_SCF();
++    void TestReorderingBufferOverflow();
+ 
+ private:
+     UnicodeString canonTests[24][3];
+-- 
+2.43.0
+
