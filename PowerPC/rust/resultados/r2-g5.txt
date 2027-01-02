@@ -1,0 +1,274 @@
+Sat Jan  2 05:28:57 CET 2027
+ProductName:	Mac OS X
+ProductVersion:	10.5.9
+BuildVersion:	9L31b
+hw.model: PowerMac11,2
+hw.memsize: 15032385536
+hw.ncpu: 2
+Mach Virtual Memory Statistics: (page size of 4096 bytes)
+Pages free:                  3182941.
+ 5:28  up 1 day, 20:19, 1 user, load averages: 0.16 0.05 0.04
+
+== r2
+fa5f58ae80dece2d1684e3d02e3ec5fc
+hecho
+salida=0
+al empezar                             0.00 s   malloc    0.20 MB   residente   10.58 MB
+textos leídos                         0.19 s   malloc   10.81 MB   residente   21.25 MB
+cargar por defecto                     3.20 s   malloc   62.24 MB   residente  319.42 MB
+  recursos                             0.02 s   malloc   66.87 MB   residente  322.20 MB
+cargar adicional                       0.57 s   malloc   78.97 MB   residente  333.11 MB
+  recursos                             0.02 s   malloc   83.60 MB   residente  335.84 MB
+los dos motores: 70.47 MB de malloc
+leer peticiones (GURL y net)           7.11 s   malloc  225.62 MB   residente  434.22 MB
+peticiones                            65.89 s   malloc  651.18 MB   residente  612.82 MB
+  343039 peticiones, 192.1 microsegundos cada una (cuatro consultas); expresiones compiladas y respuestas: 425.57 MB
+CSP                                    0.61 s   malloc  651.18 MB   residente  612.82 MB
+ocultar por sitio                     31.16 s   malloc  651.40 MB   residente  613.09 MB
+ocultar por clase                      0.19 s   malloc  651.40 MB   residente  613.09 MB
+escribir defecto crudo                 0.86 s   malloc  651.40 MB   residente  621.54 MB
+escribir defecto comprimido            3.85 s   malloc  651.40 MB   residente  623.41 MB
+escribir adicional crudo               0.21 s   malloc  651.40 MB   residente  623.41 MB
+escribir adicional comprimido          0.90 s   malloc  651.40 MB   residente  623.41 MB
+motores soltados                     116.03 s   malloc  178.36 MB   residente  463.88 MB
+leer propio .crudo.dat                 1.10 s   malloc  265.71 MB   residente  497.50 MB
+  65.22 MB de malloc
+leer propio .comprimido.dat            2.39 s   malloc  253.14 MB   residente  483.02 MB
+  67.26 MB de malloc
+leer de Intel .crudo.dat               1.11 s   malloc  265.72 MB   residente  497.63 MB
+  65.22 MB de malloc
+INTEL .crudo.dat leído 11, 228691 peticiones, distintas 93, sitios distintos 0
+leer de Intel .comprimido.dat          2.45 s   malloc  253.14 MB   residente  483.02 MB
+  67.26 MB de malloc
+INTEL .comprimido.dat leído 11, 228691 peticiones, distintas 93, sitios distintos 0
+Error deserializing adblock engine
+Error deserializing adblock engine
+Error deserializing adblock engine
+todo                                 301.46 s   malloc  193.98 MB   residente  479.83 MB
+IGUAL a Intel: peticiones (343039 lineas)
+IGUAL a Intel: csp (12 lineas)
+IGUAL a Intel: ocultar (3860 lineas)
+IGUAL a Intel: nombres (1182 lineas)
+IGUAL a Intel: expresiones (3901 lineas)
+IGUAL a Intel: varios (9 lineas)
+IGUAL a Intel: dat (3 lineas)
+IGUAL a Intel, byte a byte: defecto.crudo.dat
+IGUAL a Intel, byte a byte: adicional.crudo.dat
+-- error a proposito: panico-url (debe dar 134)
+./lote.sh: line 12: 93482 Abort trap              ./$p panico-$m > $p-$m.txt 2>&1
+salida=134
+antes
+
+thread '<unnamed>' (267) panicked at ffi/src/lib.rs:183:44:
+called `Result::unwrap()` on an `Err` value: Utf8Error { valid_up_to: 17, error_len: Some(1) }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+se para: si
+-- error a proposito: panico-hilo (debe dar 134)
+./lote.sh: line 12: 93493 Abort trap              ./$p panico-$m > $p-$m.txt 2>&1
+salida=134
+antes
+
+thread '<unnamed>' (5379) panicked at ffi/src/lib.rs:183:44:
+called `Result::unwrap()` on an `Err` value: Utf8Error { valid_up_to: 17, error_len: Some(1) }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+se para: si
+-- error a proposito: panico-medio (debe dar 134)
+./lote.sh: line 12: 93497 Abort trap              ./$p panico-$m > $p-$m.txt 2>&1
+salida=134
+antes
+
+thread '<unnamed>' (267) panicked at ffi/src/lib.rs:183:44:
+called `Result::unwrap()` on an `Err` value: Utf8Error { valid_up_to: 17, error_len: Some(1) }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+se para: si
+-- lo mismo con RUST_BACKTRACE=1
+./lote.sh: line 6: 93501 Abort trap              RUST_BACKTRACE=1 ./$p panico-url > $p-traza.txt 2>&1
+salida=134
+antes
+
+thread '<unnamed>' (267) panicked at ffi/src/lib.rs:183:44:
+called `Result::unwrap()` on an `Err` value: Utf8Error { valid_up_to: 17, error_len: Some(1) }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+   1: core::panicking::panic_fmt
+   2: core::result::unwrap_failed
+   3: _engine_match
+   4: __ZN7adblock6Engine7matchesERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES8_S8_bS8_PbS9_S9_PS6_SA_
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+salida=0
+quejas de malloc: 0
+
+== r2-desenrolla
+44d98034b1459169e1330b2bf5290a05
+hecho
+salida=0
+al empezar                             0.00 s   malloc    0.20 MB   residente   10.59 MB
+textos leídos                         0.19 s   malloc   10.81 MB   residente   21.26 MB
+cargar por defecto                     3.31 s   malloc   62.24 MB   residente  319.54 MB
+  recursos                             0.02 s   malloc   66.87 MB   residente  322.33 MB
+cargar adicional                       0.59 s   malloc   78.97 MB   residente  333.25 MB
+  recursos                             0.02 s   malloc   83.60 MB   residente  335.98 MB
+los dos motores: 70.47 MB de malloc
+leer peticiones (GURL y net)           7.10 s   malloc  225.62 MB   residente  434.35 MB
+peticiones                            67.41 s   malloc  651.18 MB   residente  612.98 MB
+  343039 peticiones, 196.5 microsegundos cada una (cuatro consultas); expresiones compiladas y respuestas: 425.57 MB
+CSP                                    0.63 s   malloc  651.18 MB   residente  612.99 MB
+ocultar por sitio                     31.45 s   malloc  651.40 MB   residente  613.23 MB
+ocultar por clase                      0.20 s   malloc  651.40 MB   residente  613.24 MB
+escribir defecto crudo                 0.93 s   malloc  651.40 MB   residente  621.68 MB
+escribir defecto comprimido            3.89 s   malloc  651.40 MB   residente  623.55 MB
+escribir adicional crudo               0.26 s   malloc  651.40 MB   residente  623.55 MB
+escribir adicional comprimido          0.88 s   malloc  651.40 MB   residente  623.55 MB
+motores soltados                     118.15 s   malloc  178.36 MB   residente  464.01 MB
+leer propio .crudo.dat                 1.08 s   malloc  265.72 MB   residente  497.64 MB
+  65.22 MB de malloc
+leer propio .comprimido.dat            2.61 s   malloc  253.14 MB   residente  483.16 MB
+  67.26 MB de malloc
+leer de Intel .crudo.dat               1.42 s   malloc  265.72 MB   residente  497.77 MB
+  65.22 MB de malloc
+INTEL .crudo.dat leído 11, 228691 peticiones, distintas 93, sitios distintos 0
+leer de Intel .comprimido.dat          2.65 s   malloc  253.14 MB   residente  483.16 MB
+  67.26 MB de malloc
+INTEL .comprimido.dat leído 11, 228691 peticiones, distintas 93, sitios distintos 0
+Error deserializing adblock engine
+Error deserializing adblock engine
+Error deserializing adblock engine
+todo                                 308.38 s   malloc  193.98 MB   residente  479.97 MB
+IGUAL a Intel: peticiones (343039 lineas)
+IGUAL a Intel: csp (12 lineas)
+IGUAL a Intel: ocultar (3860 lineas)
+IGUAL a Intel: nombres (1182 lineas)
+IGUAL a Intel: expresiones (3901 lineas)
+IGUAL a Intel: varios (9 lineas)
+IGUAL a Intel: dat (3 lineas)
+IGUAL a Intel, byte a byte: defecto.crudo.dat
+IGUAL a Intel, byte a byte: adicional.crudo.dat
+-- error a proposito: panico-url (debe dar 134)
+./lote.sh: line 12: 94934 Abort trap              ./$p panico-$m > $p-$m.txt 2>&1
+salida=134
+antes
+
+thread '<unnamed>' (267) panicked at ffi/src/lib.rs:183:44:
+called `Result::unwrap()` on an `Err` value: Utf8Error { valid_up_to: 17, error_len: Some(1) }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread '<unnamed>' (267) panicked at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:225:5:
+panic in a function that cannot unwind
+stack backtrace:
+   0:   0x2863ec - <<std[c3e8ac3bb68fb680]::sys::backtrace::BacktraceLock>::print::DisplayBacktrace as core[c59bc64869cb513f]::fmt::Display>::fmt
+   1:   0x2a3448 - core[c59bc64869cb513f]::fmt::write
+   2:   0x28e2f8 - <std[c3e8ac3bb68fb680]::sys::stdio::unix::Stderr as core[c59bc64869cb513f]::io::write::Write>::write_fmt
+   3:   0x26cc84 - std[c3e8ac3bb68fb680]::panicking::default_hook::{closure#0}
+   4:   0x280b3c - std[c3e8ac3bb68fb680]::panicking::default_hook
+   5:   0x280eac - std[c3e8ac3bb68fb680]::panicking::panic_with_hook
+   6:   0x26cdd0 - std[c3e8ac3bb68fb680]::panicking::panic_handler::{closure#0}
+   7:   0x25e734 - std[c3e8ac3bb68fb680]::sys::backtrace::__rust_end_short_backtrace::<std[c3e8ac3bb68fb680]::panicking::panic_handler::{closure#0}, !>
+   8:   0x26dcf8 - __rustc[82287e13af5fd74d]::rust_begin_unwind
+   9:   0x2a3e3c - core[c59bc64869cb513f]::panicking::panic_nounwind_fmt
+  10:   0x2a3d74 - core[c59bc64869cb513f]::panicking::panic_nounwind
+  11:   0x2a3f64 - core[c59bc64869cb513f]::panicking::panic_cannot_unwind
+  12:    0xb7768 - _engine_match
+  13:     0x282c - __ZN7adblock6Engine7matchesERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES8_S8_bS8_PbS9_S9_PS6_SA_
+thread caused non-unwinding panic. aborting.
+se para: si
+-- error a proposito: panico-hilo (debe dar 134)
+./lote.sh: line 12: 94938 Abort trap              ./$p panico-$m > $p-$m.txt 2>&1
+salida=134
+antes
+
+thread '<unnamed>' (5379) panicked at ffi/src/lib.rs:183:44:
+called `Result::unwrap()` on an `Err` value: Utf8Error { valid_up_to: 17, error_len: Some(1) }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread '<unnamed>' (5379) panicked at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:225:5:
+panic in a function that cannot unwind
+stack backtrace:
+   0:   0x2863ec - <<std[c3e8ac3bb68fb680]::sys::backtrace::BacktraceLock>::print::DisplayBacktrace as core[c59bc64869cb513f]::fmt::Display>::fmt
+   1:   0x2a3448 - core[c59bc64869cb513f]::fmt::write
+   2:   0x28e2f8 - <std[c3e8ac3bb68fb680]::sys::stdio::unix::Stderr as core[c59bc64869cb513f]::io::write::Write>::write_fmt
+   3:   0x26cc84 - std[c3e8ac3bb68fb680]::panicking::default_hook::{closure#0}
+   4:   0x280b3c - std[c3e8ac3bb68fb680]::panicking::default_hook
+   5:   0x280eac - std[c3e8ac3bb68fb680]::panicking::panic_with_hook
+   6:   0x26cdd0 - std[c3e8ac3bb68fb680]::panicking::panic_handler::{closure#0}
+   7:   0x25e734 - std[c3e8ac3bb68fb680]::sys::backtrace::__rust_end_short_backtrace::<std[c3e8ac3bb68fb680]::panicking::panic_handler::{closure#0}, !>
+   8:   0x26dcf8 - __rustc[82287e13af5fd74d]::rust_begin_unwind
+   9:   0x2a3e3c - core[c59bc64869cb513f]::panicking::panic_nounwind_fmt
+  10:   0x2a3d74 - core[c59bc64869cb513f]::panicking::panic_nounwind
+  11:   0x2a3f64 - core[c59bc64869cb513f]::panicking::panic_cannot_unwind
+  12:    0xb7768 - _engine_match
+  13:     0x282c - __ZN7adblock6Engine7matchesERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES8_S8_bS8_PbS9_S9_PS6_SA_
+thread caused non-unwinding panic. aborting.
+se para: si
+-- error a proposito: panico-medio (debe dar 134)
+./lote.sh: line 12: 94942 Abort trap              ./$p panico-$m > $p-$m.txt 2>&1
+salida=134
+antes
+
+thread '<unnamed>' (267) panicked at ffi/src/lib.rs:183:44:
+called `Result::unwrap()` on an `Err` value: Utf8Error { valid_up_to: 17, error_len: Some(1) }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread '<unnamed>' (267) panicked at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:225:5:
+panic in a function that cannot unwind
+stack backtrace:
+   0:   0x2863ec - <<std[c3e8ac3bb68fb680]::sys::backtrace::BacktraceLock>::print::DisplayBacktrace as core[c59bc64869cb513f]::fmt::Display>::fmt
+   1:   0x2a3448 - core[c59bc64869cb513f]::fmt::write
+   2:   0x28e2f8 - <std[c3e8ac3bb68fb680]::sys::stdio::unix::Stderr as core[c59bc64869cb513f]::io::write::Write>::write_fmt
+   3:   0x26cc84 - std[c3e8ac3bb68fb680]::panicking::default_hook::{closure#0}
+   4:   0x280b3c - std[c3e8ac3bb68fb680]::panicking::default_hook
+   5:   0x280eac - std[c3e8ac3bb68fb680]::panicking::panic_with_hook
+   6:   0x26cdd0 - std[c3e8ac3bb68fb680]::panicking::panic_handler::{closure#0}
+   7:   0x25e734 - std[c3e8ac3bb68fb680]::sys::backtrace::__rust_end_short_backtrace::<std[c3e8ac3bb68fb680]::panicking::panic_handler::{closure#0}, !>
+   8:   0x26dcf8 - __rustc[82287e13af5fd74d]::rust_begin_unwind
+   9:   0x2a3e3c - core[c59bc64869cb513f]::panicking::panic_nounwind_fmt
+  10:   0x2a3d74 - core[c59bc64869cb513f]::panicking::panic_nounwind
+  11:   0x2a3f64 - core[c59bc64869cb513f]::panicking::panic_cannot_unwind
+  12:    0xb7768 - _engine_match
+  13:     0x282c - __ZN7adblock6Engine7matchesERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES8_S8_bS8_PbS9_S9_PS6_SA_
+thread caused non-unwinding panic. aborting.
+se para: si
+-- lo mismo con RUST_BACKTRACE=1
+./lote.sh: line 6: 94946 Abort trap              RUST_BACKTRACE=1 ./$p panico-url > $p-traza.txt 2>&1
+salida=134
+antes
+
+thread '<unnamed>' (267) panicked at ffi/src/lib.rs:183:44:
+called `Result::unwrap()` on an `Err` value: Utf8Error { valid_up_to: 17, error_len: Some(1) }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+   1: core::panicking::panic_fmt
+   2: core::result::unwrap_failed
+   3: _engine_match
+   4: __ZN7adblock6Engine7matchesERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES8_S8_bS8_PbS9_S9_PS6_SA_
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+thread '<unnamed>' (267) panicked at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:225:5:
+panic in a function that cannot unwind
+stack backtrace:
+   0:   0x2863ec - <<std[c3e8ac3bb68fb680]::sys::backtrace::BacktraceLock>::print::DisplayBacktrace as core[c59bc64869cb513f]::fmt::Display>::fmt
+   1:   0x2a3448 - core[c59bc64869cb513f]::fmt::write
+   2:   0x28e2f8 - <std[c3e8ac3bb68fb680]::sys::stdio::unix::Stderr as core[c59bc64869cb513f]::io::write::Write>::write_fmt
+   3:   0x26cc84 - std[c3e8ac3bb68fb680]::panicking::default_hook::{closure#0}
+   4:   0x280b3c - std[c3e8ac3bb68fb680]::panicking::default_hook
+   5:   0x280eac - std[c3e8ac3bb68fb680]::panicking::panic_with_hook
+   6:   0x26cdd0 - std[c3e8ac3bb68fb680]::panicking::panic_handler::{closure#0}
+   7:   0x25e734 - std[c3e8ac3bb68fb680]::sys::backtrace::__rust_end_short_backtrace::<std[c3e8ac3bb68fb680]::panicking::panic_handler::{closure#0}, !>
+   8:   0x26dcf8 - __rustc[82287e13af5fd74d]::rust_begin_unwind
+   9:   0x2a3e3c - core[c59bc64869cb513f]::panicking::panic_nounwind_fmt
+  10:   0x2a3d74 - core[c59bc64869cb513f]::panicking::panic_nounwind
+  11:   0x2a3f64 - core[c59bc64869cb513f]::panicking::panic_cannot_unwind
+  12:    0xb7768 - _engine_match
+  13:     0x282c - __ZN7adblock6Engine7matchesERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES8_S8_bS8_PbS9_S9_PS6_SA_
+thread caused non-unwinding panic. aborting.
+salida=0
+quejas de malloc: 0
+
+== C20: complejos
+r2 salida=0
+r2: IGUAL a Intel
+./lote.sh: line 17: 94976 Segmentation fault      ./$p complejos > $p.complejos 2>&1
+r2-sin-libgcc salida=139
+cmp: EOF on r2-sin-libgcc.complejos
+(r2-sin-libgcc es el control: se espera que falle)
+Sat Jan  2 05:39:19 CET 2027
+FIN

@@ -34,7 +34,8 @@ int clock_gettime(clockid_t c, struct timespec* t) {
     t->tv_nsec = v.tv_usec * 1000;
     return 0;
   }
-  if (c == CLOCK_MONOTONIC) {
+  // 8 es CLOCK_UPTIME_RAW: es el que pide Rust en Instant::now, que sin él se cierra. En time.h no está, para no cambiar lo que compila Chromium.
+  if (c == CLOCK_MONOTONIC || c == 8) {
     // En PowerPC numer/denom es 1000000000/33333333: multiplicar todo de golpe desborda 64 bits.
     mach_timebase_info_data_t b;
     uint64_t a = mach_absolute_time(), n;
