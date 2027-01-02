@@ -197,3 +197,6 @@ abb3b34a0bef4ea900f74b452b0b2b96f2d28658cea35d5d1b87c433befabb21  chromium/0165-
 98e51516e2277ea6ca0557798e4b82de12ed723ff7bf02c5c002d6d9d3660e31  chromium/0166-M156-MessageCenter-Snapshot-notification-IDs-across-.patch
 404854bfdc04fa41ca0dc0f84a11075199aec02e0c73c48850be05ed60ffb9f7  chromium/0167-M156-Disallow-base-style-reuse-when-animating-color-.patch
 b297fc4c2e50a6a29f76216211a2e0b250253dc10a99b564fc2cd1c9e6696d05  chromium/0168-M156-Media-Remoting-Drain-in-flight-frame-across-flu.patch
+ac7c2bebb73df9e2e9c409a7f47794ec3dc36c41c16019fbf359fe57f99a3ec3  chromium/0169-M159-Retain-SaveLayer-decoded-images-until-restore-i.patch
+3ab6914a2f606957a96b769a5105c6ce51c9d97043c2f65600f7cdc381c06fdf  chromium/0170-M159-CHECK-that-break-token-children-in-BlockChildIt.patch
+f1eb8b4e353bb2d6fdef96774c09b8739139ce2d42c0da95abd8d966a6c8acf3  chromium/0171-M159-Handle-duplicate-stylesheet-includes-with-defau.patch
