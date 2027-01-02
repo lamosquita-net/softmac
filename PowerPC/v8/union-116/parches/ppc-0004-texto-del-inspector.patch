@@ -1,0 +1,33 @@
+Ámbito: máquinas big-endian. En Intel no cambia nada.
+
+El texto no latino de los mensajes del inspector salía con los bytes cambiados. ParseUTF16String
+(crdtp/cbor.cc) ya lo entrega en el orden de la máquina, y HandleString16 lo leía otra vez como
+little-endian. ValueConversions sí recibe el formato del mensaje, y se queda con fromUTF16LE.
+Prueba: ProtocolParserTest.Reading, en blink_unittests (usa la misma plantilla en third_party/inspector_protocol).
+
+diff --git a/v8/src/inspector/string-util.h b/v8/src/inspector/string-util.h
+--- a/v8/src/inspector/string-util.h
++++ b/v8/src/inspector/string-util.h
+@@ -34,6 +34,10 @@
+   static String fromUTF16LE(const uint16_t* data, size_t length) {
+     return String16::fromUTF16LE(data, length);
+   }
++  // In the byte order of this machine.
++  static String fromUTF16(const uint16_t* data, size_t length) {
++    return String16(data, length);
++  }
+ 
+   static const uint8_t* CharactersLatin1(const String& s) { return nullptr; }
+   static const uint8_t* CharactersUTF8(const String& s) { return nullptr; }
+diff --git a/v8/third_party/inspector_protocol/lib/Values_cpp.template b/v8/third_party/inspector_protocol/lib/Values_cpp.template
+--- a/v8/third_party/inspector_protocol/lib/Values_cpp.template
++++ b/v8/third_party/inspector_protocol/lib/Values_cpp.template
+@@ -83,7 +83,7 @@
+ 
+   void HandleString16(span<uint16_t> chars) override {
+     AddStringToParent(
+-        StringUtil::fromUTF16LE(chars.data(), chars.size()));
++        StringUtil::fromUTF16(chars.data(), chars.size()));
+   }
+ 
+   void HandleBinary(span<uint8_t> bytes) override {

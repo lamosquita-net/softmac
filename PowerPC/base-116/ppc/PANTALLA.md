@@ -53,9 +53,9 @@ Código que leía números tal cual de memoria. Todo esto compila, pero **hay qu
 | Skia | Colores cambiados | Las de Skia y una imagen conocida |
 | `media`: MP4, WebP, WAV, FFmpeg | Tamaños y muestras al revés | `media_unittests` |
 | Blink: WebGL, `serialized_script_value` y decodificadores | Los *typed arrays* van en little-endian en el G5 | Las de Blink |
-| **Mojo en JavaScript**, páginas internas | Los booleanos que van como campos de un bit salían cambiados de sitio: en C++ de PowerPC el primero ocupa el bit alto. Las listas de booleanos no cambian | Las de `mojo/public/js`, con un mensaje de varios booleanos |
+| **Mojo en JavaScript**, páginas internas | Los booleanos que van como campos de un bit salían cambiados de sitio: en C++ de PowerPC el primero ocupa el bit alto. Las listas de booleanos no cambian | Paso `mojo` de `pruebas-shell/`: pasa en el G5 |
 | **Audio web y matrices de Blink** | Blink trata la memoria de los `Float32Array` y `Float64Array` como números del procesador: tonos falsos y `NaN`. Ahora pasa por `typed_array_byte_order.h` | `extensa.html`: pasa en el G5 |
-| IOSurface entre procesos | Es nuestro | Prueba propia: dos procesos, un dibujo |
+| IOSurface entre procesos | Es nuestro | Paso `iosurface`: 2.037 de 2.037 en el G5 |
 
 `hyphenator_aosp.cc` no entra en la compilación de Mac. 10.5 tampoco parte palabras: `hyphens: auto` no hace nada.
 
@@ -135,6 +135,52 @@ Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada p
 
 Fuera de la compilación en PowerPC, cada una con su `sources -=`: las de VideoToolbox, CoreVideo y AudioToolbox, y las de menús (piden 10.6 a 10.12); `cdm_paths` (no hay CDM para PowerPC); y seis de Blink que no compilan con este
 árbol: letras (`font_test`, `shape_result_bloberizer_test`), medidas (`length_test`), WebGL (dos) y `bridge_ice_controller_test`. **Lo que prueban esas no está comprobado.**
+
+### `blink_unittests` y `content_unittests` (`g5b5-24`, 2-1-2027)
+
+34.106 pruebas en 1 h 56 min, por trozos y con cada fallo repetido a solas. Referencia: los mismos programas compilados para Intel **con las mismas fuentes y los mismos parches** (Mac Pro 7,1, macOS 15).
+
+| Programa | Bien | Fallan | Caen |
+|---|---|---|---|
+| `blink_unittests` | 24.958 de 25.361 | 326 | 77 |
+| `content_unittests` | 8.694 de 8.745 | 33 | 18 |
+
+Con los arreglos de abajo, probados después en `g5b5-25` y `g5b5-26` solo con las pruebas afectadas (en `g5b5-26`, 96 de 96), quedan 444: 401 de `blink_unittests` y 43 de `content_unittests`.
+En Intel, con las mismas fuentes ya corregidas, pasan las 283 afectadas de `blink_unittests` y 193 de 195 de `content_unittests` (faltan las dos del teclado, abajo). **Las dos baterías enteras no se han repetido con ellos.**
+
+**En la pasada entera fallan 454: 255 también en Intel y 199 solo en el G5.** De los 255, 254 se paran en el mismo sitio en los dos equipos (la caída que en Intel es la señal 11 en 10.5 es la 10). La otra es `SandboxMacTest.ClipboardAccess`.
+No se han investigado uno a uno: no son del porte.
+
+| Solo en el G5 | Cuántos | Qué es |
+|---|---|---|
+| Medidas de texto | 132 | FreeType da a Ahem de 10 px un avance de 9,9999847 (655359/65536), y las pruebas comparan con 10 exactos. Algunas se van un píxel. Afecta a cualquier letra web; no se ve |
+| Bytes escritos para Intel en la prueba | 25 | `V8ScriptValueSerializer*`, `AudioData*`, `NavigationEntryScreenshotCache`, `HashCollision`. **Consecuencia, deducida de las pruebas:** los números con decimales guardados en IndexedDB por una FlyWeb de Intel no se leen bien en el G5 si se copia el perfil |
+| 10.5 | 27 | `Sandbox*` (sin *sandbox*: README, «Protecciones que faltan»), captura de cámara sin AVFoundation y de pantalla, clonado de ficheros (HFS+ no clona; se copia), giro del lápiz y presión en los eventos simulados, `WebDragDestTest.Data` (la prueba pone la dirección como texto y 10.5 la guarda de otra forma; arrastrar un enlace desde otro programa **no está probado a mano**) |
+| 32 bits | 2 | `SparseVectorTest.MemoryUsage`; `ImageBitmapTest` pide 1 GB de una vez y no comprueba que se lo den |
+| A propósito | 2 | `GpuDataManager*` espera SwiftShader, que va apagado: **si falla la GPU no hay WebGL por software** |
+| La prueba da por hecho un orden o un procesador | 2 | `FrameTreeTest.ObserverWalksTreeAfterCrash` recorre una tabla de dispersión; `GetCpuArchitecture` espera Intel o ARM |
+| **Fallos de verdad, arreglados** | 9 | Abajo |
+
+**Lo que estaba mal y nadie avisaba:**
+
+| Qué pasaba | Dónde |
+|---|---|
+| El texto no latino de DevTools salía con los bytes cambiados, en los mensajes y en el estado de la sesión | `Values_cpp.template` (aquí y en V8), `v8_inspector_string.cc`, `inspector_session_state.cc`, `crdtp/chromium/protocol_traits.cc` |
+| `font-variant-numeric` y `font-variant-east-asian` se comparaban mal: los campos de bits no caían donde los lee la comparación | `font_variant_numeric.h`, `font_variant_east_asian.h` |
+| La descripción de los aparatos HID se leía con los bits al revés. Una llave de seguridad no se reconocía como tal | `hid_report_descriptor_item.{h,cc}` |
+| La lista de letras del sistema cerraba el proceso: pedía un método de 10.6 | `font_list_mac.mm` |
+| Una tecla con modificadores y sin texto cerraba el proceso | `native_web_keyboard_event_mac.mm` |
+
+`V8ValueConverterImplTest.NegativeZero` caía en los dos equipos por un cambio nuestro en la prueba; también está corregida.
+`ControlSequence` y `DomKeyCtrlAlt` fallan en los dos equipos porque esperan el teclado de EE. UU.
+
+**Los ficheros de prueba.** Los de `content` son de la 116 (`datos-content.sh`); los de `web_tests`, de la 156. No se ha encontrado ningún fallo que venga solo de esa diferencia, pero las caídas comunes de DOM en sombra y del lienzo no se han mirado a fondo.
+
+**Mojo en JavaScript e IOSurface entre procesos**, los dos que faltaban de «Lo que habría fallado sin avisar»:
+- IOSurface entre dos procesos: 2.037 comprobaciones de 2.037 (`leopard/prueba-iosurface.c`, paso `iosurface`).
+- Mojo: una página pasa booleanos a C++ (17 combinaciones) y los recibe, con los enlaces nuevos y los de antes (`pruebas-shell/mojo.py`, paso `mojo`). Números de 16 a 64 bits y con decimales, byte a byte, en `mojo-bytes.js`.
+
+**Repetir la referencia de Intel:** sus datos tienen que llevar `vk_swiftshader_icd.json`, que `runtime_deps` no da. Sin él, `content_unittests` no arranca y da todas por saltadas.
 
 ## Trampas ya evitadas
 

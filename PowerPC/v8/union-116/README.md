@@ -23,9 +23,9 @@ si un parche no entra o si no toca nada. En `registro.txt` quedan los desplazami
 
 | | SHA-256 |
 |---|---|
-| `v8` | `66ce20535745ebc4e6bd3d9f761326174b690185493abcf31ce0546c6a76375a` |
+| `v8` | `21819fb3a390d4fe674b04d7ecafb5303c335a1da7256d211432cc19b4168b11` |
 | `third_party/abseil-cpp` | `f3c2a10f589274309c78f4a99c91d1900fea1037140b062c42b4856359a7040b` |
-| `v8` con `D8=1` | `820327dab7944bf17d3d8d7456804d0bf16a6c6212e69c6ae49f7b50dd27a00e` |
+| `v8` con `D8=1` | `dbaf70ac7b1a5e857ea7fc9067ca312cbbdc9caaf3e4646a3e05cdad7afc36a9` |
 
 La rama de brave-core no está subida: G5-BASE la guarda en un *bundle* (`PowerPC/base-116/README.md`, «Repetirlo»). Esos 258 parches ya llevan dentro
 los de `base-116/parches/v8-union-136.patch`; no hay que aplicarlo aparte.
@@ -38,6 +38,8 @@ los de `base-116/parches/v8-union-136.patch`; no hay que aplicarlo aparte.
 | `ppc-0002-tabla-de-saltos-…` | **Compilaría y fallaría callado en WebAssembly.** El port se hizo sobre la V8 de Node, que trae dos correcciones de las tablas de saltos de PowerPC. La 13.6.233.10 no las tiene |
 | `json-0001-claves-con-escapes` | Corrige las claves con escapes de `JSON.parse`, igual que V8 oficial. Vale para todas las arquitecturas. Prueba para `d8`: `pruebas/json-claves.js` |
 | `ppc-0003-vigila-jit` | Solo para pruebas y apagado. Con `V8_PPC_VIGILA_G4`, `d8` se para si el JIT genera una instrucción que un G4 no tiene; con `V8_PPC_VIGILA_CR`, si genera una que usa cr2, cr3 o cr4 |
+| `ppc-0004-texto-del-inspector` | **Fallaba callado.** El texto no latino que llega por DevTools salía con los bytes cambiados. Lo encontró la prueba gemela de Blink, `InspectorSessionStateTest.MapFields`, al seguir el camino entero. Compila; las pruebas de la V8 no se han repetido |
+| `ppc-0005-intel-con-las-mismas-…` | La V8 de la unión no compilaba en Intel por un caso sin tratar. En el G5 no cambia nada |
 | `seguridad-0001` y `-0002` | Los tres arreglos oficiales que sí afectan al G5, adaptados. Abajo |
 | `abseil-116-0003-…` | El 0003 del port no entra en el abseil de Chromium 116, por una condición escrita de otra forma. La mitad ya estaba en ese abseil |
 

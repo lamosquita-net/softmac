@@ -836,12 +836,15 @@
  
 --- a/ui/display/mac/screen_mac.mm
 +++ b/ui/display/mac/screen_mac.mm
-@@ -229,7 +229,7 @@
+@@ -229,7 +229,11 @@
      CGColorSpaceRef cg_color_space = screen.colorSpace.CGColorSpace;
      if (cg_color_space) {
        base::ScopedCFTypeRef<CFDataRef> cf_icc_profile(
--          CGColorSpaceCopyICCData(cg_color_space));
++#if defined(FLYWEB_LEOPARD)  // The other one is 10.12.
 +          CGColorSpaceCopyICCProfile(cg_color_space));
++#else
+           CGColorSpaceCopyICCData(cg_color_space));
++#endif
        if (cf_icc_profile) {
          icc_profile = gfx::ICCProfile::FromData(
              CFDataGetBytePtr(cf_icc_profile), CFDataGetLength(cf_icc_profile));

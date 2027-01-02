@@ -55,25 +55,6 @@
    if (values_for_testing_) {
      return values_for_testing_->GetLESupported();
    }
---- a/device/fido/BUILD.gn
-+++ b/device/fido/BUILD.gn
-@@ -217,8 +217,15 @@
-     ]
-   }
- 
--  if (is_mac) {
-+  if (is_mac && current_cpu == "ppc") {
-+    # 10.5 has neither LocalAuthentication nor AuthenticationServices.
-     sources += [
-+      "mac/authenticator_config.h",
-+      "mac/credential_metadata.cc",
-+      "mac/credential_metadata.h",
-+    ]
-+  } else if (is_mac) {
-+    sources += [
-       "mac/authenticator.h",
-       "mac/authenticator.mm",
-       "mac/authenticator_config.h",
 --- a/device/fido/fido_discovery_factory.cc
 +++ b/device/fido/fido_discovery_factory.cc
 @@ -34,7 +34,9 @@
@@ -572,6 +553,38 @@
    }
  
    // This conversion above can fail if the NSColor in question is an
+--- a/content/browser/accessibility/browser_accessibility_mac_unittest.mm
++++ b/content/browser/accessibility/browser_accessibility_mac_unittest.mm
+@@ -155,7 +155,12 @@
+ 
+ // Test to ensure querying standard attributes works.
+ TEST_F(BrowserAccessibilityMacTest, BasicAttributeTest) {
++#if defined(FLYWEB_LEOPARD)  // The accessibility protocol with methods is 10.10.
++  EXPECT_NSEQ(@"HelpText", [accessibility_ accessibilityAttributeValue:
++                                               NSAccessibilityHelpAttribute]);
++#else
+   EXPECT_NSEQ(@"HelpText", [accessibility_ accessibilityHelp]);
++#endif
+ }
+ 
+ TEST_F(BrowserAccessibilityMacTest, RetainedDetachedObjectsReturnNil) {
+--- a/content/browser/cocoa/system_hotkey_map_unittest.mm
++++ b/content/browser/cocoa/system_hotkey_map_unittest.mm
+@@ -30,9 +30,14 @@
+       return nil;
+ 
+     base::FilePath test_path = test_data_dir.AppendASCII(file);
++#if defined(FLYWEB_LEOPARD)  // The one with an error is 10.13.
+     return [NSDictionary
++        dictionaryWithContentsOfURL:base::mac::FilePathToNSURL(test_path)];
++#else
++    return [NSDictionary
+         dictionaryWithContentsOfURL:base::mac::FilePathToNSURL(test_path)
+                               error:nil];
++#endif
+   }
+ 
+   void AddEntryToDictionary(BOOL enabled,
 --- a/content/browser/file_system_access/file_system_access_file_handle_impl.cc
 +++ b/content/browser/file_system_access/file_system_access_file_handle_impl.cc
 @@ -46,7 +46,9 @@
@@ -622,6 +635,95 @@
  }
  
  }  // namespace content
+--- a/content/browser/renderer_host/native_web_keyboard_event_mac.mm
++++ b/content/browser/renderer_host/native_web_keyboard_event_mac.mm
+@@ -67,6 +67,13 @@
+   if (unmod_text_length == 0)
+     type = NSEventTypeFlagsChanged;
+ 
++#if defined(FLYWEB_LEOPARD)
++  // 10.5 reads the first of the characters without asking how many there are,
++  // and throws. The array ends in zeros, so this is the "\0" that was lost.
++  if (text_length == 0 && unmod_text_length != 0)
++    text_length = 1;
++#endif
++
+   NSString* text = [[[NSString alloc]
+       initWithCharacters:reinterpret_cast<const UniChar*>(web_event.text)
+                   length:text_length] autorelease];
+--- a/content/browser/renderer_host/render_widget_host_view_mac_unittest.mm
++++ b/content/browser/renderer_host/render_widget_host_view_mac_unittest.mm
+@@ -165,6 +165,7 @@
+ }
+ @end
+ 
++#if !defined(FLYWEB_LEOPARD)  // Candidates and the Touch Bar are 10.12.
+ using SpellCheckerCompletionHandlerType = void (
+     ^)(NSInteger sequenceNumber, NSArray<NSTextCheckingResult*>* candidates);
+ 
+@@ -206,6 +207,7 @@
+ }
+ 
+ @end
++#endif
+ 
+ namespace content {
+ 
+@@ -263,7 +265,7 @@
+   // CGEvents have their origin at the *top* left screen corner. Converting to
+   // an NSEvent, below, flips the location back to bottom left origin.
+   CGPoint cg_location =
+-      CGPointMake(location.x, NSHeight(NSScreen.screens[0].frame) - location.y);
++      CGPointMake(location.x, NSHeight([NSScreen.screens[0] frame]) - location.y);
+   base::ScopedCFTypeRef<CGEventRef> cg_event(CGEventCreateMouseEvent(
+       /*source=*/nullptr, mouse_type, cg_location, button));
+   CGEventSetIntegerValueField(cg_event, kCGMouseEventSubtype, subtype);
+@@ -1597,6 +1599,7 @@
+   }
+ }
+ 
++#if !defined(FLYWEB_LEOPARD)  // Smart magnify is 10.8.
+ // Tests that the NSEventTypeSmartMagnify event is first offered as a mouse
+ // wheel event and is then sent as a GestureDoubleTap to invoke the double-tap
+ // to zoom logic.
+@@ -1634,6 +1637,8 @@
+   EXPECT_EQ(0U, events.size());
+ }
+ 
++#endif
++
+ TEST_F(RenderWidgetHostViewMacTest, EventLatencyOSMouseWheelHistogram) {
+   base::HistogramTester histogram_tester;
+ 
+@@ -1728,10 +1733,12 @@
+   RenderWidgetHostImpl* tab_widget() { return host_.get(); }
+   RenderWidgetHostViewCocoa* tab_GetInProcessNSView() { return rwhv_cocoa_; }
+ 
++#if !defined(FLYWEB_LEOPARD)
+   NSCandidateListTouchBarItem* candidate_list_item() {
+     return [tab_GetInProcessNSView().touchBar
+         itemForIdentifier:NSTouchBarItemIdentifierCandidateList];
+   }
++#endif
+ 
+  protected:
+   std::unique_ptr<MockRenderProcessHost> child_process_host_;
+@@ -2091,6 +2098,7 @@
+   EXPECT_FALSE(message->monitor_request());
+ }
+ 
++#if !defined(FLYWEB_LEOPARD)
+ TEST_F(InputMethodMacTest, TouchBarTextSuggestionsPresence) {
+   base::test::ScopedFeatureList feature_list;
+   EXPECT_NSEQ(nil, candidate_list_item());
+@@ -2207,6 +2215,7 @@
+   // bailed out early and not ended up requesting suggestions.
+   EXPECT_EQ(firstSequenceNumber, secondSequenceNumber);
+ }
++#endif
+ 
+ // This test verifies that in AutoResize mode a child-allocated
+ // viz::LocalSurfaceId will be properly routed and stored in the parent.
 --- a/content/browser/renderer_host/media/in_process_video_capture_device_launcher.cc
 +++ b/content/browser/renderer_host/media/in_process_video_capture_device_launcher.cc
 @@ -45,8 +45,10 @@
@@ -665,6 +767,17 @@
    std::move(callback).Run(true);
  #elif BUILDFLAG(IS_WIN)
    device::WinWebAuthnApiAuthenticator::IsConditionalMediationAvailable(
+--- a/content/browser/webauth/authenticator_impl_unittest.cc
++++ b/content/browser/webauth/authenticator_impl_unittest.cc
+@@ -8852,7 +8852,7 @@
+   }
+ }
+ 
+-#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) && !defined(FLYWEB_LEOPARD)
+ class TouchIdAuthenticatorImplTest : public AuthenticatorImplTest {
+  protected:
+   using Credential = device::fido::mac::Credential;
 --- a/content/browser/webauth/is_uvpaa.cc
 +++ b/content/browser/webauth/is_uvpaa.cc
 @@ -13,8 +13,10 @@
@@ -696,6 +809,23 @@
  }
  
  #elif BUILDFLAG(IS_WIN)
+--- a/content/common/font_list_mac.mm
++++ b/content/common/font_list_mac.mm
+@@ -234,8 +234,14 @@
+     // https://developer.apple.com/documentation/coretext/1499494-ctfontmanagercopyavailablefontfa
+     //
+     // This doesn't seem to be the case, at least on macOS 10.15.3.
++#if defined(FLYWEB_LEOPARD)  // The other one is 10.6.
++    NSArray* sorted_localized_family_names =
++        [family_name_map keysSortedByValueUsingSelector:@selector
++                         (localizedCaseInsensitiveCompare:)];
++#else
+     NSArray* sorted_localized_family_names = [family_name_map
+         keysSortedByValueUsingSelector:@selector(localizedStandardCompare:)];
++#endif
+ 
+     base::Value::List font_list;
+     for (NSString* localized_family_name in sorted_localized_family_names) {
 --- a/content/gpu/gpu_main.cc
 +++ b/content/gpu/gpu_main.cc
 @@ -100,7 +100,9 @@
@@ -717,6 +847,31 @@
      {
        TRACE_EVENT0("gpu", "Initialize VideoToolbox");
        media::InitializeVideoToolbox();
+--- a/content/public/test/fake_local_frame.cc
++++ b/content/public/test/fake_local_frame.cc
+@@ -214,6 +214,11 @@
+ 
+ void FakeLocalFrame::RequestFullscreenDocumentElement() {}
+ 
++void FakeLocalFrame::GetImageAt(const gfx::Point& window_point,
++                                GetImageAtCallback callback) {
++  std::move(callback).Run(SkBitmap());
++}
++
+ void FakeLocalFrame::BindFrameHostReceiver(
+     mojo::ScopedInterfaceEndpointHandle handle) {
+   receiver_.Bind(mojo::PendingAssociatedReceiver<blink::mojom::LocalFrame>(
+--- a/content/public/test/fake_local_frame.h
++++ b/content/public/test/fake_local_frame.h
+@@ -164,6 +164,8 @@
+       const std::string& normalized_server_timing,
+       const ::network::URLLoaderCompletionStatus& completion_status) override;
+   void RequestFullscreenDocumentElement() override;
++  void GetImageAt(const gfx::Point& window_point,
++                  GetImageAtCallback callback) override;
+ 
+  private:
+   void BindFrameHostReceiver(mojo::ScopedInterfaceEndpointHandle handle);
 --- a/content/renderer/render_process_impl.cc
 +++ b/content/renderer/render_process_impl.cc
 @@ -178,9 +178,11 @@
@@ -731,6 +886,192 @@
  
    bool enable_shared_array_buffer_unconditionally =
        base::FeatureList::IsEnabled(features::kSharedArrayBuffer);
+--- a/content/renderer/sandbox_mac_v2_unittest.mm
++++ b/content/renderer/sandbox_mac_v2_unittest.mm
+@@ -35,6 +35,8 @@
+ #error "This file requires ARC support."
+ #endif
+ 
++#include <sys/mman.h>
++
+ namespace content {
+ 
+ namespace {
+--- a/content/renderer/v8_value_converter_impl_unittest.cc
++++ b/content/renderer/v8_value_converter_impl_unittest.cc
+@@ -429,7 +429,7 @@
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+   v8::MicrotasksScope microtasks(
+-      isolate_, v8::MicrotasksScope::kDoNotRunMicrotasks);
++      isolate_->GetCurrentContext(), v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   // Set up objects to throw when reading or writing 'foo'.
+   const char source[] =
+@@ -475,7 +475,7 @@
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+   v8::MicrotasksScope microtasks(
+-      isolate_, v8::MicrotasksScope::kDoNotRunMicrotasks);
++      isolate_->GetCurrentContext(), v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   const char source[] =
+       "(function() {"
+@@ -517,7 +517,7 @@
+   v8::Local<v8::Context> context =
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+-  v8::MicrotasksScope microtasks(isolate_,
++  v8::MicrotasksScope microtasks(isolate_->GetCurrentContext(),
+                                  v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   v8::Local<v8::RegExp> regex(
+@@ -550,7 +550,7 @@
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+   v8::MicrotasksScope microtasks(
+-      isolate_, v8::MicrotasksScope::kDoNotRunMicrotasks);
++      isolate_->GetCurrentContext(), v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   const char source[] =
+       "(function() {"
+@@ -577,7 +577,7 @@
+   v8::Local<v8::Context> context =
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+-  v8::MicrotasksScope microtasks(isolate_,
++  v8::MicrotasksScope microtasks(isolate_->GetCurrentContext(),
+                                  v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   const char source[] =
+@@ -645,7 +645,7 @@
+   v8::Local<v8::Context> context =
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+-  v8::MicrotasksScope microtasks(isolate_,
++  v8::MicrotasksScope microtasks(isolate_->GetCurrentContext(),
+                                  v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   const char source[] =
+@@ -711,7 +711,7 @@
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+   v8::MicrotasksScope microtasks(
+-      isolate_, v8::MicrotasksScope::kDoNotRunMicrotasks);
++      isolate_->GetCurrentContext(), v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   const char source[] =
+       "(function() {"
+@@ -734,7 +734,7 @@
+   v8::Local<v8::Context> context =
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+-  v8::MicrotasksScope microtasks(isolate_,
++  v8::MicrotasksScope microtasks(isolate_->GetCurrentContext(),
+                                  v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   V8ValueConverterImpl converter;
+@@ -780,7 +780,7 @@
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+   v8::MicrotasksScope microtasks(
+-      isolate_, v8::MicrotasksScope::kDoNotRunMicrotasks);
++      isolate_->GetCurrentContext(), v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   const char source[] =
+       "(function() {"
+@@ -818,7 +818,7 @@
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+   v8::MicrotasksScope microtasks(
+-      isolate_, v8::MicrotasksScope::kDoNotRunMicrotasks);
++      isolate_->GetCurrentContext(), v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   const char source[] =
+       "(function() {"
+@@ -841,7 +841,7 @@
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+   v8::MicrotasksScope microtasks(
+-      isolate_, v8::MicrotasksScope::kDoNotRunMicrotasks);
++      isolate_->GetCurrentContext(), v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   v8::Local<v8::Object> object;
+   {
+@@ -892,7 +892,7 @@
+   v8::Local<v8::Context> context =
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+-  v8::MicrotasksScope microtasks(isolate_,
++  v8::MicrotasksScope microtasks(isolate_->GetCurrentContext(),
+                                  v8::MicrotasksScope::kDoNotRunMicrotasks);
+   V8ValueConverterImpl converter;
+ 
+@@ -927,7 +927,7 @@
+   v8::Local<v8::Context> context =
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+-  v8::MicrotasksScope microtasks(isolate_,
++  v8::MicrotasksScope microtasks(isolate_->GetCurrentContext(),
+                                  v8::MicrotasksScope::kDoNotRunMicrotasks);
+   V8ValueConverterImpl converter;
+ 
+@@ -977,7 +977,7 @@
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+   v8::MicrotasksScope microtasks(
+-      isolate_, v8::MicrotasksScope::kDoNotRunMicrotasks);
++      isolate_->GetCurrentContext(), v8::MicrotasksScope::kDoNotRunMicrotasks);
+   V8ValueConverterImpl converter;
+ 
+   // Object with reused values in different keys.
+@@ -1039,7 +1039,7 @@
+   v8::Local<v8::Context> context =
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+-  v8::MicrotasksScope microtasks(isolate_,
++  v8::MicrotasksScope microtasks(isolate_->GetCurrentContext(),
+                                  v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   // Must larger than kMaxRecursionDepth in v8_value_converter_impl.cc.
+@@ -1084,7 +1084,7 @@
+   v8::HandleScope handle_scope(isolate_);
+   v8::Local<v8::Context> context =
+       v8::Local<v8::Context>::New(isolate_, context_);
+-  v8::MicrotasksScope microtasks(isolate_,
++  v8::MicrotasksScope microtasks(context,
+                                  v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   v8::Context::Scope context_scope(context);
+--- a/content/renderer/pepper/v8_var_converter_unittest.cc
++++ b/content/renderer/pepper/v8_var_converter_unittest.cc
+@@ -224,7 +224,7 @@
+     v8::Local<v8::Context> context =
+         v8::Local<v8::Context>::New(isolate_, context_);
+     v8::Context::Scope context_scope(context);
+-    v8::MicrotasksScope microtasks(isolate_,
++    v8::MicrotasksScope microtasks(isolate_->GetCurrentContext(),
+                                    v8::MicrotasksScope::kDoNotRunMicrotasks);
+     v8::Local<v8::Value> v8_result;
+     if (!converter_->ToV8Value(var, context, &v8_result))
+@@ -355,7 +355,7 @@
+   v8::Local<v8::Context> context =
+       v8::Local<v8::Context>::New(isolate_, context_);
+   v8::Context::Scope context_scope(context);
+-  v8::MicrotasksScope microtasks(isolate_,
++  v8::MicrotasksScope microtasks(isolate_->GetCurrentContext(),
+                                  v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+   // Var->V8 conversion.
+@@ -431,7 +431,7 @@
+         v8::Local<v8::Context>::New(isolate_, context_);
+     v8::Context::Scope context_scope(context);
+     v8::MicrotasksScope microtasks(
+-        isolate_, v8::MicrotasksScope::kDoNotRunMicrotasks);
++        isolate_->GetCurrentContext(), v8::MicrotasksScope::kDoNotRunMicrotasks);
+ 
+     const char* source =
+         "(function() {"
 --- a/content/shell/browser/shell_javascript_dialog_mac.mm
 +++ b/content/shell/browser/shell_javascript_dialog_mac.mm
 @@ -55,10 +55,10 @@
@@ -919,6 +1260,83 @@
  @end
 +
 +#endif  // defined(FLYWEB_LEOPARD)
+--- a/services/device/public/cpp/hid/hid_report_descriptor_item.cc
++++ b/services/device/public/cpp/hid/hid_report_descriptor_item.cc
+@@ -9,15 +9,22 @@
+ 
+ #include "base/check.h"
+ #include "base/logging.h"
++#include "base/sys_byteorder.h"
+ 
+ namespace device {
+ 
+ namespace {
+ 
+ struct Header {
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  uint8_t tag : 4;
++  uint8_t type : 2;
+   uint8_t size : 2;
++#else
++  uint8_t size : 2;
+   uint8_t type : 2;
+   uint8_t tag : 4;
++#endif
+ };
+ 
+ }  // namespace
+@@ -41,8 +48,10 @@
+     // As per HID spec, a bSize value of 3 means 4 bytes.
+     payload_size_ = header->size == 0x3 ? 4 : header->size;
+     DCHECK_LE(payload_size_, sizeof(shortData_));
+-    if (GetHeaderSize() + payload_size() <= bytes.size())
++    if (GetHeaderSize() + payload_size() <= bytes.size()) {
+       memcpy(&shortData_, bytes.data() + GetHeaderSize(), payload_size());
++      shortData_ = base::ByteSwapToLE32(shortData_);
++    }
+   }
+ 
+   if (previous) {
+--- a/services/device/public/cpp/hid/hid_report_descriptor_item.h
++++ b/services/device/public/cpp/hid/hid_report_descriptor_item.h
+@@ -12,6 +12,7 @@
+ 
+ #include "base/containers/span.h"
+ #include "base/memory/raw_ptr.h"
++#include "build/build_config.h"
+ 
+ namespace device {
+ 
+@@ -109,7 +110,21 @@
+   // can be safely cast to and from uint32_t.
+ #pragma pack(push, 1)
+   struct ReportInfo {
++#if defined(ARCH_CPU_BIG_ENDIAN)
++    // Compilers fill bitfields from the other end here.
++    uint8_t reserved2[2];
++    uint8_t reserved : 7;
++    uint8_t bit_field_or_buffer : 1;
++    uint8_t is_volatile : 1;
++    uint8_t null : 1;
++    uint8_t preferred : 1;
++    uint8_t linear : 1;
++    uint8_t wrap : 1;
++    uint8_t absolute_or_relative : 1;
++    uint8_t array_or_variable : 1;
+     uint8_t data_or_constant : 1;
++#else
++    uint8_t data_or_constant : 1;
+     uint8_t array_or_variable : 1;
+     uint8_t absolute_or_relative : 1;
+     uint8_t wrap : 1;
+@@ -120,6 +135,7 @@
+     uint8_t bit_field_or_buffer : 1;
+     uint8_t reserved : 7;
+     uint8_t reserved2[2];
++#endif
+   };
+ #pragma pack(pop)
+   static_assert(sizeof(ReportInfo) == sizeof(uint32_t),
 --- a/services/device/usb/usb_device_handle_mac.cc
 +++ b/services/device/usb/usb_device_handle_mac.cc
 @@ -223,7 +223,7 @@

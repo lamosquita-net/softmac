@@ -141,6 +141,82 @@
    return NotShared<DOMFloat64Array>(DOMFloat64Array::Create(array, 16));
  }
  
+--- a/third_party/blink/renderer/core/inspector/inspector_session_state.cc
++++ b/third_party/blink/renderer/core/inspector/inspector_session_state.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "third_party/blink/renderer/core/inspector/inspector_session_state.h"
+ 
++#include "third_party/blink/renderer/core/inspector/v8_inspector_string.h"
+ #include "third_party/inspector_protocol/crdtp/cbor.h"
+ 
+ namespace blink {
+@@ -134,8 +135,9 @@
+     return true;
+   }
+   if (tokenizer.TokenTag() == CBORTokenTag::STRING16) {
+-    *v = WTF::String(
+-        reinterpret_cast<const UChar*>(tokenizer.GetString16WireRep().data()),
++    *v = protocol::StringUtil::fromUTF16LE(
++        reinterpret_cast<const uint16_t*>(
++            tokenizer.GetString16WireRep().data()),
+         tokenizer.GetString16WireRep().size() / 2);
+     return true;
+   }
+--- a/third_party/blink/renderer/core/inspector/v8_inspector_string.cc
++++ b/third_party/blink/renderer/core/inspector/v8_inspector_string.cc
+@@ -7,6 +7,7 @@
+ #include <utility>
+ 
+ #include "base/numerics/safe_conversions.h"
++#include "base/sys_byteorder.h"
+ #include "third_party/blink/renderer/core/inspector/protocol/protocol.h"
+ #include "third_party/blink/renderer/platform/wtf/text/base64.h"
+ #include "third_party/inspector_protocol/crdtp/cbor.h"
+@@ -49,8 +50,16 @@
+ 
+ // static
+ String StringUtil::fromUTF16LE(const uint16_t* data, size_t length) {
+-  // Chromium doesn't support big endian architectures, so it's OK to cast here.
++#if defined(ARCH_CPU_BIG_ENDIAN)
++  UChar* chars;
++  String result = String::CreateUninitialized(length, chars);
++  for (size_t i = 0; i < length; ++i) {
++    chars[i] = base::ByteSwap(data[i]);
++  }
++  return result;
++#else
+   return String(reinterpret_cast<const UChar*>(data), length);
++#endif
+ }
+ 
+ namespace {
+--- a/third_party/blink/renderer/core/inspector/v8_inspector_string.h
++++ b/third_party/blink/renderer/core/inspector/v8_inspector_string.h
+@@ -44,6 +44,10 @@
+   }
+ 
+   static String fromUTF16LE(const uint16_t* data, size_t length);
++  // In the byte order of this machine.
++  static String fromUTF16(const uint16_t* data, size_t length) {
++    return String(reinterpret_cast<const UChar*>(data), length);
++  }
+ 
+   static const uint8_t* CharactersLatin1(const String& s) {
+     if (!s.Is8Bit())
+--- a/third_party/blink/renderer/core/page/scrolling/root_scroller_test.cc
++++ b/third_party/blink/renderer/core/page/scrolling/root_scroller_test.cc
+@@ -42,6 +42,10 @@
+ 
+ using blink::test::RunPendingTasks;
+ using testing::Mock;
++
++#if defined(FLYWEB_LEOPARD)
++#undef fixed1  // A macro in the CarbonCore headers of 10.5.
++#endif
+ 
+ namespace blink {
+ 
 --- a/third_party/blink/renderer/core/paint/object_paint_properties_sparse.h
 +++ b/third_party/blink/renderer/core/paint/object_paint_properties_sparse.h
 @@ -8,6 +8,7 @@
@@ -151,6 +227,16 @@
  
  #include "base/dcheck_is_on.h"
  #include "base/memory/ptr_util.h"
+--- a/third_party/blink/renderer/core/streams/miscellaneous_operations_test.cc
++++ b/third_party/blink/renderer/core/streams/miscellaneous_operations_test.cc
+@@ -152,7 +152,6 @@
+ 
+ TEST(MiscellaneousOperationsTest, CreateAlgorithmPassOneArg) {
+   V8TestingScope scope;
+-  v8::MaybeLocal<v8::Value> extra_arg;
+   v8::Local<v8::Value> argv[] = {v8::Number::New(scope.GetIsolate(), 10)};
+   EXPECT_TRUE(CreateFromFunctionAndGetSuccess(
+       &scope, "(...args) => args.length === 1 && args[0] === 10",
 --- a/third_party/blink/renderer/core/typed_arrays/dom_typed_array.h
 +++ b/third_party/blink/renderer/core/typed_arrays/dom_typed_array.h
 @@ -7,6 +7,7 @@
@@ -280,6 +366,30 @@
  }
  
  void GamepadTouch::UpdateValuesFrom(const device::GamepadTouch& device_touch,
+--- a/third_party/blink/renderer/modules/mediarecorder/audio_track_recorder.cc
++++ b/third_party/blink/renderer/modules/mediarecorder/audio_track_recorder.cc
+@@ -28,7 +28,8 @@
+ #include "third_party/blink/renderer/platform/wtf/wtf.h"
+ 
+ #if BUILDFLAG(IS_WIN) || \
+-    (BUILDFLAG(IS_MAC) && BUILDFLAG(USE_PROPRIETARY_CODECS))
++    (BUILDFLAG(IS_MAC) && BUILDFLAG(USE_PROPRIETARY_CODECS) && \
++     !defined(FLYWEB_LEOPARD))
+ #define HAS_AAC_ENCODER 1
+ #endif
+ 
+--- a/third_party/blink/renderer/modules/mediarecorder/audio_track_recorder_unittest.cc
++++ b/third_party/blink/renderer/modules/mediarecorder/audio_track_recorder_unittest.cc
+@@ -54,7 +54,8 @@
+ #define HAS_AAC_ENCODER 1
+ #endif  //  BUILDFLAG(IS_WIN)
+ 
+-#if BUILDFLAG(IS_MAC) && BUILDFLAG(USE_PROPRIETARY_CODECS)
++#if BUILDFLAG(IS_MAC) && BUILDFLAG(USE_PROPRIETARY_CODECS) && \
++    !defined(FLYWEB_LEOPARD)
+ #include "media/filters/mac/audio_toolbox_audio_encoder.h"
+ #define HAS_AAC_ENCODER 1
+ #endif  // BUILDFLAG(IS_MAC) && BUILDFLAG(USE_PROPRIETARY_CODECS)
 --- a/third_party/blink/renderer/modules/webaudio/analyser_handler.h
 +++ b/third_party/blink/renderer/modules/webaudio/analyser_handler.h
 @@ -42,12 +42,20 @@
@@ -688,6 +798,48 @@
  }
  
  ALWAYS_INLINE static void Zvmul(const float* real1p,
+--- a/third_party/blink/renderer/platform/fonts/font_variant_east_asian.h
++++ b/third_party/blink/renderer/platform/fonts/font_variant_east_asian.h
+@@ -5,6 +5,7 @@
+ #ifndef THIRD_PARTY_BLINK_RENDERER_PLATFORM_FONTS_FONT_VARIANT_EAST_ASIAN_H_
+ #define THIRD_PARTY_BLINK_RENDERER_PLATFORM_FONTS_FONT_VARIANT_EAST_ASIAN_H_
+ 
++#include "build/build_config.h"
+ #include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
+ #include "third_party/blink/renderer/platform/wtf/forward.h"
+ 
+@@ -64,6 +65,10 @@
+   FontVariantEastAsian(unsigned init_value) : fields_as_unsigned_(init_value) {}
+ 
+   struct BitFields {
++#if defined(ARCH_CPU_BIG_ENDIAN)
++    // FontDescription keeps only the low bits of |fields_as_unsigned_|.
++    unsigned : 26;
++#endif
+     unsigned form_ : 3;
+     unsigned width_ : 2;
+     unsigned ruby_ : 1;
+--- a/third_party/blink/renderer/platform/fonts/font_variant_numeric.h
++++ b/third_party/blink/renderer/platform/fonts/font_variant_numeric.h
+@@ -5,6 +5,7 @@
+ #ifndef THIRD_PARTY_BLINK_RENDERER_PLATFORM_FONTS_FONT_VARIANT_NUMERIC_H_
+ #define THIRD_PARTY_BLINK_RENDERER_PLATFORM_FONTS_FONT_VARIANT_NUMERIC_H_
+ 
++#include "build/build_config.h"
+ #include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
+ #include "third_party/blink/renderer/platform/wtf/forward.h"
+ 
+@@ -81,6 +82,10 @@
+   FontVariantNumeric(unsigned init_value) : fields_as_unsigned_(init_value) {}
+ 
+   struct BitFields {
++#if defined(ARCH_CPU_BIG_ENDIAN)
++    // FontDescription keeps only the low bits of |fields_as_unsigned_|.
++    unsigned : 24;
++#endif
+     unsigned numeric_figure_ : 2;
+     unsigned numeric_spacing_ : 2;
+     unsigned numeric_fraction_ : 2;
 --- a/third_party/blink/renderer/platform/fonts/mac/font_cache_mac.mm
 +++ b/third_party/blink/renderer/platform/fonts/mac/font_cache_mac.mm
 @@ -151,8 +151,15 @@
