@@ -601,22 +601,6 @@
  - (instancetype)initWithWindow:(NSWindow*)window;
  @property(readonly) NSWindow* window;
  @end
---- a/ui/base/interaction/interaction_sequence.cc
-+++ b/ui/base/interaction/interaction_sequence.cc
-@@ -1073,7 +1073,12 @@
-   AbortedCallback aborted_callback =
-       std::move(configuration_->aborted_callback);
-   std::unique_ptr<Step> current_step = std::move(current_step_);
--  configuration_->steps.clear();
-+  {
-+    // FLYWEB: destroying a step can abort its subsequences, which look at the
-+    // steps again. Take them out first: libstdc++ keeps them in sight.
-+    decltype(configuration_->steps) steps;
-+    steps.swap(configuration_->steps);
-+  }
- 
-   // Note that if the sequence has already been aborted, this is a no-op, the
-   // callbacks will already be null.
 --- a/ui/base/resource/data_pack.cc
 +++ b/ui/base/resource/data_pack.cc
 @@ -33,6 +33,14 @@

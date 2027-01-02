@@ -66,15 +66,19 @@ El código de la 116 no trae los ficheros de prueba de `media` ni de `web_tests`
 
 | Programa | En el G5 | Detalle |
 |---|---|---|
-| `flyweb_safe_browsing_unittests` | **185 de 185** (`g5b5-17`) | En `g5b5-6b`, 15 no llegaron a probar nada: el programa, que es nuestro, no arrancaba Mojo |
-| `ui_base_unittests` | **869 de 869** (`g5b5-17`) | En `g5b5-6b`, 8 fallaban, 4 caían y 19 no corrieron por esas caídas |
-| `gfx_unittests` | 5267 de 5295 (`g5b5-17`) | 28 fallan, 19 de ellas por letras que 10.5 no trae. Ninguna cae |
-| `skia_unittests` | 55 de 56 (`g5b5-17`) | Falla `NSImageRepToSkBitmap`: 10.5 no deja dibujar en una imagen creada desde otra. Deducido |
-| `blink_common_unittests` | 2236 de 2277 (`g5b5-17`) | 41 fallan: `PageState`, `Identifiable*` y `ClientHints*`, explicadas abajo |
-| `blink_platform_unittests` | 6806 de 6851 (`g5b5-20`) | 43 fallan, 2 caen: `HarfBuzzShaperTest.EmojiPercentage` e `HyphenationTest.NonLetters`. Con FreeType pasan cuatro de letras matemáticas que en `g5b5-17` fallaban o caían. Las que no corrieron por una caída se repiten aparte |
-| `media_unittests` | 6509 de 6554 (`g5b5-17` más `g5b5-18`) | 45 fallan |
+| `flyweb_safe_browsing_unittests` | **185 de 185** (`g5b5-22`) | En `g5b5-6b`, 15 no llegaron a probar nada: el programa, que es nuestro, no arrancaba Mojo |
+| `ui_base_unittests` | **869 de 869** (`g5b5-22`) | En `g5b5-6b`, 8 fallaban, 4 caían y 19 no corrieron por esas caídas |
+| `gfx_unittests` | 5267 de 5295 (`g5b5-22`) | 28 fallan, 19 de ellas por letras que 10.5 no trae. Ninguna cae |
+| `skia_unittests` | 55 de 56 (`g5b5-22`) | Falla `NSImageRepToSkBitmap`: 10.5 no deja dibujar en una imagen creada desde otra. Deducido |
+| `blink_common_unittests` | 2236 de 2277 (`g5b5-22`) | 41 fallan: `PageState`, `Identifiable*` y `ClientHints*`, explicadas abajo |
+| `blink_platform_unittests` | 6806 de 6851 (`g5b5-22`) | 43 fallan, 2 caen: `HarfBuzzShaperTest.EmojiPercentage` e `HyphenationTest.NonLetters`. Con FreeType pasan cuatro de letras matemáticas que en `g5b5-17` fallaban o caían. Las que no corrieron por una caída se repiten aparte |
+| `media_unittests` | 6509 de 6554 (`g5b5-22`) | 45 fallan |
 
-`g5b5-17-completo` pasa los siete programas enteros con `--enable-features=FlyWebSoftwareVp9Av1`: 21.921 de 22.087 bien. `g5b5-18-vp9` repite solo las 181 pruebas de VP9 y VPx, con el arreglo de abajo: pasan 177, dos más que en el 17, y no empeora ninguna. La cuenta de `media` supone que lo demás sigue igual.
+**`g5b5-22-completo` (`out/G5d`, 2-1-2027) es la compilación completa, desde cero, con la cadena corregida: 21.927 de 22.087 bien.** Comparado prueba a prueba, no empeora ninguna frente a los lotes 17, 18 y 20 (`herramientas/compara-lotes.py <nuevo.tgz> <referencia.tgz>...`).
+La `libarc.a` corregida está en el marco y en los siete programas (`herramientas/arc-nueva.py`).
+`content_shell` de la misma salida (`g5b5-22-shell`): básica 21 de 21, extensa 42 de 42, letras 17 de 17, sin caídas.
+
+`g5b5-17-completo` pasa los siete programas enteros con `--enable-features=FlyWebSoftwareVp9Av1`: 21.921 de 22.087 bien. `g5b5-18-vp9` repite solo las 181 pruebas de VP9 y VPx, con el arreglo de abajo: pasan 177, dos más que en el 17, y no empeora ninguna. El 22 lo confirma con `media` entera.
 
 `g5b5-20` repite `blink_platform`, `gfx` y `skia` con las letras web por FreeType: frente al 17, cuatro más bien y ninguna peor.
 
@@ -86,7 +90,7 @@ Si un programa se cae, conviene `OPCIONES=--test-launcher-batch-limit=1`: cada p
 |---|---|---|---|
 | `OSExchangeDataTest` (2) y `ClipboardMacTest.PDFImage`, se caen | 10.5 pide declarar el tipo antes de escribir en el portapapeles, y Chromium no lo hace. La pila cae en `-[NSPasteboard setData:forType:]` | **Sí: al arrastrar texto** | `appkit.m` lo declara |
 | `ClipboardMacTest.ReadImage*` (4) | `writeObjects:` de la capa rechazaba las imágenes | **Sí: «Copiar imagen» no copiaba nada** | `NSImage` da su TIFF, en `appkit.m` |
-| `InteractionSequenceSubsequenceTest.FirstSucceedsSecondFails/kAll`, se cae | `unique_ptr`, abajo | Solo en los avisos que enseñan la interfaz | `interaction_sequence.cc` |
+| `InteractionSequenceSubsequenceTest.FirstSucceedsSecondFails/kAll`, se cae | `unique_ptr`, abajo | Solo en los avisos que enseñan la interfaz | Antes, en `interaction_sequence.cc`; ahora, el orden de `unique_ptr` de la cadena (comprobado sin el rodeo en `g5b5-22`: 869 de 869) |
 | `BubbleCloserTest` (3) | La ventana sigue en el *autorelease pool* al acabar la prueba. Pasa en el lote 9 | No, que se sepa | En la prueba |
 | `AnimationTest.PlayLinearAnimation` | La prueba leía los píxeles como números del procesador | No | En la prueba |
 
@@ -135,8 +139,8 @@ Fuera de la compilación en PowerPC, cada una con su `sources -=`: las de VideoT
 ## Trampas ya evitadas
 
 - **`~unique_ptr` no hace lo mismo en las dos bibliotecas de C++.** libc++ (Intel) pone el puntero a cero y después borra el objeto; libstdc++ (la nuestra) lo borra primero. Si el objeto, al destruirse, vuelve a
-  mirar a quien lo guarda, en Intel ve un cero y aquí ve un objeto a medio destruir: **puede borrarlo dos veces**. Visto en `interaction_sequence.cc`. Puede haber más, y no se ven al compilar.
-  Propuesto a G5-CADENA que nuestro `~unique_ptr` siga el orden de libc++.
+  mirar a quien lo guarda, en Intel ve un cero y aquí ve un objeto a medio destruir: **puede borrarlo dos veces**. Visto en `interaction_sequence.cc`.
+  Desde el 1-1-2027, las cabeceras de la cadena siguen el orden de libc++ en `unique_ptr`, `list` y `function`, y el rodeo de ese fichero ya no está.
 
 - **`v4_rice.cc` no compilaba y nadie lo había visto:** `content_shell` no lleva Safe Browsing. Que `content_shell` enlace no dice nada de lo que solo usa FlyWeb.
 
@@ -149,8 +153,8 @@ Fuera de la compilación en PowerPC, cada una con su `sources -=`: las de VideoT
 - **Una clase de Cocoa no puede esconder variables si tiene hijas en otro fichero.** En el Objective-C de 32 bits la hija lleva fijo el sitio de las suyas, y escribe encima. Pasaba en nueve clases, entre ellas la vista
   de la página: fallos en sitios sin relación. Las madres las declaran ahora en la cabecera. `lote.sh` no empaqueta si `cadena/arc/revisa-clases.py` encuentra alguna, y el paso `clases` lo mira en el G5 con las clases del sistema.
   **Repetirlo con las de Brave en el bloque 6.** Dos más solo se ven en el G5: `NSThemeFrame` y `NSNextStepFrame`, que Chromium declara sin su tamaño. Llevan relleno.
-- **Los números complejos van en registros distintos.** Nuestro clang los pasa en los de coma flotante; el sistema y libgcc, en los enteros. `std::abs` de un complejo daba siempre lo mismo. Lo arregla `leopard/complejos.c`,
-  que **tiene que salir el día que se corrija clang**. Si aparece otra función (`cexp`, `clog`, `cpow`…), hay que añadirla: se buscan con `nm -u` en los `.o`.
+- **Los números complejos iban en registros distintos.** Nuestro clang los pasaba en los de coma flotante; el sistema y libgcc, en los enteros, y `std::abs` de un complejo daba siempre lo mismo. Corregido en el clang de la cadena el
+  1-1-2027, y `leopard/complejos.c`, que lo tapaba, ya no está: **con el clang nuevo, ese fichero daría resultados malos.** El marco pide ahora `cabs` y las demás al sistema, y es lo correcto.
 - **Las letras web van por FreeType, nunca por ATS.** Todo lo que le llega a Skia en memoria pasa por `SkTypeface_Mac::MakeFromStream`, que en Leopard llama a FreeType: cubre las páginas y las imágenes de Skia que
   llegan de otro proceso. Si FreeType rechaza una letra, se usa la de respaldo. Antes iban por ATS, el código de letras de 10.5, sin parches desde 2011. OTS pasa antes, pero no mira `GPOS`, `GSUB`, `sbix` y otras tablas.
   - Van sin ajuste a la rejilla y, si el sistema no suaviza por subpíxeles, en grises y sin corrección de gamma (`SkFontHost_FreeType.cpp`). Sin eso salían con bordes de color, finas en negro y gruesas en blanco.
@@ -160,10 +164,21 @@ Fuera de la compilación en PowerPC, cada una con su `sources -=`: las de VideoT
   - **Memoria (`g5b5-20`, `letras-suelta.html`): las letras se sueltan al cerrar la página.** Con 240 letras distintas el proceso ocupa lo mismo que con 120 (127 MB residentes, unos 44 más que sin letras), y al renovar la caché de Skia, 120 acaban
     como 1 (114 y 115 MB).
 - **Cada tamaño distinto de una letra del sistema cuesta unos 250 KB que no vuelven** mientras viva la página: 336 MB con 1.000 tamaños de Helvetica, 588 con 2.000 y 1.203 con 4.500. La caché de Skia tiene tope (2.048), así que no es ella.
-  Una web normal usa pocos tamaños; con texto animado se notaría. **Sin arreglar y sin causa todavía.**
+  Una web normal usa pocos tamaños; con texto animado se notaría. **Sin arreglar en esta versión.**
+  La causa: Blink guarda un `hb_face_t` por `SkTypeface`, y en Mac hay un `SkTypeface` por tamaño; cada uno copia las tablas enteras de la letra (en Helvetica, `morx` ocupa 240 KB). Ya pasaba con ATS.
+  En 10.5 la `CGFont` es la misma para todos los tamaños de una letra (medido con seis letras y 500 tamaños), así que se puede compartir una sola copia por letra. Hay que resolverlo antes de abrir webs de fuera.
+  Falta saber quién mantiene vivas en Blink más de 900 letras a la vez.
 - **`CTFontCopyLocalizedName` no toca el idioma si la letra no tiene nombre** (letras web). Skia leía un puntero sin iniciar.
 - **FlyWeb esconde VP9 y AV1 a las webs en todos los Mac** (`FlyWebSoftwareVp9Av1`, apagada). No es un fallo del porte; la prueba los enciende.
 - **Un método que 10.5 no tiene solo da un aviso al compilar**, y falla al ejecutarse. Se buscaron con `-Wobjc-method-access` en los 311 ficheros de Cocoa de `content_shell`: había 42. Hay que repetirlo
   con los de Brave en el bloque 6.
 - **Los nombres de comportamiento de ventana posteriores a 10.5 valen cero** en la capa: así ni se le pasan a AppKit ni se dan por puestos.
 - **Cada biblioteca necesita su lista en `herramientas/exporta/`.** Hechas las de ANGLE y el marco de `content_shell`.
+
+## Por comprobar en el bloque 6, con FlyWeb entera
+
+`content_shell` no puede probar esto:
+- **Un PDF con letras dentro, y otro con letras Type 1.** pdfium las dibuja ahora con su FreeType, sin pasar por CoreGraphics: que se vean bien, que los acentos salgan (`SetExtGID` cambia el número de cada letra) y que no se caiga.
+- **Un PDF con una letra dañada:** tiene que salir la de respaldo, sin caída.
+- **Imprimir una página con letras web:** ahí CoreGraphics lee el PDF que hace Skia.
+- **`revisa-clases.py` y la copia única de ARC**, con las clases de Brave.

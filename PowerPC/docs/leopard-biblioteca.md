@@ -34,7 +34,7 @@ Carpeta [`base-116/ppc/leopard/`](../base-116/ppc/leopard/), más [`v8/guiones/c
 | `previo.h`, `previo-objc.h` | 31 y 67 | **No** | Entran en todos los ficheros y cambian `nil` y `NSApp` |
 | `registro.c` | 3 | **No** | Evita un choque de nombres de Chromium |
 | `zona.c`† (F4) | 33 | **No** | No da ninguna protección: solo hace que Chromium falle cerrado |
-| `complejos.c`† (C10) | 43 | **No** | Solo arregla un fallo de nuestro clang, y con otro compilador estropearía los números. Desaparece al corregirlo |
+| `complejos.c`† (C10) | 43 | **No** | Solo arregla un fallo de nuestro clang, y con otro compilador estropearía los números. Quitado el 1-1-2027, con clang ya corregido |
 | Parches con `FLYWEB_LEOPARD` y los de orden de bytes | — | **No** | Son de cada programa. La guía vale más que el código |
 
 ## Cómo se usaría
@@ -86,7 +86,7 @@ que Apple publica de `libdispatch`, `xnu` o `Security`.
 
 ## Orden propuesto
 
-1. Ahora: declarar el origen en `complejos.c`, o quitarlo al corregir clang. Lo lleva G5-BASE cuando COORDINACIÓN lo diga.
+1. Hecho: `complejos.c` salió el 1-1-2027, al corregir clang.
 2. Cuando `content_shell` abra webs: sacar `nucleo` con sus pruebas, sin Chromium, y que FlyWeb la use desde ahí. **Una sola copia**, para no arreglar cada fallo dos veces.
 3. Un programa pequeño de ejemplo que la use, y pasarlo por 10.5.8 normal y un G4 si aparecen.
 4. Después, `seguridad` y `letras`. `cocoa`, solo si alguien la necesita.

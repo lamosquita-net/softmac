@@ -165,7 +165,7 @@ y sin resolver nombres.
 | `g5b5-3` | 21 de 21 | Se cae; antes, 10 bien y 6 mal | La caída | Nueve clases de Cocoa escribían encima de las variables de su madre, y Skia leía un puntero sin iniciar al cargar una letra web | Las variables, en la cabecera; el puntero, iniciado | Sin caídas desde el lote 4 |
 | | | | Cuatro de sonido: tonos falsos y `NaN` | Blink leía los `Float32Array` como números del procesador | `typed_array_byte_order.h` | Pasan desde el lote 4 |
 | | | | Vídeo VP9 y AV1 | No es un fallo: FlyWeb los esconde a las webs | La prueba los enciende | Pasan desde el lote 4 |
-| `g5b5-4` | 21 de 21 | 37 de 40 | El análisis de sonido | Nuestro clang pasa los números complejos en otros registros que el sistema | `leopard/complejos.c` | Pasa en el lote 5 |
+| `g5b5-4` | 21 de 21 | 37 de 40 | El análisis de sonido | Nuestro clang pasa los números complejos en otros registros que el sistema | `leopard/complejos.c`; desde el 1-1-2027, corregido en clang | Pasa en el lote 5 |
 | | | | La letra web | CoreText de 10.5 da rota una letra que solo está en memoria | Cargarla por ATS, en `coretext.c`. Desde el lote 20, por FreeType | Pasa en el lote 5 |
 | | | | El paso `clases`: dos marcos de ventana | `NSThemeFrame` y `NSNextStepFrame` miden más de lo que declara Chromium | Relleno | 95 clases bien en el lote 5 |
 | | | | «Página: tamaños, avisos y eventos» | La prueba miraba un elemento antes de ponerlo en la página | Corregida la prueba; en Chrome, 0 mal | Pasa en el lote 7 |
@@ -276,7 +276,7 @@ Application Enhancer (APE, de Unsanity) es una utilidad de Leopard que mete mód
 - **`build_config.h` tomaba el G5 por PowerPC de 64 bits**, porque su rama de ppc64 acepta también `__PPC__`. Habría compilado con tamaños equivocados. Ahora la de 32 va delante.
 - **clang 23 se cae con `-O2`** en `str_format/float_conversion.cc` y `quic_framer.cc` («Invalid global physical register»). Es un fallo de la pasada
   `PPCReduceCRLogicals`, localizado por G5-CADENA y arreglado en su clang el 1-1-2027; ya no hay rodeo en el envoltorio. G5-CADENA no descarta
-  que alguna vez dé código malo sin avisar: lo compilado antes no sirve para dar nada por bueno. Lo bueno es `out/G5c` y los lotes `g5b3j-*`.
+  que alguna vez dé código malo sin avisar: lo compilado antes no sirve para dar nada por bueno. Lo bueno es `out/G5d`, compilada entera el 2-1-2027 con la cadena corregida; `out/G5c` es la de antes.
 - **`torque` corre en la 7,1 en 64 bits.** Sin `-m32` escribe la disposición de memoria de una V8 de 64 bits, sin avisar. GN solo lo ponía para la prueba propia de V8.
 - **`/usr/bin/python3` mete el SDK de Xcode en el entorno**, y GCC lo usa. El envoltorio limpia esas variables.
 - **Cambiar una cabecera de la capa no recompilaba nada.** Chromium pide las dependencias sin las de sistema (`-MMD`), y la capa entra como tal. El envoltorio lo cambia por `-MD`;
@@ -316,7 +316,7 @@ Valen para las pruebas del bloque 3. **Hay que decidirlas antes de abrir webs de
 | Datos de la web en código de Apple | macOS se actualiza; 10.5 no recibe parches desde 2011 | Las letras ya no llegan (`PANTALLA.md`). Por repasar: el PDF al imprimir (`printing/pdf_metafile_cg_mac.cc`, con CGPDFDocument), las imágenes PNG que se dan a AppKit (`ui/gfx/image/image_mac.mm`) y el sonido por AudioToolbox (`gpu_mojo_media_client_mac.cc`, sin confirmar que se use) |
 
 **Límites de `vector` comprobados: sí los lleva lo que compila clang**, con `-D_GLIBCXX_ASSERTIONS` (en Intel, `_LIBCPP_ENABLE_ASSERTIONS`). V8 va con GCC y no los lleva:
-falta decidirlo y medir lo que cuesta. Esas comprobaciones guardan la ruta de las cabeceras: el envoltorio la recorta desde el 31-12-2026 por la noche. `out/G5c` ya no lleva ninguna; `out/G5b` es anterior y
+falta decidirlo y medir lo que cuesta. Esas comprobaciones guardan la ruta de las cabeceras: el envoltorio la recorta desde el 31-12-2026 por la noche. `out/G5c` y `out/G5d` ya no llevan ninguna; `out/G5b` es anterior y
 lleva la ruta de la 7,1 dentro: **no publicar esos binarios**.
 
 **`-ftrivial-auto-var-init` en V8 no es una diferencia:** `v8/gni/v8.gni` la quita en toda compilación que no sea de depuración, también en Intel. `base` sí la lleva en los dos.
